@@ -1,5 +1,7 @@
 <p-dialog
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   (visibleChange)="onVisibleChange($event)"
   (onShow)="onDialogShown()"
   (onHide)="onDialogHidden()"
@@ -158,11 +160,6 @@
           >
             <div class="flex flex-col gap-1">
               <span>{{ err | translate }}</span>
-              @if (traceId(); as tid) {
-                <span class="text-xs text-muted-color">
-                  {{ formatTraceSuffix(tid) }}
-                </span>
-              }
             </div>
           </p-message>
         }

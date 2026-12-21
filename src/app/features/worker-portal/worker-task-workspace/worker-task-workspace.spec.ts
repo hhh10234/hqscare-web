@@ -79,7 +79,8 @@ describe('WorkerTaskWorkspace', () => {
   });
 
   it('maps OpenAPI Corrective taskType to WorkerPortal.TaskType.CorrectiveCare instead of RoutineCare fallback', async () => {
-    const taskDetailSig = signal<WorkerTaskDetailDto | null>(makeTaskDetail('Corrective'));
+    const task = makeTaskDetail('Corrective');
+    const taskDetailSig = signal<WorkerTaskDetailDto | null>(task);
     const retryTaskRead = vi.fn().mockResolvedValue(undefined);
     const taskError = signal<WorkerPortalParsedError | null>(null);
 
@@ -95,6 +96,10 @@ describe('WorkerTaskWorkspace', () => {
         {
           provide: WorkerPortalFacadeService,
           useValue: {
+            session: {
+              sessionGeneration: signal(1),
+              taskPrincipal: signal({ taskId: task.id }),
+            },
             taskDetail: taskDetailSig,
             taskLoading: signal(false),
             taskError,
@@ -175,7 +180,7 @@ describe('WorkerTaskWorkspace', () => {
       status: 503,
     });
     await fixture.whenStable();
-    expect(summary?.textContent).toContain('task-read-trace');
+    expect(summary?.textContent).not.toContain('task-read-trace');
     const retry = Array.from(summary?.querySelectorAll('button') ?? []).find(
       (button) => button.textContent?.trim() === 'Retry',
     );

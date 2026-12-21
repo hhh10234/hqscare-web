@@ -1,4 +1,5 @@
-import { Injectable, inject } from '@angular/core';
+import { AuthService } from '@core/auth/auth.service';
+import { Injectable, inject, Injector } from '@angular/core';
 import { harvestRecordsGetList } from '@api/fn/harvest-records/harvest-records-get-list';
 import { deliveryLotsGetById } from '@api/fn/delivery-lots/delivery-lots-get-by-id';
 import { HttpContext } from '@angular/common/http';
@@ -53,6 +54,17 @@ export class NoOrchardError extends Error {
 @Injectable({ providedIn: 'root' })
 export class OutputSupplyService {
   private readonly api = inject(Api);
+  private readonly injector = inject(Injector);
+
+  /**
+   * Captures the authenticated session for asynchronous mutation presentation.
+   * @returns {() => boolean} A check that the original session still owns the result.
+   */
+  captureMutationScope(): () => boolean {
+    const auth = this.injector.get(AuthService);
+    const epoch = auth.sessionEpoch();
+    return () => auth.sessionEpoch() === epoch;
+  }
 
   /**
    * Creates a context that lets the feature render validation errors itself.

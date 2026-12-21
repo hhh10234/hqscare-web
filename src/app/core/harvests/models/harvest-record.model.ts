@@ -4,7 +4,7 @@ import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-r
 export type HarvestMassUnitCode = 'KG' | 'TA' | 'TAN';
 
 /** Lifecycle statuses of a crop season that the harvest page understands. */
-export type HarvestSeasonStatus = 'Active' | 'Closed';
+export type HarvestSeasonStatus = 'Active' | 'Closed' | 'Cancelled';
 
 /** Dialog mode: record a new harvest or correct an existing record. */
 export type HarvestRecordMode = 'create' | 'correct';
@@ -138,7 +138,12 @@ export interface HarvestErrorParseOptions {
 
 export type HarvestRecordResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedHarvestRecordError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedHarvestRecordError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };
 
 /** Re-export for consumers of this model. */
 export type { HarvestRecordDto };

@@ -16,6 +16,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -84,6 +85,7 @@ export type HarvestRecordListViewState =
     Select,
     Button,
     Dialog,
+    ModalFocus,
     Tag,
     Message,
     Skeleton,
@@ -133,7 +135,6 @@ export class HarvestRecordList implements OnInit {
 
   protected readonly headerTitleKey = 'Harvests — {{name}}';
   protected readonly startsLabelKey = 'Starts {{date}} · {{count}} harvests';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly latestReasonKey = 'Latest reason: {{reason}}';
   protected readonly correctDateKey = 'Correct the harvest of {{date}}';
 

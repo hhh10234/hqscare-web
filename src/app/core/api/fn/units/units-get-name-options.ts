@@ -15,6 +15,7 @@ export interface UnitsGetNameOptions$Params {
   PageSize?: number;
   SearchTerm?: string;
   Status?: MasterDataStatus;
+  InputProductId?: string;
 }
 
 export function unitsGetNameOptions(http: HttpClient, rootUrl: string, params?: UnitsGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfUnitNameOptionResponse>> {
@@ -24,6 +25,7 @@ export function unitsGetNameOptions(http: HttpClient, rootUrl: string, params?: 
     rb.query('PageSize', params.PageSize, {});
     rb.query('SearchTerm', params.SearchTerm, {});
     rb.query('Status', params.Status, {});
+    rb.query('InputProductId', params.InputProductId, {});
   }
 
   return http.request(

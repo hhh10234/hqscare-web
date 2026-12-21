@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -11,6 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormArray,
@@ -24,6 +26,7 @@ import { CareTaskDetailResponse as CareTaskDetailDto } from '@api/models/care-ta
 import { CareTaskPhotoAttachmentResponse as CareTaskPhotoAttachmentDto } from '@api/models/care-task-photo-attachment-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
@@ -45,6 +48,7 @@ import {
   ResourceVerificationRowMeta,
 } from '@core/care-tasks/models/care-task.model';
 import { CareTaskService } from '../services/care-task.service';
+import { captureCareDate, vietnamMidnights } from '../utils/care-task-date.util';
 import {
   buildVerifyResourceFormGroup,
   canRequestCareTaskRework,
@@ -78,15 +82,19 @@ function requiredTrimmedMaxValidator(
 }
 
 /**
- * Validator enforcing that an actual verified date is not in the future in Vietnam timezone (`UTC+7`).
- *
- * @param control - Form control containing `Date | null`.
- * @returns {ValidationErrors | null} `{ futureDate: true }` when after Vietnam today, else null.
+ * Checks the supported calendar and Vietnam today, leaving empty input to Validators.required.
+ * @param control - Picker value or unparsed input text.
+ * @returns {ValidationErrors | null} A format, range or future date error, otherwise null.
  */
-function actualVerifiedDateNotFutureValidator(control: AbstractControl): ValidationErrors | null {
+function actualVerifiedDateValidator(control: AbstractControl): ValidationErrors | null {
   const value: unknown = control.value;
-  if (!(value instanceof Date)) {
-    return null;
+  if (value == null || value === '') return null;
+  if (
+    !(value instanceof Date) ||
+    !Number.isFinite(value.getTime()) ||
+    value < CARE_TASK_DATE_BOUNDS.min
+  ) {
+    return { invalidDate: true };
   }
   return isCalendarDateNotFutureVietnam(value) ? null : { futureDate: true };
 }
@@ -129,6 +137,7 @@ function safeRevokeBlobUrl(url: string): void {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     Image,
     InputNumber,
     Message,
@@ -145,6 +154,7 @@ export class CareTaskVerificationPanel {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly translate = inject(TranslateService);
   private readonly messageService = inject(MessageService, { optional: true });
+  private readonly modalToast = inject(ModalActionToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Loaded care task detail DTO including `currentCompletion`, `completionHistory`, and `resources`. */
@@ -158,12 +168,11 @@ export class CareTaskVerificationPanel {
 
   protected readonly limits = CARE_TASK_EXECUTION_LIMITS;
   protected readonly dateBounds = CARE_TASK_DATE_BOUNDS;
-  protected readonly maxVerifiedDate = computed(() => todayVietnamMinDate());
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
+  protected readonly captureCareDate = captureCareDate;
+  protected readonly maxVerifiedDate = signal(todayVietnamMinDate());
   protected readonly plannedResourceQtyKey = 'Planned: {{qty}} {{unit}}';
 
   private destroyed = false;
-  private photoGeneration = 0;
   private laborCostGeneration = 0;
   private trackedTaskId: string | null = null;
   private lastPrefilledLaborTaskId: string | null = null;
@@ -190,9 +199,9 @@ export class CareTaskVerificationPanel {
   });
 
   readonly verifyForm = this.fb.group({
-    actualVerifiedDate: this.fb.control<Date | null>(null, [
+    actualVerifiedDate: this.fb.control<Date | string | null>(null, [
       Validators.required,
-      actualVerifiedDateNotFutureValidator,
+      actualVerifiedDateValidator,
     ]),
     totalLaborCost: this.fb.control<number | null>(null, [verificationLaborCostValidator]),
     resourceVerifications: this.fb.array<VerifyResourceFormGroup>([]),
@@ -219,9 +228,15 @@ export class CareTaskVerificationPanel {
   );
 
   constructor() {
+    vietnamMidnights()
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.maxVerifiedDate.set(todayVietnamMinDate());
+        this.verifyForm.controls.actualVerifiedDate.updateValueAndValidity();
+      });
+
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
-      this.photoGeneration++;
       this.laborCostGeneration++;
       this.revokeAllBlobUrls();
     });
@@ -351,6 +366,18 @@ export class CareTaskVerificationPanel {
       return;
     }
     this.reworkError.set(result.error);
+    if (
+      !result.globallyHandled &&
+      !this.shouldShowConflictReload(result.error) &&
+      Object.keys(result.error.fieldErrors).length === 0
+    ) {
+      const failure = result.error;
+      this.modalToast.show({
+        key: failure.messageKey,
+        traceId: failure.traceId,
+        owns: () => owns() && this.reworkError() === failure && this.reworkDialogVisible(),
+      });
+    }
     if (result.error.kind === 'invalidTransition' || result.error.kind === 'notFound') {
       this.reloadRequested.emit();
     }
@@ -371,7 +398,8 @@ export class CareTaskVerificationPanel {
     this.verifySubmitted.set(false);
     this.verifyError.set(null);
     this.verifyServerResourceErrors.set({});
-    this.verifyForm.controls.actualVerifiedDate.setValue(null);
+    this.maxVerifiedDate.set(todayVietnamMinDate());
+    this.verifyForm.controls.actualVerifiedDate.reset(null);
     this.verifyForm.controls.totalLaborCost.setValue(null);
 
     const rows = this.verifyForm.controls.resourceVerifications;
@@ -420,7 +448,10 @@ export class CareTaskVerificationPanel {
     this.verifyServerResourceErrors.set({});
     this.verifyForm.markAllAsTouched();
 
-    if (this.verifyForm.invalid) {
+    const dateControl = this.verifyForm.controls.actualVerifiedDate;
+    dateControl.updateValueAndValidity();
+    const actualVerifiedDate = dateControl.value;
+    if (this.verifyForm.invalid || !(actualVerifiedDate instanceof Date)) {
       return;
     }
 
@@ -430,7 +461,7 @@ export class CareTaskVerificationPanel {
     const rawRows = this.verifyForm.controls.resourceVerifications.getRawValue();
     const verifiedIds = rawRows.map((row) => row.inventoryItemId);
     const payload = toVerifyCareTaskRequest({
-      actualVerifiedDate: this.verifyForm.controls.actualVerifiedDate.value,
+      actualVerifiedDate,
       totalLaborCost: this.verifyForm.controls.totalLaborCost.value,
       rows: rawRows,
       rowVersion: task.rowVersion,
@@ -470,13 +501,10 @@ export class CareTaskVerificationPanel {
    */
   retryLoadPhoto(photo: CareTaskPhotoAttachmentDto): void {
     const existing = this.photoEntries()[photo.photoId];
-    if (existing?.status === 'loading') {
+    if (this.destroyed || !existing || existing.status === 'loading') {
       return;
     }
-    if (existing?.objectUrl) {
-      this.revokeSingleBlobUrl(existing.objectUrl);
-    }
-    void this.fetchPhotoBlob(this.detail().id, photo, this.photoGeneration);
+    void this.fetchPhotoBlob(this.detail().id, photo);
   }
 
   /**
@@ -538,6 +566,9 @@ export class CareTaskVerificationPanel {
     if (ctrl.invalid && (ctrl.touched || ctrl.dirty || this.verifySubmitted())) {
       if (ctrl.errors?.['required']) {
         return 'Actual verified date is required.';
+      }
+      if (ctrl.errors?.['invalidDate']) {
+        return 'Enter a valid date in dd/mm/yyyy format.';
       }
       if (ctrl.errors?.['futureDate']) {
         return 'Actual verified date cannot be in the future.';
@@ -682,11 +713,10 @@ export class CareTaskVerificationPanel {
       this.photoEntries.set(next);
     }
 
-    const gen = ++this.photoGeneration;
     for (const photo of photos) {
       const existing = next[photo.photoId];
       if (!existing || (existing.status !== 'ready' && existing.status !== 'loading')) {
-        void this.fetchPhotoBlob(taskId, photo, gen);
+        void this.fetchPhotoBlob(taskId, photo);
       }
     }
   }
@@ -696,23 +726,25 @@ export class CareTaskVerificationPanel {
    *
    * @param taskId - Care task UUID.
    * @param photo - Photo attachment DTO.
-   * @param expectedGen - Photo load generation captured before `await`.
-   * @returns {Promise<void>} Resolves once photo load entry updates.
+   * @returns {Promise<void>} Resolves after applying or discarding the result.
    */
-  private async fetchPhotoBlob(
-    taskId: string,
-    photo: CareTaskPhotoAttachmentDto,
-    expectedGen: number,
-  ): Promise<void> {
-    this.setPhotoEntry(photo.photoId, {
+  private async fetchPhotoBlob(taskId: string, photo: CareTaskPhotoAttachmentDto): Promise<void> {
+    const loading: PhotoBlobLoadEntry = {
       photoId: photo.photoId,
       status: 'loading',
       objectUrl: null,
       errorKey: null,
-    });
+    };
+    this.setPhotoEntry(photo.photoId, loading);
 
+    /**
+     * Retained photos keep their loading entry even when moved to history.
+     * @returns {boolean} Whether this request still owns the photo on the active task.
+     */
     const owns = (): boolean =>
-      !this.destroyed && this.photoGeneration === expectedGen && this.detail().id === taskId;
+      !this.destroyed &&
+      this.detail().id === taskId &&
+      this.photoEntries()[photo.photoId] === loading;
 
     const result = await this.service.getPhotoBlob(taskId, photo.photoId, photo.contentType, owns);
 
@@ -827,7 +859,6 @@ export class CareTaskVerificationPanel {
    * @returns {void}
    */
   private resetFormsAndState(): void {
-    this.photoGeneration++;
     this.laborCostGeneration++;
     this.revokeAllBlobUrls();
     this.photoEntries.set({});

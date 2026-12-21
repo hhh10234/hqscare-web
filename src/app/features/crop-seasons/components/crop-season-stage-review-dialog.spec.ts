@@ -1,3 +1,5 @@
+import { By } from '@angular/platform-browser';
+import { Dialog } from 'primeng/dialog';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -7,6 +9,8 @@ import { CropSeasonStageResponse as CropSeasonStageDto } from '@api/models/crop-
 import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-response';
 import { AuthService } from '@core/auth/auth.service';
 import { provideTranslateService } from '@ngx-translate/core';
+import { LanguageService } from '@core/i18n/language.service';
+import { of } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { CropSeasonOrchardState } from '@core/crop-seasons/models/crop-season.model';
 import { CropSeasonService } from '../services/crop-season.service';
@@ -152,6 +156,12 @@ describe('CropSeasonStageReviewDialog', () => {
         provideRouter([]),
         provideTranslateService(),
         {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
+        {
           provide: AuthService,
           useValue: {
             sessionEpoch: signal(1),
@@ -270,9 +280,13 @@ describe('CropSeasonStageReviewDialog', () => {
       [],
       expect.any(Function),
     );
-    expect(fixture.nativeElement.textContent).toContain(
-      'The proposed care plan or review would produce a date outside the supported calendar.',
-    );
+    const summary =
+      'The proposed care plan or review would produce a date outside the supported calendar.';
+    expect(fixture.nativeElement.textContent).not.toContain(summary);
+    expect(messageAddSpy).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary,
+    });
     expect(comp['failure']()?.fieldErrors).toEqual({});
     expect(comp['reviewForm'].controls.nextReviewDate.value).toEqual(nextDate);
     expect(fixture.componentInstance.activeStage().status).toBe('Active');
@@ -362,6 +376,65 @@ describe('CropSeasonStageReviewDialog', () => {
       expect.any(Function),
     );
   }, 15_000);
+
+  it('keeps the review and recovery through pending Escape, then closes when idle', async () => {
+    type ReviewResult = Awaited<ReturnType<CropSeasonService['reviewStage']>>;
+    let settle: (result: ReviewResult) => void = () => undefined;
+    reviewStageSpy.mockReturnValueOnce(
+      new Promise<ReviewResult>((resolve) => {
+        settle = resolve;
+      }),
+    );
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const comp = getDialogComponent();
+    const draft = 'Keep these field observations';
+    const controls = comp['reviewForm'].controls;
+    controls.reviewDate.setValue(new Date(2026, 10, 26));
+    controls.nextReviewDate.setValue(new Date(2026, 10, 27));
+    controls.reason.setValue('Review the next day');
+    controls.fieldObservations.setValue(draft);
+    const submission = comp['submitReview']();
+    await fixture.whenStable();
+    expect(reviewStageSpy).toHaveBeenCalledOnce();
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(fixture.debugElement.query(By.directive(Dialog)).injector.get(Dialog).visible).toBe(
+      true,
+    );
+    expect(fixture.componentInstance.closedCount).toBe(0);
+    expect(controls.fieldObservations.value).toBe(draft);
+
+    settle({
+      ok: false,
+      error: parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: {
+            errorCode: 'Common.ConcurrencyConflict',
+            detail: 'raw detail',
+            traceId: 'raw trace',
+          },
+        }),
+      ),
+    });
+    await submission;
+    await fixture.whenStable();
+    expect(messageAddSpy.mock.calls).toEqual([[{ severity: 'error', summary: 'Data conflict.' }]]);
+    expect(host.textContent).toContain('Reload latest crop season');
+    expect(host.textContent).not.toContain('raw trace');
+    expect(controls.fieldObservations.value).toBe(draft);
+
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(fixture.componentInstance.closedCount).toBe(1);
+  });
 
   it('reveals only the chosen decision dates and clears old feedback without losing optional reasons', async () => {
     fixture = TestBed.createComponent(TestHostComponent);

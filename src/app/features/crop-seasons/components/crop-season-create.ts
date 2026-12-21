@@ -1,7 +1,9 @@
+import { CropSeasonDetailResponse } from '@api/models/crop-season-detail-response';
 import { LOAD_VARIETY_LIFECYCLE_DETAIL } from '@core/crop-seasons/embedded/season-feature-loaders';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { DOCUMENT, NgComponentOutlet } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -16,7 +18,7 @@ import {
   viewChild,
   Type,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -29,10 +31,13 @@ import {
 import { CreateCropSeasonResponse as CreateCropSeasonResponseDto } from '@api/models/create-crop-season-response';
 import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-response';
 import { AuthService } from '@core/auth/auth.service';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { trackModalSubmitFocus } from '@core/notifications/modal-submit-focus';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
@@ -113,6 +118,7 @@ function validateSeasonDate(control: AbstractControl): ValidationErrors | null {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -130,6 +136,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   protected readonly service = inject(CropSeasonService);
   private readonly authService = inject(AuthService);
   private readonly messageService = inject(MessageService, { optional: true });
+  private readonly modalToast = inject(ModalActionToastService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -141,12 +148,12 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   private readonly initialEpoch = this.authService.sessionEpoch();
   private destroyed = false;
   private lifecycleLookupToken = 0;
+  private submissionToken = 0;
   private discardResolve: ((accept: boolean) => void) | null = null;
   private protocolUpdatedInModal = false;
 
   protected readonly limits = CROP_SEASON_LIMITS;
   protected readonly dateBounds = CROP_SEASON_DATE_BOUNDS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly submitted = signal(false);
   protected readonly saving = signal(false);
@@ -154,7 +161,14 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   protected readonly discardVisible = signal(false);
   protected readonly failure = signal<CropSeasonFailure | null>(null);
 
-  /** When true, hides standalone header/back-link and emits completion instead of navigating. */
+  /** The host mounts a new form for each freshly loaded edit snapshot. */
+  readonly editSeason = input<CropSeasonDetailResponse | null>(null);
+  readonly reloading = input(false);
+  readonly updated = output<void>();
+  readonly reloadRequested = output<void>();
+  protected readonly stale = signal(false);
+  readonly busy = this.saving.asReadonly();
+  /** Hides the standalone header when the caller owns the dialog. */
   readonly embeddedModal = input(false);
   /** Optional variety UUID prefill when launched from a protocol detail modal flow. */
   readonly prefillVarietyId = input<string | null>(null);
@@ -168,6 +182,9 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   private readonly varietySelect = viewChild<Select>('varietySelect');
   private readonly growthStageSelect = viewChild<Select>('growthStageSelect');
   private readonly seasonalStageSelect = viewChild<Select>('seasonalStageSelect');
+  private readonly submitButton = viewChild<Button, ElementRef<HTMLElement>>('submitButton', {
+    read: ElementRef,
+  });
 
   protected readonly baselineLifecycle = signal<VarietyLifecycleDetailDto | null>(null);
   protected readonly lifecycleLoading = signal(false);
@@ -283,14 +300,29 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   });
 
   /** Mutable zone options array compatible with PrimeNG Select `[options]`. */
-  protected readonly zoneOptions = computed<ZoneLookupOption[]>(() => [
-    ...this.service.zones().options,
-  ]);
+  protected readonly zoneOptions = computed<ZoneLookupOption[]>(() => {
+    const options = [...this.service.zones().options];
+    const season = this.editSeason();
+    if (season?.zoneId && season.zoneName && !options.some(({ id }) => id === season.zoneId)) {
+      options.push({ id: season.zoneId, name: season.zoneName, label: season.zoneName });
+    }
+    return options;
+  });
 
   /** Mutable variety options array compatible with PrimeNG Select `[options]`. */
-  protected readonly varietyOptions = computed<VarietyLookupOption[]>(() => [
-    ...this.service.varieties().options,
-  ]);
+  protected readonly varietyOptions = computed<VarietyLookupOption[]>(() => {
+    const options = [...this.service.varieties().options];
+    const season = this.editSeason();
+    if (season?.varietyId && season.varietyName && !options.some(({ id }) => id === season.varietyId)) {
+      options.push({
+        id: season.varietyId,
+        name: season.varietyName,
+        label: season.varietyName,
+        fruitTypeName: '',
+      });
+    }
+    return options;
+  });
 
   /** Growth stage options extracted from the selected variety's active baseline lifecycle. */
   protected readonly growthStageOptions = computed<LifecycleStageOption[]>(() =>
@@ -312,6 +344,9 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     () => this.startDateDraft() ?? this.dateBounds.min,
   );
 
+  protected readonly actionToastOwned = signal(false);
+  private draftRevision = 0;
+
   /** Banner error message lines derived from server submission failure. */
   protected readonly bannerErrors = computed<readonly string[]>(() => {
     const err = this.failure();
@@ -320,11 +355,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     }
     const items: string[] = [err.messageKey];
     const hiddenErrors = Object.entries(err.fieldErrors)
-      .filter(
-        ([field]) =>
-          (field === 'currentLifecycleStageId' && !this.showGrowthStage()) ||
-          (field === 'initialSeasonalStageId' && !this.showSeasonalStage()),
-      )
+      .filter(([field]) => !this.isVisibleField(field))
       .map(([, message]) => message);
     for (const extra of [...err.unmappedErrors, ...hiddenErrors]) {
       if (!items.includes(extra)) {
@@ -334,7 +365,19 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     return items;
   });
 
+  /**
+   * Checks whether a server path can be shown by a control in this draft.
+   * @param field - Exact validation path.
+   * @returns Whether an enabled control is rendered for the path.
+   */
+  private isVisibleField(field: string): boolean {
+    if (field === 'currentLifecycleStageId' && !this.showGrowthStage()) return false;
+    if (field === 'initialSeasonalStageId' && !this.showSeasonalStage()) return false;
+    return this.form.get([field])?.enabled === true;
+  }
+
   constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.draftRevision++);
     /**
      * Prompts native browser unload confirmation when unsaved crop season draft edits exist.
      *
@@ -363,7 +406,28 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    * @returns {void}
    */
   ngOnInit(): void {
-    void this.initializePage();
+    const season = this.editSeason();
+    if (season) {
+      const startDate = parseLocalDate(season.startDate);
+      this.form.reset({
+        seasonName: season.seasonName ?? '',
+        zoneId: season.zoneId ?? null,
+        varietyId: season.varietyId ?? null,
+        currentLifecycleStageId: season.currentLifecycleStageId ?? null,
+        initialSeasonalStageId: season.initialSeasonalStageId ?? null,
+        startDate,
+        endDate: parseLocalDate(season.endDate),
+      });
+      this.selectedVarietyId.set(season.varietyId ?? null);
+      this.selectedGrowthStageId.set(season.currentLifecycleStageId ?? null);
+      this.startDateDraft.set(startDate);
+      if (season.varietyId) void this.lookupBaselineLifecycle(season.varietyId);
+    }
+    if (season && this.service.orchardState() === 'ready') {
+      void Promise.all([this.service.ensureZones(), this.service.ensureVarieties()]);
+    } else {
+      void this.initializePage();
+    }
   }
 
   /**
@@ -499,6 +563,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    * @returns {void}
    */
   protected resolveDiscard(accept: boolean): void {
+    if (accept) ++this.submissionToken;
     this.discardVisible.set(false);
     this.discardResolve?.(accept);
     this.discardResolve = null;
@@ -509,11 +574,12 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    *
    * @returns {Promise<void>} Completes once discard check settles.
    */
-  protected async onCancelClick(): Promise<void> {
-    if (this.saving()) {
+  async onCancelClick(): Promise<void> {
+    if (this.saving() || this.reloading() || this.discardVisible() || this.protocolDetailModalId()) {
       return;
     }
     if (!this.hasUnsavedChanges() || (await this.confirmDiscardChanges())) {
+      ++this.submissionToken;
       this.form.markAsPristine();
       this.cancelled.emit();
     }
@@ -579,16 +645,19 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     this.lifecycleError.set(null);
 
     try {
-      const result = await this.service.getCurrentLifecycleByVariety(
-        varietyId,
-        () => this.owns() && token === this.lifecycleLookupToken,
-      );
+      const original = this.editSeason();
+      const pinned = original?.varietyId === varietyId ? original.baselineLifecycleId : null;
+      /** @returns {boolean} Whether this lookup still owns the stage options. */
+      const current = (): boolean => this.owns() && token === this.lifecycleLookupToken;
+      const result = pinned
+        ? await this.service.getLifecycleById(pinned, current)
+        : await this.service.getCurrentLifecycleByVariety(varietyId, current);
       if (!this.owns() || token !== this.lifecycleLookupToken) {
         return;
       }
 
       if (result.ok) {
-        if (result.value.status === 'Published') {
+        if (pinned ? result.value.id === pinned : result.value.status === 'Published') {
           this.baselineLifecycle.set(result.value);
           const growthId = this.selectedGrowthStageId();
           if (growthId && !this.showSeasonalStage()) {
@@ -727,12 +796,9 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     if (field === 'currentLifecycleStageId' && !this.showGrowthStage()) return null;
     if (field === 'initialSeasonalStageId' && !this.showSeasonalStage()) return null;
     const serverMsg = this.failure()?.fieldErrors[field];
-    if (serverMsg) {
-      return serverMsg;
-    }
     const ctrl = this.form.controls[field];
     if (!ctrl.invalid || (!ctrl.touched && !ctrl.dirty)) {
-      return null;
+      return serverMsg ?? null;
     }
     if (ctrl.hasError('dateFormat')) {
       return 'Enter a valid date in dd/mm/yyyy format.';
@@ -776,17 +842,52 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   }
 
   /**
-   * Validates the cascading creation form and submits `POST /api/crop-seasons`.
+   * Focuses the first visible invalid edit control once the form is interactive again.
+   * @returns {void}
+   */
+  private focusInvalidEdit(): void {
+    if (!this.editSeason()) return;
+    afterNextRender(() => {
+      if (!this.owns() || this.saving() || this.reloading()) return;
+      const fields: CreateFormField[] = [
+        'seasonName', 'zoneId', 'varietyId', 'startDate', 'endDate',
+        'currentLifecycleStageId', 'initialSeasonalStageId',
+      ];
+      for (const field of fields) {
+        if (!this.isVisibleField(field) || !this.hasFieldError(field)) continue;
+        const control = this.element.nativeElement.querySelector<HTMLElement>(`#create-${field}`);
+        if (control && !control.closest('[inert], [disabled], [aria-disabled="true"]')) {
+          control.focus();
+          return;
+        }
+      }
+    }, { injector: this.injector });
+  }
+
+  /**
+   * Validates the cascading form before creating or updating a season.
+   * Keeps the edit draft retryable after a duplicate active season rejection.
    * Displays a localized toast and emits the created season to the host.
+   * Restores interrupted submit focus after a modal error toast when the submission still owns it.
    *
    * @returns {Promise<void>} Completes once submission and navigation settle.
    */
   protected async submit(): Promise<void> {
-    if (!this.owns() || this.saving() || this.service.orchardState() !== 'ready') {
+    if (!this.owns() || this.saving() || this.reloading() || this.service.saving() ||
+        this.discardVisible() || this.protocolDetailModalId() || this.service.orchardState() !== 'ready') {
       return;
     }
 
+    const edit = this.editSeason();
+    if (edit && (
+      this.savedSuccessfully() || edit.canEditSetup !== true || edit.status !== 'Active' || !edit.id || !edit.rowVersion ||
+      this.lifecycleLoading() || this.stale() || this.lifecycleError() ||
+      edit.memberOrchardId !== this.service.orchardId()
+    )) {
+      return;
+    }
     this.submitted.set(true);
+    this.actionToastOwned.set(false);
     this.failure.set(null);
     this.form.markAllAsTouched();
     this.form.controls.endDate.updateValueAndValidity({ emitEvent: false });
@@ -796,6 +897,15 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     const orchardId = this.service.orchardId();
     const baselineId = this.baselineLifecycleId();
     const raw = this.form.getRawValue();
+
+    if (edit) {
+      if (!this.growthStageOptions().some(({ id }) => id === raw.currentLifecycleStageId)) {
+        this.form.controls.currentLifecycleStageId.setErrors({ required: true });
+      }
+      if (!this.seasonalStageOptions().some(({ id }) => id === raw.initialSeasonalStageId)) {
+        this.form.controls.initialSeasonalStageId.setErrors({ required: true });
+      }
+    }
 
     if (
       !orchardId ||
@@ -808,10 +918,22 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       !(raw.startDate instanceof Date) ||
       typeof raw.endDate === 'string'
     ) {
+      this.focusInvalidEdit();
       return;
     }
 
+    const focus = this.embeddedModal()
+      ? trackModalSubmitFocus(this.submitButton()?.nativeElement, this.injector)
+      : undefined;
     this.saving.set(true);
+    const token = ++this.submissionToken;
+    const revision = this.draftRevision;
+    /** @returns Whether this response still belongs to the current form and orchard. */
+    const ownsSubmission = (): boolean =>
+      this.owns() &&
+      this.submissionToken === token &&
+      this.service.orchardId() === orchardId &&
+      revision === this.draftRevision;
     try {
       const command = toCreateCropSeasonCommand(
         orchardId,
@@ -825,14 +947,56 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
         raw.endDate,
       );
 
-      const result = await this.service.create(command, () => this.owns());
-      if (!this.owns()) {
+      if (!command.startDate) return;
+      const result = edit?.id && edit.rowVersion
+        ? await this.service.update(edit.id, {
+            rowVersion: edit.rowVersion,
+            seasonName: raw.seasonName.trim(),
+            zoneId: raw.zoneId,
+            varietyId: raw.varietyId,
+            currentLifecycleStageId: raw.currentLifecycleStageId,
+            initialSeasonalStageId: raw.initialSeasonalStageId,
+            baselineLifecycleId: baselineId,
+            startDate: command.startDate,
+            endDate: command.endDate ?? null,
+          }, ownsSubmission)
+        : await this.service.create(command, ownsSubmission);
+      if (!ownsSubmission()) {
         return;
       }
 
       if (!result.ok) {
         if (result.error.kind !== 'discarded') {
+          if (edit && result.error.kind !== 'validation' && result.error.kind !== 'activeAlreadyExists') {
+            this.stale.set(true);
+          }
           this.failure.set(result.error);
+          const focusField = !!edit && result.error.kind === 'validation' &&
+            Object.keys(result.error.fieldErrors).some((field) => this.isVisibleField(field));
+          if (focusField) this.focusInvalidEdit();
+          this.actionToastOwned.set(result.handledGlobally === true);
+          if (!result.handledGlobally) {
+            const hidden = Object.entries(result.error.fieldErrors).find(
+              ([field]) => !this.isVisibleField(field),
+            );
+            const key = result.error.unmappedErrors[0] ?? hidden?.[1];
+            const conflict =
+              result.error.kind === 'activeAlreadyExists' || result.error.kind === 'conflict';
+            if (
+              key ||
+              conflict ||
+              (this.embeddedModal() && Object.keys(result.error.fieldErrors).length === 0)
+            ) {
+              this.actionToastOwned.set(true);
+              this.modalToast.show({
+                key: key ?? result.error.messageKey,
+                owns: ownsSubmission,
+              });
+              if (!focusField) {
+                focus?.restore(() => ownsSubmission() && this.embeddedModal() && !this.saving());
+              }
+            }
+          }
         }
         return;
       }
@@ -840,6 +1004,10 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       this.savedSuccessfully.set(true);
       this.form.markAsPristine();
 
+      if (edit) {
+        this.updated.emit();
+        return;
+      }
       this.messageService?.add({
         severity: 'success',
         summary: this.translate.instant('Crop season created'),
@@ -848,11 +1016,12 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
         }),
       });
 
-      this.completed.emit(result.value);
+      if (result.value) this.completed.emit(result.value);
     } finally {
       if (this.owns()) {
         this.saving.set(false);
       }
+      focus?.finish();
     }
   }
 }

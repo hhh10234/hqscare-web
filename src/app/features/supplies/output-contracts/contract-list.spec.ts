@@ -3,9 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { PaginatedListOfCooperativeIndicatorItemResponse } from '@api/models/paginated-list-of-cooperative-indicator-item-response';
 import { provideTranslateService } from '@ngx-translate/core';
 import { AuthService } from '@core/auth/auth.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { routePrefix } from '@core/routing/route-prefix';
 import { Dialog } from 'primeng/dialog';
 import { firstValueFrom, from, map, takeUntil } from 'rxjs';
@@ -131,4 +132,60 @@ it('retains a typed contract draft when navigation is declined and discards it o
   expect(router.url).toBe('/other');
   expect(harness.routeNativeElement?.querySelector('app-contract-create')).toBeNull();
   expect(createContract).not.toHaveBeenCalled();
+});
+
+it('renders one tabbable output contract detail link for a contract row', async () => {
+  const contractId = '11111111-1111-4111-8111-111111111111';
+  const page = {
+    items: [
+      {
+        id: contractId,
+        indicator: 'OutputContracts',
+        title: 'Contract 1',
+        subtitle: 'Buyer 1',
+        date: '2026-12-19',
+        status: 'Draft',
+        additionalInfo: null,
+      },
+    ],
+    metadata: {
+      pageNumber: 1,
+      pageSize: 25,
+      totalCount: 1,
+      totalPages: 1,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    },
+  } satisfies PaginatedListOfCooperativeIndicatorItemResponse;
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([routePrefix(ROUTES_REGISTRY.supplies, OUTPUT_CONTRACTS_ROUTES)]),
+      provideTranslateService({ lang: 'en' }),
+      {
+        provide: AuthService,
+        useValue: { sessionState: () => 'authenticated', role: () => 'CooperativeRepresentative' },
+      },
+      {
+        provide: OutputContractsService,
+        useValue: { listContracts: vi.fn().mockResolvedValue(page) },
+      },
+    ],
+  });
+  const harness = await RouterTestingHarness.create();
+  await harness.navigateByUrl(ROUTE_LINKS.outputContracts.router, ContractList);
+  await harness.fixture.whenStable();
+
+  const row = harness.routeNativeElement?.querySelector<HTMLTableRowElement>('app-table tbody tr');
+  const link = row?.querySelector('a');
+  if (!row || !link) throw new Error('Missing output contract row link');
+
+  expect(link.getAttribute('href')).toBe(
+    ROUTE_LINKS.outputContractDetail.router.replace(':id', contractId),
+  );
+  expect(link.tabIndex).toBe(0);
+  expect(
+    [row, ...row.querySelectorAll<HTMLElement>('a, button, [tabindex]')].filter(
+      (control) => control.tabIndex >= 0,
+    ),
+  ).toEqual([link]);
 });

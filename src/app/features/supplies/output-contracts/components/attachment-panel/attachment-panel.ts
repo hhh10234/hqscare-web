@@ -19,6 +19,7 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -34,6 +35,7 @@ import {
 @Component({
   selector: 'app-attachment-panel',
   imports: [
+    Tooltip,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,

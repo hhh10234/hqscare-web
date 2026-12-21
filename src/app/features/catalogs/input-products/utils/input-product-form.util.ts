@@ -3,6 +3,69 @@ import { CreateInputProductRequest as CreateInputProductCommand } from '@api/mod
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
 import { UpdateInputProductRequest } from '@api/models/update-input-product-request';
 import { InputProductFilter, InputProductFormValue } from '../models/input-product.model';
+import type { UnitLinkRequest, UnitLinkResponse } from '@api/models';
+import { normalizeCategory } from './input-product-category.util';
+import { isPurchase, isStock, parseUnitFactor, ProductUnitDraft } from './input-product-unit.util';
+
+/**
+ * Preserve unit identities and unconfigured links in the editor and detail view.
+ * @param links - Links returned for one product.
+ * @returns {ProductUnitDraft[]} Editable rows with the original factors.
+ */
+export function productUnitRows(links: readonly UnitLinkResponse[] = []): ProductUnitDraft[] {
+  return links.map((link) => ({
+    unit: { id: link.unitId, name: link.unitName, status: link.status },
+    role: link.isStockUnit
+      ? link.isPurchaseUnit
+        ? 'both'
+        : 'stock'
+      : link.isPurchaseUnit
+        ? 'purchase'
+        : 'pending',
+    factorText: link.conversionFactor?.toString() ?? '',
+    defaultPurchase: link.isDefaultPurchase,
+  }));
+}
+
+/**
+ * Serialize a validated row without display metadata.
+ * @param row - One editor selection.
+ * @returns {UnitLinkRequest} Generated command item.
+ */
+function unitRequest(row: ProductUnitDraft): UnitLinkRequest {
+  return {
+    unitId: row.unit.id,
+    isStockUnit: isStock(row.role),
+    isPurchaseUnit: isPurchase(row.role),
+    conversionFactor: parseUnitFactor(row.factorText),
+    isDefaultPurchase: row.defaultPurchase,
+  };
+}
+
+/**
+ * Compare persisted choices by ID, ignoring display order and equivalent decimal text.
+ * @param rows - Current editor values.
+ * @param original - Links read with the product version.
+ * @returns {boolean} Whether the request needs to replace the links.
+ */
+export function productUnitsChanged(
+  rows: readonly ProductUnitDraft[],
+  original: readonly UnitLinkResponse[] = [],
+): boolean {
+  if (rows.length !== original.length) return true;
+  const byId = new Map(original.map((link) => [link.unitId, link]));
+  return rows.some((row) => {
+    const next = unitRequest(row);
+    const prior = byId.get(next.unitId);
+    return (
+      !prior ||
+      prior.isStockUnit !== next.isStockUnit ||
+      prior.isPurchaseUnit !== next.isPurchaseUnit ||
+      prior.conversionFactor !== next.conversionFactor ||
+      prior.isDefaultPurchase !== next.isDefaultPurchase
+    );
+  });
+}
 
 /**
  * Normalizes an optional text value for the API.
@@ -23,7 +86,8 @@ export function toCreateInputProductCommand(
 ): CreateInputProductCommand {
   return {
     productName: value.productName.trim(),
-    category: value.category.trim(),
+    ...(value.unitLinks === undefined ? {} : { unitLinks: value.unitLinks.map(unitRequest) }),
+    category: normalizeCategory(value.category),
     purchasePackage: value.purchasePackage.trim(),
     brand: trimToNull(value.brand),
     manufacturer: trimToNull(value.manufacturer),
@@ -67,6 +131,7 @@ export function toUpdateInputProductRequest(
 export function toInputProductFormValue(dto: InputProductDto): InputProductFormValue {
   return {
     productName: dto.productName,
+    ...(dto.unitLinks === undefined ? {} : { unitLinks: productUnitRows(dto.unitLinks) }),
     category: dto.category,
     purchasePackage: dto.purchasePackage,
     brand: dto.brand ?? '',

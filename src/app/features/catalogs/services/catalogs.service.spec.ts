@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   CropCatalogVarietyPageResponse,
   PaginatedListOfCropCatalogFruitTypeResponse,
+  PaginatedListOfUnitNameOptionResponse,
 } from '@api/models';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import { CatalogsService } from './catalogs.service';
@@ -283,6 +284,37 @@ describe('Catalog generated transport', () => {
     request.flush(null);
     await expect(result).resolves.toEqual(null);
   });
+  it('requests unit name options with pagination, search and status', async () => {
+    const result = service.unitsGetNameOptions({
+      PageNumber: 2,
+      PageSize: 25,
+      SearchTerm: 'kg & g',
+      Status: 'Inactive',
+    });
+    const request = http.expectOne((req) => req.url === '/api/units/name-options');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    expect(request.request.params.get('PageNumber')).toBe('2');
+    expect(request.request.params.get('PageSize')).toBe('25');
+    expect(request.request.params.get('SearchTerm')).toBe('kg & g');
+    expect(request.request.params.get('Status')).toBe('Inactive');
+    const reply = {
+      items: [
+        { id, name: 'kg & g', description: null, status: 'Inactive', rowVersion: 'AAAAAAAAAAE=' },
+      ],
+      metadata: {
+        pageNumber: 2,
+        pageSize: 25,
+        totalCount: 26,
+        totalPages: 2,
+        hasPreviousPage: true,
+        hasNextPage: false,
+      },
+    } satisfies PaginatedListOfUnitNameOptionResponse;
+    request.flush(reply);
+    await expect(result).resolves.toEqual(reply);
+  });
+
   it('unitsGetPaged: uses the correct route, query and write contract', async () => {
     const result = service.unitsGetPaged({
       PageNumber: 2,

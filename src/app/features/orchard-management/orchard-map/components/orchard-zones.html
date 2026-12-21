@@ -49,11 +49,6 @@
                 ('An error occurred while loading orchard details.' | translate)
             }}
           </span>
-          @if (contextService.traceId()) {
-            <span class="ml-2 text-xs opacity-80" data-testid="context-error-trace">
-              ({{ 'Trace ID' | translate }}: {{ contextService.traceId() }})
-            </span>
-          }
         </div>
         <button
           pButton
@@ -208,6 +203,7 @@
         [readOnly]="!isEditingOrCreate() || isSaveLocked() || loadError()"
         [hasActiveDraft]="isEditingOrCreate()"
         [title]="'Zone Map' | translate"
+        [attr.aria-describedby]="zoneGeometryErrors().length ? 'zoneGeometryErrors' : null"
         (coordinatesChange)="onDialogCoordinatesChange($event)"
         (validationChange)="onDialogValidationChange($event)"
       >
@@ -308,6 +304,9 @@
                           ' ' +
                           (zone.zoneName || ('Not available' | translate))
                         "
+                        [pTooltip]="'View' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
                       ></button>
 
                       <button
@@ -324,6 +323,9 @@
                           ' ' +
                           (zone.zoneName || ('Not available' | translate))
                         "
+                        [pTooltip]="'Edit' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
                       ></button>
 
                       <button
@@ -340,6 +342,9 @@
                           ' ' +
                           (zone.zoneName || ('Not available' | translate))
                         "
+                        [pTooltip]="'Delete' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
                       ></button>
                     </div>
                   </ng-template>
@@ -376,6 +381,9 @@
                           ' ' +
                           (zone.zoneName || ('Not available' | translate))
                         "
+                        [pTooltip]="'View' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
                       ></button>
                       <button
                         pButton
@@ -392,6 +400,9 @@
                           ' ' +
                           (zone.zoneName || ('Not available' | translate))
                         "
+                        [pTooltip]="'Edit' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
                       ></button>
                       <button
                         pButton
@@ -408,6 +419,9 @@
                           ' ' +
                           (zone.zoneName || ('Not available' | translate))
                         "
+                        [pTooltip]="'Delete' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
                       ></button>
                     </div>
                   </div>
@@ -467,44 +481,6 @@
           } @else {
             <!-- Create / Edit Form -->
             <div class="flex flex-col gap-3">
-              <!-- Form Validation Error Banner -->
-              @if (
-                saveState() === 'EDITING_DIRTY' && (saveError() || unmappedErrors().length > 0)
-              ) {
-                <p-message severity="error" size="small" role="alert" class="w-full">
-                  <div class="flex flex-col gap-1 w-full">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-semibold">{{ 'Validation Error' | translate }}:</span>
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        size="small"
-                        [text]="true"
-                        icon="pi pi-times"
-                        (click)="zoneService.setSaveState('IDLE_PRISTINE')"
-                        [attr.aria-label]="'Dismiss' | translate"
-                      ></button>
-                    </div>
-                    @if (saveError()) {
-                      <span>{{ formatUnmappedError(saveError()!) }}</span>
-                    }
-                    @if (unmappedErrors().length > 0) {
-                      <div class="mt-1 text-xs flex flex-col gap-1">
-                        @for (uErr of unmappedErrors(); track uErr) {
-                          <span>• {{ formatUnmappedError(uErr) }}</span>
-                        }
-                      </div>
-                    }
-                    @if (traceId(); as tid) {
-                      <span class="text-xs font-mono text-muted-color"
-                        >{{ 'Trace ID' | translate }}: {{ tid }}</span
-                      >
-                    }
-                  </div>
-                </p-message>
-              }
-
               <!-- Zone Name Input -->
               <div>
                 <app-form-label for="zoneNameInput" [required]="true">
@@ -513,14 +489,34 @@
                 <app-input-text
                   inputId="zoneNameInput"
                   [ngModel]="dialogZoneName()"
-                  (ngModelChange)="dialogZoneName.set($event)"
+                  (ngModelChange)="onZoneNameInput($event)"
                   [maxlength]="100"
                   [disabled]="isSaveLocked()"
                   [placeholder]="'Enter zone name' | translate"
                   [required]="true"
+                  [invalid]="zoneNameErrors().length > 0"
+                  [aria-describedby]="zoneNameErrors().length ? 'zoneNameErrors' : null"
                 ></app-input-text>
-                @if (fieldErrors()['zoneName']; as nameErrors) {
-                  @for (err of nameErrors; track err) {
+                @if (zoneNameErrors().length) {
+                  <div id="zoneNameErrors">
+                    @for (err of zoneNameErrors(); track err) {
+                      <p-message
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        class="mt-1 inline-block"
+                        role="alert"
+                      >
+                        {{ err | translate }}
+                      </p-message>
+                    }
+                  </div>
+                }
+              </div>
+
+              @if (zoneGeometryErrors().length) {
+                <div id="zoneGeometryErrors">
+                  @for (err of zoneGeometryErrors(); track err) {
                     <p-message
                       severity="error"
                       variant="simple"
@@ -531,21 +527,7 @@
                       {{ err | translate }}
                     </p-message>
                   }
-                }
-              </div>
-
-              @if (fieldErrors()['zonePolygon'] || fieldErrors()['coordinates']; as geomErrors) {
-                @for (err of geomErrors; track err) {
-                  <p-message
-                    severity="error"
-                    variant="simple"
-                    size="small"
-                    class="mt-1 inline-block"
-                    role="alert"
-                  >
-                    {{ err | translate }}
-                  </p-message>
-                }
+                </div>
               }
             </div>
           }
@@ -634,10 +616,17 @@
     </main>
 
     <!-- Local Confirmation Dialog for Discard Changes -->
-    <p-confirmdialog />
+    <p-confirmdialog
+      appModalFocus
+      #zoneDiscardFocus="appModalFocus"
+      [pt]="zoneDiscardFocus.confirmPt()"
+    />
 
     <!-- Reconcile Server State Dialog (Handles API Loading & Lock Feedback) -->
     <p-confirmdialog
+      appModalFocus
+      #zoneReconcileFocus="appModalFocus"
+      [pt]="zoneReconcileFocus.confirmPt()"
       key="reconcile"
       [visible]="isReconcileConfirmOpen()"
       [modal]="true"
@@ -686,13 +675,18 @@
       </ng-template>
     </p-confirmdialog>
 
-    <!-- Delete Zone Confirmation Dialog -->
+    <!-- Handle Escape locally so PrimeNG cannot close the overlay before the delete guard runs. -->
     <p-confirmdialog
+      appModalFocus
+      #zoneDeleteFocus="appModalFocus"
+      [pt]="zoneDeleteFocus.confirmPt()"
       key="delete"
       [visible]="isDeleteConfirmOpen()"
       [modal]="true"
       [closable]="!isDeleting()"
-      [closeOnEscape]="!isDeleting()"
+      [closeOnEscape]="false"
+      appendTo="self"
+      (keydown.escape)="$event.stopPropagation(); $event.preventDefault(); closeDeleteConfirm()"
       styleClass="w-full max-w-lg"
       [header]="'Confirm Zone Deletion' | translate"
       (onHide)="closeDeleteConfirm()"
@@ -705,7 +699,7 @@
               {{ targetZoneToDelete()?.zoneName || ('Not available' | translate) }} </strong
             >?
           </p>
-          @if (deleteError(); as errorMsg) {
+          @if (showDeleteRecovery() && deleteError(); as errorMsg) {
             <div class="mt-3">
               <p-message severity="error" size="small" role="alert" class="w-full">
                 {{ errorMsg }}

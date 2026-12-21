@@ -1,21 +1,31 @@
+import { trackModalSubmitFocus } from '@core/notifications/modal-submit-focus';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { CreateOrchardOwnerResponse as CreateOrchardOwnerResponseDto } from '@api/models';
 import { TranslatePipe } from '@ngx-translate/core';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
-import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import {
+  FeatureError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
 import { passwordRuleStatus } from '@core/auth/utils/password-policy.util';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -37,6 +47,7 @@ import {
     AppFormLabelComponent,
     Button,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Password,
@@ -47,7 +58,14 @@ import {
 export class OwnerCreate implements HasUnsavedChanges {
   private readonly service = inject(OrchardOwnersService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly submitButton = viewChild<Button, ElementRef<HTMLElement>>('submitButton', {
+    read: ElementRef,
+  });
+  private submitAttempt = 0;
+  private draftRevision = 0;
   private discardResolve: ((accepted: boolean) => void) | null = null;
   private discardFocus: Element | null = null;
   protected readonly discardVisible = signal(false);
@@ -70,8 +88,28 @@ export class OwnerCreate implements HasUnsavedChanges {
     this.form.controls.initialPassword.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe((value) => this.passwordRules.set(passwordRuleStatus(value)));
+
+    let previous = this.form.getRawValue();
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (this.error() && !this.saving()) this.error.set(null);
+      const draft = this.form.getRawValue();
+      const failure = this.error();
+      const fields = { ...failure?.fields };
+      let changed = false;
+      for (const field of Object.keys(fields)) {
+        if (this.isOwnerField(field) && draft[field] !== previous[field]) {
+          delete fields[field];
+          changed = true;
+        }
+      }
+      if (
+        Object.entries(draft).some(
+          ([field, value]) => this.isOwnerField(field) && value !== previous[field],
+        )
+      ) {
+        this.draftRevision++;
+      }
+      previous = draft;
+      if (changed && failure) this.error.set({ ...failure, fields });
     });
   }
 
@@ -118,12 +156,23 @@ export class OwnerCreate implements HasUnsavedChanges {
   }
 
   /**
-   * Resolves the error key shown under a field, preferring server field errors.
+   * Resolves the error key shown under a field, preferring local validation.
    * @param field - Form control name.
    * @returns {string | null} English i18n key, or null when no error is visible.
    */
   protected fieldError(field: keyof ReturnType<typeof createOwnerForm>['controls']): string | null {
-    return this.error()?.fields?.[field] ?? ownerFieldError(this.form.controls[field], field);
+    return ownerFieldError(this.form.controls[field], field) ?? this.error()?.fields[field] ?? null;
+  }
+
+  /**
+   * Checks whether the path is the name of a rendered owner input.
+   * @param field - Exact field path.
+   * @returns Whether the path names an owner input.
+   */
+  private isOwnerField(
+    field: string,
+  ): field is keyof ReturnType<typeof createOwnerForm>['controls'] {
+    return Object.hasOwn(this.form.controls, field);
   }
 
   /**
@@ -144,17 +193,50 @@ export class OwnerCreate implements HasUnsavedChanges {
     this.form.markAllAsTouched();
     this.formTick.update((n) => n + 1);
     if (this.form.invalid) return;
+    const attempt = ++this.submitAttempt;
+    const revision = this.draftRevision;
+    const focus = this.embeddedModal()
+      ? trackModalSubmitFocus(this.submitButton()?.nativeElement, this.injector)
+      : undefined;
     this.saving.set(true);
     this.error.set(null);
+
+    /** @returns Whether the submitted draft is still current. */
+    const owns = (): boolean =>
+      !this.destroy.destroyed && attempt === this.submitAttempt && revision === this.draftRevision;
     try {
       const created = await this.service.create({ body: createOwnerPayload(this.form) });
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       this.form.reset();
       this.completed.emit(created);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.error.set(featureError(error, OWNER_FIELD_ERRORS));
+      if (!owns()) return;
+      const failure = featureError(error, OWNER_FIELD_ERRORS);
+      if (!failure) return;
+
+      const entries = Object.entries(failure.fields);
+      const mapped = entries.filter(
+        ([field]) => this.isOwnerField(field) && resolveValidationControl(this.form, field),
+      );
+      this.error.set({ ...failure, fields: Object.fromEntries(mapped) });
+      if (
+        failure.status === 409 ||
+        failure.hasUnmapped ||
+        mapped.length !== entries.length ||
+        mapped.length === 0
+      ) {
+        focus?.restore(() => owns() && this.embeddedModal() && !this.discardOpen());
+        this.modalToast.show({
+          key:
+            failure.status === 400 && mapped.length !== entries.length && !failure.hasUnmapped
+              ? 'Submitted data is invalid.'
+              : failure.key,
+          owns,
+        });
+      }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
+      focus?.finish();
     }
   }
 }

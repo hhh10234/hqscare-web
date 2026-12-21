@@ -1,3 +1,10 @@
+import { CloseCropSeasonResponse } from '@api/models/close-crop-season-response';
+import { cropSeasonsClose } from '@api/fn/crop-seasons/crop-seasons-close';
+import { CloseCropSeasonRequest } from '@api/models/close-crop-season-request';
+import { cropSeasonsCancel } from '@api/fn/crop-seasons/crop-seasons-cancel';
+import { CancelCropSeasonRequest } from '@api/models/cancel-crop-season-request';
+import { cropSeasonsUpdate } from '@api/fn/crop-seasons/crop-seasons-update';
+import { UpdateCropSeasonRequest } from '@api/models/update-crop-season-request';
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
@@ -11,6 +18,7 @@ import { cropSeasonsGetPublishedSeasonProductionSummary } from '@api/fn/crop-sea
 import { cropSeasonsGetSeasonProductionSummaryPreview } from '@api/fn/crop-seasons/crop-seasons-get-season-production-summary-preview';
 import { cropSeasonsGetSeasonalCarePlan } from '@api/fn/crop-seasons/crop-seasons-get-seasonal-care-plan';
 import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
+import { cropSeasonsRename } from '@api/fn/crop-seasons/crop-seasons-rename';
 import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review-stage';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
@@ -28,11 +36,14 @@ import { CropSeasonSummaryResponse as CropSeasonSummaryDto } from '@api/models/c
 import { PagedAdjustmentsResponse as PagedAdjustmentsDto } from '@api/models/paged-adjustments-response';
 import { ReviewStageRequest as ReviewStageRequestDto } from '@api/models/review-stage-request';
 import { ReviewStageResponse as ReviewStageResponseDto } from '@api/models/review-stage-response';
+import { RenameCropSeasonRequest } from '@api/models/rename-crop-season-request';
 import { SeasonProductionSummaryResponse as SeasonProductionSummaryDto } from '@api/models/season-production-summary-response';
 import { SeasonProductionSummaryPreviewResponse as SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-response';
 import { SeasonalCarePlanDetailResponse as SeasonalCarePlanDetailDto } from '@api/models/seasonal-care-plan-detail-response';
 import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-response';
 import { AuthService } from '@core/auth/auth.service';
+import { WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
@@ -139,6 +150,8 @@ export class CropSeasonService {
   private currentLifecycleToken = 0;
   private lifecycleByIdToken = 0;
   private detailToken = 0;
+  private readonly previewCount = signal(0);
+  readonly previewAvailable = computed(() => this.previewCount() < 3);
   private carePlanToken = 0;
   private adjustmentsToken = 0;
   private publishedSummaryToken = 0;
@@ -417,7 +430,7 @@ export class CropSeasonService {
     this._zoneFilter.set(normalizeId(filters.zoneId));
     this._varietyFilter.set(normalizeId(filters.varietyId));
     this._statusFilter.set(
-      filters.status === 'Active' || filters.status === 'Closed' ? filters.status : null,
+      filters.status === 'Active' || filters.status === 'Closed' || filters.status === 'Cancelled' ? filters.status : null,
     );
     this._pageIndex.set(page?.pageIndex ?? 0);
     if (page && isSupportedPageSize(page.pageSize)) this._pageSize.set(page.pageSize);
@@ -637,6 +650,25 @@ export class CropSeasonService {
   }
 
   /**
+   * Reads row permissions without advancing the foreground detail token.
+   * @param id - Visible season identifier.
+   * @param owns - Current page and session guard.
+   * @returns {Promise<CropSeasonDetailDto | null>} A current preview or no rights.
+   */
+  async previewActions(id: string, owns: () => boolean): Promise<CropSeasonDetailDto | null> {
+    if (!owns() || !this.previewAvailable()) return null;
+    this.previewCount.update(count => count + 1);
+    try {
+      const value = await this.api.invoke(cropSeasonsGetById, { id }, buildFeatureHttpContext(owns));
+      return owns() ? value : null;
+    } catch {
+      return null;
+    } finally {
+      this.previewCount.update(count => count - 1);
+    }
+  }
+
+  /**
    * Fetches full details and stages for a crop season (`GET /api/crop-seasons/{id}`).
    *
    * @param id - Crop season UUID.
@@ -670,6 +702,83 @@ export class CropSeasonService {
       }
       return { ok: false, error: parsed };
     }
+  }
+
+  /**
+   * Submits a versioned season update.
+   * @param id - Season identifier.
+   * @param body - Validated request from the displayed snapshot.
+   * @param owns - Whether the editor is still current.
+   * @returns {Promise<CropSeasonResult<void>>} Classified mutation outcome.
+   */
+  update(
+    id: string,
+    body: UpdateCropSeasonRequest,
+    owns: () => boolean,
+  ): Promise<CropSeasonResult<void>> {
+    return this.runMutation(
+      () => this.api.invoke(cropSeasonsUpdate, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Submits a versioned season cancel.
+   * @param id - Season identifier.
+   * @param body - Validated request from the displayed snapshot.
+   * @param owns - Whether the editor is still current.
+   * @returns {Promise<CropSeasonResult<void>>} Classified mutation outcome.
+   */
+  cancel(
+    id: string,
+    body: CancelCropSeasonRequest,
+    owns: () => boolean,
+  ): Promise<CropSeasonResult<void>> {
+    return this.runMutation(
+      () => this.api.invoke(cropSeasonsCancel, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Submits a versioned season close.
+   * @param id - Season identifier.
+   * @param body - Validated request from the displayed snapshot.
+   * @param owns - Whether the editor is still current.
+   * @returns {Promise<CropSeasonResult<CloseCropSeasonResponse>>} Classified mutation outcome.
+   */
+  close(
+    id: string,
+    body: CloseCropSeasonRequest,
+    owns: () => boolean,
+  ): Promise<CropSeasonResult<CloseCropSeasonResponse>> {
+    return this.runMutation(
+      () => this.api.invoke(cropSeasonsClose, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Renames an active crop season using the version captured when editing began.
+   *
+   * @param id - Crop season UUID.
+   * @param body - New display name and original row version.
+   * @param owns - Current route and session ownership predicate.
+   * @returns The completed mutation or a classified failure.
+   */
+  rename(
+    id: string,
+    body: RenameCropSeasonRequest,
+    owns: () => boolean,
+  ): Promise<CropSeasonResult<void>> {
+    return this.runMutation(
+      () => this.api.invoke(cropSeasonsRename, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
   }
 
   /**
@@ -981,6 +1090,9 @@ export class CropSeasonService {
       const parsed = parseCropSeasonError(err, errorOptions);
       if (parsed.kind === 'orchardNotFound') {
         this._orchardState.set('orchardNotFound');
+      }
+      if (err instanceof HandledHttpError || err instanceof WaiterTimeoutError) {
+        return { ok: false, error: parsed, handledGlobally: true };
       }
       return { ok: false, error: parsed };
     } finally {

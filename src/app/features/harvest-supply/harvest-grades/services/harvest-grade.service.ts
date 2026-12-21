@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
 import { harvestGradesCreate } from '@api/fn/harvest-grades/harvest-grades-create';
@@ -414,7 +415,15 @@ export class HarvestGradeService {
       if (!isDiscardedSession) {
         await this.applyMutationError(parsed, noticeGeneralErrors);
       }
-      return { ok: false, error: parsed };
+      return {
+        ok: false,
+        error: parsed,
+        ownsScope: () =>
+          this.authService.sessionEpoch() === epoch &&
+          this.context.orchardId() === orchardId &&
+          this._selectedVarietyId() === varietyId,
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
+      };
     } finally {
       if (epoch === this.authService.sessionEpoch()) {
         this.pendingMutations--;

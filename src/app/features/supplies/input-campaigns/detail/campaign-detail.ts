@@ -1,3 +1,5 @@
+import { CampaignFulfillment } from './fulfillment/campaign-fulfillment';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -8,13 +10,19 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { Textarea } from 'primeng/textarea';
+import { CampaignCreate } from '../components/campaign-create';
+import { InputProductsService } from '../services/input-products.service';
+import { CampaignFulfillmentService } from '../services/campaign-fulfillment.service';
 import {
   injectListRouteQuery,
   readListPageIndex,
@@ -33,12 +41,14 @@ import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Dialog } from 'primeng/dialog';
 import { MessageService } from 'primeng/api';
 import { take } from 'rxjs';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import {
   PageChangeEvent,
@@ -48,7 +58,7 @@ import { InputCampaignsService } from '../services/input-campaigns.service';
 import { InputDemandsService } from '../services/input-demands.service';
 import { CoordinationReferencesService } from '../services/coordination-references.service';
 import { CommandState, CoordinationFailure } from '../models/coordination-ui.model';
-import { coordinationFailure } from '../utils/coordination-error.util';
+import { coordinationFailure, modalCoordinationToastKey } from '../utils/coordination-error.util';
 import { canEditDemand, canPublishCampaign } from '../utils/coordination-state.util';
 import { CoordinationDocuments } from '../components/coordination-documents/coordination-documents';
 import {
@@ -65,6 +75,11 @@ import { CampaignDemandEditor } from '../components/campaign-demand-editor/campa
 @Component({
   selector: 'app-campaign-detail',
   imports: [
+    CampaignFulfillment,
+    CampaignCreate,
+    ReactiveFormsModule,
+    Textarea,
+    Tooltip,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
@@ -76,6 +91,7 @@ import { CampaignDemandEditor } from '../components/campaign-demand-editor/campa
     ButtonDirective,
     Message,
     Dialog,
+    ModalFocus,
     Tag,
     AppPaginationComponent,
     CampaignDemandEditor,
@@ -91,6 +107,8 @@ export class CampaignDetail {
   private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   protected readonly language = inject(LanguageService);
   private readonly messages = inject(MessageService, { optional: true });
   private readonly translate = inject(TranslateService);
@@ -104,6 +122,14 @@ export class CampaignDetail {
   private discardResolve: ((value: boolean) => void) | null = null;
   private readonly listRoute = injectListRouteQuery();
   private readonly editor = viewChild(CampaignDemandEditor);
+  private readonly fulfillment = viewChild(CampaignFulfillment);
+  protected readonly showDeliveries = signal(false);
+  /** Checks the mounted campaign and current role.
+   * @returns {boolean} Whether fulfillment requests can still update this view.
+   */
+  protected readonly ownsFulfillment = (): boolean =>
+    this.owns() && !this.loading() && !this.loadFailed() && this.campaign()?.id === this.id() &&
+    (this.isCooperative || (this.isOwner && !!this.orchard()));
   protected readonly sessionValid = computed(
     () =>
       this.auth.sessionState() === 'authenticated' &&
@@ -119,7 +145,9 @@ export class CampaignDetail {
    * @returns {readonly AppTableColumn<CampaignItemDto>[]} The owner-only columns.
    */
   protected demandColumns(name: string): readonly AppTableColumn<CampaignItemDto>[] {
-    return this.isOwner ? [{ kind: 'custom', key: 'demand', name }] : [];
+    return this.isOwner && this.campaign()?.effectiveStatus !== 'Cancelled'
+      ? [{ kind: 'custom', key: 'demand', name }]
+      : [];
   }
 
   protected readonly registry = ROUTE_LINKS;
@@ -165,7 +193,7 @@ export class CampaignDetail {
   protected readonly canPublish = computed(() => {
     const campaign = this.campaign();
     return (
-      this.isCooperative &&
+      this.isCooperative && !this.preparing() && !this.pending() && !this.draft() && !this.loadFailed() &&
       !!campaign &&
       !!this.itemMetadata() &&
       canPublishCampaign(campaign, this.itemMetadata()?.totalCount ?? 0) &&
@@ -194,6 +222,168 @@ export class CampaignDetail {
   /** @returns {boolean} Whether the cooperative still owns this purchased campaign's document panel. */
   protected readonly ownsDocuments = (): boolean =>
     this.owns() && this.isCooperative && this.campaign()?.effectiveStatus === 'Purchased';
+
+  private readonly router = inject(Router);
+  private readonly products = inject(InputProductsService);
+  private readonly pages = inject(CampaignFulfillmentService);
+  private readonly draftEditor = viewChild(CampaignCreate);
+  protected readonly draft = signal<ReturnType<CampaignCreate['draft']>>(null);
+  protected readonly pending = signal<'delete' | 'close' | 'cancel' | null>(null);
+  protected readonly preparing = signal(false);
+  protected readonly reason = new FormControl('', { nonNullable: true });
+  private readonly reasonInput = viewChild<ElementRef<HTMLTextAreaElement>>('reasonInput');
+  protected readonly labels = {
+    delete: 'Delete draft round',
+    close: 'Close registration early',
+    cancel: 'Cancel purchase round',
+  };
+  protected readonly consequences = {
+    delete: 'This deletes the draft and all its materials.',
+    close: 'Orchards will no longer be able to register or change demand.',
+    cancel: 'The round will be cancelled and cannot proceed to purchase.',
+  };
+  protected readonly available = computed(() =>
+    this.owns() && this.isCooperative && !this.loading() && !this.loadFailed() &&
+    !this.preparing() && !this.pending() && !this.draft() && !this.publishSnapshot() &&
+    (this.state() === 'idle' || this.state() === 'synchronized'));
+
+  /**
+   * Checks both persisted and date-adjusted status before offering or sending a command.
+   * @param action - Requested operation.
+   * @param round - Current server snapshot.
+   * @returns {boolean} Whether the cooperative may proceed.
+   */
+  protected allowed(action: 'edit' | 'delete' | 'close' | 'cancel', round: CampaignDetailDto): boolean {
+    if (!this.owns() || !this.isCooperative || round.id !== this.id() || !round.version) return false;
+    const { storedStatus, effectiveStatus } = round;
+    if (action === 'edit' || action === 'delete')
+      return storedStatus === 'Draft' && effectiveStatus === 'Draft';
+    if (action === 'close') return storedStatus === 'Open' && effectiveStatus === 'Open';
+    return (storedStatus === 'Open' || storedStatus === 'RegistrationClosed') &&
+      (effectiveStatus === 'Open' || effectiveStatus === 'RegistrationClosed');
+  }
+
+  /** @returns {Promise<void>} Resolves when the full draft and reference catalogs are ready. */
+  protected async editDraft(): Promise<void> {
+    const round = this.campaign(), generation = this.generation;
+    if (!round || !this.available() || !this.allowed('edit', round)) return;
+    /** @returns {boolean} Whether this draft still belongs to the mounted round. */
+    const owns = () => this.owns() && generation === this.generation && this.campaign() === round;
+    this.preparing.set(true);
+    this.failure.set(null);
+    try {
+      const [source, products, units] = await Promise.all([
+        this.campaigns.draftSource(round.id, owns),
+        this.pages.collect(
+          (page) => this.products.list({ PageNumber: page, PageSize: 25 }, owns),
+          owns,
+        ),
+        this.pages.collect(
+          (page) => this.references.units({ PageNumber: page, PageSize: 25 }, owns, true),
+          owns,
+        ),
+      ]);
+      if (owns()) this.draft.set({ ...source, products, units });
+    } catch (error) {
+      if (owns()) {
+        this.failure.set(coordinationFailure(error));
+        this.loadFailed.set(true);
+      }
+    } finally {
+      if (owns()) this.preparing.set(false);
+    }
+  }
+
+  /** @returns {Promise<void>} Resolves after preserving or discarding the current draft. */
+  protected async closeDraft(): Promise<void> {
+    const editor = this.draftEditor();
+    if (!editor || editor.saving()) return;
+    if (editor.hasUnsavedChanges() && !(await editor.confirmDiscardChanges())) return;
+    if (this.owns() && editor === this.draftEditor() && !editor.saving()) {
+      this.draft.set(null);
+      await this.load();
+    }
+  }
+
+  /** Refreshes detail and material pages after a successful edit or transition. */
+  protected refreshRound(): void {
+    this.draft.set(null);
+    this.pending.set(null);
+    this.itemMetadata.set(null);
+    this.state.set('saved-awaiting-refresh');
+    void this.load();
+  }
+
+  /**
+   * Opens confirmation for the displayed round.
+   * @param action - Operation to review.
+   */
+  protected reviewChange(action: 'delete' | 'close' | 'cancel'): void {
+    const round = this.campaign();
+    if (!round || !this.available() || !this.allowed(action, round)) return;
+    this.reason.reset();
+    this.pending.set(action);
+  }
+
+  /** @returns {Promise<void>} Resolves after one guarded command and the resulting navigation or refresh. */
+  protected async confirmChange(): Promise<void> {
+    const action = this.pending(), round = this.campaign(), generation = this.generation;
+    if (!action || !round || !this.allowed(action, round) || this.state() === 'saving' ||
+        this.loadFailed() || this.loading()) return;
+    const reason = this.reason.value.trim();
+    if (action !== 'delete' && !reason) {
+      this.reason.markAsTouched();
+      this.reason.setErrors({ message: 'This field is required.' });
+      this.reasonInput()?.nativeElement.focus();
+      return;
+    }
+    /** @returns {boolean} Whether this response still belongs to the reviewed round. */
+    const owns = () => this.owns() && generation === this.generation && this.campaign() === round;
+    this.state.set('saving');
+    this.failure.set(null);
+    try {
+      const latest = await this.campaigns.detail(round.id, owns);
+      if (!owns()) return;
+      if (!this.allowed(action, latest) || latest.version !== round.version ||
+          latest.effectiveStatus !== round.effectiveStatus) {
+        this.pending.set(null);
+        this.state.set('idle');
+        this.modalToast.show({ key: 'Reload the round before trying again.', owns });
+        this.loadFailed.set(true);
+        return;
+      }
+      await this.campaigns.transition(action, round, reason, owns);
+      if (!owns()) return;
+      if (action === 'delete') {
+        this.pending.set(null);
+        this.state.set('idle');
+        this.campaign.set(null);
+        await this.router.navigate([this.registry.inputCampaigns.router], {
+          queryParams: this.backQuery, replaceUrl: true,
+        });
+      } else {
+        if (action === 'close') this.campaign.set(null);
+        this.refreshRound();
+      }
+    } catch (error) {
+      if (!owns()) return;
+      this.state.set('idle');
+      const failure = coordinationFailure(error);
+      if (!failure) return;
+      const field = action !== 'delete' && failure.status === 400 && failure.fields['reason'];
+      if (field) {
+        this.reason.markAsTouched();
+        this.reason.setErrors({ message: field });
+        this.reasonInput()?.nativeElement.focus();
+      }
+      const key = modalCoordinationToastKey(error, failure, field ? ['reason'] : []);
+      if (key) this.modalToast.show({ key, owns });
+      if (failure.status !== 400) {
+        this.pending.set(null);
+        this.loadFailed.set(true);
+      }
+    }
+  }
 
   constructor() {
     /**
@@ -241,6 +431,9 @@ export class CampaignDetail {
       ++this.itemsGeneration;
       ++this.mineGeneration;
       ++this.ownerGeneration;
+      this.draft.set(null);
+      this.pending.set(null);
+      this.preparing.set(false);
       this.selectedItem.set(null);
       this.publishSnapshot.set(null);
       this.latestPublish.set(null);
@@ -252,6 +445,7 @@ export class CampaignDetail {
       this.itemMetadata.set(null);
       this.mineMetadata.set(null);
       this.id.set(params.get('id') ?? '');
+      this.showDeliveries.set(false);
       void this.load();
     });
   }
@@ -286,14 +480,18 @@ export class CampaignDetail {
   hasUnsavedChanges(): boolean {
     return (
       this.owns() &&
-      (!!this.editor()?.hasUnsavedChanges() ||
+      (!!this.draftEditor()?.hasUnsavedChanges() ||
+        !!this.fulfillment()?.editing() || !!this.editor()?.hasUnsavedChanges() ||
         this.state() === 'saving' ||
         this.state() === 'outcome-unknown')
     );
   }
   /** @returns {Promise<boolean>} Resolves after the navigation discard decision. */
   confirmDiscardChanges(): Promise<boolean> {
-    if (this.state() === 'saving' || this.editor()?.isSaving()) return Promise.resolve(false);
+    const draft = this.draftEditor();
+    if (draft?.hasUnsavedChanges()) return draft.confirmDiscardChanges();
+    if (this.state() === 'saving' || this.editor()?.isSaving() || this.fulfillment()?.saving())
+      return Promise.resolve(false);
     this.discardVisible.set(true);
     return new Promise((resolve) => {
       this.discardResolve?.(false);
@@ -442,7 +640,9 @@ export class CampaignDetail {
   }
   /** @returns {Promise<void>} Resolves after obtaining the publication snapshot shown for confirmation. */
   protected async preparePublish(): Promise<void> {
-    if (!this.owns() || !this.canPublish() || this.loading()) return;
+    if (!this.available() || !this.canPublish()) return;
+    this.state.set('idle');
+    this.notificationAttempt++;
     await this.load();
     if (this.owns() && this.canPublish() && !this.failure() && !this.itemsFailure())
       this.publishSnapshot.set(this.campaign());
@@ -454,11 +654,13 @@ export class CampaignDetail {
   /** @returns {Promise<void>} Resolves after one publication attempt, with no automatic write retry. */
   protected async publish(): Promise<void> {
     const snapshot = this.publishSnapshot();
-    if (!this.owns() || !this.canPublish() || !snapshot) return;
+    if (!this.owns() || !this.canPublish() || !snapshot || !snapshot.version ||
+        snapshot.id !== this.id() || snapshot.version !== this.campaign()?.version) return;
     const id = this.id(),
       generation = this.generation;
     /** @returns {boolean} Whether this request still owns its mounted record and session. */
     const owns = () => this.owns() && this.id() === id && this.generation === generation;
+    const notificationAttempt = ++this.notificationAttempt;
     this.state.set('saving');
     this.failure.set(null);
     try {
@@ -470,7 +672,18 @@ export class CampaignDetail {
     } catch (error: unknown) {
       if (owns()) {
         const failure = coordinationFailure(error);
-        this.failure.set(failure);
+        if (failure && !failure.uncertain) {
+          const key = modalCoordinationToastKey(error, failure, []);
+          this.failure.set({ ...failure, modalPresented: true });
+          if (key)
+            this.modalToast.show({
+              key,
+              traceId: failure.traceId,
+              owns: () => owns() && notificationAttempt === this.notificationAttempt,
+            });
+        } else {
+          this.failure.set(failure);
+        }
         this.state.set(
           failure?.conflict ? 'conflict' : failure?.uncertain ? 'outcome-unknown' : 'idle',
         );
@@ -503,6 +716,7 @@ export class CampaignDetail {
     this.latestPublish.set(null);
     this.state.set('idle');
     this.failure.set(null);
+    void this.loadItems();
   }
   /**
    * Opens an editor that independently refreshes exact demand and campaign context.

@@ -1,0 +1,480 @@
+<article
+  class="app-paginated-region flex min-w-0 flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
+>
+  @let locked = busy() || saving() || blocked();
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 class="font-semibold">{{ title() | translate }}</h2>
+    @if (cooperative() && !editing() && !ticket()) {
+      <div class="flex flex-wrap gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="locked"
+          [label]="(supplier() ? 'Orchard handovers' : 'Supplier deliveries') | translate"
+          (onClick)="history(!supplier())"
+        />
+        <p-button
+          [disabled]="locked"
+          [label]="(supplier() ? 'Record supplier delivery' : 'Create handover') | translate"
+          (onClick)="begin()"
+        />
+      </div>
+    }
+  </div>
+  @if (issue()) {
+    <p-message severity="error">{{ issue() | translate }}</p-message>
+  }
+  @if (blocked()) {
+    <p-button
+      [label]="'Reload current round and history' | translate"
+      [disabled]="saving()"
+      (onClick)="refresh.emit(supplier())"
+    />
+  } @else if (busy()) {
+    <p aria-live="polite">{{ 'Loading current state…' | translate }}</p>
+  } @else {
+    @if (ticket()) {
+      <div class="break-words">
+        @if (handover(); as h) {
+          <strong
+            >{{ h.handoverCode }} ·
+            {{
+              h.handoverDate + 'T00:00:00+07:00'
+                | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+            }}</strong
+          >
+          <p>
+            {{ h.orchardName }} ·
+            {{ (h.status === 'Confirmed' ? 'Confirmed' : 'Waiting for confirmation') | translate }}
+          </p>
+          @if (h.confirmedAt) {
+            <p>
+              {{ 'Confirmed at' | translate }} ·
+              {{ h.confirmedAt | date: 'dd/MM/yyyy HH:mm' : '+0700' : language.currentLang() }}
+            </p>
+          }
+          <p>{{ h.notes }}</p>
+        }
+        @if (delivery(); as d) {
+          <strong
+            >{{ d.deliveryReference }} ·
+            {{
+              d.deliveryDate + 'T00:00:00+07:00'
+                | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+            }}</strong
+          >
+          <p>{{ d.note }}</p>
+        }
+      </div>
+    }
+    @if (editing()) {
+      @if (reviewed().length) {
+        <h3 class="font-semibold">
+          {{ 'Review all selected lines before saving.' | translate }} · {{ reviewed().length }}
+        </h3>
+      }
+      @if (cooperative()) {
+        <div class="grid gap-4 md:grid-cols-2">
+          @if (!supplier()) {
+            <div class="flex min-w-0 flex-col gap-1">
+              <label [attr.for]="'ful-target'">{{ 'Receiving orchard' | translate }}</label>
+              <p-select
+                [inputId]="'ful-target'"
+                [options]="orchards()"
+                optionLabel="orchardName"
+                optionValue="targetOrchardId"
+                [placeholder]="'Receiving orchard' | translate"
+                (onChange)="choose($event.value)"
+                [formControl]="target"
+                [invalid]="target.invalid"
+                [attr.aria-invalid]="target.invalid"
+                [attr.aria-describedby]="target.invalid ? 'ful-target' + '-error' : null"
+                [readonly]="reviewed().length > 0"
+                appendTo="body"
+              />
+              @if (target.errors?.['message']; as message) {
+                <p-message
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  [id]="'ful-target' + '-error'"
+                  >{{ message | translate }}</p-message
+                >
+              }
+            </div>
+          }
+          <div class="flex min-w-0 flex-col gap-1">
+            <label [attr.for]="'ful-code'">{{
+              (supplier() ? 'Supplier delivery reference' : 'Handover code') | translate
+            }}</label>
+            <input
+              pInputText
+              [id]="'ful-code'"
+              [maxLength]="supplier() ? 100 : 50"
+              [formControl]="code"
+              [invalid]="code.invalid"
+              [attr.aria-invalid]="code.invalid"
+              [attr.aria-describedby]="code.invalid ? 'ful-code' + '-error' : null"
+              [readonly]="reviewed().length > 0"
+            />
+            @if (code.errors?.['message']; as message) {
+              <p-message
+                severity="error"
+                variant="simple"
+                size="small"
+                [id]="'ful-code' + '-error'"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex min-w-0 flex-col gap-1">
+            <label [attr.for]="'ful-date'">{{
+              (supplier() ? 'Delivery date' : 'Handover date') | translate
+            }}</label>
+            <input
+              pInputText
+              [id]="'ful-date'"
+              type="date"
+              [formControl]="date"
+              [invalid]="date.invalid"
+              [attr.aria-invalid]="date.invalid"
+              [attr.aria-describedby]="date.invalid ? 'ful-date' + '-error' : null"
+              [readonly]="reviewed().length > 0"
+            />
+            @if (date.errors?.['message']; as message) {
+              <p-message
+                severity="error"
+                variant="simple"
+                size="small"
+                [id]="'ful-date' + '-error'"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex min-w-0 flex-col gap-1">
+            <label [attr.for]="'ful-notes'">{{ 'Notes' | translate }}</label>
+            <input
+              pInputText
+              [id]="'ful-notes'"
+              [maxLength]="supplier() ? 1000 : 500"
+              [formControl]="notes"
+              [invalid]="notes.invalid"
+              [attr.aria-invalid]="notes.invalid"
+              [attr.aria-describedby]="notes.invalid ? 'ful-notes' + '-error' : null"
+              [readonly]="reviewed().length > 0"
+            />
+            @if (notes.errors?.['message']; as message) {
+              <p-message
+                severity="error"
+                variant="simple"
+                size="small"
+                [id]="'ful-notes' + '-error'"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+        </div>
+        <p class="text-muted-color">
+          {{ 'Leave unselected quantities blank. Selections are kept across pages.' | translate }}
+        </p>
+      }
+      <app-table
+        [data]="visibleRows()"
+        rowKey="id"
+        [rowOffset]="offset()"
+        [ariaLabel]="title() | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [columns]="[
+          { kind: 'custom', key: 'material', name: ('Input product' | translate) },
+          { kind: 'custom', key: 'quantity', name: ('Quantity' | translate) },
+          { kind: 'custom', key: 'detail', name: ('Receipt details' | translate) },
+        ]"
+      >
+        <ng-template appTableCell="material" [appTableCellType]="visibleRows()" let-row>
+          <strong>{{ row.item.productName }}</strong> · {{ row.item.unitName }}
+          @if (cooperative()) {
+            @if (balances().get(row.id); as b) {
+              <p>
+                {{ 'Purchased quantity' | translate }} ·
+                {{ b.purchasedQuantity | number: '1.0-4' : language.currentLang() }}
+              </p>
+              <p>
+                {{ 'Received from supplier' | translate }} ·
+                {{ b.supplierReceivedTotal | number: '1.0-4' : language.currentLang() }}
+              </p>
+              <p>
+                {{ 'Remaining supplier stock' | translate }} ·
+                {{ b.remainingSupplierStock | number: '1.0-4' : language.currentLang() }}
+              </p>
+            }
+            @if (!supplier()) {
+              <p>
+                {{ 'Allocated quantity' | translate }} ·
+                {{ row.limit | number: '1.0-4' : language.currentLang() }}
+              </p>
+              <p>
+                {{ 'Handed over' | translate }} ·
+                {{ handed(row.id) | number: '1.0-4' : language.currentLang() }}
+              </p>
+            }
+          } @else {
+            <p>
+              {{ 'Handed over' | translate }} ·
+              {{ row.limit | number: '1.0-4' : language.currentLang() }}
+            </p>
+            @if (row.item.conversionFactorAtPublication; as factor) {
+              @if (row.stock[0]?.stockUnitName; as stockUnit) {
+                <p>
+                  {{
+                    factorPattern
+                      | translate
+                        : {
+                            package: row.item.unitName,
+                            factor: (factor | number: '1.0-4' : language.currentLang()),
+                            unit: stockUnit,
+                          }
+                  }}
+                </p>
+              } @else {
+                <p>
+                  {{ 'Stock units per purchase unit' | translate }} ·
+                  {{ factor | number: '1.0-4' : language.currentLang() }}
+                </p>
+              }
+            }
+          }
+        </ng-template>
+        <ng-template appTableCell="quantity" [appTableCellType]="visibleRows()" let-row>
+          <div class="flex min-w-0 flex-col gap-1">
+            <label [attr.for]="'ful-quantity-' + row.id">{{
+              (cooperative() && !supplier() ? 'Handover quantity' : 'Received quantity') | translate
+            }}</label>
+            <input
+              pInputText
+              [id]="'ful-quantity-' + row.id"
+              inputmode="decimal"
+              [formControl]="row.quantity"
+              [invalid]="row.quantity.invalid"
+              [attr.aria-invalid]="row.quantity.invalid"
+              [attr.aria-describedby]="
+                row.quantity.invalid ? 'ful-quantity-' + row.id + '-error' : null
+              "
+              [readonly]="reviewed().length > 0"
+            />
+            @if (row.quantity.errors?.['message']; as message) {
+              <p-message
+                severity="error"
+                variant="simple"
+                size="small"
+                [id]="'ful-quantity-' + row.id + '-error'"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+        </ng-template>
+        <ng-template appTableCell="detail" [appTableCellType]="visibleRows()" let-row>
+          <div class="grid gap-2">
+            @if (!cooperative()) {
+              <div class="flex min-w-0 flex-col gap-1">
+                <label [attr.for]="'ful-inventory-' + row.id">{{
+                  'Orchard stock item' | translate
+                }}</label>
+                <p-select
+                  [inputId]="'ful-inventory-' + row.id"
+                  [options]="row.stock"
+                  optionLabel="itemName"
+                  optionValue="id"
+                  [placeholder]="'Orchard stock item' | translate"
+                  [formControl]="row.inventory"
+                  [invalid]="row.inventory.invalid"
+                  [attr.aria-invalid]="row.inventory.invalid"
+                  [attr.aria-describedby]="
+                    row.inventory.invalid ? 'ful-inventory-' + row.id + '-error' : null
+                  "
+                  [readonly]="reviewed().length > 0"
+                  appendTo="body"
+                />
+                @if (row.inventory.errors?.['message']; as message) {
+                  <p-message
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    [id]="'ful-inventory-' + row.id + '-error'"
+                    >{{ message | translate }}</p-message
+                  >
+                }
+              </div>
+            }
+            @if (supplier() || !cooperative()) {
+              <div class="flex min-w-0 flex-col gap-1">
+                <label [attr.for]="'ful-note-' + row.id">{{
+                  (supplier() ? 'Delivery line note' : 'Discrepancy reason') | translate
+                }}</label>
+                <input
+                  pInputText
+                  [id]="'ful-note-' + row.id"
+                  [maxLength]="supplier() ? 1000 : 500"
+                  [formControl]="row.note"
+                  [invalid]="row.note.invalid"
+                  [attr.aria-invalid]="row.note.invalid"
+                  [attr.aria-describedby]="
+                    row.note.invalid ? 'ful-note-' + row.id + '-error' : null
+                  "
+                  [readonly]="reviewed().length > 0"
+                />
+                @if (row.note.errors?.['message']; as message) {
+                  <p-message
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    [id]="'ful-note-' + row.id + '-error'"
+                    >{{ message | translate }}</p-message
+                  >
+                }
+              </div>
+            } @else {
+              {{ row.item.unitName }}
+            }
+          </div>
+        </ng-template>
+      </app-table>
+      @if (reviewed().length && excess()) {
+        <p-message severity="warn">{{
+          'Cumulative receipts exceed the purchase. Check the line notes.' | translate
+        }}</p-message>
+        <p-button
+          severity="warn"
+          [disabled]="approved() || saving()"
+          [label]="'Accept excess delivery' | translate"
+          (onClick)="approved.set(true)"
+        />
+      }
+    } @else if (ticket()) {
+      <app-table
+        [data]="visibleLines()"
+        rowKey="id"
+        [rowOffset]="offset()"
+        [ariaLabel]="title() | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [columns]="[
+          { kind: 'custom', key: 'product', name: ('Input product' | translate) },
+          { kind: 'custom', key: 'amount', name: ('Quantity' | translate) },
+          { kind: 'custom', key: 'note', name: ('Notes' | translate) },
+        ]"
+      >
+        <ng-template appTableCell="product" [appTableCellType]="visibleLines()" let-row>
+          {{ row.productName }} · {{ row.unitName }}
+        </ng-template>
+        <ng-template appTableCell="amount" [appTableCellType]="visibleLines()" let-row>
+          @if (row.handed !== null) {
+            <p>
+              {{ 'Handed over' | translate }} ·
+              {{ row.handed | number: '1.0-4' : language.currentLang() }}
+            </p>
+          }
+          @if (row.receivedQuantity !== null) {
+            <p>
+              {{ 'Received quantity' | translate }} ·
+              {{ row.receivedQuantity | number: '1.0-4' : language.currentLang() }}
+            </p>
+          }
+        </ng-template>
+        <ng-template appTableCell="note" [appTableCellType]="visibleLines()" let-row>
+          {{ row.remark }}
+        </ng-template>
+      </app-table>
+    } @else {
+      <app-table
+        [data]="records()"
+        rowKey="id"
+        [rowOffset]="offset()"
+        [ariaLabel]="title() | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [columns]="[
+          { kind: 'custom', key: 'code', name: ('Document reference' | translate) },
+          { kind: 'custom', key: 'state', name: ('Receipt details' | translate) },
+          { kind: 'custom', key: 'open', name: ('Actions' | translate) },
+        ]"
+      >
+        <ng-template appTableCell="code" [appTableCellType]="records()" let-row>
+          <strong>{{ row.code }}</strong>
+          <p>
+            {{
+              row.date + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+            }}
+          </p>
+        </ng-template>
+        <ng-template appTableCell="state" [appTableCellType]="records()" let-row>
+          @if (row.handover; as h) {
+            <p>
+              {{ h.orchardName }} ·
+              {{
+                (h.status === 'Confirmed' ? 'Confirmed' : 'Waiting for confirmation') | translate
+              }}
+            </p>
+            @if (h.confirmedAt) {
+              <p>
+                {{ 'Confirmed at' | translate }} ·
+                {{ h.confirmedAt | date: 'dd/MM/yyyy HH:mm' : '+0700' : language.currentLang() }}
+              </p>
+            }
+          }
+          {{ 'Material lines' | translate }} · {{ row.ticket.lineCount }}
+        </ng-template>
+        <ng-template appTableCell="open" [appTableCellType]="records()" let-row>
+          <p-button
+            icon="pi pi-eye"
+            severity="secondary"
+            variant="outlined"
+            [rounded]="true"
+            [ariaLabel]="'View details' | translate"
+            [pTooltip]="'View details' | translate"
+            tooltipPosition="top"
+            appendTo="body"
+            (onClick)="open(row.ticket)"
+          />
+        </ng-template>
+      </app-table>
+    }
+    @if (count()) {
+      <app-pagination
+        class="app-pagination-footer"
+        [listName]="title() | translate"
+        [totalRecords]="count()"
+        [pageSize]="size()"
+        [pageIndex]="offset() / size()"
+        (pageChange)="page($event)"
+      />
+    }
+    <div class="flex flex-wrap justify-end gap-3">
+      @if (editing() || ticket()) {
+        <p-button
+          severity="secondary"
+          [disabled]="saving()"
+          [label]="'Back to history' | translate"
+          (onClick)="history(supplier())"
+        />
+      }
+      @if (editing()) {
+        @if (reviewed().length) {
+          <p-button
+            severity="secondary"
+            [disabled]="saving()"
+            [label]="'Edit' | translate"
+            (onClick)="revise()"
+          />
+          <p-button
+            [loading]="saving()"
+            [disabled]="saving() || (excess() && !approved())"
+            [label]="(cooperative() ? 'Save' : 'Confirm receipt') | translate"
+            (onClick)="save()"
+          />
+        } @else {
+          <p-button [label]="'Review quantities' | translate" (onClick)="review()" />
+        }
+      } @else if (canConfirm()) {
+        <p-button [label]="'Enter received quantities' | translate" (onClick)="begin()" />
+      }
+    </div>
+  }
+</article>

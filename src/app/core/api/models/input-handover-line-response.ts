@@ -3,13 +3,16 @@
 
 export interface InputHandoverLineResponse {
   campaignItemId: string;
+  conversionFactorAtPublication?: (number | null);
   discrepancyReason: (string | null);
   handoverQuantity: number;
   id: string;
+  inputProductId?: string;
   inventoryItemId: (string | null);
   productName: string;
   receivedQuantity: (number | null);
   stockQuantity: (number | null);
+  stockUnitIdAtPublication?: (string | null);
   stockUnitPrice: (number | null);
   unitId: string;
   unitName: string;

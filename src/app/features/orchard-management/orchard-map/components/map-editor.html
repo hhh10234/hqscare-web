@@ -1043,6 +1043,9 @@
 <!-- Base Map Privacy Notice Dialog -->
 <p-dialog
   [visible]="showTilePrivacyNotice()"
+  [appModalFocus]="showTilePrivacyNotice()"
+  [focusOnShow]="false"
+  [appModalFocusRestore]="false"
   (visibleChange)="onTilePrivacyVisibleChange($event)"
   [modal]="true"
   [draggable]="false"

@@ -33,12 +33,14 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import {
   INSPECTION_FINDING_DATE_BOUNDS,
   INSPECTION_FINDING_SKELETON_ROWS,
@@ -75,10 +77,12 @@ const DEFAULT_FILTERS: InspectionFilterState = {
 @Component({
   selector: 'app-inspection-list',
   imports: [
+    Tooltip,
     AppFilterComponent,
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     SkeletonModule,
     TagModule,
@@ -108,7 +112,6 @@ export class InspectionList implements OnInit, HasUnsavedChanges {
 
   /** Template-safe i18n keys containing interpolation placeholders. */
   protected readonly headerWithNameKey = 'Field inspections — {{name}}';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly inspectionRowKey = (row: InspectionSummaryDto): string =>
     row.id ?? `${row.inspectionDate ?? ''}-${row.targetDisplayName ?? ''}`;
 
@@ -122,6 +125,7 @@ export class InspectionList implements OnInit, HasUnsavedChanges {
   readonly findingModalPrefill = signal<Readonly<Record<string, string>> | null>(null);
   private readonly createComp = viewChild(InspectionCreate);
   private readonly findingComp = viewChild(FindingCreate);
+  protected readonly inspectionDetail = viewChild(InspectionDetail);
 
   protected readonly filterInitialValues = signal({ ...DEFAULT_FILTERS });
   protected readonly filterFields = computed<readonly FilterField[]>(() => [
@@ -329,7 +333,7 @@ export class InspectionList implements OnInit, HasUnsavedChanges {
    * @returns Whether router deactivation needs to be checked.
    */
   hasUnsavedChanges(): boolean {
-    return [this.findingComp(), this.createComp()].some((child) => child?.hasUnsavedChanges());
+    return [this.findingComp(), this.createComp(), this.inspectionDetail()].some((child) => child?.hasUnsavedChanges());
   }
 
   /**
@@ -338,7 +342,7 @@ export class InspectionList implements OnInit, HasUnsavedChanges {
    */
   confirmDiscardChanges(): Promise<boolean> {
     return (
-      [this.findingComp(), this.createComp()]
+      [this.findingComp(), this.createComp(), this.inspectionDetail()]
         .find((child) => child?.hasUnsavedChanges())
         ?.confirmDiscardChanges() ?? Promise.resolve(true)
     );

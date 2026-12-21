@@ -1,5 +1,9 @@
 <p-dialog
   [(visible)]="visible"
+  [closable]="!receipt() && !saving()"
+  [closeOnEscape]="!receipt() && !saving()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
@@ -48,11 +52,6 @@
         @if (service.error()?.formError; as formErr) {
           <span class="text-sm text-muted-color">{{ formErr | translate }}</span>
         }
-        @if (service.error()?.traceId; as traceId) {
-          <span class="text-xs text-muted-color">{{
-            traceIdKey | translate: { traceId: traceId }
-          }}</span>
-        }
         <div class="pt-2">
           <p-button type="button" [label]="'Try again' | translate" (onClick)="retry()" />
         </div>
@@ -80,6 +79,36 @@
 
         <ng-template appTableCell="type" [appTableCellType]="service.rows()" let-row="row">
           <p-tag [severity]="typeSeverity[row.type]" [value]="typeLabels[row.type] | translate" />
+          @if (row.type === 'ReceiptCorrection') {
+            @if (service.movement(row.id)?.sourceReferenceId; as original) {
+              <div class="min-w-0">
+                <app-table-text [value]="('Receipt ID' | translate) + ' · ' + original" />
+              </div>
+            }
+          } @else if (row.type === 'Receipt') {
+            <div class="flex min-w-0 items-center gap-1">
+              <app-table-text [value]="('Receipt ID' | translate) + ' · ' + row.id" />
+              @if (canCorrect(row)) {
+                <p-button
+                  type="button"
+                  icon="pi pi-pencil"
+                  variant="outlined"
+                  [rounded]="true"
+                  [ariaLabel]="'Correct package price' | translate"
+                  #priceAction
+                  [pTooltip]="hoveredAction() === priceAction ? ('Correct package price' | translate) : ''"
+                  (pointerenter)="hoveredAction.set($event.pointerType === 'mouse' ? priceAction : null)"
+                  (pointerleave)="hoveredAction.set(null)"
+                  (touchstart)="hoveredAction.set(null)"
+                  styleClass="min-h-13 min-w-13"
+                  tooltipPosition="top"
+                  appendTo="body"
+                  [disabled]="saving()"
+                  (onClick)="beginCorrection(row)"
+                />
+              }
+            </div>
+          }
         </ng-template>
 
         <ng-template appTableCell="change" [appTableCellType]="service.rows()" let-row="row">
@@ -157,4 +186,58 @@
       }
     }
   </div>
+</p-dialog>
+
+<p-dialog
+  [visible]="!!receipt()" [appModalFocus]="!!receipt()" [focusOnShow]="false"
+  [header]="'Correct package price' | translate" appendTo="body" styleClass="w-full max-w-lg"
+  [modal]="true" [draggable]="false" [resizable]="false" [closable]="!saving()"
+  [closeOnEscape]="!saving()" (visibleChange)="!$event && cancelCorrection()"
+>
+  @if (receipt(); as target) {
+    <form [formGroup]="correction" class="app-dialog-shell" (ngSubmit)="submitCorrection()">
+      <div class="app-dialog-body flex flex-col gap-3">
+        <p class="wrap-anywhere">{{ target.item.itemName }} · {{ target.row.movementDate | date: 'dd/MM/yyyy HH:mm' }}
+          <br />{{ 'Receipt ID' | translate }} · {{ target.row.id }}</p>
+        <p>{{ 'Original package price' | translate }} ·
+          {{ amountPattern | translate: { amount: (originalPrice(target.row) | number: '1.0-4' : 'vi') } }}</p>
+        @let price = correction.controls.packagePrice;
+        @let priceError = price.errors?.['server'] || (price.hasError('unchanged') ? 'Enter a different package price.' : controlError(price));
+        <div class="flex flex-col gap-1">
+          <label for="correct-price">{{ 'New package price' | translate }} *</label>
+          <input pInputText id="correct-price" inputmode="decimal" formControlName="packagePrice"
+            [readonly]="saving() || stale()" [invalid]="!!priceError" [attr.aria-invalid]="!!priceError"
+            [attr.aria-describedby]="priceError ? 'correct-price-error' : null" />
+          @if (priceError) {
+            <p-message id="correct-price-error" severity="error" variant="simple" size="small">{{ priceError | translate }}</p-message>
+          }
+        </div>
+        @let reason = correction.controls.reason;
+        @let reasonError = reason.errors?.['server'] || controlError(reason);
+        <div class="flex flex-col gap-1">
+          <label for="correct-price-reason">{{ 'Correction reason' | translate }} *</label>
+          <select id="correct-price-reason" formControlName="reason" class="rounded-md border border-surface bg-surface-0 p-3 text-color dark:bg-surface-900"
+            [attr.disabled]="saving() || stale() ? '' : null" [attr.aria-invalid]="!!reasonError"
+            [attr.aria-describedby]="reasonError ? 'correct-reason-error' : null">
+            <option value="">{{ 'Choose a reason' | translate }}</option>
+            @for (option of reasons; track option) {
+              <option [value]="option">{{ reasonLabels[option] | translate }}</option>
+            }
+          </select>
+          @if (reasonError) {
+            <p-message id="correct-reason-error" severity="error" variant="simple" size="small">{{ reasonError | translate }}</p-message>
+          }
+        </div>
+        <p>{{ 'This changes the receipt cost only. Stock quantities stay the same.' | translate }}</p>
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        <p-button type="button" severity="secondary" [disabled]="saving()" (onClick)="cancelCorrection()"
+          [label]="(stale() ? 'Reload' : 'Cancel') | translate" />
+        @if (!stale()) {
+          <p-button type="submit" [loading]="saving()" [disabled]="saving() || !canCorrect(target.row)"
+            [label]="'Confirm change' | translate" />
+        }
+      </div>
+    </form>
+  }
 </p-dialog>

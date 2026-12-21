@@ -1,5 +1,7 @@
 <p-dialog
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   (visibleChange)="onVisibleChange($event)"
   [modal]="true"
   [draggable]="false"
@@ -77,8 +79,16 @@
               <p-tag [severity]="statusInfo.severity" [value]="statusInfo.labelKey | translate" />
             </ng-template>
             <ng-template appTableCell="actions" [appTableCellType]="conf.openTasks" let-task>
-              <a pButton outlined icon="pi pi-eye" [routerLink]="[careTasksBaseRoute, task.id]">
-                {{ 'View details' | translate }}
+              <a
+                pButton
+                outlined
+                [routerLink]="[careTasksBaseRoute, task.id]"
+                [attr.aria-label]="'View details' | translate"
+                [pTooltip]="'View details' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
+              >
+                <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
               </a>
             </ng-template>
           </app-table>

@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  WritableSignal,
   computed,
   inject,
   signal,
@@ -14,7 +15,12 @@ import { UserProfileResponse as UserProfileDto } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { getRoleDisplayKey } from '@core/auth/utils/role-label.util';
 import { passwordRuleStatus } from '@core/auth/utils/password-policy.util';
-import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import {
+  FeatureError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ProfileService } from '@core/profile/profile.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { trimmedField } from '@shared/utils/trimmed-field.util';
@@ -59,6 +65,8 @@ export class Profile {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private readonly revisions = new WeakMap<AbstractControl, number>();
   private sequence = 0;
   protected readonly verificationCode = new FormControl('', {
     nonNullable: true,
@@ -104,17 +112,97 @@ export class Profile {
     this.verificationCode.events
       .pipe(takeUntilDestroyed())
       .subscribe(() => this.formTick.update((n) => n + 1));
-    this.personal.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
-      if (!this.personalError()?.conflict) this.personalError.set(null);
-      this.personalNotice.set('');
+    this.trackDraft(this.personal, this.personalError);
+    this.trackDraft(this.password, this.passwordError);
+    this.trackDraft(this.email, this.emailError);
+    this.verificationCode.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.revisions.set(
+        this.verificationCode,
+        (this.revisions.get(this.verificationCode) ?? 0) + 1,
+      );
+      this.verificationError.set(null);
     });
-    this.password.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
-      this.passwordError.set(null);
-    });
+    this.personal.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.personalNotice.set(''));
     this.password.controls.newPassword.valueChanges
       .pipe(takeUntilDestroyed())
       .subscribe((value) => this.passwordRules.set(passwordRuleStatus(value)));
     void this.load();
+  }
+
+  /**
+   * Removes a field's server error as soon as that field changes.
+   * @param form - Profile form to observe.
+   * @param errors - Error state for the form.
+   */
+  private trackDraft(
+    form: typeof this.personal | typeof this.password | typeof this.email,
+    errors: WritableSignal<FeatureError | null>,
+  ): void {
+    for (const [field, control] of Object.entries(form.controls)) {
+      control.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+        this.revisions.set(form, (this.revisions.get(form) ?? 0) + 1);
+        errors.update((failure) => {
+          if (!failure || failure.conflict) return failure;
+          const fields = { ...failure.fields };
+          delete fields[field];
+          return Object.keys(fields).length ? { ...failure, fields } : null;
+        });
+      });
+    }
+  }
+
+  /**
+   * Captures the draft, record and session owning this request.
+   * @param control - Form or standalone control submitted by the action.
+   * @returns Whether the request still belongs to the active draft.
+   */
+  private captureDraft(control: AbstractControl): () => boolean {
+    const revision = this.revisions.get(control);
+    const record = this.profile();
+    const emailStep = this.emailStep();
+    const epoch = this.auth.sessionEpoch?.();
+    return () =>
+      !this.destroy.destroyed &&
+      this.revisions.get(control) === revision &&
+      this.profile() === record &&
+      (control !== this.email || this.emailStep() === emailStep) &&
+      this.auth.sessionEpoch?.() === epoch;
+  }
+
+  /**
+   * Routes actionable errors to visible controls and one toast for the remainder.
+   * @param error - Rejection of the current action.
+   * @param owns - Whether the action still owns the form.
+   * @param editable - Checks that a path belongs to an editable, rendered field.
+   * @param keepConflict - Preserves personal conflict state for the reload action.
+   * @returns Failure state needed for inline validation or conflict recovery.
+   */
+  private presentFailure(
+    error: unknown,
+    owns: () => boolean,
+    editable: (path: string) => boolean,
+    keepConflict = false,
+  ): FeatureError | null {
+    if (!owns()) return null;
+    const failure = featureError(error, PROFILE_FIELD_ERRORS);
+    if (!failure) return null;
+    if (failure.status === 409 || failure.conflict) {
+      this.modalToast.show({ key: failure.key, owns });
+      return keepConflict && failure.conflict ? { ...failure, fields: {} } : null;
+    }
+    if (failure.status !== 400 && Object.keys(failure.fields).length === 0) return failure;
+    const fields = Object.fromEntries(
+      Object.entries(failure.fields).filter(([path]) => editable(path)),
+    );
+    if (
+      failure.hasUnmapped ||
+      Object.keys(fields).length === 0 ||
+      Object.keys(fields).length !== Object.keys(failure.fields).length
+    )
+      this.modalToast.show({ key: failure.key, owns });
+    return Object.keys(fields).length ? { ...failure, fields } : null;
   }
 
   /**
@@ -173,7 +261,7 @@ export class Profile {
     const control = group.get(field);
     if (!control) return null;
     const local = profileFieldError(control, field);
-    if (server?.fields?.[field]) return server.fields[field];
+    if (local) return local;
     if (
       !local &&
       form === 'password' &&
@@ -182,7 +270,7 @@ export class Profile {
       (control.touched || control.dirty)
     )
       return 'Passwords do not match.';
-    return local;
+    return server?.fields[field] ?? null;
   }
 
   /**
@@ -201,6 +289,7 @@ export class Profile {
     }
     this.savingPersonal.set(true);
     this.personalError.set(null);
+    const owns = this.captureDraft(this.personal);
     try {
       await this.service.update({ body: personalPayload(this.personal, current.rowVersion) });
       if (this.destroy.destroyed) return;
@@ -208,8 +297,15 @@ export class Profile {
       this.sharedProfile.reload();
       this.personalNotice.set('Your profile has been updated.');
     } catch (error: unknown) {
-      if (!this.destroy.destroyed)
-        this.personalError.set(featureError(error, PROFILE_FIELD_ERRORS));
+      if (owns())
+        this.personalError.set(
+          this.presentFailure(
+            error,
+            owns,
+            (path) => !!resolveValidationControl(this.personal, path),
+            true,
+          ),
+        );
     } finally {
       if (!this.destroy.destroyed) this.savingPersonal.set(false);
     }
@@ -235,6 +331,7 @@ export class Profile {
     const raw = this.password.getRawValue();
     this.savingPassword.set(true);
     this.passwordError.set(null);
+    const owns = this.captureDraft(this.password);
     try {
       await this.service.changePassword({
         body: { currentPassword: raw.currentPassword, newPassword: raw.newPassword },
@@ -244,8 +341,14 @@ export class Profile {
       this.passwordChanged.set(true);
       this.auth.setMustChangePassword?.(false);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed)
-        this.passwordError.set(featureError(error, PROFILE_FIELD_ERRORS));
+      if (owns())
+        this.passwordError.set(
+          this.presentFailure(
+            error,
+            owns,
+            (path) => !!resolveValidationControl(this.password, path),
+          ),
+        );
     } finally {
       if (!this.destroy.destroyed) this.savingPassword.set(false);
     }
@@ -269,11 +372,12 @@ export class Profile {
     if (!current || this.verifying() || this.mustChangePassword()) return;
     this.verifying.set(true);
     this.verificationError.set(null);
+    const owns = this.captureDraft(this.verificationCode);
     try {
       await this.service.requestVerification(current.rowVersion);
       if (!this.destroy.destroyed) this.verificationRequested.set(true);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.verificationError.set(featureError(error));
+      if (owns()) this.verificationError.set(this.presentFailure(error, owns, () => false));
     } finally {
       if (!this.destroy.destroyed) this.verifying.set(false);
     }
@@ -283,7 +387,11 @@ export class Profile {
    * @returns {string | null} Error translation key when touched/dirty and invalid.
    */
   protected verificationCodeError(): string | null {
-    return profileFieldError(this.verificationCode, 'code');
+    return (
+      profileFieldError(this.verificationCode, 'code') ??
+      this.verificationError()?.fields['code'] ??
+      null
+    );
   }
 
   /**
@@ -298,6 +406,7 @@ export class Profile {
       return;
     this.verifying.set(true);
     this.verificationError.set(null);
+    const owns = this.captureDraft(this.verificationCode);
     try {
       await this.service.confirmVerification(this.verificationCode.value, current.rowVersion);
       if (this.destroy.destroyed) return;
@@ -306,7 +415,14 @@ export class Profile {
       await this.load();
       this.sharedProfile.reload();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.verificationError.set(featureError(error));
+      if (owns())
+        this.verificationError.set(
+          this.presentFailure(
+            error,
+            owns,
+            (path) => path === 'code' && this.verificationCode.enabled,
+          ),
+        );
     } finally {
       if (!this.destroy.destroyed) this.verifying.set(false);
     }
@@ -353,6 +469,7 @@ export class Profile {
     if (control.invalid) return;
     this.savingEmail.set(true);
     this.emailError.set(null);
+    const owns = this.captureDraft(this.email);
     try {
       await this.service.requestEmailChange({
         body: { email: control.value.trim().toLowerCase(), rowVersion: current.rowVersion },
@@ -361,7 +478,14 @@ export class Profile {
       this.email.controls.code.reset('');
       this.emailStep.set('confirm');
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.emailError.set(featureError(error, PROFILE_FIELD_ERRORS));
+      if (owns())
+        this.emailError.set(
+          this.presentFailure(
+            error,
+            owns,
+            (path) => path === 'email' && !!resolveValidationControl(this.email, path),
+          ),
+        );
     } finally {
       if (!this.destroy.destroyed) this.savingEmail.set(false);
     }
@@ -380,6 +504,7 @@ export class Profile {
     const raw = this.email.getRawValue();
     this.savingEmail.set(true);
     this.emailError.set(null);
+    const owns = this.captureDraft(this.email);
     try {
       await this.service.confirmEmailChange({
         body: {
@@ -395,7 +520,10 @@ export class Profile {
       this.sharedProfile.reload();
       this.emailNotice.set('Your recovery email has been changed.');
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.emailError.set(featureError(error, PROFILE_FIELD_ERRORS));
+      if (owns())
+        this.emailError.set(
+          this.presentFailure(error, owns, (path) => !!resolveValidationControl(this.email, path)),
+        );
     } finally {
       if (!this.destroy.destroyed) this.savingEmail.set(false);
     }

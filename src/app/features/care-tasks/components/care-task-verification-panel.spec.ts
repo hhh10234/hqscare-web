@@ -12,7 +12,7 @@ import {
 } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { CareTaskResult } from '@core/care-tasks/models/care-task.model';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Subject } from 'rxjs';
 import { CareTaskService } from '../services/care-task.service';
 import { parseCareTaskError } from '../utils/care-task-error.util';
 import { CareTaskVerificationPanel } from './care-task-verification-panel';
@@ -237,6 +237,72 @@ describe('CareTaskVerificationPanel', () => {
     expect(revokeSpy).toHaveBeenCalledWith('blob:verif-2');
   });
 
+  describe('pending completion photos', () => {
+    let response: Subject<CareTaskResult<Blob>>;
+    let pending: Promise<CareTaskResult<Blob>>;
+    let task: CareTaskDetailDto;
+    let host: HTMLElement;
+
+    beforeEach(async () => {
+      await mountPanel(makeCompletedTask({ currentCompletion: null }));
+      host = fixture.nativeElement;
+      response = new Subject<CareTaskResult<Blob>>();
+      pending = firstValueFrom(response);
+      getPhotoBlobSpy.mockReturnValueOnce(pending);
+      task = makeCompletedTask();
+      fixture.componentRef.setInput('detail', task);
+      await fixture.whenStable();
+      expect(getPhotoBlobSpy).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('p-skeleton')).not.toBeNull();
+    });
+
+    it.each(['InProgress', 'Verified'] as const)(
+      'renders the original download after the same task becomes %s',
+      async (status) => {
+        const current = task.currentCompletion;
+        if (!current) throw new Error('Missing completion fixture');
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:retained');
+        const rework = status === 'InProgress';
+        fixture.componentRef.setInput('detail', {
+          ...task,
+          status,
+          rowVersion: 'rv-next',
+          currentCompletion: rework ? null : current,
+          completionHistory: rework ? [current] : [],
+        } satisfies CareTaskDetailDto);
+        await fixture.whenStable();
+        expect(getPhotoBlobSpy).toHaveBeenCalledTimes(1);
+
+        response.next({ ok: true, value: new Blob() });
+        await pending;
+        await fixture.whenStable();
+        expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:retained');
+        expect(host.querySelector('p-skeleton')).toBeNull();
+      },
+    );
+
+    it.each(['remove', 'switch', 'destroy'])('ignores a late response after %s', async (action) => {
+      const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:replacement');
+      if (action === 'destroy') {
+        fixture.destroy();
+      } else {
+        if (action === 'remove') {
+          fixture.componentRef.setInput('detail', { ...task, currentCompletion: null });
+          await fixture.whenStable();
+        }
+        const replacement = action === 'remove' ? task : { ...task, id: TASK_ID_2 };
+        fixture.componentRef.setInput('detail', replacement);
+        await fixture.whenStable();
+        expect(getPhotoBlobSpy).toHaveBeenCalledTimes(2);
+        expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:replacement');
+      }
+
+      response.next({ ok: true, value: new Blob() });
+      await pending;
+      expect(create).toHaveBeenCalledTimes(action === 'destroy' ? 0 : 1);
+    });
+  });
+
   it('validates mandatory rework reason and submits rework payload cleanly', async () => {
     await mountPanel(makeCompletedTask());
     const mutated: string[] = [];
@@ -322,7 +388,7 @@ describe('CareTaskVerificationPanel', () => {
       } else {
         expect(dateError).toBeNull();
       }
-      expect(view.textContent?.split(traceId)).toHaveLength(2);
+      expect(view.outerHTML).not.toContain(traceId);
       expect(view.textContent).not.toContain('Reload latest task');
       expect(view.querySelector('#care-task-verify-date')).not.toBeNull();
       expect(comp.verifyForm.controls.actualVerifiedDate.value).toEqual(chosenDate);
@@ -331,6 +397,112 @@ describe('CareTaskVerificationPanel', () => {
       expect(reload).not.toHaveBeenCalled();
     },
   );
+
+  describe('actual verification date edits', () => {
+    let input: HTMLInputElement;
+    let host: HTMLElement;
+
+    beforeEach(async () => {
+      vi.setSystemTime(new Date('2026-12-20T17:01:00Z'));
+      await mountPanel(
+        makeCompletedTask({ resources: [], currentCompletion: null, completionHistory: [] }),
+      );
+      fixture.componentInstance.openVerifyPanel();
+      await fixture.whenStable();
+      host = fixture.nativeElement;
+      const field = host.querySelector('#care-task-verify-date');
+      if (!(field instanceof HTMLInputElement)) throw new Error('Missing verification date input');
+      input = field;
+      expect(input.value).toBe('');
+      expect(host.querySelector('#care-task-verify-date-error')).toBeNull();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(['paste', 'typing'])('keeps Vietnam today after %s and blur', async (mode) => {
+      const text = '21/12/2026';
+      if (mode === 'typing') {
+        for (const key of text) {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+          input.value += key;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      } else {
+        input.value = text;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(input.value).toBe(text);
+      expect(host.querySelector('#care-task-verify-date-error')).toBeNull();
+      await fixture.componentInstance.submitVerify();
+      expect(verifyTaskSpy).toHaveBeenCalledWith(
+        TASK_ID,
+        expect.objectContaining({ actualVerifiedDate: '2026-12-21', rowVersion: 'rv-comp-1' }),
+        [],
+        expect.any(Function),
+      );
+    });
+
+    it('submits a replacement date once Vietnam reaches midnight', async () => {
+      const comp = fixture.componentInstance;
+      const control = comp.verifyForm.controls.actualVerifiedDate;
+      control.setValue(new Date(2026, 11, 21));
+      input.value = '22/12/2026';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await comp.submitVerify();
+      expect(verifyTaskSpy).not.toHaveBeenCalled();
+      expect(control.hasError('futureDate')).toBe(true);
+
+      vi.setSystemTime(new Date('2026-12-21T17:00:00Z'));
+      await comp.submitVerify();
+      expect(verifyTaskSpy).toHaveBeenCalledWith(
+        TASK_ID,
+        expect.objectContaining({ actualVerifiedDate: '2026-12-22' }),
+        [],
+        expect.any(Function),
+      );
+    });
+
+    it.each([
+      ['31/02/2026', 'Enter a valid date in dd/mm/yyyy format.'],
+      ['1/12/2026', 'Enter a valid date in dd/mm/yyyy format.'],
+      ['31/12/1999', 'Enter a valid date in dd/mm/yyyy format.'],
+      ['22/12/2026', 'Actual verified date cannot be in the future.'],
+      ['', 'Actual verified date is required.'],
+    ])('rejects replacement "%s" without reusing the selected date', async (text, message) => {
+      const comp = fixture.componentInstance;
+      comp.verifyForm.controls.actualVerifiedDate.setValue(new Date(2026, 11, 21));
+      await fixture.whenStable();
+      expect(input.value).toBe('21/12/2026');
+      expect(comp.verifyForm.valid).toBe(true);
+
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(input.value).toBe(text);
+      expect(input.getAttribute('aria-describedby')).toBe('care-task-verify-date-error');
+      expect(host.querySelector('#care-task-verify-date-error')?.textContent).toContain(message);
+      await comp.submitVerify();
+      expect(verifyTaskSpy).not.toHaveBeenCalled();
+
+      comp.verifyForm.controls.actualVerifiedDate.setValue(new Date(2000, 0, 1));
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(input.value).toBe('01/01/2000');
+      expect(host.querySelector('#care-task-verify-date-error')).toBeNull();
+      await comp.submitVerify();
+      expect(verifyTaskSpy).toHaveBeenCalledWith(
+        TASK_ID,
+        expect.objectContaining({ actualVerifiedDate: '2000-01-01' }),
+        [],
+        expect.any(Function),
+      );
+    });
+  });
 
   it('blocks tool quantity mismatch and future Vietnam verified dates while prefilling suggested labor cost cleanly', async () => {
     await mountPanel(makeCompletedTask());

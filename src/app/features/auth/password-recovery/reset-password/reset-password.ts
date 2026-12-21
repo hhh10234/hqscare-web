@@ -1,3 +1,5 @@
+import { featureError } from '@core/http/utils/form-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   AfterRenderRef,
   afterNextRender,
@@ -130,6 +132,8 @@ export class ResetPassword implements OnInit {
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService, { optional: true });
   private readonly languageService = inject(LanguageService, { optional: true });
+  private readonly actionToast = inject(ModalActionToastService);
+  private validationRevision = 0;
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
@@ -145,7 +149,7 @@ export class ResetPassword implements OnInit {
   private readonly rawCodeError = signal<ValidationErrorItem | null>(null);
   private readonly rawNewPasswordError = signal<ValidationErrorItem | null>(null);
   private readonly rawFormError = signal<ProblemDetails | string | null>(null);
-  private readonly formErrorKind = signal<'400' | '401' | 'generic' | null>(null);
+  protected readonly formErrorKind = signal<'400' | '401' | 'generic' | null>(null);
   protected readonly infoNotice = signal<string | null>(null);
   protected readonly formStatusTrigger = signal(0);
 
@@ -252,10 +256,7 @@ export class ResetPassword implements OnInit {
       if (kind === '401') {
         return 'Reset code is invalid or has expired.';
       }
-      const traceId = isProblemDetails(raw) ? raw.traceId : undefined;
-      return traceId
-        ? `An error occurred. Please try again. (Trace ID: ${traceId})`
-        : 'An error occurred. Please try again.';
+      return 'An error occurred. Please try again.';
     }
     if (kind === '401') {
       return (
@@ -450,6 +451,9 @@ export class ResetPassword implements OnInit {
   });
 
   constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.validationRevision++;
+    });
     this.destroyRef.onDestroy(() => {
       this.isDestroyed = true;
       this.pendingFocusRenderRef?.destroy();
@@ -724,6 +728,7 @@ export class ResetPassword implements OnInit {
 
     this.rawFormError.set(null);
     this.formErrorKind.set(null);
+    const revision = ++this.validationRevision;
     const result = await this.passwordRecoveryService.requestPasswordReset(currentEmail, leaseId);
 
     if (result.status === 'stale') {
@@ -741,7 +746,7 @@ export class ResetPassword implements OnInit {
       return;
     }
 
-    this.handleError(result.error, 'resend');
+    this.handleError(result.error, 'resend', leaseId, revision);
   }
 
   /**
@@ -776,6 +781,7 @@ export class ResetPassword implements OnInit {
 
     this.isConfirmSubmitting = true;
     try {
+      const revision = ++this.validationRevision;
       const result = await this.passwordRecoveryService.confirmPasswordReset(command, leaseId);
 
       if (result.status === 'stale') {
@@ -788,7 +794,7 @@ export class ResetPassword implements OnInit {
         return;
       }
 
-      this.handleError(result.error, 'confirm');
+      this.handleError(result.error, 'confirm', leaseId, revision);
     } finally {
       this.isConfirmSubmitting = false;
     }
@@ -798,81 +804,65 @@ export class ResetPassword implements OnInit {
    * Processes errors returned from confirmation or resend operations.
    *
    * @param error - The error thrown by HTTP client or interceptor.
-   * @param operation - The operation originating the error ('confirm' | 'resend').
+   * @param operation - The operation originating the error.
+   * @param leaseId - Lease that owns presentation of the result.
+   * @param revision - Draft revision captured at submission.
    */
-  private handleError(error: unknown, operation: 'confirm' | 'resend'): void {
-    if (error instanceof ValidationErrors) {
-      const codeErr = error.validationErrors.find((e) => e.field?.toLowerCase() === 'code');
-      if (codeErr) {
-        this.rawCodeError.set(codeErr);
-        this.form.controls.code.setErrors({ ...this.form.controls.code.errors, server: true });
-        this.form.controls.code.markAsTouched();
-      }
-
-      const passErr = error.validationErrors.find((e) => e.field?.toLowerCase() === 'newpassword');
-      if (passErr) {
-        this.rawNewPasswordError.set(passErr);
-        this.form.controls.newPassword.setErrors({
-          ...this.form.controls.newPassword.errors,
-          server: true,
-        });
-        this.form.controls.newPassword.markAsTouched();
-      }
-
-      const otherErr = error.validationErrors.find(
-        (e) => e.field?.toLowerCase() !== 'code' && e.field?.toLowerCase() !== 'newpassword',
+  private handleError(
+    error: unknown,
+    operation: 'confirm' | 'resend',
+    leaseId: string,
+    revision: number,
+  ): void {
+    if (error instanceof ValidationErrors || (isProblemDetails(error) && error.status === 400)) {
+      const owns = () =>
+        !this.destroyRef.destroyed &&
+        this.validationRevision === revision &&
+        this.passwordRecoveryService.hasValidLease(leaseId);
+      if (!owns()) return;
+      const problem: ProblemDetails =
+        error instanceof ValidationErrors
+          ? {
+              status: 400,
+              validationErrors: error.validationErrors,
+              errors: error.errors,
+              traceId: error.traceId,
+              errorCode: error.errorCode,
+              detail: error.detail,
+            }
+          : error;
+      const mapped = new Set<string>();
+      const { code, newPassword } = this.form.controls;
+      const codeErr = problem.validationErrors?.find(
+        (item) => item.field?.toLowerCase() === 'code',
       );
-      if (otherErr || (!codeErr && !passErr)) {
-        this.rawFormError.set({
-          status: 400,
-          title: 'Bad Request',
-          validationErrors: otherErr ? [otherErr] : error.validationErrors,
-          traceId: error.traceId,
-          errorCode: error.errorCode,
-          detail: error.detail,
-        });
+      if (codeErr && code.enabled) {
+        this.rawCodeError.set(codeErr);
+        code.setErrors({ ...code.errors, server: true });
+        code.markAsTouched();
+        mapped.add(codeErr.field ?? '');
+      }
+      const passwordErr = problem.validationErrors?.find(
+        (item) => item.field?.toLowerCase() === 'newpassword',
+      );
+      if (passwordErr && newPassword.enabled) {
+        this.rawNewPasswordError.set(passwordErr);
+        newPassword.setErrors({ ...newPassword.errors, server: true });
+        newPassword.markAsTouched();
+        mapped.add(passwordErr.field ?? '');
+      }
+      const unmapped =
+        problem.validationErrors?.filter((item) => !mapped.has(item.field ?? '')) ?? [];
+      const fallback = featureError(problem);
+      if (unmapped.length || mapped.size === 0 || fallback?.hasUnmapped) {
+        this.rawFormError.set({ ...problem, validationErrors: unmapped });
         this.formErrorKind.set('400');
+        const key = featureError({
+          ...problem,
+          validationErrors: unmapped.map((item) => ({ ...item, field: '' })),
+        })?.key;
+        this.actionToast.show({ key: key ?? 'Submitted data is invalid.', owns });
       }
-      this.formStatusTrigger.update((n) => n + 1);
-      return;
-    }
-
-    if (isProblemDetails(error) && error.status === 400) {
-      if (Array.isArray(error.validationErrors) && error.validationErrors.length > 0) {
-        const codeErr = error.validationErrors.find((e) => e.field?.toLowerCase() === 'code');
-        if (codeErr) {
-          this.rawCodeError.set(codeErr);
-          this.form.controls.code.setErrors({ ...this.form.controls.code.errors, server: true });
-          this.form.controls.code.markAsTouched();
-        }
-
-        const passErr = error.validationErrors.find(
-          (e) => e.field?.toLowerCase() === 'newpassword',
-        );
-        if (passErr) {
-          this.rawNewPasswordError.set(passErr);
-          this.form.controls.newPassword.setErrors({
-            ...this.form.controls.newPassword.errors,
-            server: true,
-          });
-          this.form.controls.newPassword.markAsTouched();
-        }
-
-        const otherErr = error.validationErrors.find(
-          (e) => e.field?.toLowerCase() !== 'code' && e.field?.toLowerCase() !== 'newpassword',
-        );
-        if (otherErr) {
-          this.rawFormError.set(error);
-          this.formErrorKind.set('400');
-        } else if (!codeErr && !passErr) {
-          this.rawFormError.set(error);
-          this.formErrorKind.set('400');
-        }
-        this.formStatusTrigger.update((n) => n + 1);
-        return;
-      }
-      this.rawFormError.set(error);
-      this.formErrorKind.set('400');
       this.formStatusTrigger.update((n) => n + 1);
       return;
     }

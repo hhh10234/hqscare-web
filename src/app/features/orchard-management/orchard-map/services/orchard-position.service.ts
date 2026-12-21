@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom, map } from 'rxjs';
@@ -71,7 +72,7 @@ export interface OrchardPositionFailure {
  */
 export type OrchardPositionResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: OrchardPositionFailure };
+  | { readonly ok: false; readonly error: OrchardPositionFailure; readonly globallyHandled?: true };
 
 const POSITION_BUSINESS_CONFLICT_CODES = new Set<string>([
   API_ERROR_CODES.PlantPosition_AppendRequiresExistingPositions,
@@ -492,15 +493,19 @@ export class OrchardPositionService {
     request: ConfigurePlantPositionsRequest,
     owns: () => boolean = () => true,
   ): Promise<OrchardPositionResult<ConfigurePlantPositionsResponse>> {
-    return this.execute(orchardId, owns, () =>
-      firstValueFrom(
-        plantPositionsConfigurePositions(
-          this.http,
-          this.api.rootUrl,
-          { orchardId, zoneId, rowId, body: request },
-          this.buildOwnershipContext(owns),
-        ).pipe(map((response) => response.body)),
-      ),
+    return this.execute(
+      orchardId,
+      owns,
+      () =>
+        firstValueFrom(
+          plantPositionsConfigurePositions(
+            this.http,
+            this.api.rootUrl,
+            { orchardId, zoneId, rowId, body: request },
+            this.buildOwnershipContext(owns),
+          ).pipe(map((response) => response.body)),
+        ),
+      true,
     );
   }
 
@@ -523,15 +528,19 @@ export class OrchardPositionService {
     request: CorrectPlantPositionCoordinatesRequest,
     owns: () => boolean = () => true,
   ): Promise<OrchardPositionResult<PlantPositionResponse>> {
-    return this.execute(orchardId, owns, () =>
-      firstValueFrom(
-        plantPositionsCorrectPositionCoordinates(
-          this.http,
-          this.api.rootUrl,
-          { orchardId, zoneId, rowId, positionId, body: request },
-          this.buildOwnershipContext(owns),
-        ).pipe(map((response) => response.body)),
-      ),
+    return this.execute(
+      orchardId,
+      owns,
+      () =>
+        firstValueFrom(
+          plantPositionsCorrectPositionCoordinates(
+            this.http,
+            this.api.rootUrl,
+            { orchardId, zoneId, rowId, positionId, body: request },
+            this.buildOwnershipContext(owns),
+          ).pipe(map((response) => response.body)),
+        ),
+      true,
     );
   }
 
@@ -556,15 +565,19 @@ export class OrchardPositionService {
     rowVersion: string,
     owns: () => boolean = () => true,
   ): Promise<OrchardPositionResult<DeletePlantPositionResponseDto>> {
-    return this.execute(orchardId, owns, () =>
-      firstValueFrom(
-        plantPositionsDeletePosition(
-          this.http,
-          this.api.rootUrl,
-          { orchardId, zoneId, rowId, positionId, rowVersion },
-          this.buildOwnershipContext(owns),
-        ).pipe(map((response) => response.body)),
-      ),
+    return this.execute(
+      orchardId,
+      owns,
+      () =>
+        firstValueFrom(
+          plantPositionsDeletePosition(
+            this.http,
+            this.api.rootUrl,
+            { orchardId, zoneId, rowId, positionId, rowVersion },
+            this.buildOwnershipContext(owns),
+          ).pipe(map((response) => response.body)),
+        ),
+      true,
     );
   }
 
@@ -585,15 +598,19 @@ export class OrchardPositionService {
     rowVersion: string,
     owns: () => boolean = () => true,
   ): Promise<OrchardPositionResult<ClearRowPositionsResponseDto>> {
-    return this.execute(orchardId, owns, () =>
-      firstValueFrom(
-        plantPositionsClearRowPositions(
-          this.http,
-          this.api.rootUrl,
-          { orchardId, zoneId, rowId, rowVersion },
-          this.buildOwnershipContext(owns),
-        ).pipe(map((response) => response.body)),
-      ),
+    return this.execute(
+      orchardId,
+      owns,
+      () =>
+        firstValueFrom(
+          plantPositionsClearRowPositions(
+            this.http,
+            this.api.rootUrl,
+            { orchardId, zoneId, rowId, rowVersion },
+            this.buildOwnershipContext(owns),
+          ).pipe(map((response) => response.body)),
+        ),
+      true,
     );
   }
 
@@ -613,12 +630,14 @@ export class OrchardPositionService {
    * @param {string} orchardId - Expected orchard identifier for the call.
    * @param {() => boolean} owns - Caller ownership predicate.
    * @param {() => Promise<T>} operation - Asynchronous HTTP promise factory.
+   * @param mutation - Whether the result carries mutation presentation ownership.
    * @returns {Promise<OrchardPositionResult<T>>} Result wrapper with discarded/parsed error safety.
    */
   private async execute<T>(
     orchardId: string,
     owns: () => boolean,
     operation: () => Promise<T>,
+    mutation = false,
   ): Promise<OrchardPositionResult<T>> {
     const startEpoch = this.authService.sessionEpoch();
     const startContextOrchardId = this.orchardContext.orchardId();
@@ -645,7 +664,10 @@ export class OrchardPositionService {
       ) {
         return { ok: false, error: buildDiscardedFailure() };
       }
-      return { ok: false, error: parsePositionError(err) };
+      const error = parsePositionError(err);
+      return mutation && err instanceof HandledHttpError
+        ? { ok: false, error, globallyHandled: true }
+        : { ok: false, error };
     }
   }
 }

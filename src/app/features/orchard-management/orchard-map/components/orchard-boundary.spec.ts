@@ -223,9 +223,7 @@ describe('OrchardBoundaryComponent', () => {
     expect(component.contextService.isError()).toBe(true);
     const errorBanner = fixture.nativeElement.querySelector('[data-testid="context-error"]');
     expect(errorBanner).toBeTruthy();
-    const traceSpan = fixture.nativeElement.querySelector('[data-testid="context-error-trace"]');
-    expect(traceSpan).toBeTruthy();
-    expect(traceSpan.textContent).toContain('TRC-ERR-999');
+    expect(errorBanner.outerHTML).not.toContain('TRC-ERR-999');
     expect(fixture.nativeElement.querySelector('[editor-footer]')).toBeNull();
 
     // Now trigger retry
@@ -477,7 +475,7 @@ describe('OrchardBoundaryComponent', () => {
       expect.objectContaining({
         severity: 'error',
         summary: 'Lỗi xác thực dữ liệu',
-        detail: expect.stringContaining('TRACE-UUID-999'),
+        detail: expect.not.stringContaining('TRACE-UUID-999'),
       }),
     );
     expect(addSpy.mock.calls[0][0].detail).toContain('Dữ liệu gửi lên không hợp lệ.');

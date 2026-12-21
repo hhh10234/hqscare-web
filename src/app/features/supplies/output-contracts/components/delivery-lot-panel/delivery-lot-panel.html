@@ -17,16 +17,8 @@
     />
   </div>
 
-  @if (notice(); as key) {
-    <p-message severity="success" size="small">{{ key | translate }}</p-message>
-  }
   @if (error(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-      }
-    </p-message>
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
     @if (loadFailed()) {
       <p-button
         type="button"
@@ -134,8 +126,11 @@
             variant="outlined"
             icon="pi pi-check-square"
             size="small"
-            [label]="'Inspect' | translate"
             (onClick)="startInspection(lot)"
+            [ariaLabel]="'Inspect' | translate"
+            [pTooltip]="'Inspect' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
           />
         } @else if (lot.status === 'Inspected' && context().open) {
           <p-button
@@ -143,8 +138,11 @@
             severity="secondary"
             variant="outlined"
             size="small"
-            [label]="'Correct result' | translate"
             (onClick)="startCorrection(lot)"
+            [ariaLabel]="'Correct result' | translate"
+            [pTooltip]="'Correct result' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
           />
         }
         <p-button
@@ -153,8 +151,11 @@
           severity="secondary"
           variant="outlined"
           size="small"
-          [label]="'QC result' | translate"
           (onClick)="toggle(lot.id)"
+          [ariaLabel]="'QC result' | translate"
+          [pTooltip]="'QC result' | translate"
+          tooltipEvent="both"
+          tooltipPosition="top"
         />
       </ng-template>
       <ng-template #lotDetails>
@@ -162,9 +163,6 @@
           @if (detailError(); as failure) {
             <p-message severity="error" size="small">
               {{ failure.key | translate }}
-              @if (failure.traceId) {
-                {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-              }
             </p-message>
           } @else if (!detail()) {
             <p role="status">{{ 'Loading…' | translate }}</p>
@@ -234,6 +232,8 @@
 <p-dialog
   [header]="(correcting() ? 'Correct inspection result' : 'Inspect delivery lot') | translate"
   [visible]="!!inspecting()"
+  [appModalFocus]="!!inspecting()"
+  [focusOnShow]="false"
   (visibleChange)="closeInspection($event)"
   [modal]="true"
   [closable]="!saving()"
@@ -424,12 +424,7 @@
           }}</p-message>
         }
         @if (dialogError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-            }
-          </p-message>
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">

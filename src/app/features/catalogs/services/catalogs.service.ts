@@ -5,6 +5,7 @@ import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
   CropCatalogVarietyPageResponse,
   PaginatedListOfCropCatalogFruitTypeResponse,
+  PaginatedListOfUnitNameOptionResponse,
   FruitTypeResponse as FruitTypeDto,
   VarietyResponse as VarietyDto,
   UnitResponse as UnitDto,
@@ -45,6 +46,10 @@ import {
   varietiesUpdateStatus,
   VarietiesUpdateStatus$Params,
 } from '@api/fn/varieties/varieties-update-status';
+import {
+  unitsGetNameOptions,
+  UnitsGetNameOptions$Params,
+} from '@api/fn/units/units-get-name-options';
 import { unitsGetPaged, UnitsGetPaged$Params } from '@api/fn/units/units-get-paged';
 import { unitsGetById, UnitsGetById$Params } from '@api/fn/units/units-get-by-id';
 import { unitsCreate, UnitsCreate$Params } from '@api/fn/units/units-create';
@@ -206,6 +211,21 @@ export class CatalogsService {
       new HttpContext().set(FEATURE_FORM_ERRORS, true),
     );
   }
+  /**
+   * Retrieves a page of units filtered by name and status.
+   * @param params - Pagination and optional search criteria.
+   * @returns {Promise<PaginatedListOfUnitNameOptionResponse>} Unit names and page metadata.
+   */
+  unitsGetNameOptions(
+    params: UnitsGetNameOptions$Params,
+  ): Promise<PaginatedListOfUnitNameOptionResponse> {
+    return this.api.invoke(
+      unitsGetNameOptions,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
+  }
+
   /**
    * Executes the generated unitsGetPaged operation with feature-owned business errors.
    * @param params - Generated operation parameters.

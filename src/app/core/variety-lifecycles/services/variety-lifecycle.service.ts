@@ -19,6 +19,7 @@ import { ProtocolLifecycleStatus } from '@api/models/protocol-lifecycle-status';
 import { ProtocolAdoptionResponse as ProtocolAdoptionDto } from '@api/models/protocol-adoption-response';
 import { varietyLifecyclesAcknowledgeAdoption } from '@api/fn/variety-lifecycles/variety-lifecycles-acknowledge-adoption';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
+import { varietyLifecyclesDeleteDraft, VarietyLifecyclesDeleteDraft$Params } from '@api/fn/variety-lifecycles/variety-lifecycles-delete-draft';
 import { varietyLifecyclesCreate } from '@api/fn/variety-lifecycles/variety-lifecycles-create';
 import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
 import { varietyLifecyclesGetCurrentByVariety } from '@api/fn/variety-lifecycles/variety-lifecycles-get-current-by-variety';
@@ -32,6 +33,8 @@ import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@ap
 import { VarietyLifecycleSummaryResponse as VarietyLifecycleSummaryDto } from '@api/models/variety-lifecycle-summary-response';
 import { VarietyLifecycleVersionResponse as VarietyLifecycleVersionDto } from '@api/models/variety-lifecycle-version-response';
 import { AuthService } from '@core/auth/auth.service';
+import { WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
@@ -729,6 +732,24 @@ export class VarietyLifecycleService {
   }
 
   /**
+   * Deletes a cooperative draft with its original concurrency token.
+   * @param params - Confirmed version and row version.
+   * @param owns - Active detail and session predicate.
+   * @returns {Promise<VarietyLifecycleResult<void>>} Classified write result.
+   */
+  deleteDraft(
+    params: VarietyLifecyclesDeleteDraft$Params,
+    owns: () => boolean,
+  ): Promise<VarietyLifecycleResult<void>> {
+    if (!this.isCooperative() || this.saving() || !owns()) return Promise.resolve(discardedResult());
+    return this.runMutation(
+      () => this.api.invoke(varietyLifecyclesDeleteDraft, params, buildFeatureHttpContext(owns)),
+      { stages: [] },
+      owns,
+    );
+  }
+
+  /**
    * Executes a lifecycle write operation while coordinating `saving` state, epoch/orchard guards,
    * and nested error attribution.
    *
@@ -763,6 +784,9 @@ export class VarietyLifecycleService {
       const parsed = parseVarietyLifecycleError(err, snapshot);
       if (parsed.kind === 'orchardNotFound') {
         this._orchardState.set('orchardNotFound');
+      }
+      if (err instanceof HandledHttpError || err instanceof WaiterTimeoutError) {
+        return { ok: false, error: parsed, handledGlobally: true };
       }
       return { ok: false, error: parsed };
     } finally {

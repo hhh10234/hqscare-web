@@ -1,6 +1,9 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
+import { inspectionsCorrect } from '@api/fn/inspections/inspections-correct';
+import { CorrectOrchardInspectionRequest } from '@api/models/correct-orchard-inspection-request';
 import { inspectionsCreate } from '@api/fn/inspections/inspections-create';
 import { inspectionsGetById } from '@api/fn/inspections/inspections-get-by-id';
 import { inspectionsGetPaged } from '@api/fn/inspections/inspections-get-paged';
@@ -15,6 +18,7 @@ import { AuthService } from '@core/auth/auth.service';
 import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
+  INSPECTION_OPTIONAL_CARE_SCHEDULE,
 } from '@core/constants/http-context.constants';
 import { PAGE_SIZE_OPTIONS } from '@shared/components/app-pagination/constants/pagination.constants';
 import {
@@ -490,13 +494,54 @@ export class InspectionService {
       if (parsed.kind === 'orchardNotFound') {
         this._orchardState.set('orchardNotFound');
       }
-      return { ok: false, error: parsed };
+      return err instanceof HandledHttpError
+        ? { ok: false, error: parsed, globallyHandled: true }
+        : { ok: false, error: parsed };
     } finally {
       if (epoch === this.authService.sessionEpoch()) {
         this.pendingMutations = Math.max(0, this.pendingMutations - 1);
         if (this.pendingMutations === 0) {
           this._saving.set(false);
         }
+      }
+    }
+  }
+
+  /**
+   * Saves a versioned correction and refreshes the current filtered page.
+   * @param inspectionId - Reviewed inspection identifier.
+   * @param body - Correction with original links and version.
+   * @param owns - Whether the reviewed detail is still active.
+   * @returns The outcome for the active editor.
+   */
+  async correct(
+    inspectionId: string,
+    body: CorrectOrchardInspectionRequest,
+    owns: () => boolean,
+  ): Promise<InspectionFindingResult<void>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    if (!orchardId || this.saving() || !owns()) return discardedResult();
+    this.pendingMutations++;
+    this._saving.set(true);
+    try {
+      await this.api.invoke(
+        inspectionsCorrect,
+        { orchardId, inspectionId, body },
+        buildFeatureHttpContext(owns),
+      );
+      if (!this.isOperationCurrent(epoch, orchardId)) return discardedResult();
+      void this.load();
+      return owns() ? { ok: true, value: undefined } : discardedResult();
+    } catch (err: unknown) {
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) return discardedResult();
+      const error = parseInspectionFindingError(err);
+      return err instanceof HandledHttpError
+        ? { ok: false, error, globallyHandled: true }
+        : { ok: false, error };
+    } finally {
+      if (epoch === this.authService.sessionEpoch()) {
+        this.pendingMutations--;
+        this._saving.set(this.pendingMutations > 0);
       }
     }
   }
@@ -589,7 +634,7 @@ export class InspectionService {
           pageNumber: 1,
           pageSize: INSPECTION_FINDING_LIMITS.lookupPageSize,
         },
-        buildFeatureHttpContext(),
+        buildFeatureHttpContext().set(INSPECTION_OPTIONAL_CARE_SCHEDULE, true),
       );
       if (token !== this.careActionsToken || !this.isOperationCurrent(epoch, orchardId)) {
         return;

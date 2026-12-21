@@ -46,11 +46,7 @@
     />
   }
   @if (error(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-      }</p-message
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message
     ><p-button
       type="button"
       [label]="'Retry' | translate"

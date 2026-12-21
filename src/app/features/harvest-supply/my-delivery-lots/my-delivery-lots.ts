@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -27,6 +28,7 @@ import {
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
@@ -62,6 +64,7 @@ import {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -75,6 +78,8 @@ import {
 export class MyDeliveryLots {
   private readonly service = inject(OutputSupplyService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private modalAttempt = 0;
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
   private sequence = 0;
@@ -88,7 +93,6 @@ export class MyDeliveryLots {
   protected readonly loading = signal(false);
   protected readonly noOrchard = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly notice = signal<string | null>(null);
   protected readonly creating = signal(false);
   /** Lot being edited; null while creating a new lot. */
   protected readonly editing = signal<DeliveryLotDetailDto | null>(null);
@@ -348,6 +352,7 @@ export class MyDeliveryLots {
    * @returns {void}
    */
   protected create(): void {
+    this.modalAttempt++;
     this.form.reset({ deliveryDate: new Date() });
     this.setEditMode(false);
     this.editing.set(null);
@@ -360,6 +365,7 @@ export class MyDeliveryLots {
    * @returns {void}
    */
   protected edit(lot: DeliveryLotDetailDto): void {
+    this.modalAttempt++;
     this.form.reset({
       lotCode: lot.lotCode,
       supplyRequestItemId: lot.supplyRequestItemId,
@@ -412,7 +418,6 @@ export class MyDeliveryLots {
   private openDialog(): void {
     this.confirmAbove.set(false);
     this.dialogError.set(null);
-    this.notice.set(null);
     this.creating.set(true);
   }
 
@@ -437,9 +442,9 @@ export class MyDeliveryLots {
    * @returns {void}
    */
   protected openCancel(lot: DeliveryLotDetailDto): void {
+    this.modalAttempt++;
     this.cancelReason.reset('');
     this.dialogError.set(null);
-    this.notice.set(null);
     this.cancelling.set(lot);
   }
 
@@ -452,6 +457,18 @@ export class MyDeliveryLots {
     if (!lot || this.saving()) return;
     this.cancelReason.markAsTouched();
     if (this.cancelReason.invalid) return;
+    const scope = this.orchardId;
+    const targetAtSubmit = this.cancelling();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.orchardId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.cancelling() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
@@ -459,12 +476,18 @@ export class MyDeliveryLots {
         reason: this.cancelReason.value.trim(),
         rowVersion: lot.rowVersion,
       });
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       this.cancelling.set(null);
-      this.notice.set('Delivery lot cancelled.');
+      void this.modalToast.show({
+        key: 'Delivery lot cancelled.',
+        severity: 'success',
+        owns: ownsScope,
+      });
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
@@ -538,16 +561,28 @@ export class MyDeliveryLots {
    * @returns {Promise<void>} Completion of the request and reload.
    */
   private async run(send: () => Promise<string>): Promise<void> {
+    const scope = this.orchardId;
+    const targetAtSubmit = this.creating();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.orchardId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.creating() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
       const notice = await send();
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       this.creating.set(false);
-      this.notice.set(notice);
+      void this.modalToast.show({ key: notice, severity: 'success', owns: ownsScope });
       await this.load();
     } catch (error: unknown) {
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       if (
         extractProblemDetails(error)?.errorCode ===
         API_ERROR_CODES.DeliveryLot_AllocationExceededConfirmationRequired
@@ -556,8 +591,14 @@ export class MyDeliveryLots {
         return;
       }
       const failure = featureError(error);
-      this.dialogError.set(failure);
       const code = extractProblemDetails(error)?.errorCode;
+      const needsRecovery =
+        failure?.conflict ||
+        code === API_ERROR_CODES.DeliveryLot_PhiViolation ||
+        code === API_ERROR_CODES.DeliveryLot_PhiEvidenceInsufficient;
+      if (needsRecovery) this.dialogError.set(failure);
+      else if (failure && owns())
+        void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
       if (
         !this.editing() &&
         (failure?.conflict ||

@@ -14,6 +14,7 @@ import { CampaignItemResponse as CampaignItemDto } from '@api/models/campaign-it
 import { MemberOrchardDetailResponse as MemberOrchardDetailDto } from '@api/models/member-orchard-detail-response';
 import { PaginationMetadata } from '@api/models/pagination-metadata';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Dialog } from 'primeng/dialog';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
@@ -31,7 +32,15 @@ import { validCoordinationPage } from '@app/features/supplies/input-campaigns/ut
 
 @Component({
   selector: 'app-coordination-scope-picker',
-  imports: [TranslatePipe, Dialog, Button, Message, AppFilterComponent, AppPaginationComponent],
+  imports: [
+    TranslatePipe,
+    Dialog,
+    ModalFocus,
+    Button,
+    Message,
+    AppFilterComponent,
+    AppPaginationComponent,
+  ],
   templateUrl: './coordination-scope-picker.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

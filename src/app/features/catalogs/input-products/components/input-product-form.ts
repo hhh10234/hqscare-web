@@ -1,8 +1,10 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   afterNextRender,
   AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -23,6 +25,7 @@ import {
 import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
@@ -37,8 +40,12 @@ import {
 } from '../constants/input-product.constants';
 import { InputProductField, ParsedInputProductError } from '../models/input-product.model';
 import { InputProductService } from '../services/input-product.service';
+import { categoryExists, categoryNames } from '../utils/input-product-category.util';
 import { isInputProductVersionConflict } from '../utils/input-product-error.util';
-import { toInputProductFormValue } from '../utils/input-product-form.util';
+import { productUnitWriteKey } from '@features/catalogs/utils/catalog-error.util';
+import { productUnitsChanged, toInputProductFormValue } from '../utils/input-product-form.util';
+import { ProductUnitDraft, validProductUnits } from '../utils/input-product-unit.util';
+import { InputProductUnitEditor } from './input-product-unit-editor';
 
 /**
  * Drawer form component for creating and editing shared input products in the catalog.
@@ -49,12 +56,14 @@ import { toInputProductFormValue } from '../utils/input-product-form.util';
     ReactiveFormsModule,
     TranslatePipe,
     Drawer,
+    ModalFocus,
     Button,
     InputText,
     Textarea,
     Message,
     Select,
     AppFormLabelComponent,
+    InputProductUnitEditor,
   ],
   templateUrl: './input-product-form.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,6 +74,8 @@ export class InputProductForm {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -83,6 +94,7 @@ export class InputProductForm {
 
   protected readonly permittedStatuses = VIETGAP_PRODUCT_STATUSES;
   protected readonly form = this.fb.group({
+    unitLinks: this.fb.control<readonly ProductUnitDraft[]>([]),
     productName: [
       '',
       [
@@ -127,6 +139,28 @@ export class InputProductForm {
     initialValue: this.form.getRawValue(),
   });
 
+  private readonly previousCategory = signal<string | null>(null);
+  protected readonly addingCategory = computed(() => this.previousCategory() !== null);
+  private readonly categoryValue = computed(() => this.formValue().category ?? '');
+  private readonly knownCategories = computed(() =>
+    categoryNames(
+      this.service.categories(),
+      this.mode() === 'edit' ? (this.product()?.category ?? '') : '',
+      this.previousCategory() ?? this.categoryValue(),
+    ),
+  );
+  protected readonly categoryOptions = computed(() =>
+    this.knownCategories().map((name) => ({ name })),
+  );
+  private readonly duplicateCategory = computed(
+    () => this.addingCategory() && categoryExists(this.categoryValue(), this.knownCategories()),
+  );
+  protected readonly categoryCheckPending = computed(
+    () =>
+      this.addingCategory() &&
+      (this.service.categoriesLoading() || this.service.categoriesFailed()),
+  );
+
   protected readonly serverErrors = signal<Partial<Record<InputProductField, readonly string[]>>>(
     {},
   );
@@ -134,6 +168,11 @@ export class InputProductForm {
   protected readonly submitted = signal<boolean>(false);
 
   constructor() {
+    const units = this.form.controls.unitLinks;
+    // Unchanged historical links are omitted from the write, including incomplete legacy data.
+    units.addValidators(() =>
+      !units.dirty || validProductUnits(units.value) ? null : { invalidUnits: true },
+    );
     this.destroyRef.onDestroy(() => {
       this.pendingFocusRenderRef?.destroy();
       this.pendingFocusRenderRef = null;
@@ -152,9 +191,11 @@ export class InputProductForm {
    */
   protected resetForm(): void {
     this.openGeneration += 1;
+    this.previousCategory.set(null);
     this.serverErrors.set({});
     this.formErrors.set([]);
     this.submitted.set(false);
+    this.pendingFocusRenderRef?.destroy();
     this.form.reset();
     if (this.mode() === 'edit') {
       const prod = this.product();
@@ -173,6 +214,28 @@ export class InputProductForm {
     });
   }
 
+  /** Switch editors while keeping uncommitted names out of the options. */
+  protected toggleCategory(): void {
+    if (!this.service.canManage() || this.service.saving()) return;
+    const control = this.form.controls.category;
+    const previous = this.previousCategory();
+    this.previousCategory.set(previous === null ? control.value : null);
+    control.reset(previous ?? '');
+    this.clearFieldError('category');
+  }
+
+  /**
+   * Apply an editor change without altering the purchase package or other fields.
+   * @param rows - Current selections for this product.
+   */
+  protected changeUnits(rows: readonly ProductUnitDraft[]): void {
+    if (!this.service.canManage() || this.service.saving()) return;
+    const control = this.form.controls.unitLinks;
+    control.markAsDirty();
+    control.setValue(rows);
+    this.clearFieldError('unitLinks');
+  }
+
   /**
    * Clears the server-side error for a specific field as the user edits its input.
    *
@@ -189,19 +252,22 @@ export class InputProductForm {
   }
 
   /**
-   * Determines the translation key of the error to display for a field, prioritizing server errors.
+   * Determines the translation key of the error to display for a field, prioritizing local errors.
    *
    * @param field - Field to evaluate.
    * @returns {string | null} Translation key of the error or null if valid.
    */
   protected getFieldError(field: InputProductField): string | null {
     const server = this.serverErrors()[field];
-    if (server && server.length > 0) {
-      return server[0];
-    }
     const control = this.form.controls[field];
-    if (!control.invalid || (!control.touched && !this.submitted())) {
-      return null;
+    if (field === 'category' && this.duplicateCategory()) {
+      return 'This category already exists. Select it from the list.';
+    }
+    if (
+      !control.invalid ||
+      (!control.touched && !this.submitted() && !(field === 'category' && control.dirty))
+    ) {
+      return server?.[0] ?? null;
     }
     if (control.hasError('required') || control.hasError('pattern')) {
       switch (field) {
@@ -256,7 +322,7 @@ export class InputProductForm {
     if (this.hasError(field)) {
       return `${field}-error`;
     }
-    if (field === 'category' || field === 'purchasePackage' || field === 'manufacturer') {
+    if (field === 'purchasePackage' || field === 'manufacturer') {
       return `${field}-help`;
     }
     return null;
@@ -268,24 +334,44 @@ export class InputProductForm {
    * @returns {Promise<void>} Resolves once submission handling completes.
    */
   protected async submit(): Promise<void> {
-    if (this.service.saving()) {
+    if (!this.visible() || !this.service.canManage() || this.service.saving()) {
       return;
     }
     this.submitted.set(true);
     this.form.markAllAsTouched();
-    if (this.form.invalid) {
+    if (this.form.invalid || this.duplicateCategory()) {
       this.formErrors.set(['Please check the highlighted fields.']);
       this.focusErrorSummary();
       return;
     }
+    if (this.categoryCheckPending()) return;
 
-    const value = this.form.getRawValue();
+    this.serverErrors.set({});
+    this.formErrors.set([]);
+    const { unitLinks, ...fields } = this.form.getRawValue();
     const isCreate = this.mode() === 'create';
+    const original = isCreate ? undefined : this.product()?.unitLinks;
+    const value =
+      this.form.controls.unitLinks.dirty && productUnitsChanged(unitLinks, original)
+        ? { ...fields, unitLinks }
+        : fields;
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    const productId = this.product()?.id;
+    /**
+     * Ignore responses after closing or switching products.
+     * @returns {boolean} Whether the current drawer still owns this write.
+     */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      attempt === this.notificationAttempt &&
+      productId === this.product()?.id;
 
     if (isCreate) {
       const result = await this.service.create(value);
-      if (this.destroyRef.destroyed || generation !== this.openGeneration) {
+      if (!owns()) {
         return;
       }
       if (result.ok) {
@@ -298,14 +384,18 @@ export class InputProductForm {
         this.saved.emit(result.value);
         return;
       }
-      this.handleError(result.error);
+      this.handleError(
+        result.error,
+        () => owns() && (result.ownsScope?.() ?? true),
+        result.globallyHandled,
+      );
     } else {
       const prod = this.product();
       if (!prod) {
         return;
       }
       const result = await this.service.update(prod.id, value, prod.rowVersion);
-      if (this.destroyRef.destroyed || generation !== this.openGeneration) {
+      if (!owns()) {
         return;
       }
       if (result.ok) {
@@ -316,7 +406,12 @@ export class InputProductForm {
         this.saved.emit(null);
         return;
       }
-      this.handleError(result.error, this.mode() === 'edit' && this.product()?.id === prod.id);
+      this.handleError(
+        result.error,
+        () => owns() && (result.ownsScope?.() ?? true),
+        result.globallyHandled,
+        this.mode() === 'edit' && this.product()?.id === prod.id,
+      );
     }
   }
 
@@ -324,37 +419,74 @@ export class InputProductForm {
    * Displays the current API failure and removes superseded field errors on version conflicts.
    *
    * @param error - Parsed error returned by the service.
+   * @param owns - Whether the write still belongs to this drawer.
+   * @param globallyHandled - Whether the interceptor owns the notification.
    * @param isCurrentEdit - Whether the failed request updated the current edited product.
    */
-  private handleError(error: ParsedInputProductError, isCurrentEdit = false): void {
+  private handleError(
+    error: ParsedInputProductError,
+    owns: () => boolean,
+    globallyHandled = false,
+    isCurrentEdit = false,
+  ): void {
     switch (error.kind) {
       case 'validation':
-      case 'duplicate':
+      case 'duplicate': {
         this.serverErrors.set(error.fieldErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        if (Object.keys(error.fieldErrors).length > 0) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+          this.focusErrorSummary();
+        }
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
-        this.focusErrorSummary();
+        if (!globallyHandled && (key || error.status === 409)) {
+          this.modalToast.show({ key: key ?? 'Data conflict.', owns });
+        }
         break;
+      }
       case 'conflict':
         if (isCurrentEdit && isInputProductVersionConflict(error)) {
           this.serverErrors.set({});
           this.formErrors.set(error.formErrors);
+          if (!globallyHandled) this.modalToast.show({ key: 'Data conflict.', owns });
           this.conflictDetected.emit(error);
         } else {
-          this.formErrors.set(['The request could not be completed. Please try again.']);
-          this.focusErrorSummary();
+          if (!globallyHandled)
+            this.modalToast.show({
+              key: error.formErrors[0] ?? 'The request could not be completed. Please try again.',
+              traceId: error.traceId,
+              owns,
+            });
         }
         break;
-      case 'notFound':
+      case 'notFound': {
+        const key = productUnitWriteKey(error.status, error.errorCode);
+        if (key && !(isCurrentEdit && error.errorCode === 'InputProduct.NotFound')) {
+          this.serverErrors.set({ unitLinks: [key] });
+          this.formErrors.set(['Please check the highlighted fields.']);
+          this.focusErrorSummary();
+          break;
+        }
+        if (!globallyHandled) {
+          this.modalToast.show({
+            key: error.formErrors[0] ?? 'The request could not be completed. Please try again.',
+            owns,
+          });
+        }
         this.visible.set(false);
         this.productGone.emit();
         break;
+      }
       case 'discarded':
         break;
       default:
-        if (error.formErrors.length > 0) {
+        if (globallyHandled && productUnitWriteKey(error.status, error.errorCode)) {
           this.formErrors.set(error.formErrors);
+          this.focusErrorSummary();
+        }
+        if (!globallyHandled && (error.formErrors[0] || error.status === 409)) {
+          this.modalToast.show({ key: error.formErrors[0] ?? 'Data conflict.', owns });
         }
         break;
     }

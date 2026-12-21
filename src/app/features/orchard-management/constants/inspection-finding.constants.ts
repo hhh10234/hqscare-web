@@ -98,6 +98,7 @@ export const FINDING_STATUS_OPTIONS: readonly {
   { value: 'OpenMonitoring', labelKey: 'Open monitoring' },
   { value: 'UnderTreatment', labelKey: 'Under treatment' },
   { value: 'Resolved', labelKey: 'Resolved' },
+  { value: 'Cancelled', labelKey: 'Cancelled' },
 ];
 
 /**
@@ -107,6 +108,7 @@ export const FINDING_STATUS_LABEL_KEYS: Readonly<Record<FindingStatus, string>> 
   OpenMonitoring: 'Open monitoring',
   UnderTreatment: 'Under treatment',
   Resolved: 'Resolved',
+  Cancelled: 'Cancelled',
 };
 
 /**
@@ -118,4 +120,5 @@ export const FINDING_STATUS_SEVERITIES: Readonly<
   OpenMonitoring: 'warn',
   UnderTreatment: 'info',
   Resolved: 'success',
+  Cancelled: 'secondary',
 };

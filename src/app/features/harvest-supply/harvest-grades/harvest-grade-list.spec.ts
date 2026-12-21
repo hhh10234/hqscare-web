@@ -670,10 +670,7 @@ describe('HarvestGradeList', () => {
     expect(fixture.nativeElement.textContent).toContain(
       viCatalog["Couldn't complete the action. Please try again."],
     );
-    const expectedTrace = viCatalog['Trace ID: {{traceId}}']
-      ? viCatalog['Trace ID: {{traceId}}'].replace('{{traceId}}', 'TR-999')
-      : 'Trace ID: TR-999';
-    expect(fixture.nativeElement.textContent).toContain(expectedTrace);
+    expect(fixture.nativeElement.outerHTML).not.toContain('TR-999');
 
     // 3. Clear on close
     const messageEl = fixture.debugElement.query(By.css('p-message'));

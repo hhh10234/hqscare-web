@@ -7,6 +7,7 @@ import { CareTaskTargetScope } from '../models/care-task-target-scope';
 import { CareTaskType } from '../models/care-task-type';
 export interface CareTaskSummaryResponse {
   canSchedule?: boolean;
+  careActionName?: (string | null);
   cropSeasonName?: (string | null);
   cropSeasonStageName?: (string | null);
   dueWindowEnd?: (string | null);

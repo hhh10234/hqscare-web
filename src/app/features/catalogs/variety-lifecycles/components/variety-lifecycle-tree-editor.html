@@ -974,8 +974,10 @@
                             }
                           </div>
 
-                          <div class="flex flex-col gap-1">
+                          <div class="flex min-w-0 flex-col gap-1">
                             @let materialId = 'action-' + actionUid + '-material';
+                            @let materials = materialOptionsOf(actionCtrl);
+                            @let selectedId = actionCtrl.controls.defaultInputProductId.value;
                             <app-form-label [id]="materialId + '-label'" [for]="materialId">
                               {{ 'Default material' | translate }}
                             </app-form-label>
@@ -983,32 +985,70 @@
                               [inputId]="materialId"
                               [ariaLabelledBy]="materialId + '-label'"
                               [formControl]="actionCtrl.controls.defaultInputProductId"
-                              [options]="materialOptionsOf(actionCtrl)"
+                              [options]="materials"
                               optionLabel="label"
                               optionValue="value"
                               optionDisabled="disabled"
+                              [filter]="true"
+                              filterBy="name"
+                              [resetFilterOnHide]="true"
+                              [ariaFilterLabel]="'Search by name' | translate"
+                              [filterPlaceholder]="'Search by name' | translate"
                               [pt]="materialSelectPt"
+                              [appendTo]="narrowMaterialViewport().matches ? 'body' : undefined"
                               [placeholder]="'No default material' | translate"
                               [showClear]="true"
-                              class="w-full"
-                            />
-                            @for (product of products(); track product.id) {
-                              @if (product.id === actionCtrl.controls.defaultInputProductId.value) {
+                              class="w-full min-w-0"
+                              panelStyleClass="max-w-[calc(100vw-2rem)]"
+                            >
+                              <ng-template #selectedItem let-material>
+                                <span
+                                  class="max-sm:block max-sm:whitespace-normal max-sm:wrap-anywhere"
+                                >
+                                  {{ material.name }}
+                                </span>
+                              </ng-template>
+                              <ng-template #item let-material>
+                                <span
+                                  class="flex w-full min-w-0 flex-col items-start gap-1 whitespace-normal sm:flex-row sm:items-center sm:gap-2"
+                                >
+                                  <span class="min-w-0 wrap-anywhere max-sm:w-full sm:flex-1">
+                                    {{ material.name }}
+                                    @if (material.registrationCode) {
+                                      <small class="block text-muted-color">
+                                        {{ material.registrationCode }}
+                                      </small>
+                                    }
+                                  </span>
+                                  @if (material.statusLabel) {
+                                    <p-tag
+                                      class="max-w-full text-center whitespace-normal wrap-anywhere sm:max-w-1/2"
+                                      [severity]="material.severity"
+                                      [value]="material.statusLabel"
+                                    />
+                                  }
+                                </span>
+                              </ng-template>
+                            </p-select>
+                            @if (selectedMaterial(materials, selectedId); as selected) {
+                              @if (selectedId && productsById().get(selectedId); as product) {
                                 <small class="text-xs text-muted-color">
                                   {{ 'Pre-harvest interval (days)' | translate }}
                                   {{ product.preHarvestIntervalDays ?? '—' }} ·
-                                  {{
-                                    (product.vietGapPermittedStatus === 'Restricted'
-                                      ? 'Restricted use'
-                                      : (product.vietGapPermittedStatus ?? 'Unspecified')
-                                    ) | translate
-                                  }}
+                                  {{ selected.statusLabel }}
                                 </small>
                                 @if (product.usageRestrictionNote) {
-                                  <small class="text-xs text-amber-700 dark:text-amber-300">
+                                  <small
+                                    class="text-xs text-amber-700 wrap-anywhere dark:text-amber-300"
+                                  >
                                     {{ product.usageRestrictionNote }}
                                   </small>
                                 }
+                              } @else {
+                                <p-message severity="warn" size="small">
+                                  {{ 'This material is not in the active catalog.' | translate }}
+                                  {{ selected.statusLabel }}
+                                </p-message>
                               }
                             }
                           </div>

@@ -324,24 +324,47 @@ describe('VarietyLifecycleTreeEditor', () => {
     ).toBe('Default material');
     expect(second?.getAttribute('aria-labelledby')).toBe('action-action-2-material-label');
     expect(first?.textContent?.trim()).toBe('No default material');
-    expect(second?.textContent?.trim()).toBe('Historical material Prohibited');
+    expect(second?.textContent?.trim()).toBe('Historical material');
+    const warning = root.querySelector('[data-care-action-uid="action-2"] p-message');
+    expect(warning?.textContent?.trim()).toBe(
+      'This material is not in the active catalog. Prohibited',
+    );
 
     first?.click();
     await fixture.whenStable();
+    const filter = root.querySelector<HTMLInputElement>('[role="searchbox"]');
+    if (!filter) throw new Error('The material search box is missing');
+    expect(filter.getAttribute('aria-label')).toBe('Search by name');
+    expect(root.querySelector('[role="option"][aria-label^="Historical material"]')).toBeNull();
+    for (const term of ['REG-01', 'Restricted use', 'Catalog']) {
+      filter.value = term;
+      filter.dispatchEvent(new Event('input', { bubbles: true }));
+      await fixture.whenStable();
+      // PrimeNG also assigns role="option" to its empty-results message.
+      expect(root.querySelectorAll('[role="option"][aria-label]')).toHaveLength(
+        term === 'Catalog' ? 1 : 0,
+      );
+    }
     const prohibited = root.querySelector<HTMLElement>(
       '[role="option"][aria-label="Catalog prohibited material Prohibited"]',
     );
     expect(prohibited?.getAttribute('aria-disabled')).toBe('true');
     prohibited?.click();
     expect(control.value).toBeNull();
-    expect(root.querySelector('[role="option"][aria-label^="Historical material"]')).toBeNull();
+    filter.value = 'Restricted';
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(root.querySelectorAll('[role="option"]')).toHaveLength(1);
     const restricted = root.querySelector<HTMLElement>(
       '[role="option"][aria-label="Restricted material REG-01 Restricted use"]',
     );
     expect(restricted).toBeTruthy();
+    expect(restricted?.querySelector('small')?.textContent?.trim()).toBe('REG-01');
+    expect(restricted?.querySelector('p-tag')?.textContent?.trim()).toBe('Restricted use');
     restricted?.click();
     await fixture.whenStable();
     expect(control.value).toBe('restricted');
+    expect(first?.textContent?.trim()).toBe('Restricted material');
     expect(root.querySelector('[data-care-action-uid="action-1"]')?.textContent).toContain(
       'Pre-harvest interval (days) 7',
     );
@@ -354,14 +377,28 @@ describe('VarietyLifecycleTreeEditor', () => {
       'No default material': 'Không chọn vật tư mặc định',
       'Restricted use': 'Hạn chế có điều kiện',
       Prohibited: 'Cấm sử dụng',
+      'This material is not in the active catalog.':
+        'Vật tư này không nằm trong danh mục đang sử dụng.',
     });
     await firstValueFrom(translate.use('vi'));
     await fixture.whenStable();
-    expect(first?.textContent?.trim()).toBe('Restricted material REG-01 Hạn chế có điều kiện');
-    expect(second?.textContent?.trim()).toBe('Historical material Cấm sử dụng');
+    expect(first?.textContent?.trim()).toBe('Restricted material');
+    expect(second?.textContent?.trim()).toBe('Historical material');
+    expect(root.querySelector('[data-care-action-uid="action-1"]')?.textContent).toContain(
+      'Pre-harvest interval (days) 7 · Hạn chế có điều kiện',
+    );
+    expect(warning?.textContent?.trim()).toBe(
+      'Vật tư này không nằm trong danh mục đang sử dụng. Cấm sử dụng',
+    );
 
     first?.click();
     await fixture.whenStable();
+    expect(root.querySelector<HTMLInputElement>('[role="searchbox"]')?.value).toBe('');
+    expect(
+      root.querySelector(
+        '[role="option"][aria-label="Restricted material REG-01 Hạn chế có điều kiện"]',
+      ),
+    ).toBeTruthy();
     const clear = root.querySelector<HTMLElement>(
       '[role="option"][aria-label="Không chọn vật tư mặc định"]',
     );

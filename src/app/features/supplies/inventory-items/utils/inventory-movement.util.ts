@@ -53,6 +53,7 @@ export function movementDirection(type: MovementType, quantity: number): Movemen
       return 'out';
     case 'Adjustment':
       return quantity > 0 ? 'in' : quantity < 0 ? 'out' : 'neutral';
+    case 'ReceiptCorrection':
     case 'Reservation':
     case 'Release':
     case 'ToolStatusChange':

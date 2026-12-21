@@ -1,7 +1,8 @@
+import { trackModalSubmitFocus } from '@core/notifications/modal-submit-focus';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
-  afterRenderEffect,
   AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
@@ -29,6 +30,7 @@ import {
 } from '@angular/forms';
 import { fromEvent, map, merge, startWith } from 'rxjs';
 import { InventoryItemResponse as InventoryItemDto } from '@api/models/inventory-item-response';
+import type { UnitLinkResponse } from '@api/models';
 import { InventoryItemType } from '@api/models/inventory-item-type';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -40,6 +42,7 @@ import { Message } from 'primeng/message';
 import { RadioButton } from 'primeng/radiobutton';
 import { Select } from 'primeng/select';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { INVENTORY_ITEM_LIMITS } from '../constants/inventory-item.constants';
 import {
   InventoryItemField,
@@ -49,6 +52,7 @@ import { InventoryItemService } from '../services/inventory-item.service';
 import { InventoryLookupService } from '../services/inventory-lookup.service';
 import { INVENTORY_ITEM_ERROR_MESSAGES } from '../utils/inventory-item-error.util';
 import {
+  inventoryUnits,
   isValidConversionFactor,
   toInventoryItemFormValue,
 } from '../utils/inventory-item-form.util';
@@ -58,6 +62,14 @@ const INVENTORY_FIELDS = ['itemType', 'itemName', 'stockUnitId', ...CONSUMABLE_F
 const UNIT_FIELDS = ['stockUnitId', 'purchasePackageUnitId'] as const;
 const UNIT_NOT_FOUND_SUMMARY = INVENTORY_ITEM_ERROR_MESSAGES['Unit.NotFound'];
 const HIGHLIGHTED_FIELDS_SUMMARY = 'Please check the highlighted fields.';
+const CLIENT_ERROR_TARGETS = [
+  ['itemType', '#itemTypeConsumable, #itemTypeTool'],
+  ['inputProductId', '#inputProductId[role="combobox"]'],
+  ['itemName', '#itemName'],
+  ['stockUnitId', '#stockUnitId[role="combobox"]'],
+  ['purchasePackageUnitId', '#purchasePackage[role="combobox"]'],
+  ['conversionFactor', '#conversionFactor'],
+] satisfies readonly (readonly [InventoryItemField, string])[];
 
 type UnitSelectionRevision = Record<'itemType' | (typeof UNIT_FIELDS)[number], number>;
 
@@ -89,6 +101,7 @@ function conversionFactorValidator(
     RadioButton,
     Message,
     AppFormLabelComponent,
+    ModalFocus,
   ],
   host: { '(document:keydown.escape)': 'closeOnEscape($event)' },
   templateUrl: './inventory-item-form.html',
@@ -101,6 +114,8 @@ export class InventoryItemForm {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -114,10 +129,14 @@ export class InventoryItemForm {
   readonly itemGone = output<void>();
 
   protected readonly dialogMaskStyle = signal<Record<string, string> | undefined>(undefined);
+  private readonly submitButton = viewChild<Button, ElementRef<HTMLElement>>('submitButton', {
+    read: ElementRef,
+  });
   private readonly errorSummary = viewChild<ElementRef<HTMLElement>>('errorSummary');
-  private readonly itemNameInput = viewChild<ElementRef<HTMLInputElement>>('itemNameInput');
+  private readonly itemForm = viewChild<ElementRef<HTMLFormElement>>('itemForm');
   private pendingFocusRenderRef: AfterRenderRef | null = null;
   private openGeneration = 0;
+  private previousProductId: string | null = null;
   private readonly unitSelectionRevision: UnitSelectionRevision = {
     itemType: 0,
     stockUnitId: 0,
@@ -154,48 +173,104 @@ export class InventoryItemForm {
     },
   );
 
-  protected readonly productOptions = computed(() =>
-    this.lookup.products().map((product) => ({
+  private readonly original = computed(() => (this.mode() === 'edit' ? this.item() : null));
+  protected readonly locked = computed(
+    () =>
+      this.original()?.conversionFactorLocked === true &&
+      this.formValue().itemType === 'ConsumableMaterial',
+  );
+  private readonly product = computed(() =>
+    this.lookup.products().find((p) => p.id === this.formValue().inputProductId),
+  );
+  protected readonly configuration = computed(() => inventoryUnits(this.product()?.unitLinks));
+  protected readonly lookupPending = computed(
+    () => this.lookup.loading() || this.lookup.loadFailed(),
+  );
+
+  protected readonly productOptions = computed(() => {
+    const options = this.lookup.products().map((product) => ({
       id: product.id,
       label: product.manufacturer
         ? `${product.productName} · ${product.manufacturer}`
         : product.productName,
-    })),
-  );
+    }));
+    const current = this.original();
+    if (
+      current?.inputProductId &&
+      !options.some((option) => option.id === current.inputProductId)
+    ) {
+      return [
+        ...options,
+        {
+          id: current.inputProductId,
+          label: current.inputProductName || current.itemName,
+          disabled: true,
+        },
+      ];
+    }
+    return options;
+  });
 
-  protected readonly unitOptions = computed(() =>
+  private readonly activeUnits = computed(() =>
     this.lookup.units().map((unit) => ({
       id: unit.id,
-      code: unit.code,
-      name: unit.name,
-      label: `${unit.code} — ${unit.name}`,
+      label: unit.name,
     })),
   );
 
-  protected readonly packageUnitOptions = computed(() => {
-    const units = this.unitOptions();
-    const current = this.mode() === 'edit' ? this.item() : null;
-    const id = current?.purchasePackageUnitId;
-    const name = current?.purchasePackageUnitName;
-    if (!id || !name || units.some((unit) => unit.id === id)) return units;
-    return [...units, { id, code: name, name, label: name }];
+  protected readonly unitOptions = computed(() => {
+    const config = this.configuration();
+    const current = this.original();
+    return this.unitChoices(
+      config ? (config.base ? [config.base] : []) : null,
+      current?.stockUnitId,
+      current?.stockUnitName,
+    );
   });
+
+  protected readonly packageUnitOptions = computed(() => {
+    const current = this.original();
+    return this.unitChoices(
+      this.configuration()?.purchases ?? null,
+      current?.purchasePackageUnitId,
+      current?.purchasePackageUnitName,
+    );
+  });
+
+  /**
+   * Keeps an unavailable stored unit visible without offering it for new selections.
+   * @param links - Allowed links or null for unrestricted units.
+   * @param id - Saved unit identifier.
+   * @param name - Saved unit label.
+   * @returns {Array<{id:string,label:string,disabled?:boolean}>} Named options including the current historical selection.
+   */
+  private unitChoices(
+    links: readonly UnitLinkResponse[] | null,
+    id?: string | null,
+    name?: string | null,
+  ) {
+    const units =
+      links?.map((link) => ({
+        id: link.unitId,
+        label: link.unitName,
+      })) ?? this.activeUnits();
+    if (!id || units.some((unit) => unit.id === id)) return units;
+    return [...units, { id, label: name || '—', disabled: true }];
+  }
 
   protected readonly packageDescription = computed(() => {
-    const item = this.mode() === 'edit' ? this.item() : null;
-    const selected = this.lookup
-      .products()
-      .find((product) => product.id === this.formValue().inputProductId);
-    return item?.purchasePackage || selected?.purchasePackage || null;
+    const current = this.original();
+    return current && current.inputProductId === this.formValue().inputProductId
+      ? current.purchasePackage
+      : this.product()?.purchasePackage;
   });
 
-  protected readonly selectedUnitCode = computed(() => {
+  private readonly selectedUnitName = computed(() => {
     const unitId = this.formValue().stockUnitId;
     if (!unitId) {
       return null;
     }
-    const match = this.lookup.units().find((unit) => unit.id === unitId);
-    return match ? match.code : null;
+    return this.unitOptions().find((unit) => unit.id === unitId)?.label ?? null;
   });
 
   /** Translation key of the conversion hint; kept here because `}}` cannot appear inside a template interpolation. */
@@ -203,7 +278,7 @@ export class InventoryItemForm {
 
   protected readonly factorHint = computed<{ factor: number; unit: string } | null>(() => {
     const factor = this.formValue().conversionFactor;
-    const unit = this.selectedUnitCode();
+    const unit = this.selectedUnitName();
     if (factor === null || factor === undefined || !unit) {
       return null;
     }
@@ -222,7 +297,7 @@ export class InventoryItemForm {
 
     // Re-evaluate local validation when changing or clearing a selection.
     this.formValue();
-    return INVENTORY_FIELDS.some((field) => this.hasError(field))
+    return this.form.errors || INVENTORY_FIELDS.some((field) => this.hasError(field))
       ? [HIGHLIGHTED_FIELDS_SUMMARY]
       : [];
   });
@@ -232,17 +307,9 @@ export class InventoryItemForm {
       if (this.visible()) {
         untracked(() => {
           this.resetForm();
-          void this.lookup.ensureLoaded();
+          void this.lookup.reload();
         });
       }
-    });
-
-    afterRenderEffect({
-      write: () => {
-        if (this.visible()) {
-          this.itemNameInput()?.nativeElement.focus({ preventScroll: true });
-        }
-      },
     });
 
     this.destroyRef.onDestroy(() => {
@@ -301,6 +368,7 @@ export class InventoryItemForm {
       this.clearFieldError(field);
     }
     if (type === 'ReusableTool') {
+      this.previousProductId = null;
       const productPicker = this.productPicker();
       const packagePicker = this.packagePicker();
       const active = this.document.activeElement;
@@ -350,6 +418,7 @@ export class InventoryItemForm {
    */
   private resetForm(): void {
     this.openGeneration += 1;
+    this.previousProductId = this.original()?.inputProductId ?? null;
     this.serverErrors.set({});
     this.apiFormErrors.set([]);
     this.showFieldSummary.set(false);
@@ -377,12 +446,65 @@ export class InventoryItemForm {
   }
 
   /**
-   * Prefills the item name from the selected shared product when the name is empty.
+   * Applies the exact conversion for a newly chosen package.
+   * @param id - Package selected in the picker.
+   */
+  protected onPackageChange(id: unknown): void {
+    this.clearFieldError('purchasePackageUnitId');
+    const config = this.configuration();
+    if (!config || this.locked()) return;
+    this.form.controls.conversionFactor.setValue(
+      config.purchases.find((link) => link.unitId === id)?.conversionFactor ?? null,
+    );
+    this.clearFieldError('conversionFactor');
+  }
+
+  /**
+   * Applies product units to unlocked drafts and fills an empty item name.
    *
    * @param value - Selected product identifier or null.
    */
   protected onProductChange(value: unknown): void {
     this.clearFieldError('inputProductId');
+    const previous = this.lookup
+      .products()
+      .find((product) => product.id === this.previousProductId);
+    this.previousProductId = typeof value === 'string' ? value : null;
+    const config = this.configuration();
+    if (!this.locked()) {
+      const original = this.original();
+      if (config) {
+        const saved = config.purchases.find(
+          (link) =>
+            original !== null &&
+            original.inputProductId === value &&
+            original.stockUnitId === config.base?.unitId &&
+            link.unitId === original.purchasePackageUnitId,
+        );
+        const purchase =
+          saved ??
+          config.purchases.find((link) => link.isDefaultPurchase) ??
+          (config.purchases.length === 1 ? config.purchases[0] : null);
+        this.form.patchValue({
+          stockUnitId: config.base?.unitId ?? '',
+          purchasePackageUnitId: purchase?.unitId ?? null,
+          conversionFactor: purchase?.conversionFactor ?? null,
+        });
+      } else if (original && (value || null) === original.inputProductId) {
+        this.form.patchValue({
+          stockUnitId: original.stockUnitId,
+          purchasePackageUnitId: original.purchasePackageUnitId,
+          conversionFactor: original.conversionFactor,
+        });
+      } else if (inventoryUnits(previous?.unitLinks)) {
+        this.form.patchValue({
+          stockUnitId: '',
+          purchasePackageUnitId: null,
+          conversionFactor: null,
+        });
+      }
+      this.clearFieldError('conversionFactor');
+    }
     if (typeof value !== 'string' || !value) {
       return;
     }
@@ -429,6 +551,8 @@ export class InventoryItemForm {
     }
     const control = this.form.controls[field];
     const submitted = dependent ? this.consumableSubmitted() : this.submitted();
+    if (field === 'inputProductId' && submitted && this.incompatibleProduct())
+      return 'No compatible active purchase unit for this stock unit.';
     if (field === 'purchasePackageUnitId' && submitted && this.hasInvalidPackageUnit()) {
       return this.formValue().purchasePackageUnitId ? 'Invalid value.' : 'Choose a unit';
     }
@@ -461,13 +585,54 @@ export class InventoryItemForm {
     return null;
   }
 
+  private readonly unchangedUnits = computed(() => {
+    const current = this.original();
+    const draft = this.formValue();
+    return (
+      !!current &&
+      current.inputProductId === draft.inputProductId &&
+      current.stockUnitId === draft.stockUnitId &&
+      current.purchasePackageUnitId === draft.purchasePackageUnitId &&
+      current.conversionFactor === draft.conversionFactor
+    );
+  });
+
+  private readonly incompatibleProduct = computed(() => {
+    const config = this.configuration();
+    const draft = this.formValue();
+    if (this.unchangedUnits() || draft.itemType === 'ReusableTool') return false;
+    if (draft.inputProductId && !this.product()) return true;
+    const current = this.original();
+    if (
+      this.locked() &&
+      current &&
+      (current.stockUnitId !== draft.stockUnitId ||
+        current.purchasePackageUnitId !== draft.purchasePackageUnitId ||
+        current.conversionFactor !== draft.conversionFactor)
+    )
+      return true;
+    return (
+      !!config &&
+      (config.base?.unitId !== draft.stockUnitId ||
+        !config.purchases.length ||
+        (this.locked() && this.hasInvalidPackageUnit()))
+    );
+  });
+
   /**
-   * Checks whether a non-unit conversion factor has a distinct purchase package unit.
+   * Checks linked package conversion or the legacy distinct-unit requirement.
    * @returns {boolean} Whether a consumable needs a different package selection.
    */
   private hasInvalidPackageUnit(): boolean {
     const { itemType, conversionFactor, purchasePackageUnitId, stockUnitId } =
       this.form.getRawValue();
+    if (this.unchangedUnits()) return false;
+    const config = this.configuration();
+    if (config)
+      return !config.purchases.some(
+        (link) =>
+          link.unitId === purchasePackageUnitId && link.conversionFactor === conversionFactor,
+      );
     return (
       itemType === 'ConsumableMaterial' &&
       conversionFactor !== null &&
@@ -515,63 +680,91 @@ export class InventoryItemForm {
    * @returns {Promise<void>} Resolves once submission handling completes.
    */
   protected async submit(): Promise<void> {
-    if (this.service.saving()) {
+    if (!this.visible() || this.service.saving() || this.lookupPending()) {
       return;
     }
+    this.pendingFocusRenderRef?.destroy();
+    this.pendingFocusRenderRef = null;
     this.submitted.set(true);
     this.consumableSubmitted.set(this.form.controls.itemType.value === 'ConsumableMaterial');
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.hasInvalidPackageUnit()) {
+    if (this.form.invalid || this.incompatibleProduct() || this.hasInvalidPackageUnit()) {
       this.apiFormErrors.set([]);
       this.showFieldSummary.set(true);
-      this.focusErrorSummary();
+      this.focusClientError();
       return;
     }
 
     const value = this.form.getRawValue();
     const isCreate = this.mode() === 'create';
+    const target = this.original()?.id;
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      target === this.original()?.id &&
+      attempt === this.notificationAttempt;
     const submittedUnits = { ...this.unitSelectionRevision };
 
-    if (isCreate) {
-      const result = await this.service.create(value);
-      if (generation !== this.openGeneration) {
-        return;
+    const focus = trackModalSubmitFocus(this.submitButton()?.nativeElement, this.injector);
+    try {
+      if (isCreate) {
+        const result = await this.service.create(value);
+        if (!owns()) {
+          return;
+        }
+        if (result.ok) {
+          const summary = this.translate.instant('Item added');
+          const detail = this.translate.instant('"{{name}}" was added to the orchard inventory.', {
+            name: value.itemName.trim(),
+          });
+          this.messageService.add({ severity: 'success', summary, detail });
+          this.visible.set(false);
+          this.saved.emit(result.value);
+          return;
+        }
+        this.handleError(
+          result.error,
+          submittedUnits,
+          () => owns() && (result.ownsScope?.() ?? true),
+          result.globallyHandled,
+          focus?.restore,
+        );
+      } else {
+        const currentItem = this.item();
+        if (!currentItem) {
+          return;
+        }
+        const result = await this.service.update(
+          currentItem.id,
+          value,
+          currentItem.itemType,
+          currentItem.rowVersion,
+        );
+        if (!owns()) {
+          return;
+        }
+        if (result.ok) {
+          const summary = this.translate.instant('Item updated');
+          const detail = this.translate.instant('Changes saved.');
+          this.messageService.add({ severity: 'success', summary, detail });
+          this.visible.set(false);
+          this.saved.emit(null);
+          return;
+        }
+        this.handleError(
+          result.error,
+          submittedUnits,
+          () => owns() && (result.ownsScope?.() ?? true),
+          result.globallyHandled,
+          focus?.restore,
+        );
       }
-      if (result.ok) {
-        const summary = this.translate.instant('Item added');
-        const detail = this.translate.instant('"{{name}}" was added to the orchard inventory.', {
-          name: value.itemName.trim(),
-        });
-        this.messageService.add({ severity: 'success', summary, detail });
-        this.visible.set(false);
-        this.saved.emit(result.value);
-        return;
-      }
-      this.handleError(result.error, submittedUnits);
-    } else {
-      const currentItem = this.item();
-      if (!currentItem) {
-        return;
-      }
-      const result = await this.service.update(
-        currentItem.id,
-        value,
-        currentItem.itemType,
-        currentItem.rowVersion,
-      );
-      if (generation !== this.openGeneration) {
-        return;
-      }
-      if (result.ok) {
-        const summary = this.translate.instant('Item updated');
-        const detail = this.translate.instant('Changes saved.');
-        this.messageService.add({ severity: 'success', summary, detail });
-        this.visible.set(false);
-        this.saved.emit(null);
-        return;
-      }
-      this.handleError(result.error, submittedUnits);
+    } finally {
+      focus?.finish();
     }
   }
 
@@ -580,11 +773,25 @@ export class InventoryItemForm {
    *
    * @param error - Parsed error returned by the service.
    * @param submittedUnits - Revisions of the unit selection at submission.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
+   * @param restoreFocus - Requests focus restoration for a form-level toast without an inline summary.
    */
   private handleError(
     error: ParsedInventoryItemError,
     submittedUnits: UnitSelectionRevision,
+    owns: () => boolean,
+    globallyHandled = false,
+    restoreFocus?: (owns: () => boolean) => void,
   ): void {
+    const isConflict = error.status === 409;
+    if (isConflict && !globallyHandled) {
+      const key =
+        error.formErrors[0] ??
+        Object.values(error.fieldErrors).find((messages) => messages.length > 0)?.[0] ??
+        'Data conflict.';
+      this.modalToast.show({ key, owns });
+    }
     switch (error.kind) {
       case 'validation':
       case 'mapping':
@@ -598,7 +805,10 @@ export class InventoryItemForm {
           submittedUnits.purchasePackageUnitId !== this.unitSelectionRevision.purchasePackageUnitId;
 
         if (stockUnitChanged) delete fieldErrors.stockUnitId;
-        if (packageUnitChanged) delete fieldErrors.purchasePackageUnitId;
+        if (packageUnitChanged) {
+          delete fieldErrors.purchasePackageUnitId;
+          delete fieldErrors.conversionFactor;
+        }
         if (itemTypeChanged) {
           for (const field of CONSUMABLE_FIELDS) delete fieldErrors[field];
         }
@@ -606,11 +816,22 @@ export class InventoryItemForm {
         const formErrors =
           itemTypeChanged || stockUnitChanged || packageUnitChanged
             ? error.formErrors.filter((message) => message !== UNIT_NOT_FOUND_SUMMARY)
-            : error.formErrors;
+            : [...error.formErrors];
+        for (const field of INVENTORY_FIELDS) {
+          const messages = fieldErrors[field];
+          if (!messages || this.form.controls[field].enabled) continue;
+          formErrors.push(...messages);
+          delete fieldErrors[field];
+        }
         if (formErrors.length > 0 || Object.keys(fieldErrors).length > 0) {
           this.serverErrors.set(fieldErrors);
-          this.apiFormErrors.set(formErrors);
-          this.showFieldSummary.set(formErrors.length === 0);
+          this.apiFormErrors.set(error.kind === 'validation' || isConflict ? [] : formErrors);
+          this.showFieldSummary.set(Object.keys(fieldErrors).length > 0);
+          const key = formErrors.find((message) => message !== HIGHLIGHTED_FIELDS_SUMMARY);
+          if (error.kind === 'validation' && key && !globallyHandled && !isConflict) {
+            if (this.formErrors().length === 0) restoreFocus?.(owns);
+            void this.modalToast.show({ key, traceId: error.traceId, owns });
+          }
           if (this.formErrors().length > 0) this.focusErrorSummary();
         }
         if (error.reloadLookups) {
@@ -619,14 +840,15 @@ export class InventoryItemForm {
         break;
       }
       case 'retired': {
-        this.apiFormErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : [HIGHLIGHTED_FIELDS_SUMMARY],
-        );
-        this.focusErrorSummary();
+        if (!isConflict) {
+          this.apiFormErrors.set(
+            error.formErrors.length > 0 ? error.formErrors : [HIGHLIGHTED_FIELDS_SUMMARY],
+          );
+          this.focusErrorSummary();
+        }
         break;
       }
       case 'conflict': {
-        this.apiFormErrors.set(error.formErrors);
         this.conflictDetected.emit(error);
         break;
       }
@@ -641,8 +863,11 @@ export class InventoryItemForm {
       }
       default: {
         if (error.formErrors.length > 0) {
-          this.apiFormErrors.set(error.formErrors);
-          this.focusErrorSummary();
+          const key = error.formErrors[0];
+          if (key && !globallyHandled && !isConflict) {
+            if (this.formErrors().length === 0) restoreFocus?.(owns);
+            void this.modalToast.show({ key, traceId: error.traceId, owns });
+          }
         }
         break;
       }
@@ -656,9 +881,55 @@ export class InventoryItemForm {
     this.visible.set(false);
   }
 
-  /**
-   * Focuses the error summary banner for accessibility after a failed submission.
-   */
+  /** Focuses the first available client error target after validation renders. */
+  private focusClientError(): void {
+    const generation = this.openGeneration;
+    const active = this.document.activeElement;
+    this.pendingFocusRenderRef = afterNextRender(
+      () => {
+        this.pendingFocusRenderRef = null;
+        const form = this.itemForm()?.nativeElement;
+        if (
+          !form?.isConnected ||
+          !this.visible() ||
+          this.escapeBlocked() ||
+          generation !== this.openGeneration ||
+          this.document.activeElement !== active ||
+          this.formErrors().length === 0
+        ) {
+          return;
+        }
+        for (const [field, selector] of CLIENT_ERROR_TARGETS) {
+          const control = this.form.controls[field];
+          if (
+            control.disabled ||
+            (!control.invalid &&
+              !(field === 'inputProductId' && this.incompatibleProduct()) &&
+              !(field === 'purchasePackageUnitId' && this.hasInvalidPackageUnit()))
+          ) {
+            continue;
+          }
+          for (const target of form.querySelectorAll<HTMLElement>(selector)) {
+            if (
+              target.matches(':disabled, [aria-disabled="true"], [readonly]') ||
+              target.closest('[hidden], [inert]') ||
+              target.checkVisibility?.({ visibilityProperty: true }) === false
+            ) {
+              continue;
+            }
+            target.focus();
+            if (this.document.activeElement === target) {
+              return;
+            }
+          }
+        }
+        this.errorSummary()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Focuses the error summary banner for accessibility after a failed submission. */
   focusErrorSummary(): void {
     this.pendingFocusRenderRef?.destroy();
     this.pendingFocusRenderRef = afterNextRender(

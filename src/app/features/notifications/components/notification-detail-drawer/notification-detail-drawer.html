@@ -1,5 +1,7 @@
 <p-drawer
   [visible]="effectiveVisible()"
+  [appModalFocus]="effectiveVisible() && ownsDrawerShell()"
+  [appModalFocusRestore]="false"
   (visibleChange)="onVisibleChange($event)"
   (onHide)="onPrimeDrawerHide()"
   (onShow)="onDrawerShow()"

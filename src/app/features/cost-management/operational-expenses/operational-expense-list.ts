@@ -19,6 +19,7 @@ import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { merge, startWith, switchMap } from 'rxjs';
 import { OperationalExpenseResponse as OperationalExpenseDto } from '@api/models/operational-expense-response';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
@@ -80,6 +81,7 @@ export type OperationalExpenseListViewState =
 @Component({
   selector: 'app-operational-expense-list',
   imports: [
+    Tooltip,
     DecimalPipe,
     TranslatePipe,
     Button,
@@ -104,6 +106,11 @@ export class OperationalExpenseList implements OnInit {
   protected readonly filterComponent = viewChild(AppFilterComponent);
 
   protected readonly createVisible = signal(false);
+  protected readonly revision = signal<{
+    expense: OperationalExpenseDto;
+    action: 'correct' | 'void';
+    scope: object;
+  } | null>(null);
   protected readonly selectedExpenseId = signal<string | null>(null);
   protected readonly detailVisible = signal(false);
 
@@ -259,6 +266,19 @@ export class OperationalExpenseList implements OnInit {
    * @returns {void}
    */
   protected openCreate(): void {
+    this.revision.set(null);
+    this.createVisible.set(true);
+  }
+
+  /**
+   * Move the reviewed expense into the owner form without another lookup.
+   * @param change - Selected detail and requested action.
+   */
+  protected revise(change: { expense: OperationalExpenseDto; action: 'correct' | 'void' }): void {
+    const scope = this.service.ownerScope();
+    if (!scope || this.service.saving()) return;
+    this.detailVisible.set(false);
+    this.revision.set({ ...change, scope });
     this.createVisible.set(true);
   }
 

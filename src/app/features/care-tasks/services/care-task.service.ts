@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
@@ -7,6 +8,7 @@ import { careTasksComplete } from '@api/fn/care-tasks/care-tasks-complete';
 import { careTasksCreateOrReturnWorkerInvitation } from '@api/fn/care-tasks/care-tasks-create-or-return-worker-invitation';
 import { careTasksCreateRoutine } from '@api/fn/care-tasks/care-tasks-create-routine';
 import { careTasksDenyWorkerRejoinRequest } from '@api/fn/care-tasks/care-tasks-deny-worker-rejoin-request';
+import { careTasksGetProgressUpdates } from '@api/fn/care-tasks/care-tasks-get-progress-updates';
 import { careTasksGetById } from '@api/fn/care-tasks/care-tasks-get-by-id';
 import { careTasksGetLaborCost } from '@api/fn/care-tasks/care-tasks-get-labor-cost';
 import { careTasksGetPaged } from '@api/fn/care-tasks/care-tasks-get-paged';
@@ -34,6 +36,7 @@ import { OrchardMapSearch$Params } from '@api/fn/orchard-map/orchard-map-search'
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { orchardsGetCareSchedule } from '@api/fn/orchards/orchards-get-care-schedule';
 import { plantingRowsGetRows } from '@api/fn/planting-rows/planting-rows-get-rows';
+import { PaginatedListOfCareTaskProgressUpdateResponse as ProgressPage } from '@api/models/paginated-list-of-care-task-progress-update-response';
 import { ApproveWorkerRejoinRequest as ApproveWorkerRejoinRequestDto } from '@api/models/approve-worker-rejoin-request';
 import { AttachmentResponse as AttachmentDto } from '@api/models/attachment-response';
 import { CancelCareTaskRequest as CancelCareTaskRequestDto } from '@api/models/cancel-care-task-request';
@@ -1266,6 +1269,35 @@ export class CareTaskService {
   }
 
   /**
+   * Reads worker updates without changing detail loading or mutation state.
+   * @param id - Care task identifier.
+   * @param pageNumber - One-based page in server order.
+   * @param owns - Current panel request ownership predicate.
+   * @returns {Promise<CareTaskResult<ProgressPage>>} Progress page or classified failure.
+   */
+  async getProgressUpdates(
+    id: string,
+    pageNumber = 1,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<ProgressPage>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    if (!orchardId || (owns && !owns())) return discardedResult();
+
+    try {
+      const value = await this.api.invoke(
+        careTasksGetProgressUpdates,
+        { id, pageNumber, pageSize: 12 },
+        buildFeatureHttpContext(owns),
+      );
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) return discardedResult();
+      return { ok: true, value };
+    } catch (err: unknown) {
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) return discardedResult();
+      return { ok: false, error: parseCareTaskError(err) };
+    }
+  }
+
+  /**
    * Fetches full details and planned/reserved resources for a care task (`GET /api/care-tasks/{id}`).
    *
    * @param id - Care task UUID.
@@ -1886,7 +1918,9 @@ export class CareTaskService {
       if (parsed.kind === 'orchardNotFound') {
         this._orchardState.set('orchardNotFound');
       }
-      return { ok: false, error: parsed };
+      return err instanceof HandledHttpError
+        ? { ok: false, error: parsed, globallyHandled: true }
+        : { ok: false, error: parsed };
     } finally {
       if (epoch === this.authService.sessionEpoch()) {
         this.pendingMutations = Math.max(0, this.pendingMutations - 1);

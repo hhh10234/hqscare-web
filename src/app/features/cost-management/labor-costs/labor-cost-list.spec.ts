@@ -234,7 +234,7 @@ describe('LaborCostList', () => {
     expect(fakeService.retryContext).toHaveBeenCalled();
   });
 
-  it('shows the list error with trace id and retries', async () => {
+  it('shows the translated list error and retries', async () => {
     mockOrchardState.set('ready');
     const mockError: ParsedLaborCostError = {
       kind: 'network',
@@ -249,7 +249,7 @@ describe('LaborCostList', () => {
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(viCatalog["Couldn't load the task list"]);
-    expect(text).toContain('tr-test-999');
+    expect(fixture.nativeElement.outerHTML).not.toContain('tr-test-999');
 
     const buttons = fixture.debugElement.queryAll(By.directive(Button));
     const retryBtn = buttons.find((btn) =>
@@ -343,11 +343,13 @@ describe('LaborCostList', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const text = fixture.nativeElement.textContent;
-    expect(text).toContain(viCatalog['Not recorded']);
-    expect(text).toContain(viCatalog['Record cost']);
-    expect(text).toContain(viCatalog['Edit']);
-    expect(text).toContain('250.000 đ');
+    const host: HTMLElement = fixture.nativeElement;
+    const record = host.querySelector(`tbody button[aria-label="${viCatalog['Record cost']}"]`);
+    const edit = host.querySelector(`tbody button[aria-label="${viCatalog['Edit']}"]`);
+    expect(record?.querySelector('.pi-plus')).not.toBeNull();
+    expect(record?.closest('tr')?.textContent).toContain(viCatalog['Not recorded']);
+    expect(edit?.querySelector('.pi-pencil')).not.toBeNull();
+    expect(edit?.closest('tr')?.textContent).toContain('250.000 đ');
   });
 
   it('shows 0 đ and Edit for a cost recorded as zero instead of Not recorded', async () => {
@@ -357,11 +359,12 @@ describe('LaborCostList', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const text = fixture.nativeElement.textContent;
-    expect(text).toContain('0 đ');
-    expect(text).toContain(viCatalog['Edit']);
-    expect(text).not.toContain(viCatalog['Not recorded']);
-    expect(text).not.toContain(viCatalog['Record cost']);
+    const host: HTMLElement = fixture.nativeElement;
+    const edit = host.querySelector(`tbody button[aria-label="${viCatalog['Edit']}"]`);
+    expect(edit?.querySelector('.pi-pencil')).not.toBeNull();
+    expect(edit?.closest('tr')?.textContent).toContain('0 đ');
+    expect(host.textContent).not.toContain(viCatalog['Not recorded']);
+    expect(host.querySelector(`tbody button[aria-label="${viCatalog['Record cost']}"]`)).toBeNull();
   });
 
   it('renders target labels for zone, row, plant and specific plants', async () => {

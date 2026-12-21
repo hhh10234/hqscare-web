@@ -519,13 +519,13 @@ describe('http-error.util', () => {
         );
       });
 
-      it('should return translated message for Zone.ZoneCodeAllocationFailed with traceId', () => {
+      it('should return translated message for Zone.ZoneCodeAllocationFailed without rendering traceId', () => {
         const problem: ProblemDetails = {
           errorCode: 'Zone.ZoneCodeAllocationFailed',
           traceId: 'tr-alloc-1',
         };
         expect(resolveErrorMessage(problem, 409, translate)).toBe(
-          'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại. (Mã vết: tr-alloc-1)',
+          'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.',
         );
       });
 
@@ -542,13 +542,29 @@ describe('http-error.util', () => {
         expect(resolveErrorMessage(null, 999, translate)).toBe('Lỗi không xác định.');
       });
 
-      it('should append traceIdSuffix when traceId is present in problem details', () => {
+      it('uses the safe default key when the unexpected-error translation resolves to null', () => {
+        const instant = vi.spyOn(translate, 'instant').mockReturnValue(null);
+        try {
+          expect(
+            resolveErrorMessage(
+              { detail: 'RAW SERVER DETAIL', traceId: 'TRACE SENTINEL' },
+              999,
+              translate,
+            ),
+          ).toBe('An unexpected error occurred.');
+          expect(instant).toHaveBeenCalledWith('An unexpected error occurred.');
+        } finally {
+          instant.mockRestore();
+        }
+      });
+
+      it('omits diagnostic traceId from the translated message', () => {
         const problem: ProblemDetails = {
           errorCode: 'User.InvalidCredentials',
           traceId: 'tr-456',
         };
         expect(resolveErrorMessage(problem, 400, translate)).toBe(
-          'Tên đăng nhập hoặc mật khẩu không đúng. (Mã vết: tr-456)',
+          'Tên đăng nhập hoặc mật khẩu không đúng.',
         );
       });
 

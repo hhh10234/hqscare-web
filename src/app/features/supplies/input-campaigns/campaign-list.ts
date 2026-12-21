@@ -26,11 +26,13 @@ import { AuthService } from '@core/auth/auth.service';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe } from '@ngx-translate/core';
-import { Button, ButtonDirective } from 'primeng/button';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { Button, ButtonDirective, ButtonIcon } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { CampaignCreate } from './components/campaign-create';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import { PageChangeEvent } from '@shared/components/app-pagination/models/pagination.model';
 import { InputCampaignsService } from './services/input-campaigns.service';
@@ -52,6 +54,8 @@ import {
 @Component({
   selector: 'app-campaign-list',
   imports: [
+    ButtonIcon,
+    Tooltip,
     AppFilterComponent,
     AppTableComponent,
     AppTableTextComponent,
@@ -62,6 +66,7 @@ import {
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     Message,
     Tag,
     AppPaginationComponent,
@@ -132,7 +137,7 @@ export class CampaignList implements HasUnsavedChanges {
   protected readonly filterInitialValues = signal<FilterValues>({});
   protected readonly detailUrl = campaignDetailUrl;
   protected readonly createModalOpen = signal(false);
-  private readonly createComp = viewChild(CampaignCreate);
+  protected readonly createComp = viewChild(CampaignCreate);
 
   /** Opens the Create Purchase Round modal dialog. */
   protected openCreateModal(): void {
@@ -253,7 +258,8 @@ export class CampaignList implements HasUnsavedChanges {
         status === 'Draft' ||
         status === 'Open' ||
         status === 'RegistrationClosed' ||
-        status === 'Purchased'
+        status === 'Purchased' ||
+        status === 'Cancelled'
           ? status
           : '',
       mode: mode === 'DemandCollection' || mode === 'QuantityLimitedOffer' ? mode : '',

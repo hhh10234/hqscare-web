@@ -1,7 +1,8 @@
 import { CreateCampaignInput } from '@api/models/create-campaign-input';
 import { CampaignItemInput } from '@api/models/campaign-item-input';
 import { InputCampaignMode } from '@api/models/input-campaign-mode';
-import { CampaignDraftRow } from '../models/coordination-ui.model';
+import { UnitLinkResponse } from '@api/models';
+import { CampaignDraftRow, CampaignUnit } from '../models/coordination-ui.model';
 import { coordinationNumber } from './coordination-number.util';
 import { isValidCalendarDateString } from '@shared/utils/calendar-date.util';
 import { isRecordId } from '@core/routing/utils/route-url.util';
@@ -20,6 +21,79 @@ interface CampaignRowValidation {
 }
 
 export const CAMPAIGN_TEXT_LIMITS = { campaignName: 200, supplierArrangement: 250 };
+
+/**
+ * Restricts configured products to active purchase links. Only pending links use the legacy catalog.
+ * @param product - Selected catalog product.
+ * @returns {UnitLinkResponse[] | null} Eligible links, an empty list for unusable configurations, or null for legacy products.
+ */
+export function campaignPurchaseLinks(
+  product: CampaignDraftRow['product'],
+): UnitLinkResponse[] | null {
+  const links = product?.unitLinks ?? [];
+  if (
+    links.every(
+      (link) =>
+        link.isStockUnit === false &&
+        link.isPurchaseUnit === false &&
+        link.conversionFactor === null &&
+        link.isDefaultPurchase === false,
+    )
+  )
+    return null;
+  const stock = links.filter((link) => link.isStockUnit);
+  if (
+    stock.length !== 1 ||
+    stock[0]?.status !== 'Active' ||
+    stock[0].conversionFactor !== 1 ||
+    links.some(
+      (link) => !isRecordId(link.unitId) || (link.isDefaultPurchase && !link.isPurchaseUnit),
+    ) ||
+    new Set(links.map((link) => link.unitId.toLowerCase())).size !== links.length ||
+    links.filter((link) => link.isDefaultPurchase).length > 1
+  )
+    return [];
+  for (const link of links) {
+    if (link.isStockUnit) continue;
+    const factor = link.conversionFactor;
+    if (!link.isPurchaseUnit) {
+      if (factor !== null) return [];
+    } else if (
+      typeof factor !== 'number' ||
+      !Number.isFinite(factor) ||
+      factor < 0.0001 ||
+      factor >= 1e14 ||
+      !/^\d+(?:\.\d{1,4})?$/.test(String(factor))
+    )
+      return [];
+  }
+  return links.filter((link) => link.isPurchaseUnit && link.status === 'Active');
+}
+
+/**
+ * Projects a purchase link without inventing catalog metadata.
+ * @param link - Eligible product-specific unit.
+ * @returns {CampaignUnit} Unit fields used by the draft.
+ */
+export function campaignUnit(link: UnitLinkResponse): CampaignUnit {
+  return { id: link.unitId, name: link.unitName, status: link.status };
+}
+
+/**
+ * Checks the current unit against the same rules used by the picker.
+ * @param links - Eligible purchase links, or null for the legacy catalog.
+ * @param unit - Selected unit.
+ * @returns {boolean} Whether the selection is eligible.
+ */
+export function acceptsCampaignUnit(
+  links: readonly UnitLinkResponse[] | null,
+  unit: CampaignUnit,
+): boolean {
+  if (unit.status !== 'Active' || !isRecordId(unit.id)) return false;
+  return (
+    links === null || links.some((link) => link.unitId.toLowerCase() === unit.id.toLowerCase())
+  );
+}
 
 /**
  * Checks a required campaign text field after trimming its boundaries.
@@ -65,9 +139,16 @@ export function validateCampaignRows(
           number: first,
         };
     }
-    if (!unit) errors.unit = { key: 'Please choose a unit of measure.' };
+    const links = campaignPurchaseLinks(product);
+    if (links?.length === 0) {
+      errors.unit = {
+        key: 'This product has no valid active purchase unit. Check its unit configuration.',
+      };
+    } else if (!unit) errors.unit = { key: 'Please choose a unit of measure.' };
     else if (unit.status !== 'Active' || !isRecordId(unit.id)) {
       errors.unit = { key: 'Choose an active unit of measure again.' };
+    } else if (!acceptsCampaignUnit(links, unit)) {
+      errors.unit = { key: 'Choose a purchase unit configured for this product.' };
     }
 
     const price = coordinationNumber(row.price, locale, 'price');

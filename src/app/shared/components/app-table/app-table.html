@@ -85,7 +85,7 @@
   </ng-template>
 
   <ng-template #bodyCells let-row="row" let-rowIndex="index">
-    <td class="app-table-ordinal text-center tabular-nums">
+    <td class="app-table-ordinal whitespace-nowrap text-center tabular-nums">
       {{ displayedRowOffset() + (dataRowNumbers()?.[rowIndex] ?? rowIndex + 1) }}
     </td>
     @for (col of validatedColumns(); track getColumnKey(col)) {
@@ -108,7 +108,7 @@
       @if (col.rowHeader) {
         <th
           scope="row"
-          class="border-b border-[color:var(--p-datatable-body-cell-border-color)] p-[var(--p-datatable-body-cell-sm-padding)] font-normal"
+          class="whitespace-nowrap border-b border-[color:var(--p-datatable-body-cell-border-color)] p-[var(--p-datatable-body-cell-sm-padding)] font-normal"
           [class]="resolveBodyClasses(col)"
           [style.width]="col.width"
           [attr.data-app-table-ignore-row]="col.excludeFromRowActivation ? '' : null"
@@ -117,6 +117,7 @@
         </th>
       } @else {
         <td
+          class="whitespace-nowrap"
           [class]="resolveBodyClasses(col)"
           [style.width]="col.width"
           [attr.data-app-table-ignore-row]="col.excludeFromRowActivation ? '' : null"

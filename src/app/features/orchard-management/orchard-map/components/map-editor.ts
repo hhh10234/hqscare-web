@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -499,6 +500,7 @@ interface MapToolbarModeOption {
     Tooltip,
     Popover,
     Dialog,
+    ModalFocus,
   ],
   templateUrl: './map-editor.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

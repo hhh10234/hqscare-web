@@ -33,6 +33,7 @@ import { MultiSelectModule, MultiSelectPassThrough } from 'primeng/multiselect';
 import { Select, SelectModule, SelectPassThrough } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import {
   PLANT_LIFECYCLE_STATUS_FILTER_OPTIONS,
   PLANT_LIMITS,
@@ -70,6 +71,7 @@ interface SelectLabeledOption<T> {
 @Component({
   selector: 'app-plant-workspace',
   imports: [
+    Tooltip,
     AppFilterComponent,
     ReactiveFormsModule,
     RouterLink,

@@ -30,16 +30,19 @@
         <app-table-text size="name" [value]="season.seasonName" />
         <div class="flex flex-wrap items-center gap-1">
           @if (season.costAttributionStatus === 'InconsistentAttribution') {
-            <p-tag severity="warn" [value]="'Inconsistent Attribution' | translate" />
+            <p-tag severity="warn"
+              ><app-table-text size="tag" value="{{ 'Inconsistent Attribution' | translate }}"
+            /></p-tag>
           }
           @if (season.hasUnrecordedLaborCost) {
-            <p-tag
-              severity="warn"
-              [value]="
-                'Unrecorded labor tasks: {{count}}'
-                  | translate: { count: season.unrecordedLaborTasksCount }
-              "
-            />
+            <p-tag severity="warn"
+              ><app-table-text
+                size="tag"
+                [value]="
+                  ('Unrecorded labor tasks: {{count}}'
+                    | translate: { count: season.unrecordedLaborTasksCount }) ?? '—'
+                "
+            /></p-tag>
           }
         </div>
       </div>
@@ -88,8 +91,11 @@
         class="p-button-sm data-season-view-btn"
         [attr.aria-label]="'View' | translate"
         (click)="onRowSelect(season)"
+        [pTooltip]="'View' | translate"
+        tooltipEvent="both"
+        tooltipPosition="top"
       >
-        {{ 'View' | translate }}
+        <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
       </button>
     </ng-template>
   </app-table>

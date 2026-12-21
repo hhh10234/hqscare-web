@@ -46,7 +46,18 @@ export class AppTableTextTooltip extends Tooltip {
     this.removeEscapeListener = this.renderer.listen(
       'document',
       'keydown.escape',
-      () => this.deactivate(),
+      (event: KeyboardEvent) => {
+        const overlay: unknown = this.container;
+        if (
+          overlay instanceof HTMLElement &&
+          overlay.isConnected &&
+          overlay.style.display !== 'none'
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.deactivate();
+        }
+      },
       {
         capture: true,
       },
@@ -82,6 +93,7 @@ export class AppTableTextTooltip extends Tooltip {
 
 const TEXT_WIDTHS = {
   normal: 'max-w-[min(22rem,55vw)]',
+  tag: 'align-middle max-w-[clamp(8rem,45vw,16rem)]',
   code: 'max-w-[min(20rem,70vw)]',
   name: 'max-w-[min(30rem,72vw)]',
   note: 'max-w-[min(36rem,75vw)]',

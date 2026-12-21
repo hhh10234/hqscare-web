@@ -377,11 +377,12 @@ describe('ZoneAutoLayoutDialog', () => {
     await serverPromise;
     fixture.detectChanges();
 
-    expect(component.errorKey()).toBe('Unexpected server failure');
+    expect(component.errorKey()).toBe('Failed to preview zone auto-layout.');
     expect(component.traceId()).toBe('srv-trace-999');
     const serverBanner = document.body.querySelector('[data-testid="zone-auto-layout-error"]');
     expect(serverBanner).not.toBeNull();
-    expect(serverBanner?.textContent).toContain('(Mã vết: srv-trace-999)');
+    expect(serverBanner?.outerHTML).not.toContain('srv-trace-999');
+    expect(serverBanner?.outerHTML).not.toContain('Unexpected server failure');
 
     component.visible.set(false);
     fixture.detectChanges();

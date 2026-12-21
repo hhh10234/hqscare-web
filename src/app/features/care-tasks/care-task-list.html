@@ -234,11 +234,6 @@
               <p class="text-sm text-muted-color max-w-lg m-0">
                 {{ loadErr.messageKey | translate }}
               </p>
-              @if (loadErr.traceId; as traceId) {
-                <p class="text-xs text-muted-color m-0">
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                </p>
-              }
             }
             <p-button
               type="button"
@@ -302,10 +297,18 @@
                       {{ 'Expected date' | translate }} {{ formatDate(row.expectedDate) }}
                     </small>
                   }
-                  @if (row.dueWindowStart || row.dueWindowEnd) {
+                  @if (row.dueWindowStart && row.dueWindowEnd) {
                     <small class="text-muted-color">
                       {{ 'Due window' | translate }} {{ formatDate(row.dueWindowStart) }} –
                       {{ formatDate(row.dueWindowEnd) }}
+                    </small>
+                  } @else if (row.dueWindowStart) {
+                    <small class="text-muted-color">
+                      {{ 'From date' | translate }} {{ formatDate(row.dueWindowStart) }}
+                    </small>
+                  } @else if (row.dueWindowEnd) {
+                    <small class="text-muted-color">
+                      {{ 'Due date' | translate }} {{ formatDate(row.dueWindowEnd) }}
                     </small>
                   }
                 </div>
@@ -314,7 +317,11 @@
               <ng-template appTableCell="task" [appTableCellType]="service.items()" let-row="row">
                 @let taskTypeInfo = typeDisplayOf(row.taskType);
                 <div class="flex flex-col gap-1">
-                  @if (row.status === 'PendingScheduling') {
+                  @if (linkedActionName(row); as actionName) {
+                    <span class="font-medium text-color">
+                      <app-table-text size="name" [value]="actionName" />
+                    </span>
+                  } @else if (row.status === 'PendingScheduling') {
                     @let name = currentPendingNames()?.get(row.id);
                     <span class="font-medium text-color">
                       <app-table-text
@@ -391,10 +398,17 @@
                     pButton
                     outlined
                     size="small"
-                    [icon]="canArrange ? 'pi pi-calendar-plus' : 'pi pi-eye'"
                     [routerLink]="[registry.orchardCareTasks.router, row.id]"
+                    [attr.aria-label]="(canArrange ? 'Arrange' : 'View details') | translate"
+                    [pTooltip]="(canArrange ? 'Arrange' : 'View details') | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="left"
                   >
-                    {{ (canArrange ? 'Arrange' : 'View details') | translate }}
+                    <span
+                      pButtonIcon
+                      [class]="canArrange ? 'pi pi-calendar-plus' : 'pi pi-eye'"
+                      aria-hidden="true"
+                    ></span>
                   </a>
                 </div>
               </ng-template>
@@ -419,6 +433,8 @@
   <!-- Create Care Task Modal -->
   <p-dialog
     [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
     [pt]="{ header: { class: 'pb-0' } }"
     [modal]="true"
     [draggable]="false"

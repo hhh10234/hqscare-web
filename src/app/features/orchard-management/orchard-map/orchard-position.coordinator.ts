@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import {
   AbstractControl,
@@ -19,7 +20,6 @@ import { PlantPositionPreviewResponse } from '@api/models/plant-position-preview
 import { RegisterPlantsRegistrationMode } from '@api/models/register-plants-registration-mode';
 import { RegisterPlantsResponse as RegisterPlantsResponseDto } from '@api/models/register-plants-response';
 import { AuthService } from '@core/auth/auth.service';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import {
   compareCalendarDates,
   formatLocalDate,
@@ -127,6 +127,9 @@ export class OrchardPositionCoordinator {
   private readonly authService = inject(AuthService);
   private readonly translate = inject(TranslateService);
   private readonly messageService = inject(MessageService);
+  private readonly modalToast = inject(ModalActionToastService);
+  private deleteAttempt = 0;
+  private positionMutationAttempt = 0;
   private readonly destroyRef = inject(DestroyRef);
 
   private destroyed = false;
@@ -766,6 +769,8 @@ export class OrchardPositionCoordinator {
     }
 
     const gen = this.contextGeneration;
+    const epoch = this.authService.sessionEpoch();
+    const attempt = ++this.positionMutationAttempt;
     this._isSaving.set(true);
     this.configureError.set(null);
     this.configureTraceId.set(null);
@@ -797,12 +802,28 @@ export class OrchardPositionCoordinator {
       if (res.error.kind === 'layoutStale' || res.error.kind === 'conflict') {
         this.previewResponse.set(null);
         this.applyConfigureFailure(res.error);
-        this.notifyPositionFailureToast(res.error);
+        if (!res.globallyHandled) this.notifyPositionFailureToast(res.error);
         await this.reloadPositions();
         return;
       }
       this.applyConfigureFailure(res.error);
-      this.notifyPositionFailureToast(res.error);
+      if (!res.error.uncertain && res.error.unmappedErrors.length === 0) {
+        this.configureError.set(null);
+        this.configureTraceId.set(null);
+        if (!res.globallyHandled) {
+          this.modalToast.show({
+            key: this.resolveFailureToastDetailKey(res.error),
+            traceId: res.error.traceId,
+            messages: this.messageService,
+            owns: () =>
+              this.owns() &&
+              gen === this.contextGeneration &&
+              epoch === this.authService.sessionEpoch() &&
+              attempt === this.positionMutationAttempt &&
+              this.subView() === 'configure',
+          });
+        }
+      }
       return;
     }
 
@@ -957,7 +978,7 @@ export class OrchardPositionCoordinator {
       this.coordTraceId.set(res.error.traceId ?? null);
       this.coordFieldErrors.set(res.error.fieldErrors);
       this.coordUnmappedErrors.set(res.error.unmappedErrors);
-      this.notifyPositionFailureToast(res.error);
+      if (!res.globallyHandled) this.notifyPositionFailureToast(res.error);
       if (res.error.kind === 'conflict') {
         await this.reloadPositions();
         const refreshed = this.positions().find((p) => p.id === pos.id);
@@ -1196,6 +1217,8 @@ export class OrchardPositionCoordinator {
     }
 
     const gen = this.contextGeneration;
+    const epoch = this.authService.sessionEpoch();
+    const attempt = ++this.positionMutationAttempt;
     const payload = toRegisterPlantsRequest({
       mode: raw.mode,
       zoneId,
@@ -1238,7 +1261,7 @@ export class OrchardPositionCoordinator {
         ]);
         this.registerErrorKey.set(result.error.messageKey);
         this.registerTraceId.set(result.error.traceId ?? null);
-        this.notifyPlantFailureToast(result.error);
+        if (!result.globallyHandled) this.notifyPlantFailureToast(result.error);
         return;
       }
 
@@ -1250,7 +1273,7 @@ export class OrchardPositionCoordinator {
         this.occupiedConfirmation.set(null);
         this.registerErrorKey.set(result.error.messageKey);
         this.registerTraceId.set(result.error.traceId ?? null);
-        this.notifyPlantFailureToast(result.error);
+        if (!result.globallyHandled) this.notifyPlantFailureToast(result.error);
         await this.reloadPositions();
         return;
       }
@@ -1260,7 +1283,23 @@ export class OrchardPositionCoordinator {
       this.registerUnmappedErrors.set(result.error.unmappedErrors);
       this.registerErrorKey.set(result.error.messageKey);
       this.registerTraceId.set(result.error.traceId ?? null);
-      this.notifyPlantFailureToast(result.error);
+      if (!result.error.uncertain && result.error.unmappedErrors.length === 0) {
+        this.registerErrorKey.set(null);
+        this.registerTraceId.set(null);
+        if (!result.globallyHandled) {
+          this.modalToast.show({
+            key: this.resolveFailureToastDetailKey(result.error),
+            traceId: result.error.traceId,
+            messages: this.messageService,
+            owns: () =>
+              this.owns() &&
+              gen === this.contextGeneration &&
+              epoch === this.authService.sessionEpoch() &&
+              attempt === this.positionMutationAttempt &&
+              this.subView() === 'register',
+          });
+        }
+      }
       return;
     }
 
@@ -1542,6 +1581,8 @@ export class OrchardPositionCoordinator {
     }
 
     const gen = this.contextGeneration;
+    const epoch = this.authService.sessionEpoch();
+    const attempt = ++this.positionMutationAttempt;
     const body =
       branch.kind === 'activePlant'
         ? toReplacePlantRequest({
@@ -1583,7 +1624,30 @@ export class OrchardPositionCoordinator {
       this.replaceUnmappedErrors.set(err.unmappedErrors);
       this.replaceErrorKey.set(err.messageKey);
       this.replaceTraceId.set(err.traceId ?? null);
-      this.notifyPlantFailureToast(err);
+      if (
+        !err.uncertain &&
+        err.unmappedErrors.length === 0 &&
+        err.kind !== 'currentPlantChanged' &&
+        err.kind !== 'conflict' &&
+        err.kind !== 'noPlantToReplace' &&
+        err.kind !== 'activePlantAlreadyExistsAtPosition'
+      ) {
+        this.replaceErrorKey.set(null);
+        this.replaceTraceId.set(null);
+        if (!res.globallyHandled) {
+          this.modalToast.show({
+            key: this.resolveFailureToastDetailKey(err),
+            traceId: err.traceId,
+            messages: this.messageService,
+            owns: () =>
+              this.owns() &&
+              gen === this.contextGeneration &&
+              epoch === this.authService.sessionEpoch() &&
+              attempt === this.positionMutationAttempt &&
+              this.selectedPositionId() === posId,
+          });
+        }
+      }
 
       if (
         err.kind === 'currentPlantChanged' ||
@@ -1717,6 +1781,7 @@ export class OrchardPositionCoordinator {
     }
 
     const gen = this.contextGeneration;
+    const attempt = ++this.deleteAttempt;
     this._isSaving.set(true);
     this.deletePositionError.set(null);
 
@@ -1739,8 +1804,22 @@ export class OrchardPositionCoordinator {
       if (res.error.kind === 'discarded') {
         return null;
       }
-      this.deletePositionError.set(res.error.messageKey);
-      this.notifyPositionFailureToast(res.error);
+      const failure = res.error;
+      if (failure.uncertain || failure.kind === 'conflict' || failure.kind === 'notFound') {
+        this.deletePositionError.set(failure.messageKey);
+      } else if (!res.globallyHandled) {
+        this.modalToast.show({
+          key: this.resolveFailureToastDetailKey(failure),
+          traceId: failure.traceId,
+          messages: this.messageService,
+          owns: () =>
+            this.owns() &&
+            gen === this.contextGeneration &&
+            attempt === this.deleteAttempt &&
+            this.deletePositionDialogVisible() &&
+            this.pendingDeletePosition() === target,
+        });
+      }
       if (res.error.kind === 'conflict' || res.error.kind === 'notFound') {
         await this.reloadPositions();
       }
@@ -1831,7 +1910,7 @@ export class OrchardPositionCoordinator {
         return null;
       }
       this.clearRowError.set(res.error.messageKey);
-      this.notifyPositionFailureToast(res.error);
+      if (!res.globallyHandled) this.notifyPositionFailureToast(res.error);
       if (res.error.kind === 'conflict' || res.error.kind === 'businessConflict') {
         await this.reloadPositions();
       }
@@ -2322,19 +2401,14 @@ export class OrchardPositionCoordinator {
   }
 
   /**
-   * Emits a localized error toast notification via PrimeNG `MessageService`, appending Trace ID when present.
+   * Emits a localized error toast notification via PrimeNG `MessageService`.
    *
    * @param {string} detailKey - Translation key for toast body detail.
-   * @param {string} [traceId] - Optional RFC 9457 Trace ID returned by the backend.
    * @returns {void}
    */
-  private emitErrorToast(detailKey: string, traceId?: string): void {
+  private emitErrorToast(detailKey: string): void {
     const summary = this.translate.instant('Error') || 'Error';
-    let detail = this.translate.instant(detailKey) || detailKey;
-    if (traceId && !detail.includes(traceId)) {
-      const suffix = this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId });
-      detail += suffix && suffix !== TRACE_ID_SUFFIX_TEMPLATE ? suffix : ` (Trace ID: ${traceId})`;
-    }
+    const detail = this.translate.instant(detailKey) || detailKey;
     this.messageService.add({
       severity: 'error',
       summary,
@@ -2358,7 +2432,7 @@ export class OrchardPositionCoordinator {
     ) {
       return;
     }
-    this.emitErrorToast(this.resolveFailureToastDetailKey(failure), failure.traceId);
+    this.emitErrorToast(this.resolveFailureToastDetailKey(failure));
   }
 
   /**
@@ -2380,6 +2454,6 @@ export class OrchardPositionCoordinator {
     ) {
       return;
     }
-    this.emitErrorToast(this.resolveFailureToastDetailKey(failure), failure.traceId);
+    this.emitErrorToast(this.resolveFailureToastDetailKey(failure));
   }
 }

@@ -19,7 +19,8 @@ function isStatus(value: string): value is InputCampaignStatus | '' {
     value === 'Draft' ||
     value === 'Open' ||
     value === 'RegistrationClosed' ||
-    value === 'Purchased'
+    value === 'Purchased' ||
+    value === 'Cancelled'
   );
 }
 /**

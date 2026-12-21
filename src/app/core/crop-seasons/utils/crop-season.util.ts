@@ -47,7 +47,7 @@ const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
  * @param orchardId - Active member orchard UUID.
  * @param zoneId - Optional zone filter UUID.
  * @param varietyId - Optional variety filter UUID.
- * @param status - Optional crop season status filter (`'Active' | 'Closed' | null`).
+ * @param status - Optional crop season status filter (`'Active' | 'Closed' | 'Cancelled' | null`).
  * @param pageIndex - Zero-based UI pagination page index.
  * @param pageSize - Requested page size.
  * @returns {CropSeasonsGetPaged$Params} Query parameters for `cropSeasonsGetPaged`.
@@ -71,7 +71,7 @@ export function buildCropSeasonsPagedQuery(
   if (typeof varietyId === 'string' && varietyId.trim().length > 0) {
     query.varietyId = varietyId.trim();
   }
-  if (status === 'Active' || status === 'Closed') {
+  if (status === 'Active' || status === 'Closed' || status === 'Cancelled') {
     query.status = status;
   }
   return query;
@@ -526,7 +526,7 @@ export function resolveCropSeasonStatusDisplay(status: string | null | undefined
   labelKey: string;
   severity: CropSeasonTagSeverity;
 } {
-  if (status === 'Active' || status === 'Closed') {
+  if (status === 'Active' || status === 'Closed' || status === 'Cancelled') {
     return {
       labelKey: CROP_SEASON_STATUS_LABEL_KEYS[status],
       severity: CROP_SEASON_STATUS_SEVERITIES[status],
@@ -671,12 +671,10 @@ export function toAdjustCarePlanRequest(params: {
   readonly mode: CarePlanAdjustmentMode;
   readonly adjustedRule: string;
   readonly reason: string;
-  readonly effectiveDate: Date;
   readonly newCycleIntervalDays: number | null;
   readonly newOneTimeDate: Date | null;
   readonly rowVersion: string;
 }): AdjustCarePlanRequestDto {
-  const effectiveDate = formatLocalDate(params.effectiveDate);
   let newCycleIntervalDays: number | null = null;
   let newOneTimeDate: string | null = null;
 
@@ -690,7 +688,6 @@ export function toAdjustCarePlanRequest(params: {
     careActionId: params.careActionId,
     adjustedRule: params.adjustedRule.trim(),
     reason: params.reason.trim(),
-    effectiveDate,
     newCycleIntervalDays,
     newOneTimeDate,
     rowVersion: params.rowVersion,

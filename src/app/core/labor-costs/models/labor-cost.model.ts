@@ -48,4 +48,9 @@ export interface ParsedLaborCostError {
 
 export type LaborCostResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedLaborCostError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedLaborCostError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };

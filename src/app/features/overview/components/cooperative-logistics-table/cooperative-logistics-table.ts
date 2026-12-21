@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { CooperativeCampaignItemDemandSummaryResponse as CooperativeCampaignItemDemandSummaryDto } from '@api/models/cooperative-campaign-item-demand-summary-response';
 import { TranslatePipe } from '@ngx-translate/core';
-import { ButtonDirective } from 'primeng/button';
+import { ButtonDirective, ButtonIcon } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -15,6 +16,8 @@ import { LanguageService } from '@core/i18n/language.service';
 @Component({
   selector: 'app-cooperative-logistics-table',
   imports: [
+    ButtonIcon,
+    Tooltip,
     TranslatePipe,
     AppTableComponent,
     AppTableTextComponent,

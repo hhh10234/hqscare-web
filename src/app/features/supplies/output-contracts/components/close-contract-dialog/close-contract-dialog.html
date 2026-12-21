@@ -1,14 +1,17 @@
 <p-dialog
   [header]="(closeShort() ? 'Close contract short' : 'Cancel contract') | translate"
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   (visibleChange)="close($event)"
   [modal]="true"
   [closable]="!saving()"
   [closeOnEscape]="!saving()"
-  styleClass="w-full max-w-3xl mx-4"
+  styleClass="min-w-0 w-full max-w-3xl mx-4"
+  contentStyleClass="min-w-0"
 >
-  <div class="app-dialog-shell">
-    <div class="app-dialog-body flex flex-col gap-5">
+  <div class="app-dialog-shell min-w-0">
+    <div class="app-dialog-body flex min-w-0 flex-col gap-5">
       <p class="m-0 text-sm text-muted-color">
         {{
           (closeShort()
@@ -97,7 +100,7 @@
           }
         </div>
 
-        <section class="flex flex-col gap-2" aria-labelledby="close-receipts-heading">
+        <section class="flex min-w-0 flex-col gap-2" aria-labelledby="close-receipts-heading">
           <h3 id="close-receipts-heading" class="m-0 text-sm font-semibold">
             {{ 'Final delivery receipts (optional)' | translate }}
           </h3>
@@ -123,26 +126,32 @@
             <p-message severity="error" size="small">{{ key | translate }}</p-message>
           }
           @if (uploads().length) {
-            <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+            <fieldset class="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
               <legend class="mb-1 text-xs text-muted-color">
                 {{ 'Primary document' | translate }}
               </legend>
               @for (upload of uploads(); track upload.id) {
                 <div
-                  class="flex items-center justify-between gap-3 rounded-lg border border-surface px-3 py-2"
+                  class="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-surface px-3 py-2"
                 >
-                  <label class="flex min-w-0 items-center gap-2 text-sm">
+                  <label class="flex min-w-0 flex-1 items-center gap-2 text-sm">
                     <input
                       type="radio"
+                      class="shrink-0"
                       name="close-primary-receipt"
                       [value]="upload.id"
                       [checked]="primaryId() === upload.id"
                       (change)="primaryId.set(upload.id)"
                     />
-                    <span class="truncate font-medium">{{ upload.originalFileName }}</span>
-                    <span class="text-xs text-muted-color">{{ size(upload.fileSize) }}</span>
+                    <span class="min-w-0 truncate font-medium" [title]="upload.originalFileName">{{
+                      upload.originalFileName
+                    }}</span>
+                    <span class="shrink-0 text-xs text-muted-color">{{
+                      size(upload.fileSize)
+                    }}</span>
                   </label>
                   <p-button
+                    class="shrink-0"
                     icon="pi pi-times"
                     severity="secondary"
                     [text]="true"
@@ -159,12 +168,7 @@
       }
 
       @if (error(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-          }
-        </p-message>
+        <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       }
     </div>
 

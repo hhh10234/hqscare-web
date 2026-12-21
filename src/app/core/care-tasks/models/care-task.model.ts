@@ -284,7 +284,7 @@ export interface CareTaskFailure {
  */
 export type CareTaskResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: CareTaskFailure };
+  | { readonly ok: false; readonly error: CareTaskFailure; readonly globallyHandled?: true };
 
 /**
  * Optional router navigation state passed from `CareTaskCreate` to `CareTaskDetail`.

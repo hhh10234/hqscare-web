@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,6 +23,7 @@ import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { MemberOrchardsService } from '../services/member-orchards.service';
 import { orchardForm, informationPayload, trimmedText } from '../utils/orchard-form.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button, ButtonDirective } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
@@ -39,6 +41,7 @@ import { Textarea } from 'primeng/textarea';
     InputText,
     Message,
     Dialog,
+    ModalFocus,
     Textarea,
   ],
   templateUrl: './orchard-detail.html',
@@ -51,6 +54,9 @@ export class OrchardDetail implements HasUnsavedChanges {
     optional: true,
   });
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private actionAttempt = 0;
+  protected readonly modalFailure = signal<FeatureError | null>(null);
   private id = '';
   private sequence = 0;
   private discardResolve: ((accept: boolean) => void) | null = null;
@@ -221,13 +227,21 @@ export class OrchardDetail implements HasUnsavedChanges {
     this.error.set(null);
     this.notice.set('');
     const ticket = this.sequence;
+    const attempt = ++this.actionAttempt;
+    /** @returns Whether this modal action still belongs to the active view. */
+    const owns = () =>
+      !this.destroy.destroyed && this.item()?.id === current.id && attempt === this.actionAttempt;
     try {
       await this.service.update({
         id: current.id,
         body: informationPayload(this.form, current.rowVersion),
       });
       if (this.destroy.destroyed || ticket !== this.sequence) return;
-      this.notice.set('Changes saved.');
+      if (this.embeddedModal()) {
+        this.modalToast.show({ key: 'Changes saved.', severity: 'success', owns });
+      } else {
+        this.notice.set('Changes saved.');
+      }
       this.updated.emit();
       await this.load();
     } catch (error: unknown) {
@@ -237,6 +251,16 @@ export class OrchardDetail implements HasUnsavedChanges {
         });
         this.error.set(failure);
         if (failure?.conflict) this.versionReady.set(false);
+        if (this.embeddedModal() && failure && !failure.conflict) {
+          this.modalFailure.set(failure);
+          if (!Object.keys(failure.fields).some((field) => field in this.form.controls)) {
+            this.modalToast.show({
+              key: failure.key,
+              traceId: failure.traceId,
+              owns: () => owns() && this.error() === failure,
+            });
+          }
+        }
       }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
@@ -252,6 +276,7 @@ export class OrchardDetail implements HasUnsavedChanges {
     this.targetActive.set(current.status !== 'Active');
     this.reason.setValidators(trimmedText(500, !this.targetActive()));
     this.reason.reset('');
+    this.actionAttempt++;
     this.confirmVisible.set(true);
   }
   /**
@@ -267,6 +292,10 @@ export class OrchardDetail implements HasUnsavedChanges {
     this.saving.set(true);
     this.error.set(null);
     const ticket = this.sequence;
+    const attempt = ++this.actionAttempt;
+    /** @returns Whether this modal action still belongs to the active view. */
+    const owns = () =>
+      !this.destroy.destroyed && this.item()?.id === current.id && attempt === this.actionAttempt;
     try {
       await this.service.status({
         id: current.id,
@@ -278,7 +307,7 @@ export class OrchardDetail implements HasUnsavedChanges {
       });
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.confirmVisible.set(false);
-      this.notice.set('Status updated.');
+      this.modalToast.show({ key: 'Status updated.', severity: 'success', owns });
       this.updated.emit();
       await this.load();
     } catch (error: unknown) {
@@ -298,6 +327,17 @@ export class OrchardDetail implements HasUnsavedChanges {
           this.versionReady.set(false);
           this.notice.set('The status has already changed. Reload the record.');
           await this.load();
+          return;
+        }
+        if (failure && !failure.conflict) {
+          this.modalFailure.set(failure);
+          if (!failure.fields['reason']) {
+            this.modalToast.show({
+              key: failure.key,
+              traceId: failure.traceId,
+              owns: () => owns() && this.error() === failure && this.confirmVisible(),
+            });
+          }
         }
       }
     } finally {

@@ -1,9 +1,11 @@
+import { LanguageService } from '@core/i18n/language.service';
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { of } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
 import { OrchardPositionService } from './services/orchard-position.service';
@@ -26,6 +28,12 @@ describe('OrchardPositionCoordinator', () => {
         provideHttpClient(withInterceptorsFromDi()),
         provideHttpClientTesting(),
         MessageService,
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         OrchardPositionService,
         PlantService,
         OrchardPositionCoordinator,

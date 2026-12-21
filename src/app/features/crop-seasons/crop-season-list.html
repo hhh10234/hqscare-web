@@ -1,4 +1,5 @@
-<div class="app-paginated-page flex flex-col gap-5 w-full">
+<app-crop-season-actions #actions (changed)="service.load()" />
+<div class="app-paginated-page flex flex-col gap-5 w-full min-w-0 max-w-full">
   <!-- Header -->
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div>
@@ -70,13 +71,16 @@
             />
           </div>
         </div>
-        <p-button
-          appFilterActions
-          type="button"
-          icon="pi pi-plus"
-          [label]="'Create crop season' | translate"
-          (onClick)="openCreateModal()"
-        />
+        @if (actions.owner()) {
+          <p-button
+            appFilterActions
+            type="button"
+            icon="pi pi-plus"
+            [disabled]="actions.busy()"
+            [label]="'Create crop season' | translate"
+            (onClick)="openCreateModal()"
+          />
+        }
       </app-filter>
       @if (service.zones().failed) {
         <div class="flex flex-wrap items-center gap-2 mt-1">
@@ -175,11 +179,6 @@
               service.loadError()?.messageKey ?? 'Check your connection and try again.' | translate
             }}
           </p>
-          @if (service.loadError()?.traceId; as traceId) {
-            <p class="text-xs text-muted-color m-0">
-              {{ traceIdKey | translate: { traceId: traceId } }}
-            </p>
-          }
           <p-button
             type="button"
             [label]="'Try again' | translate"
@@ -190,7 +189,7 @@
         </div>
       }
       @default {
-        <div class="app-paginated-region flex flex-col gap-3">
+        <div class="app-paginated-region min-w-0 max-w-full flex flex-col gap-3">
           <app-table
             [columns]="columns()"
             [data]="service.items()"
@@ -248,7 +247,9 @@
 
             <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
               @let tag = statusTag(row.status);
-              <p-tag [severity]="tag.severity" [value]="tag.labelKey | translate" />
+              <p-tag class="whitespace-nowrap" [severity]="tag.severity"
+                ><app-table-text size="tag" value="{{ tag.labelKey | translate }}"
+              /></p-tag>
             </ng-template>
 
             <ng-template
@@ -271,17 +272,44 @@
                     [value]="row.activeStageName || ('Care plan applied' | translate)"
                   />
                 </p-tag>
+              } @else if (row.status === 'Active') {
+                <p-tag severity="warn"
+                  ><app-table-text size="tag" value="{{ 'Pending care plan' | translate }}"
+                /></p-tag>
               } @else {
-                <p-tag severity="warn" [value]="'Pending care plan' | translate" />
+                <span>—</span>
               }
             </ng-template>
 
             <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
-              <div class="flex items-center justify-end">
+              <div class="flex min-w-max items-center gap-2" [attr.data-season-actions]="row.id">
                 @if (detailRoute(row.id); as href) {
-                  <a pButton outlined icon="pi pi-eye" [routerLink]="href">
-                    {{ 'View details' | translate }}
+                  <a
+                    pButton
+                    class="size-10 shrink-0"
+                    outlined
+                    [routerLink]="href"
+                    [attr.aria-label]="'View details' | translate"
+                    [pTooltip]="'View details' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                  >
+                    <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
                   </a>
+                }
+                @if (actions.eligible(row)) {
+                  @let grant = service.loading() ? null : actions.rights(row, previews().get(row) ?? null);
+                  @for (button of actions.buttons; track button.intent) {
+                    @if (button.intent !== 'cancel' || grant?.canCancel === true) {
+                      <p-button type="button" [outlined]="true" [icon]="button.icon"
+                        styleClass="size-10" [severity]="button.severity"
+                        [ariaLabel]="(button.label | translate) + ' · ' + (row.seasonName || row.zoneName || '—')"
+                        [pTooltip]="button.label | translate" tooltipPosition="top" tooltipEvent="both"
+                        [disabled]="actions.busy() || service.loading() || createModalOpen() ||
+                          (button.intent === 'close' && !actions.canClose(grant))"
+                        (onClick)="openAction(row, button.intent, $event.currentTarget)" />
+                    }
+                  }
                 }
               </div>
             </ng-template>
@@ -304,7 +332,9 @@
 
   <!-- Create Crop Season Modal -->
   <p-dialog
-    [visible]="createModalOpen()"
+    [visible]="createModalOpen() && actions.owner()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
     [pt]="{ header: { class: 'pt-2 pb-0' } }"
     [modal]="true"
     [draggable]="false"
@@ -327,7 +357,7 @@
         />
       </div>
     </ng-template>
-    @if (createModalOpen()) {
+    @if (createModalOpen() && actions.owner()) {
       <app-crop-season-create
         [embeddedModal]="true"
         (completed)="onSeasonCreated()"

@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -140,6 +142,12 @@ describe('LaborCostDialog', () => {
         provideTranslateService(),
         { provide: LaborCostService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -449,8 +457,13 @@ describe('LaborCostDialog', () => {
     await Promise.resolve();
     await fixture.whenStable();
 
-    expect(component['bannerSeverity']()).toBe('warn');
-    expect(component['formErrors']()).toEqual(['The amount and note have not changed.']);
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: TestBed.inject(TranslateService).instant('The amount and note have not changed.'),
+      }),
+    );
   });
 
   it('keeps the draft and reloads on conflict, enabling the reason when a cost now exists', async () => {
@@ -490,10 +503,12 @@ describe('LaborCostDialog', () => {
     expect(component['correction']()).toBe(true);
     expect(component['form'].controls.correctionReason.hasError('required')).toBe(true);
 
-    expect(component['bannerSeverity']()).toBe('warn');
-    expect(component['formErrors']()).toEqual([
-      'The labor cost was just changed. Check the latest figures, then save again.',
-    ]);
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary:
+        viCatalog['The labor cost was just changed. Check the latest figures, then save again.'],
+    });
   });
 
   it('locks the form and reloads on LaborCostNotAllowed', async () => {
@@ -590,7 +605,7 @@ describe('LaborCostDialog', () => {
     expect(component['loadError']()).toEqual(loadErr);
     const text = document.body.textContent ?? '';
     expect(text).toContain('Không tải được chi phí nhân công');
-    expect(text).toContain('trace-xyz');
+    expect(text).not.toContain('trace-xyz');
 
     fakeService.getLaborCost.mockResolvedValueOnce({ ok: true, value: makeLaborCost() });
     const retryBtn = document.body.querySelector<HTMLButtonElement>(

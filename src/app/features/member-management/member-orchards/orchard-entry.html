@@ -58,12 +58,7 @@
       />
     </app-filter>
     @if (error(); as failure) {
-      <p-message severity="error" size="small"
-        >{{ failure.key | translate }}
-        @if (failure.traceId) {
-          {{('Trace ID: {{traceId}}' | translate:{traceId:failure.traceId})}}
-        }
-      </p-message>
+      <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
     } @else if (loadFailed()) {
       <p-message severity="error" size="small">{{
         'The list could not be loaded.' | translate
@@ -112,19 +107,20 @@
             ><app-table-text class="font-semibold" size="name" [value]="row.orchardName" /></div
         ></ng-template>
         <ng-template appTableCell="status" [appTableCellType]="rows()" let-row
-          ><p-tag
-            [value]="row.status | translate"
-            [rounded]="true"
-            [severity]="row.status === 'Active' ? 'success' : 'secondary'"
-        /></ng-template>
+          ><p-tag [rounded]="true" [severity]="row.status === 'Active' ? 'success' : 'secondary'"
+            ><app-table-text size="tag" value="{{ row.status | translate }}" /></p-tag
+        ></ng-template>
         <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
           <p-button
             type="button"
             severity="secondary"
             variant="outlined"
             icon="pi pi-eye"
-            [label]="'View' | translate"
             (onClick)="openDetailModal(row.id)"
+            [ariaLabel]="'View' | translate"
+            [pTooltip]="'View' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
           />
         </ng-template>
       </app-table>
@@ -176,6 +172,9 @@
 
   <p-dialog
     [visible]="registerModalOpen()"
+    [appModalFocus]="registerModalOpen()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"
@@ -213,6 +212,8 @@
 
   <p-dialog
     [visible]="detailOrchardId() !== null"
+    [appModalFocus]="detailOrchardId() !== null"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

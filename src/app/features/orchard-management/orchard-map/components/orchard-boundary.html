@@ -49,11 +49,6 @@
                 ('An error occurred while loading orchard details.' | translate)
             }}
           </span>
-          @if (contextService.traceId()) {
-            <span class="ml-2 text-xs opacity-80" data-testid="context-error-trace">
-              ({{ 'Trace ID' | translate }}: {{ contextService.traceId() }})
-            </span>
-          }
         </div>
         <button
           pButton
@@ -273,10 +268,17 @@
     </main>
 
     <!-- Local Confirmation Dialog for Discard Changes -->
-    <p-confirmdialog />
+    <p-confirmdialog
+      appModalFocus
+      #boundaryDiscardFocus="appModalFocus"
+      [pt]="boundaryDiscardFocus.confirmPt()"
+    />
 
     <!-- Reconcile Server State Dialog (Handles API Loading & Lock Feedback) -->
     <p-confirmdialog
+      appModalFocus
+      #boundaryReconcileFocus="appModalFocus"
+      [pt]="boundaryReconcileFocus.confirmPt()"
       key="reconcile"
       [visible]="isReconcileConfirmOpen()"
       [modal]="true"

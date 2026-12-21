@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -18,6 +19,7 @@ import { OrchardMapResponse as OrchardMapDto } from '@api/models/orchard-map-res
 import { LanguageService } from '@core/i18n/language.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Dialog } from 'primeng/dialog';
 import { Button } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
@@ -34,7 +36,10 @@ import {
   coordinationNumber,
   coordinationNumberText,
 } from '@app/features/supplies/input-campaigns/utils/coordination-number.util';
-import { coordinationFailure } from '@app/features/supplies/input-campaigns/utils/coordination-error.util';
+import {
+  coordinationFailure,
+  modalCoordinationToastKey,
+} from '@app/features/supplies/input-campaigns/utils/coordination-error.util';
 import { canEditDemand } from '@app/features/supplies/input-campaigns/utils/coordination-state.util';
 
 @Component({
@@ -44,6 +49,7 @@ import { canEditDemand } from '@app/features/supplies/input-campaigns/utils/coor
     ReactiveFormsModule,
     TranslatePipe,
     Dialog,
+    ModalFocus,
     Button,
     InputText,
     Textarea,
@@ -63,6 +69,8 @@ export class CampaignDemandEditor implements OnInit {
   private readonly demands = inject(InputDemandsService);
   private readonly references = inject(CoordinationReferencesService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   protected readonly language = inject(LanguageService);
   protected readonly inputLocale = this.language.currentLang();
   private destroyed = false;
@@ -217,6 +225,7 @@ export class CampaignDemandEditor implements OnInit {
       });
       return;
     }
+    const notificationAttempt = ++this.notificationAttempt;
     this.state.set('saving');
     this.form.disable({ emitEvent: false });
     this.failure.set(null);
@@ -260,7 +269,19 @@ export class CampaignDemandEditor implements OnInit {
     } catch (error: unknown) {
       if (!owns()) return;
       const failure = coordinationFailure(error);
-      this.failure.set(failure);
+      if (failure && !failure.uncertain) {
+        const editable = snapshot ? ['requestedQuantity', 'reason'] : ['requestedQuantity'];
+        const key = modalCoordinationToastKey(error, failure, editable);
+        this.failure.set({ ...failure, modalPresented: true });
+        if (key)
+          this.modalToast.show({
+            key,
+            traceId: failure.traceId,
+            owns: () => owns() && notificationAttempt === this.notificationAttempt,
+          });
+      } else {
+        this.failure.set(failure);
+      }
       this.state.set(
         failure?.conflict || failure?.code === API_ERROR_CODES.InputDemand_DemandAlreadySubmitted
           ? 'conflict'

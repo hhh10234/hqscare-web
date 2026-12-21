@@ -13,6 +13,8 @@ import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
 import { AuthService } from '@core/auth/auth.service';
+import { WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
@@ -277,6 +279,44 @@ describe('CropSeasonService', () => {
       expect(result.error.kind).toBe('discarded');
     }
     expect(invokeSpy.mock.calls[0]?.[0]).toBe(cropSeasonsCreate);
+  });
+
+  it.each([0, 403, 409, 429, 500])(
+    'retains interceptor ownership for status %s after mapping',
+    async (status) => {
+      invokeSpy.mockRejectedValueOnce(new HandledHttpError({ status, traceId: 'fixture-trace' }));
+      const result = await service.publishProductionSummary(SEASON_ID);
+      expect(result).toMatchObject({
+        ok: false,
+        handledGlobally: true,
+        error: { traceId: 'fixture-trace' },
+      });
+    },
+  );
+
+  it('marks synchronization timeout as already scheduled globally and leaves raw business failures local', async () => {
+    invokeSpy.mockRejectedValueOnce(new WaiterTimeoutError());
+    expect(await service.publishProductionSummary(SEASON_ID)).toMatchObject({
+      ok: false,
+      handledGlobally: true,
+    });
+
+    invokeSpy.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: {
+          status: 409,
+          errorCode: 'CropSeason.ActiveSeasonAlreadyExists',
+          traceId: 'mock-local',
+        },
+      }),
+    );
+    const result = await service.publishProductionSummary(SEASON_ID);
+    expect(result).not.toHaveProperty('handledGlobally');
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'activeAlreadyExists', traceId: 'mock-local' },
+    });
   });
 
   it('invokes preview and publish production summary endpoints with FEATURE_FORM_ERRORS', async () => {

@@ -129,11 +129,6 @@
     >
       <div class="flex flex-col gap-1">
         <span>{{ noticeMessage() | translate }}</span>
-        @if (notice.traceId) {
-          <span class="text-xs">
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: notice.traceId } }}
-          </span>
-        }
       </div>
     </p-message>
   }
@@ -212,11 +207,6 @@
           <div class="text-lg font-semibold text-color">
             {{ "Couldn't load the variety list" | translate }}
           </div>
-          @if (service.varietiesError()?.traceId; as traceId) {
-            <p class="text-xs text-muted-color m-0">
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-            </p>
-          }
           <p-button
             [label]="'Try again' | translate"
             icon="pi pi-refresh"
@@ -245,11 +235,6 @@
           <p class="text-sm text-muted-color m-0">
             {{ 'Check your connection and try again.' | translate }}
           </p>
-          @if (service.gradesError()?.traceId; as traceId) {
-            <p class="text-xs text-muted-color m-0">
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-            </p>
-          }
           <p-button
             [label]="'Try again' | translate"
             icon="pi pi-refresh"
@@ -353,9 +338,11 @@
                   variant="outlined"
                   size="small"
                   icon="pi pi-pencil"
-                  [label]="'Edit' | translate"
                   [ariaLabel]="'Edit grade {{name}}' | translate: { name: row.gradeName }"
                   (onClick)="openEdit(row)"
+                  [pTooltip]="'Edit' | translate"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
                 />
                 @if (actions.canRetire) {
                   <p-button
@@ -363,10 +350,12 @@
                     variant="outlined"
                     size="small"
                     icon="pi pi-ban"
-                    [label]="'Retire' | translate"
                     [ariaLabel]="'Retire grade {{name}}' | translate: { name: row.gradeName }"
                     [disabled]="service.busyGradeId() === row.id"
                     (onClick)="confirmRetire(row)"
+                    [pTooltip]="'Retire' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   />
                 }
                 @if (actions.canDelete) {
@@ -375,11 +364,13 @@
                     variant="outlined"
                     size="small"
                     icon="pi pi-trash"
-                    [label]="'Delete' | translate"
                     severity="danger"
                     [ariaLabel]="'Delete grade {{name}}' | translate: { name: row.gradeName }"
                     [disabled]="service.busyGradeId() === row.id"
                     (onClick)="confirmDelete(row)"
+                    [pTooltip]="'Delete' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   />
                 }
               </div>
@@ -407,7 +398,11 @@
   />
 
   <!-- Confirm dialog -->
-  <p-confirmdialog>
+  <p-confirmdialog
+    appModalFocus
+    #harvestGradeConfirmFocus="appModalFocus"
+    [pt]="harvestGradeConfirmFocus.confirmPt()"
+  >
     <ng-template #message let-message>
       <div class="flex items-center gap-3">
         @if (message.icon) {

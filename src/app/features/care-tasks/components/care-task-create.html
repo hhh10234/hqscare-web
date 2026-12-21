@@ -83,29 +83,29 @@
             </p>
           }
 
-          @if (submitErrorKey(); as errKey) {
+          @if (
+            !submitToastPresented() &&
+              (!embeddedModal() || unmappedErrors().length > 0) &&
+              submitErrorKey();
+            as errKey
+          ) {
             <p-message severity="error" size="small">
               <div class="flex flex-col gap-1">
                 <span>{{ errKey | translate }}</span>
                 @for (extraErr of unmappedErrors(); track $index) {
                   <span class="text-xs">{{ extraErr | translate }}</span>
                 }
-                @if (submitTraceId(); as traceId) {
-                  <span class="text-xs opacity-80">
-                    {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                  </span>
-                }
               </div>
             </p-message>
           }
 
           <!-- Section 1: Crop Season & Stage -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Crop season and stage' | translate }}
-            </h2>
+            </legend>
 
             @if (service.activeCropSeasons().failed) {
               <p-message severity="error" size="small">
@@ -287,15 +287,15 @@
                 </div>
               </div>
             </div>
-          </section>
+          </fieldset>
 
           <!-- Section 2: Target Scope -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Target scope' | translate }}
-            </h2>
+            </legend>
 
             <div class="flex flex-col gap-2">
               @let scopeErr = getFieldErrorKey('targetScope');
@@ -841,15 +841,15 @@
                 }}
               </p-message>
             }
-          </section>
+          </fieldset>
 
           <!-- Section 3: Schedule & Instructions -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Schedule and instructions' | translate }}
-            </h2>
+            </legend>
 
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div class="flex flex-col gap-1">
@@ -863,8 +863,11 @@
                   [invalid]="!!dateErr"
                   [pt]="{ pcInputText: { root: fieldErrorAria(dateErr, 'care-task-create-date') } }"
                   dateFormat="dd/mm/yy"
-                  [minDate]="minExecutionDate()"
-                  [maxDate]="dateBounds.max"
+                  [keepInvalid]="dateWindow().linked"
+                  (input)="onLinkedDateInput($event)"
+                  [defaultDate]="dateWindow().linked ? dateWindow().min : null"
+                  [minDate]="dateWindow().min"
+                  [maxDate]="dateWindow().max"
                   [showClear]="true"
                   [showIcon]="true"
                   appendTo="body"
@@ -872,7 +875,7 @@
                   class="w-full"
                   inputStyleClass="w-full"
                   (onSelect)="onFieldEdited('executionDate')"
-                  (onInput)="onFieldEdited('executionDate')"
+                  (onInput)="!dateWindow().linked && onFieldEdited('executionDate')"
                   (onClear)="onFieldEdited('executionDate')"
                 />
                 @if (dateErr) {
@@ -988,7 +991,7 @@
                 </p-message>
               }
             </div>
-          </section>
+          </fieldset>
 
           <!-- Section 4: Planned Resources -->
           <section
@@ -1022,7 +1025,7 @@
             icon="pi pi-plus"
             [label]="'Create Care Task' | translate"
             [loading]="service.saving()"
-            [disabled]="service.saving() || !!pendingCareTaskId()"
+            [disabled]="service.saving() || !!pendingCareTaskId() || !!dateWindow().blocked"
           />
         </div>
       </form>
@@ -1032,6 +1035,8 @@
   <!-- Discard Unsaved Changes Confirmation Dialog -->
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [header]="'Discard unsaved changes?' | translate"

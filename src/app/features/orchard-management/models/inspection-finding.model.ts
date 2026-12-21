@@ -254,4 +254,8 @@ export interface InspectionFindingFailure {
  */
 export type InspectionFindingResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: InspectionFindingFailure };
+  | {
+      readonly ok: false;
+      readonly error: InspectionFindingFailure;
+      readonly globallyHandled?: true;
+    };

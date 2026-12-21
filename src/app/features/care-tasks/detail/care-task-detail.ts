@@ -1,3 +1,5 @@
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
@@ -38,6 +40,7 @@ import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { isRecord } from '@shared/utils/type-guards.util';
 import { ButtonModule } from 'primeng/button';
@@ -48,13 +51,13 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
+import { CareTaskProgressPanel } from '../components/care-task-progress-panel';
 import { CareTaskExecutionPanel } from '../components/care-task-execution-panel';
 import { CareTaskPlannedResourcesEditor } from '@app/composition/care-tasks/care-task-planned-resources-editor';
 import { CareTaskSchedulePanel } from '../components/care-task-schedule-panel';
 import { CareTaskVerificationPanel } from '../components/care-task-verification-panel';
 import { CareTaskWorkerInvitationPanel } from '../components/care-task-worker-invitation-panel';
 import {
-  CARE_TASK_DATE_BOUNDS,
   CARE_TASK_EXECUTION_METHOD_OPTIONS,
   CARE_TASK_LIMITS,
 } from '@core/care-tasks/constants/care-task.constants';
@@ -68,6 +71,13 @@ import {
   InventoryItemLookupOption,
   LookupCollectionState,
 } from '@core/variety-lifecycles/models/variety-lifecycle.model';
+import {
+  captureCareDate,
+  careDateErrors,
+  careDateWindow,
+  refreshCareDate,
+  vietnamMidnights,
+} from '../utils/care-task-date.util';
 import { CareTaskService } from '../services/care-task.service';
 import {
   buildPlannedResourcesFormArray,
@@ -79,7 +89,6 @@ import {
   extractExpectedCareOptions,
   extractPlannedResourcesAndSnapshot,
   formatCareTaskCalendarDate,
-  isCalendarDateNotInPastVietnam,
   mergeTaskInventoryItemOptions,
   PlannedResourceFormGroup,
   resolveCareActionLabelKey,
@@ -87,7 +96,6 @@ import {
   resolveCareTaskTypeDisplay,
   resolveExecutionMethodLabelKey,
   resolveTargetScopeLabelKey,
-  todayVietnamMinDate,
   toCancelCareTaskRequest,
   toReservedQuantityByItem,
   toRescheduleCareTaskRequest,
@@ -102,20 +110,6 @@ import {
 interface SelectButtonOption<T> {
   readonly value: T;
   readonly label: string;
-}
-
-/**
- * Validator enforcing a rescheduled execution date is not in the past in Vietnam (`UTC+7`).
- *
- * @param control - Form control holding a `Date | null`.
- * @returns {ValidationErrors | null} `{ pastDate: true }` when before Vietnam today, else null.
- */
-function rescheduleDateNotPastValidator(control: AbstractControl): ValidationErrors | null {
-  const value: unknown = control.value;
-  if (!(value instanceof Date)) {
-    return null;
-  }
-  return isCalendarDateNotInPastVietnam(value) ? null : { pastDate: true };
 }
 
 /**
@@ -182,6 +176,7 @@ function extractShortageWarningsFromState(
     DatePickerModule,
     TextareaModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     SkeletonModule,
     TagModule,
@@ -191,6 +186,7 @@ function extractShortageWarningsFromState(
     CareTaskExecutionPanel,
     CareTaskVerificationPanel,
     CareTaskWorkerInvitationPanel,
+    CareTaskProgressPanel,
   ],
   templateUrl: './care-task-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -205,6 +201,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
 
   /** Feature service coordinating care task reads, mutations, and orchard lookups. */
   readonly service = inject(CareTaskService);
@@ -212,10 +209,13 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   readonly registry = ROUTE_LINKS;
   /** Length and decimal validation limits shared across action forms. */
   readonly limits = CARE_TASK_LIMITS;
-  /** Calendar bounds for PrimeNG DatePicker. */
-  readonly dateBounds = CARE_TASK_DATE_BOUNDS;
-  /** Minimum selectable reschedule date based on Vietnam timezone (`UTC+7`). */
-  readonly minRescheduleDate = computed(() => todayVietnamMinDate());
+  protected readonly captureCareDate = captureCareDate;
+  private readonly dateTick = signal(0);
+  protected readonly dateWindow = computed<ReturnType<typeof careDateWindow>>(() => {
+    this.dateTick();
+    const task = this.detail();
+    return careDateWindow(task?.taskType === 'RoutineCare' && task.expectedCareId ? task : null);
+  });
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
   private readonly translationTick = toSignal(this.translate.onTranslationChange, {
@@ -277,7 +277,9 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   readonly notesServerFieldErrors = signal<Readonly<Record<string, string>>>({});
 
   /** Validation and error states scoped to Reschedule modal dialog. */
+  private modalAttempt = 0;
   readonly rescheduleSubmitted = signal(false);
+  readonly rescheduleNeedsReview = signal(false);
   readonly rescheduleErrorKey = signal<string | null>(null);
   readonly rescheduleTraceId = signal<string | null>(null);
   readonly rescheduleServerFieldErrors = signal<Readonly<Record<string, string>>>({});
@@ -319,9 +321,10 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
 
   /** Reactive reschedule dialog form (`UC-054`, permitted strictly on `Scheduled`). */
   readonly rescheduleForm = new FormGroup({
-    newExecutionDate: new FormControl<Date | null>(null, [
+    newExecutionDate: new FormControl<Date | string | null>(null, [
       Validators.required,
-      rescheduleDateNotPastValidator,
+      (control) =>
+        control.value == null ? null : careDateErrors(control.value, this.dateWindow()),
     ]),
     reason: new FormControl<string>('', {
       nonNullable: true,
@@ -461,11 +464,14 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     return status ? this.translate.instant('{{name}} ({{status}})', { name, status }) : name;
   });
 
-  /** Human-readable expected care label resolved from enriched season detail when loaded. */
+  /** Preserves linked routine action names and falls back to the enriched season label. */
   readonly expectedCareDisplayName = computed<string | null>(() => {
     const task = this.detail();
     if (!task?.expectedCareId) {
       return null;
+    }
+    if (task.taskType === 'RoutineCare' && task.careActionName?.trim()) {
+      return task.careActionName;
     }
     const expectedCare = extractExpectedCareOptions(
       this.enrichedSeasonDetail(),
@@ -504,6 +510,21 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   private readonly owns = (): boolean => !this.destroyed;
 
   constructor() {
+    vietnamMidnights()
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.dateTick.update((tick) => tick + 1);
+      });
+    effect(() => {
+      const window = this.dateWindow();
+      untracked(() => refreshCareDate(this.rescheduleForm.controls.newExecutionDate, window));
+    });
+
+    this.rescheduleForm.controls.newExecutionDate.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.dateWindow().linked) this.clearRescheduleDateError();
+      });
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.discardResolve?.(false);
@@ -615,7 +636,16 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       return;
     }
     this.clearActionBanners();
-    this.actionBannerSuccessKey.set(successMessageKey);
+    if (
+      ![
+        'Worker invitation has been revoked.',
+        'Worker rejoin request approved.',
+        'Worker rejoin request denied.',
+        'Rework requested. The care task has returned to In progress.',
+      ].includes(successMessageKey)
+    ) {
+      this.actionBannerSuccessKey.set(successMessageKey);
+    }
     if (
       this.activeInlineMode() === 'details' &&
       !this.detailsForm.dirty &&
@@ -695,7 +725,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     }
     this.detailLoadToken++;
     this.detail.set(latest);
-    if (latest.status !== 'PendingScheduling' || !latest.canSchedule) {
+    if (latest.status !== 'PendingScheduling' || latest.canSchedule !== true) {
       this.actionBannerErrorKey.set('This care task can no longer be scheduled.');
     }
   }
@@ -993,6 +1023,14 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     this.actionBannerSuccessKey.set('Care task notes updated.');
   }
 
+  /** Drops only feedback for the previous day, retaining any reason error. */
+  private clearRescheduleDateError(): void {
+    const errors = { ...this.rescheduleServerFieldErrors() };
+    if (!errors['newExecutionDate']) return;
+    delete errors['newExecutionDate'];
+    this.rescheduleServerFieldErrors.set(errors);
+  }
+
   /**
    * Opens the Reschedule Care Task modal dialog (`UC-054`, permitted strictly on `Scheduled`).
    *
@@ -1005,7 +1043,9 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     }
 
     this.clearActionBanners();
+    this.dateTick.update((tick) => tick + 1);
     this.rescheduleSubmitted.set(false);
+    this.rescheduleNeedsReview.set(false);
     this.rescheduleErrorKey.set(null);
     this.rescheduleTraceId.set(null);
     this.rescheduleServerFieldErrors.set({});
@@ -1014,6 +1054,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       reason: '',
     });
     this.rescheduleForm.markAsPristine();
+    this.modalAttempt++;
     this.rescheduleDialogVisible.set(true);
   }
 
@@ -1050,7 +1091,12 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       return;
     }
 
+    if (this.dateWindow().linked && this.concurrencyConflictSource() === 'reschedule') return;
+    this.dateTick.update((tick) => tick + 1);
+    refreshCareDate(this.rescheduleForm.controls.newExecutionDate, this.dateWindow());
+    if (this.dateWindow().blocked) return;
     this.rescheduleSubmitted.set(true);
+    this.rescheduleNeedsReview.set(false);
     this.rescheduleErrorKey.set(null);
     this.rescheduleTraceId.set(null);
     this.rescheduleServerFieldErrors.set({});
@@ -1067,13 +1113,54 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     }
 
     const body = toRescheduleCareTaskRequest(raw.newExecutionDate, raw.reason, task.rowVersion);
-    const result = await this.service.reschedule(task.id, body, this.owns);
-    if (!this.owns()) {
+    const attempt = ++this.modalAttempt;
+    const epoch = this.auth.sessionEpoch?.();
+    /** @returns Whether this modal action still belongs to the active view. */
+    const ownsAction = () =>
+      this.owns() &&
+      this.taskId() === task.id &&
+      attempt === this.modalAttempt &&
+      this.auth.sessionEpoch?.() === epoch;
+    const result = await this.service.reschedule(task.id, body, ownsAction);
+    if (!ownsAction()) {
       return;
     }
 
     if (!result.ok) {
+      const failure = result.error;
+      const needsReview =
+        failure.uncertain ||
+        failure.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient ||
+        failure.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden;
+      this.rescheduleNeedsReview.set(needsReview);
+      if (
+        failure.kind !== 'conflict' &&
+        failure.kind !== 'discarded' &&
+        failure.kind !== 'orchardNotFound' &&
+        failure.kind !== 'notFound' &&
+        !needsReview &&
+        !result.globallyHandled &&
+        Object.keys(failure.fieldErrors).length === 0
+      ) {
+        this.modalToast.show({
+          key: failure.messageKey,
+          traceId: failure.traceId,
+          owns: () =>
+            ownsAction() &&
+            (this.rescheduleDialogVisible() ||
+              failure.kind === 'detailsLocked' ||
+              failure.kind === 'invalidTransition'),
+        });
+      }
       await this.handleMutationFailure(result.error, 'reschedule', task.id);
+      if (
+        failure.kind === 'validation' &&
+        this.dateWindow().linked &&
+        this.rescheduleForm.controls.newExecutionDate.value !== raw.newExecutionDate &&
+        ownsAction()
+      ) {
+        this.clearRescheduleDateError();
+      }
       return;
     }
 
@@ -1091,7 +1178,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     );
     this.actionBannerErrorKey.set(null);
     this.actionBannerTraceId.set(null);
-    this.actionBannerSuccessKey.set('Care task rescheduled.');
+    this.modalToast.show({ key: 'Care task rescheduled.', severity: 'success', owns: ownsAction });
     await this.reloadQuietly(task.id);
   }
 
@@ -1113,6 +1200,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     this.cancelServerFieldErrors.set({});
     this.cancelForm.reset({ cancellationReason: '' });
     this.cancelForm.markAsPristine();
+    this.modalAttempt++;
     this.cancelDialogVisible.set(true);
   }
 
@@ -1161,12 +1249,39 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       this.cancelForm.controls.cancellationReason.getRawValue(),
       task.rowVersion,
     );
-    const result = await this.service.cancel(task.id, body, this.owns);
-    if (!this.owns()) {
+    const attempt = ++this.modalAttempt;
+    const epoch = this.auth.sessionEpoch?.();
+    /** @returns Whether this modal action still belongs to the active view. */
+    const ownsAction = () =>
+      this.owns() &&
+      this.taskId() === task.id &&
+      attempt === this.modalAttempt &&
+      this.auth.sessionEpoch?.() === epoch;
+    const result = await this.service.cancel(task.id, body, ownsAction);
+    if (!ownsAction()) {
       return;
     }
 
     if (!result.ok) {
+      const failure = result.error;
+      if (
+        failure.kind !== 'conflict' &&
+        failure.kind !== 'discarded' &&
+        failure.kind !== 'orchardNotFound' &&
+        failure.kind !== 'notFound' &&
+        !result.globallyHandled &&
+        Object.keys(failure.fieldErrors).length === 0
+      ) {
+        this.modalToast.show({
+          key: failure.messageKey,
+          traceId: failure.traceId,
+          owns: () =>
+            ownsAction() &&
+            (this.cancelDialogVisible() ||
+              failure.kind === 'detailsLocked' ||
+              failure.kind === 'invalidTransition'),
+        });
+      }
       await this.handleMutationFailure(result.error, 'cancel', task.id);
       return;
     }
@@ -1186,19 +1301,54 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     );
     this.actionBannerErrorKey.set(null);
     this.actionBannerTraceId.set(null);
-    this.actionBannerSuccessKey.set('Care task cancelled.');
+    this.modalToast.show({ key: 'Care task cancelled.', severity: 'success', owns: ownsAction });
     await this.reloadQuietly(task.id);
   }
 
   /**
    * Reloads latest server data after a `409 Common.ConcurrencyConflict` banner prompt,
-   * closing any conflicting active edit panel or modal cleanly once refreshed.
+   * retaining the linked reschedule draft while the same task remains editable.
    *
    * @returns {Promise<void>} Resolves once fresh care task details load.
    */
   async reloadLatestAfterConflict(): Promise<void> {
     const id = this.taskId();
     if (!id || !isValidUuid(id)) {
+      return;
+    }
+
+    const task = this.detail();
+    if (task && this.dateWindow().linked && this.concurrencyConflictSource() === 'reschedule') {
+      const attempt = this.modalAttempt;
+      const epoch = this.auth.sessionEpoch?.();
+      await this.reloadQuietly(id);
+      if (
+        !this.owns() ||
+        this.taskId() !== id ||
+        this.service.orchardId() !== task.memberOrchardId ||
+        this.modalAttempt !== attempt ||
+        this.auth.sessionEpoch?.() !== epoch ||
+        this.concurrencyConflictSource() !== 'reschedule'
+      )
+        return;
+      const latest = this.detail();
+      if (!latest || !this.canReschedule()) {
+        this.rescheduleDialogVisible.set(false);
+        this.rescheduleForm.markAsPristine();
+      } else if (
+        latest.id !== task.id ||
+        latest.memberOrchardId !== task.memberOrchardId ||
+        !latest.rowVersion ||
+        latest.rowVersion === task.rowVersion
+      ) {
+        return;
+      }
+      this.concurrencyConflictSource.set(null);
+      this.actionBannerErrorKey.set(null);
+      this.actionBannerTraceId.set(null);
+      this.rescheduleErrorKey.set(null);
+      this.rescheduleServerFieldErrors.set({});
+      refreshCareDate(this.rescheduleForm.controls.newExecutionDate, this.dateWindow());
       return;
     }
 
@@ -1258,8 +1408,12 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
    * @returns {string | null} Localized translation key or null.
    */
   getRescheduleFieldError(field: 'newExecutionDate' | 'reason'): string | null {
+    if (field === 'newExecutionDate' && this.dateWindow().blocked) return this.dateWindow().blocked;
     const ctrl = this.rescheduleForm.controls[field];
-    if ((ctrl.touched || this.rescheduleSubmitted()) && ctrl.errors) {
+    const editedDate = field === 'newExecutionDate' && this.dateWindow().linked && ctrl.dirty;
+    if ((ctrl.touched || editedDate || this.rescheduleSubmitted()) && ctrl.errors) {
+      const dateError: unknown = ctrl.getError('careDate');
+      if (typeof dateError === 'string') return dateError;
       if (ctrl.errors['required']) {
         return 'Please select a new execution date.';
       }
@@ -1499,8 +1653,10 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     if (failure.kind === 'detailsLocked' || failure.kind === 'invalidTransition') {
       this.closeActionFormAfterStateLock(source);
       this.actionBannerSuccessKey.set(null);
-      this.actionBannerErrorKey.set(failure.messageKey);
-      this.actionBannerTraceId.set(failure.traceId ?? null);
+      if (source === 'details' || source === 'notes') {
+        this.actionBannerErrorKey.set(failure.messageKey);
+        this.actionBannerTraceId.set(failure.traceId ?? null);
+      }
       this.concurrencyConflictSource.set(null);
       await this.reloadQuietly(id);
       return;

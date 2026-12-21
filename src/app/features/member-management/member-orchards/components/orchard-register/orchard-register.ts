@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DOCUMENT } from '@angular/common';
 import {
   CreateOrchardOwnerResponse,
@@ -5,6 +6,7 @@ import {
   PaginationMetadata,
 } from '@api/models';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Select } from 'primeng/select';
 import {
   afterNextRender,
@@ -47,6 +49,7 @@ import { Message } from 'primeng/message';
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -63,6 +66,7 @@ export class OrchardRegister implements OnInit, HasUnsavedChanges {
   private discardFocus: Element | null = null;
   protected readonly discardVisible = signal(false);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
   protected readonly form = new FormGroup({
     ...orchardForm().controls,
     targetOwnerId: new FormControl('', { nonNullable: true, validators: Validators.required }),
@@ -290,15 +294,29 @@ export class OrchardRegister implements OnInit, HasUnsavedChanges {
         this.completed.emit();
       }
     } catch (error: unknown) {
-      if (!this.destroy.destroyed)
-        this.error.set(
-          featureError(error, {
-            [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'orchardName',
-            [API_ERROR_CODES.MemberOrchard_TargetOwnerId_Required]: 'targetOwnerId',
-            [API_ERROR_CODES.MemberOrchard_OwnerInactive]: 'targetOwnerId',
-            [API_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned]: 'targetOwnerId',
-          }),
-        );
+      if (!this.destroy.destroyed) {
+        const failure = featureError(error, {
+          [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'orchardName',
+          [API_ERROR_CODES.MemberOrchard_TargetOwnerId_Required]: 'targetOwnerId',
+          [API_ERROR_CODES.MemberOrchard_OwnerInactive]: 'targetOwnerId',
+          [API_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned]: 'targetOwnerId',
+        });
+        this.error.set(failure);
+
+        const paths = Object.keys(failure?.fields ?? {});
+        if (
+          failure &&
+          (failure.status === 409 ||
+            failure.hasUnmapped ||
+            paths.length === 0 ||
+            paths.some((field) => !Object.hasOwn(this.form.controls, field)))
+        ) {
+          this.modalToast.show({
+            key: failure.key,
+            owns: () => !this.destroy.destroyed && this.error() === failure,
+          });
+        }
+      }
       const code = extractProblemDetails(error)?.errorCode;
       if (
         !this.destroy.destroyed &&

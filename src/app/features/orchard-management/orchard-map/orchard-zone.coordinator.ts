@@ -3,7 +3,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { AuthService } from '@core/auth/auth.service';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import {
   GeometryValidationResult,
@@ -1395,13 +1394,9 @@ export class OrchardZoneCoordinator implements OnDestroy {
         this.translate.instant('Failed to load zones') || 'Failed to load zones',
       );
       if (!(err instanceof HandledHttpError)) {
-        const traceId = this.zoneService.traceId();
         const baseMsg =
           this.translate.instant('Failed to reconcile zones') || 'Failed to reconcile zones';
-        const traceSuffix = traceId
-          ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId })
-          : '';
-        const detail = `${baseMsg}${traceSuffix}`;
+        const detail = baseMsg;
 
         this.messageService?.add({
           severity: 'error',

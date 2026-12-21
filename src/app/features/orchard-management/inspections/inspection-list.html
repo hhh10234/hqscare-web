@@ -113,11 +113,6 @@
             <p class="text-sm text-muted-color max-w-lg m-0">
               {{ loadErr.messageKey | translate }}
             </p>
-            @if (loadErr.traceId; as traceId) {
-              <p class="text-xs text-muted-color m-0">
-                {{ traceIdKey | translate: { traceId: traceId } }}
-              </p>
-            }
           }
           <p-button
             type="button"
@@ -207,8 +202,11 @@
                   variant="outlined"
                   size="small"
                   icon="pi pi-eye"
-                  [label]="'View details' | translate"
                   (onClick)="openDetailModal(row.id)"
+                  [ariaLabel]="'View details' | translate"
+                  [pTooltip]="'View details' | translate"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
                 />
               </div>
             </ng-template>
@@ -232,6 +230,8 @@
   <!-- Record Inspection Modal -->
   <p-dialog
     [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"
@@ -265,6 +265,9 @@
   <!-- Inspection Detail Modal -->
   <p-dialog
     [visible]="detailInspectionId() !== null"
+    [closeOnEscape]="!inspectionDetail()?.editing()"
+    [appModalFocus]="detailInspectionId() !== null"
+    [focusOnShow]="false"
     (visibleChange)="!$event && detailInspectionId.set(null)"
     [modal]="true"
     [draggable]="false"
@@ -285,6 +288,8 @@
   <!-- Report Finding From Inspection Modal -->
   <p-dialog
     [visible]="findingModalPrefill() !== null"
+    [appModalFocus]="findingModalPrefill() !== null"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

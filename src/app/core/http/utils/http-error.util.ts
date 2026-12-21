@@ -8,7 +8,6 @@ import {
   NETWORK_ERROR_MESSAGE,
   PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
   PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
-  TRACE_ID_SUFFIX_TEMPLATE,
   UNKNOWN_ERROR_MESSAGE,
 } from '../constants/http-error.constants';
 
@@ -44,6 +43,7 @@ export function isPasswordChangeRequiredProblem(
  */
 export class ValidationErrors extends Error {
   readonly validationErrors: NonNullable<ProblemDetails['validationErrors']>;
+  readonly errors?: ProblemDetails['errors'];
   readonly traceId?: string;
   readonly errorCode?: string;
   readonly detail?: string | null;
@@ -52,6 +52,7 @@ export class ValidationErrors extends Error {
     validationErrors: NonNullable<ProblemDetails['validationErrors']>,
     options?: {
       traceId?: string;
+      errors?: ProblemDetails['errors'];
       errorCode?: string;
       detail?: string | null;
       message?: string;
@@ -60,6 +61,7 @@ export class ValidationErrors extends Error {
     super(options?.message ?? 'Validation failed');
     this.name = 'ValidationErrors';
     this.validationErrors = validationErrors;
+    this.errors = options?.errors;
     this.traceId = options?.traceId;
     this.errorCode = options?.errorCode;
     this.detail = options?.detail;
@@ -168,7 +170,7 @@ export function extractProblemDetails(error: unknown): ProblemDetails | null {
   let errors: Record<string, string[]> | undefined;
   const rawErrors = errorObj['errors'];
   if (isRecord(rawErrors)) {
-    errors = {};
+    const entries: [string, string[]][] = [];
     for (const [key, val] of Object.entries(rawErrors)) {
       if (Array.isArray(val)) {
         const strList: string[] = [];
@@ -177,9 +179,10 @@ export function extractProblemDetails(error: unknown): ProblemDetails | null {
             strList.push(str);
           }
         }
-        errors[key] = strList;
+        entries.push([key, strList]);
       }
     }
+    errors = Object.fromEntries(entries);
   }
 
   if (
@@ -241,8 +244,7 @@ export function extractValidationErrors(
 
 /**
  * Resolves a user-friendly localized error message for an HTTP error or ProblemDetails payload.
- * Follows a cascade: BACKEND_ERROR_MESSAGES[errorCode] -> HTTP_STATUS_MESSAGES[status] -> NETWORK_ERROR_MESSAGE -> UNKNOWN_ERROR_MESSAGE,
- * and appends an optional traceId suffix when available.
+ * Follows a cascade: BACKEND_ERROR_MESSAGES[errorCode] -> HTTP_STATUS_MESSAGES[status] -> NETWORK_ERROR_MESSAGE -> UNKNOWN_ERROR_MESSAGE.
  *
  * @param problem - The extracted ProblemDetails object, if available.
  * @param status - The HTTP response status code, or null/undefined.
@@ -287,19 +289,8 @@ export function resolveErrorMessage(
   }
 
   // 4. Fallback to unexpected error
-  if (!baseMessage) {
-    baseMessage = translate.instant(UNKNOWN_ERROR_MESSAGE);
-  }
-
-  // 5. Append traceId suffix if present in problem details
-  if (problem?.traceId) {
-    const traceSuffix = translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId: problem.traceId });
-    if (traceSuffix) {
-      baseMessage += traceSuffix;
-    }
-  }
-
-  return baseMessage ?? '';
+  const message: unknown = baseMessage || translate.instant(UNKNOWN_ERROR_MESSAGE);
+  return typeof message === 'string' && message.length > 0 ? message : UNKNOWN_ERROR_MESSAGE;
 }
 
 /**

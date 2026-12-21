@@ -254,7 +254,7 @@ export function hasActiveInspectionFilters(filters: InspectionFilterState): bool
  * @returns {FindingFilterState} Conflict-free finding filter state.
  */
 export function normalizeFindingFilterState(filters: FindingFilterState): FindingFilterState {
-  if (filters.status === 'Resolved' && filters.isUnresolved) {
+  if ((filters.status === 'Resolved' || filters.status === 'Cancelled') && filters.isUnresolved) {
     return {
       ...filters,
       isUnresolved: false,
@@ -275,10 +275,10 @@ export function applyFindingStatusFilterSelection(
   current: FindingFilterState,
   nextStatus: FindingStatus | null,
 ): FindingFilterState {
-  if (nextStatus === 'Resolved') {
+  if (nextStatus === 'Resolved' || nextStatus === 'Cancelled') {
     return {
       ...current,
-      status: 'Resolved',
+      status: nextStatus,
       isUnresolved: false,
     };
   }
@@ -300,7 +300,7 @@ export function applyFindingUnresolvedFilterToggle(
   current: FindingFilterState,
   isUnresolved: boolean,
 ): FindingFilterState {
-  if (isUnresolved && current.status === 'Resolved') {
+  if (isUnresolved && (current.status === 'Resolved' || current.status === 'Cancelled')) {
     return {
       ...current,
       status: null,
@@ -335,7 +335,7 @@ export function buildFindingsPagedQuery(
   if (safe.status !== null) {
     query.status = safe.status;
   }
-  if (safe.isUnresolved && safe.status !== 'Resolved') {
+  if (safe.isUnresolved && safe.status !== 'Resolved' && safe.status !== 'Cancelled') {
     query.isUnresolved = true;
   }
   if (safe.affectedScope !== null) {
@@ -763,7 +763,7 @@ export function resolveFindingStatusDisplay(status: FindingStatus | string | nul
   labelKey: string;
   severity: InspectionFindingTagSeverity;
 } {
-  if (status === 'OpenMonitoring' || status === 'UnderTreatment' || status === 'Resolved') {
+  if (status === 'OpenMonitoring' || status === 'UnderTreatment' || status === 'Resolved' || status === 'Cancelled') {
     return {
       labelKey: FINDING_STATUS_LABEL_KEYS[status],
       severity: FINDING_STATUS_SEVERITIES[status],

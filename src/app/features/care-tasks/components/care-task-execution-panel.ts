@@ -121,15 +121,18 @@ export class CareTaskExecutionPanel {
   readonly reloadRequested = output<void>();
 
   protected readonly limits = CARE_TASK_EXECUTION_LIMITS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly photoSelectionHintKey =
     'JPEG, PNG, or WEBP up to 10 MB each ({{count}}/10 selected)';
   protected readonly uploadedReadyKey = '{{uploaded}} ready to submit';
 
   private destroyed = false;
-  private uploadGeneration = 0;
+  private generation = 0;
   private uidSeed = 0;
-  private trackedTaskId: string | null = null;
+  private readonly draftKey = computed(() => {
+    const { id, rowVersion, status, executionMethod } = this.detail();
+    return JSON.stringify([id, rowVersion, status, executionMethod]);
+  });
+  private trackedKey: string | null = null;
   private readonly activePreviewUrls = new Set<string>();
 
   protected readonly submittingStart = signal(false);
@@ -147,7 +150,9 @@ export class CareTaskExecutionPanel {
   });
 
   protected readonly canStart = computed(() => canStartCareTask(this.detail().status));
-  protected readonly canComplete = computed(() => canCompleteCareTask(this.detail().status));
+  protected readonly canComplete = computed(
+    () => this.detail().executionMethod === 'Personal' && canCompleteCareTask(this.detail().status),
+  );
   protected readonly isVisible = computed(() => this.canStart() || this.canComplete());
   protected readonly isBusy = computed(
     () => this.submittingStart() || this.submittingComplete() || this.service.saving(),
@@ -171,21 +176,27 @@ export class CareTaskExecutionPanel {
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
-      this.uploadGeneration++;
+      this.generation++;
       this.revokeAllPreviewUrls();
     });
 
     effect(() => {
-      const task = this.detail();
-      const taskId = task.id;
-      const inProgress = canCompleteCareTask(task.status);
+      const key = this.draftKey();
       untracked(() => {
-        if (this.trackedTaskId !== null && (this.trackedTaskId !== taskId || !inProgress)) {
+        if (this.trackedKey !== null && this.trackedKey !== key) {
           this.resetExecutionDraftState();
         }
-        this.trackedTaskId = taskId;
+        this.trackedKey = key;
       });
     });
+  }
+
+  /**
+   * Checks that the current input still owns the staged work, even before the reset effect runs.
+   * @returns {boolean} Whether actions can use this draft.
+   */
+  private ownsDraft(): boolean {
+    return !this.destroyed && this.trackedKey === this.draftKey();
   }
 
   /**
@@ -214,7 +225,7 @@ export class CareTaskExecutionPanel {
    */
   async onStartTask(): Promise<void> {
     const task = this.detail();
-    if (!canStartCareTask(task.status) || this.isBusy()) {
+    if (!this.ownsDraft() || !canStartCareTask(task.status) || this.isBusy()) {
       return;
     }
 
@@ -222,7 +233,8 @@ export class CareTaskExecutionPanel {
     this.actionError.set(null);
 
     const capturedTaskId = task.id;
-    const owns = (): boolean => !this.destroyed && this.detail().id === capturedTaskId;
+    const generation = this.generation;
+    const owns = (): boolean => this.ownsDraft() && generation === this.generation;
     const result = await this.service.startTask(capturedTaskId, task.rowVersion, owns);
 
     if (!owns()) {
@@ -259,7 +271,12 @@ export class CareTaskExecutionPanel {
     if (input) {
       input.value = '';
     }
-    if (files.length === 0 || !this.canComplete() || this.submittingComplete()) {
+    if (
+      !this.ownsDraft() ||
+      files.length === 0 ||
+      !this.canComplete() ||
+      this.submittingComplete()
+    ) {
       return;
     }
 
@@ -332,6 +349,7 @@ export class CareTaskExecutionPanel {
    * @returns {void}
    */
   retryPhotoUpload(uid: string): void {
+    if (!this.ownsDraft() || !this.canComplete()) return;
     const existing = this.stagedPhotos().find((item) => item.uid === uid);
     if (!existing || existing.status !== 'error' || this.submittingComplete()) {
       return;
@@ -365,6 +383,7 @@ export class CareTaskExecutionPanel {
    * @returns {void}
    */
   removeStagedPhoto(uid: string): void {
+    if (!this.ownsDraft() || !this.canComplete()) return;
     const target = this.stagedPhotos().find((item) => item.uid === uid);
     if (!target) {
       return;
@@ -380,7 +399,7 @@ export class CareTaskExecutionPanel {
    */
   async submitCompletion(): Promise<void> {
     const task = this.detail();
-    if (!canCompleteCareTask(task.status) || this.isBusy() || this.hasUploadingPhotos()) {
+    if (!this.ownsDraft() || !this.canComplete() || this.isBusy() || this.hasUploadingPhotos()) {
       return;
     }
 
@@ -400,7 +419,8 @@ export class CareTaskExecutionPanel {
 
     this.submittingComplete.set(true);
     const capturedTaskId = task.id;
-    const owns = (): boolean => !this.destroyed && this.detail().id === capturedTaskId;
+    const generation = this.generation;
+    const owns = (): boolean => this.ownsDraft() && generation === this.generation;
     const payload = toCompleteCareTaskRequest(
       attachmentIds,
       this.completionForm.controls.completionNotes.value,
@@ -507,15 +527,16 @@ export class CareTaskExecutionPanel {
    * @returns {Promise<void>} Resolves once upload status settles on the queue item.
    */
   private async performPhotoUpload(taskId: string, uid: string): Promise<void> {
-    const capturedGen = this.uploadGeneration;
+    if (!this.ownsDraft() || !this.canComplete() || this.detail().id !== taskId) return;
+    const capturedGen = this.generation;
     const item = this.stagedPhotos().find((entry) => entry.uid === uid);
     if (!item) {
       return;
     }
 
     const owns = (): boolean =>
-      !this.destroyed &&
-      capturedGen === this.uploadGeneration &&
+      this.ownsDraft() &&
+      capturedGen === this.generation &&
       this.detail().id === taskId &&
       this.stagedPhotos().some((entry) => entry.uid === uid);
 
@@ -634,7 +655,7 @@ export class CareTaskExecutionPanel {
    * @returns {void}
    */
   private resetExecutionDraftState(): void {
-    this.uploadGeneration++;
+    this.generation++;
     this.revokeAllPreviewUrls();
     this.stagedPhotos.set([]);
     this.pickerErrorKeys.set([]);

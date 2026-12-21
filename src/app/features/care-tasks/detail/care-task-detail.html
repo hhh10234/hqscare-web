@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-5 w-full max-w-5xl">
+<div class="flex flex-col gap-5 w-full">
   <!-- Breadcrumb -->
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex flex-col gap-1">
@@ -89,11 +89,6 @@
         </div>
         @if (detailError(); as err) {
           <p class="text-sm text-muted-color max-w-lg m-0">{{ err.messageKey | translate }}</p>
-          @if (err.traceId; as traceId) {
-            <p class="text-xs text-muted-color m-0">
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-            </p>
-          }
         }
         <p-button
           type="button"
@@ -122,11 +117,6 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-col gap-0.5">
                 <span>{{ errKey | translate }}</span>
-                @if (actionBannerTraceId(); as traceId) {
-                  <span class="text-xs opacity-80">
-                    {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                  </span>
-                }
               </div>
               @if (concurrencyConflictSource() !== null) {
                 <p-button
@@ -252,7 +242,23 @@
                 <dd class="m-0 mt-1 text-sm text-color">{{ formatDate(task.expectedDate) }}</dd>
               </div>
             }
-            @if (task.dueWindowEnd) {
+            @if (task.dueWindowStart && task.dueWindowEnd) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Due window' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">
+                  {{ formatDate(task.dueWindowStart) }} – {{ formatDate(task.dueWindowEnd) }}
+                </dd>
+              </div>
+            } @else if (task.dueWindowStart) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'From date' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ formatDate(task.dueWindowStart) }}</dd>
+              </div>
+            } @else if (task.dueWindowEnd) {
               <div>
                 <dt class="text-xs font-medium uppercase text-muted-color">
                   {{ 'Due date' | translate }}
@@ -426,11 +432,6 @@
                   @for (extraErr of detailsUnmappedErrors(); track $index) {
                     <span class="text-xs">{{ extraErr | translate }}</span>
                   }
-                  @if (detailsTraceId(); as traceId) {
-                    <span class="text-xs opacity-80">
-                      {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                    </span>
-                  }
                 </div>
               </p-message>
             }
@@ -545,11 +546,6 @@
               <p-message severity="error" size="small">
                 <div class="flex flex-col gap-1">
                   <span>{{ errKey | translate }}</span>
-                  @if (notesTraceId(); as traceId) {
-                    <span class="text-xs opacity-80">
-                      {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                    </span>
-                  }
                 </div>
               </p-message>
             }
@@ -688,6 +684,10 @@
             (taskMutated)="onChildPanelMutated($event)"
             (reloadRequested)="onChildPanelReloadRequested()"
           />
+
+          @if (task.executionMethod === 'Worker') {
+            <app-care-task-progress-panel [taskId]="task.id" [rowVersion]="task.rowVersion" />
+          }
         }
       }
     }
@@ -696,6 +696,8 @@
   <!-- Reschedule Dialog -->
   <p-dialog
     [visible]="rescheduleDialogVisible()"
+    [appModalFocus]="rescheduleDialogVisible()"
+    [focusOnShow]="false"
     (visibleChange)="onRescheduleVisibleChange($event)"
     [modal]="true"
     [draggable]="false"
@@ -709,29 +711,52 @@
       class="app-dialog-form flex flex-col gap-4"
     >
       <div class="app-dialog-body flex flex-col gap-4 pt-1">
-        @if (rescheduleErrorKey(); as errKey) {
+        @if (
+          (concurrencyConflictSource() === 'reschedule' || rescheduleNeedsReview()) &&
+            rescheduleErrorKey();
+          as errKey
+        ) {
           <p-message severity="error" size="small">
             <div class="flex flex-col gap-1">
               <span>{{ errKey | translate }}</span>
-              @if (rescheduleTraceId(); as traceId) {
-                <span class="text-xs opacity-80">
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                </span>
-              }
             </div>
           </p-message>
         }
 
+        @if (dateWindow().linked && concurrencyConflictSource() === 'reschedule') {
+          <p-button
+            type="button"
+            [label]="'Reload latest' | translate"
+            [disabled]="service.saving()"
+            (onClick)="reloadLatestAfterConflict()"
+          />
+        }
         <div class="flex flex-col gap-1">
           <app-form-label for="care-task-reschedule-date" [required]="true">
             {{ 'New execution date' | translate }}
           </app-form-label>
+          @let dateErr = getRescheduleFieldError('newExecutionDate');
           <p-datepicker
+            [invalid]="!!dateErr"
+            [pt]="{
+              pcInputText: {
+                root: {
+                  'aria-invalid': !!dateErr,
+                  'aria-describedby': dateErr ? 'care-task-reschedule-date-error' : null,
+                },
+              },
+            }"
             inputId="care-task-reschedule-date"
             formControlName="newExecutionDate"
             dateFormat="dd/mm/yy"
-            [minDate]="minRescheduleDate()"
-            [maxDate]="dateBounds.max"
+            [keepInvalid]="dateWindow().linked"
+            (input)="
+              dateWindow().linked &&
+                captureCareDate($event, rescheduleForm.controls.newExecutionDate)
+            "
+            [defaultDate]="dateWindow().linked ? dateWindow().min : null"
+            [minDate]="dateWindow().min"
+            [maxDate]="dateWindow().max"
             [showClear]="true"
             [showIcon]="true"
             appendTo="body"
@@ -739,8 +764,13 @@
             class="w-full"
             inputStyleClass="w-full"
           />
-          @if (getRescheduleFieldError('newExecutionDate'); as dateErr) {
-            <p-message severity="error" variant="simple" size="small">
+          @if (dateErr) {
+            <p-message
+              id="care-task-reschedule-date-error"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
               {{ dateErr | translate }}
             </p-message>
           }
@@ -781,7 +811,11 @@
           icon="pi pi-calendar"
           [label]="'Confirm reschedule' | translate"
           [loading]="service.saving()"
-          [disabled]="service.saving()"
+          [disabled]="
+            service.saving() ||
+            !!dateWindow().blocked ||
+            (dateWindow().linked && concurrencyConflictSource() === 'reschedule')
+          "
         />
       </div>
     </form>
@@ -790,6 +824,8 @@
   <!-- Cancel Task Dialog -->
   <p-dialog
     [visible]="cancelDialogVisible()"
+    [appModalFocus]="cancelDialogVisible()"
+    [focusOnShow]="false"
     (visibleChange)="onCancelVisibleChange($event)"
     [modal]="true"
     [draggable]="false"
@@ -803,15 +839,10 @@
       class="app-dialog-form flex flex-col gap-4"
     >
       <div class="app-dialog-body flex flex-col gap-4 pt-1">
-        @if (cancelErrorKey(); as errKey) {
+        @if (concurrencyConflictSource() === 'cancel' && cancelErrorKey(); as errKey) {
           <p-message severity="error" size="small">
             <div class="flex flex-col gap-1">
               <span>{{ errKey | translate }}</span>
-              @if (cancelTraceId(); as traceId) {
-                <span class="text-xs opacity-80">
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                </span>
-              }
             </div>
           </p-message>
         }
@@ -861,6 +892,8 @@
   <!-- Discard Unsaved Changes Confirmation Dialog -->
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [header]="'Discard unsaved changes?' | translate"

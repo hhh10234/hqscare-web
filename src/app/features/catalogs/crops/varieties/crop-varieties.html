@@ -42,9 +42,6 @@
         <div class="flex flex-wrap items-center gap-2" data-crop-variety-parent-error>
           <p-message severity="error" size="small">
             {{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-            }
           </p-message>
           <p-button type="button" [label]="'Retry' | translate" (onClick)="loadParent()" />
         </div>
@@ -90,8 +87,8 @@
             <app-table
               data-crop-varieties
               appCropVarietyScroll
-              class="[&_table]:w-full [&_table]:min-w-[32rem] [&_table]:table-fixed [&_thead_.app-table-ordinal]:w-14"
-              [class]="canWrite() ? '[--crop-variety-actions-width:10rem]' : ''"
+              class="[&_table]:w-full [&_table]:min-w-[20rem] [&_table]:table-fixed [&_thead_.app-table-ordinal]:w-14"
+              [class]="canWrite() ? '[--crop-variety-actions-width:7rem]' : ''"
               rowKey="id"
               [columns]="columns"
               [data]="page.rows"
@@ -100,15 +97,6 @@
               [emptyMessage]="'No varieties found.' | translate"
               (nearEnd)="loadNearEnd()"
             >
-              <ng-template appTableCell="status" [appTableCellType]="page.rows" let-row>
-                <p-tag
-                  [value]="
-                    (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
-                  "
-                  [severity]="row.status === 'Active' ? 'success' : 'secondary'"
-                  [rounded]="true"
-                />
-              </ng-template>
               <ng-template appTableCell="actions" [appTableCellType]="page.rows" let-row>
                 <div class="flex flex-wrap items-center gap-1">
                   <p-button
@@ -134,17 +122,6 @@
                       [disabled]="varietyDialog.busy()"
                       (onClick)="varietyDialog.open(row.id, true)"
                     />
-                    <p-button
-                      text
-                      icon="pi pi-sync"
-                      [ariaLabel]="'Change status: {{name}}' | translate: { name: row.name }"
-                      [pTooltip]="'Change status' | translate"
-                      tooltipEvent="both"
-                      tooltipPosition="top"
-                      [attr.data-crop-status-variety]="row.id"
-                      [disabled]="varietyDialog.busy()"
-                      (onClick)="varietyDialog.statusDialog(row.id)"
-                    />
                   }
                 </div>
               </ng-template>
@@ -153,9 +130,6 @@
           @if (page.error; as failure) {
             <p-message severity="error" size="small" data-crop-variety-error>
               {{ failure.key | translate }}
-              @if (failure.traceId) {
-                {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-              }
             </p-message>
           }
           @if (page.error || page.canLoadMore) {

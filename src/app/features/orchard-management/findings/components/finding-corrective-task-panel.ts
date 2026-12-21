@@ -103,7 +103,6 @@ export class FindingCorrectiveTaskPanel {
   /** Minimum execution date computed from today in Vietnam timezone (`UTC+7`). */
   readonly minExecutionDate = computed(() => minVietnamTodayDate());
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly truncatedCorrectiveTasksKey =
     'Showing {{shown}} of {{total}} corrective care tasks. Open Care Tasks to see the full list.';
   protected readonly shortageDetailKey = 'Shortage: {{qty}} {{unit}}';

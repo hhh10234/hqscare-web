@@ -14,9 +14,15 @@ import {
   linkedSignal,
   OnDestroy,
   OnInit,
+  signal,
 } from '@angular/core';
-import { TranslatePipe } from '@ngx-translate/core';
-import { ButtonDirective } from 'primeng/button';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
+import { Dialog } from 'primeng/dialog';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { NotificationDeleteService } from './services/notification-delete.service';
+import { normalizeNotificationError } from './utils/notification-error.util';
+import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
 import type { NotificationResponse as NotificationDto } from '@api/models/notification-response';
 import type { PaginatedListOfNotificationResponse as PaginatedListOfNotificationDto } from '@api/models/paginated-list-of-notification-response';
@@ -115,12 +121,20 @@ function getSyntheticSampleSafeBranch(notification: NotificationDto): ResolvedSa
     DevSampleBanner,
     NotificationDetailDrawer,
     ButtonDirective,
+    Button,
+    Dialog,
+    ModalFocus,
     TranslatePipe,
     Message,
   ],
   templateUrl: './notifications.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [NotificationsGetService, NotificationsLoadStore, NotificationsOpenStore],
+  host: { '(document:keydown.escape)': 'onDeleteEscape($event)' },
+  providers: [
+    NotificationsGetService,
+    NotificationsLoadStore,
+    NotificationsOpenStore,
+  ],
 })
 export class Notifications implements OnInit, OnDestroy {
   readonly facade = inject(NotificationsGetService);
@@ -132,6 +146,24 @@ export class Notifications implements OnInit, OnDestroy {
     !!this.router && !!this.activeRoute && this.activeRoute !== this.router.routerState.root;
   private readonly authService = inject(AuthService);
   private readonly languageService = inject(LanguageService);
+  private readonly deletion = inject(NotificationDeleteService);
+  private readonly messages = inject(MessageService);
+  private readonly translate = inject(TranslateService);
+  private readonly inbox = computed(() => ({
+    epoch: this.authService.sessionEpoch(),
+    role: this.authService.role(),
+    state: this.authService.sessionState(),
+    sample: this.devSampleService.isSampleModeActive(),
+  }));
+  protected readonly deleteTarget = linkedSignal({
+    source: this.inbox,
+    computation: (): NotificationDto | null => null,
+  });
+  protected readonly deleting = linkedSignal({
+    source: this.inbox,
+    computation: (): string | null => null,
+  });
+  protected readonly unreadTotal = signal<number | null>(null);
 
   /**
    * Tracks local filter selection in DEV-ONLY sample mode, bound to mode and session epoch.
@@ -315,6 +347,28 @@ export class Notifications implements OnInit, OnDestroy {
   private _previousSampleMode: boolean | null = null;
 
   constructor() {
+    effect((cleanup) => {
+      const page = this.notificationsPage();
+      this.unreadTotal.set(null);
+      if (!page || this.inbox().sample) return;
+      if (this.activeFilter() === 'unread') {
+        this.unreadTotal.set(page.metadata.totalCount);
+        return;
+      }
+      let active = true;
+      cleanup(() => {
+        active = false;
+      });
+      void this.deletion.unreadTotal().then(
+        (total) => {
+          if (active && page === this.notificationsPage()) this.unreadTotal.set(total);
+        },
+        () => {
+          // Leave the optional count hidden when the query fails.
+        },
+      );
+    });
+
     // Watch sample mode transitions to invalidate live requests upon entry and reload live context upon exit (R1)
     effect(() => {
       const isSample = this.devSampleService.isSampleModeActive();
@@ -506,6 +560,86 @@ export class Notifications implements OnInit, OnDestroy {
   }
 
   /**
+   * Confirm deletion only for a row still owned by the current live inbox.
+   * @param item - Selected list entry.
+   */
+  protected confirmDelete(item: NotificationDto): void {
+    const inbox = this.inbox();
+    if (
+      inbox.sample || inbox.state !== 'authenticated' || this.deleting() ||
+      this.selectedId() || this.deleteTarget() || !this.facade.notificationsPage()?.items.includes(item)
+    ) return;
+    this.deleteTarget.set(item);
+  }
+
+  /**
+   * Keep Escape inside the active deletion prompt.
+   * @param event - Document keyboard event.
+   */
+  protected onDeleteEscape(event: Event): void {
+    if (!this.deleteTarget()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.cancelDelete();
+  }
+
+  /** Dismiss only an unanswered prompt. */
+  protected cancelDelete(): void {
+    if (this.deleteTarget() && !this.deleting()) this.deleteTarget.set(null);
+  }
+
+  /** Revalidate the inbox selection before starting a single deletion. */
+  protected acceptDelete(): void {
+    const item = this.deleteTarget();
+    if (!item || this._isDestroyed || this.deleting()) return;
+    if (this.selectedId() || !this.facade.notificationsPage()?.items.includes(item)) {
+      this.cancelDelete();
+      return;
+    }
+    void this.deleteNotification(item.id);
+  }
+
+  /**
+   * Reload the current query after deletion or a stale selection.
+   * @param id - Confirmed notification identifier.
+   * @returns {Promise<void>} Resolves when the mutation and list reload settle.
+   */
+  private async deleteNotification(id: string): Promise<void> {
+    const inbox = this.inbox();
+    this.deleting.set(id);
+    try {
+      try {
+        await this.deletion.remove(id, () => !this._isDestroyed && inbox === this.inbox());
+        if (this._isDestroyed || inbox !== this.inbox()) return;
+        this.messages.add({ severity: 'success', summary: this.translate.instant('Notification deleted.') });
+      } catch (raw) {
+        if (this._isDestroyed || inbox !== this.inbox()) return;
+        const error = normalizeNotificationError(raw);
+        if (error.kind === 'discarded' || error.kind === 'handled' || error.kind === 'timeout') return;
+        const status = error.kind === 'http' ? error.status : null;
+        const key = status === 404
+          ? 'The notification was not found.'
+          : status === 409
+            ? 'Data conflict. Refresh the data and review your selection before trying again.'
+            : 'Unable to delete this notification.';
+        this.messages.add({ severity: 'error', summary: this.translate.instant(key) });
+        if (status !== 404 && status !== 409) return;
+      }
+      const result = await this.facade.loadNotifications();
+      if (this._isDestroyed || inbox !== this.inbox() || result.kind !== 'success') return;
+      const { metadata, items } = result.page;
+      if (!items.length && metadata.pageNumber > 1) {
+        this.onPageChange(Math.max(1, Math.min(metadata.pageNumber - 1, metadata.totalPages)));
+      }
+    } finally {
+      if (inbox === this.inbox()) {
+        this.deleteTarget.set(null);
+        this.deleting.set(null);
+      }
+    }
+  }
+
+  /**
    * Opens detail for the selected notification row, capturing the trigger element without type cast.
    * In DEV-ONLY sample mode, executes local state transition without calling backend API.
    *
@@ -513,6 +647,7 @@ export class Notifications implements OnInit, OnDestroy {
    * @param {MouseEvent} event - Click event originating from the row trigger button.
    */
   onOpen(item: NotificationDto, event: MouseEvent): void {
+    if (this.deleting() || this.deleteTarget()) return;
     this.activeTriggerElement =
       event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
 

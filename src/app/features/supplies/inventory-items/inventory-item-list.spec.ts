@@ -52,6 +52,7 @@ class FormStub {
 class DetailStub {
   readonly visible = model<boolean>(false);
   readonly itemId = input<string | null>(null);
+  readonly focusFallback = input<HTMLElement | null>(null);
   readonly escapeBlocked = input(false);
   readonly editRequested = output<InventoryItemDto>();
   readonly changed = output<void>();
@@ -567,7 +568,7 @@ describe('InventoryItemList', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain(viCatalog["Couldn't load the inventory"]);
-    expect(fixture.nativeElement.textContent).toContain('TRC-INV-12345');
+    expect(fixture.nativeElement.outerHTML).not.toContain('TRC-INV-12345');
 
     // Without trace id
     mockLoadError.set({
@@ -582,9 +583,7 @@ describe('InventoryItemList', () => {
 
     expect(fixture.nativeElement.textContent).toContain(viCatalog["Couldn't load the inventory"]);
     expect(fixture.nativeElement.textContent).not.toContain('TRC-INV-12345');
-    expect(fixture.nativeElement.textContent).not.toContain(
-      viCatalog['Trace ID: {{traceId}}'].split(':')[0],
-    );
+    expect(fixture.nativeElement.outerHTML).not.toContain('Trace ID');
 
     fakeService.load.mockClear();
     fakeService.retryContext.mockClear();
@@ -811,6 +810,7 @@ describe('InventoryItemList', () => {
 
     expect(detailStub.visible()).toBe(true);
     expect(detailStub.itemId()).toBe('item-001');
+    expect(detailStub.focusFallback()).toBe(fixture.nativeElement.querySelector('h1'));
   });
 
   it('opens the form in edit mode from a row and keeps the detail drawer open when editing from it', async () => {
@@ -894,7 +894,7 @@ describe('InventoryItemList', () => {
     const text = dialog?.textContent ?? '';
     expect(text).toContain(viCatalog["Couldn't save because of a conflict"]);
     expect(text).toContain(viCatalog['Draft kept']);
-    expect(text).toContain('TRC-FORM-409');
+    expect(text).not.toContain('TRC-FORM-409');
     expect(text).toContain(viCatalog['Reload latest data']);
     expect(text).toContain(viCatalog['Keep viewing draft']);
     expect(text).toContain(

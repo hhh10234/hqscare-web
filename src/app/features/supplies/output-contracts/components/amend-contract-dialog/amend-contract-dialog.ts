@@ -1,8 +1,10 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   input,
   model,
@@ -22,13 +24,19 @@ import {
   Validators,
 } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   OutputContractDetailResponse as OutputContractDetailDto,
   OutputContractItemResponse as OutputContractItemDto,
   StagedContractUploadReceipt,
   UpdateOutputContractItem,
 } from '@api/models';
-import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import {
+  FeatureError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
@@ -114,6 +122,7 @@ function numberText(value: number | null | undefined): string {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -121,10 +130,20 @@ function numberText(value: number | null | undefined): string {
   ],
   templateUrl: './amend-contract-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape($event)',
+  },
 })
 export class AmendContractDialog {
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private saveAttempt = 0;
+  private draftRevision = 0;
+  private readonly serverErrors = signal<
+    ReadonlyMap<string, { control: FormControl; value: unknown; key: string }>
+  >(new Map());
   readonly contract = input.required<OutputContractDetailDto>();
   readonly lookups = input.required<ContractLookups>();
   /** Accepted quantity per contract item ID, read from the fulfillment progress. */
@@ -159,13 +178,55 @@ export class AmendContractDialog {
   );
 
   constructor() {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.draftRevision++;
+      this.serverErrors.update(
+        (errors) =>
+          new Map(
+            [...errors].filter(
+              ([path, entry]) =>
+                this.editableField(path) === entry.control &&
+                Object.is(entry.value, entry.control.value),
+            ),
+          ),
+      );
+    });
     effect(() => {
       if (!this.visible()) return;
+      this.saveAttempt++;
       untracked(() => {
         this.reset(this.contract());
         void this.loadUsage();
       });
     });
+  }
+
+  /**
+   * Resolves an API path to an enabled leaf with a visible input.
+   * @param path - Exact validation path from the API.
+   * @returns {FormControl | null} The editable control, or null for hidden or unsupported paths.
+   */
+  private editableField(path: string): FormControl | null {
+    if (/^items\[[0-9]+\]\.id$/.test(path)) return null;
+    return resolveValidationControl(this.form, path);
+  }
+
+  /**
+   * Resolves the safe server key while preserving local validation.
+   * @param control - The control rendered by the form.
+   * @returns {string | null} The server message key, or null.
+   */
+  protected serverError(control: FormControl): string | null {
+    if (
+      control.disabled ||
+      control.invalid ||
+      (control === this.form.controls.expiryDate && this.form.hasError('expiryBeforeSigning'))
+    ) {
+      return null;
+    }
+    return (
+      [...this.serverErrors().values()].find((entry) => entry.control === control)?.key ?? null
+    );
   }
 
   /**
@@ -267,6 +328,7 @@ export class AmendContractDialog {
    * @returns {void}
    */
   private reset(contract: OutputContractDetailDto): void {
+    this.serverErrors.set(new Map());
     this.form.reset({
       buyerName: contract.buyerName ?? '',
       signingDate: parseLocalDate(contract.signingDate),
@@ -352,13 +414,38 @@ export class AmendContractDialog {
       const receipt = await this.service.uploadAmendmentAppendix(file, this.contract().id ?? '');
       if (!this.destroy.destroyed) this.appendix.set(receipt);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed)
-        this.uploadError.set(featureError(error)?.key ?? 'The document could not be uploaded.');
+      if (!this.destroy.destroyed) {
+        const failure = featureError(error);
+        if (failure) this.uploadError.set(failure.key);
+      }
     } finally {
       if (!this.destroy.destroyed) this.uploading.set(false);
     }
   }
 
+  /**
+   * Routes Escape through the guarded close action after child overlays handle it.
+   * @param event - The bubbling document key event, including when focus has fallen back to the body.
+   */
+  protected onEscape(event: Event): void {
+    // PrimeNG binds its Escape listener on open and keeps it bound during submission.
+    const host = this.element.nativeElement;
+    const target = event.target;
+    if (
+      !this.visible() ||
+      event.defaultPrevented ||
+      !(target instanceof Node) ||
+      (target !== host.ownerDocument.body && !host.contains(target))
+    ) {
+      return;
+    }
+    this.close(false);
+  }
+
+  /**
+   * Closes the amendment when no save or file upload is active.
+   * @param visible - Requested dialog visibility.
+   */
   protected close(visible: boolean): void {
     if (!visible && !this.saving() && !this.uploading()) this.visible.set(false);
   }
@@ -371,6 +458,7 @@ export class AmendContractDialog {
     if (this.saving() || this.uploading()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
+    this.serverErrors.set(new Map());
     const contract = this.contract();
     const value = this.form.getRawValue();
     const items: UpdateOutputContractItem[] = value.items.map((item) => ({
@@ -387,6 +475,17 @@ export class AmendContractDialog {
     const kept = new Set(items.map((i) => i.id));
     const removedItemIds = (contract.items ?? []).map((i) => i.id).filter((id) => !kept.has(id));
     const appendix = this.appendix();
+    const contractId = this.contract().id;
+    const attempt = ++this.saveAttempt;
+    const revision = this.draftRevision;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether the write still belongs to the current dialog. */
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.saveAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.visible() &&
+      this.contract().id === contractId;
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -405,11 +504,45 @@ export class AmendContractDialog {
           uploadRowVersions: appendix ? { [appendix.id]: appendix.rowVersion } : {},
         },
       });
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       this.visible.set(false);
       this.amended.emit(detail);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.error.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (!failure) return;
+      if (failure.status === 409 || failure.conflict) {
+        if (failure.conflict) this.error.set(failure);
+      } else if (failure.status === 400 || Object.keys(failure.fields).length > 0) {
+        /** @returns {boolean} Whether the rejected request still describes the current draft. */
+        const ownsValidation = (): boolean =>
+          owns() &&
+          this.draftRevision === revision &&
+          this.contract() === contract &&
+          this.appendix() === appendix;
+        if (!ownsValidation()) return;
+        let hasUnmapped = failure.hasUnmapped ?? false;
+        const fields = new Map<string, { control: FormControl; value: unknown; key: string }>();
+        for (const [path, key] of Object.entries(failure.fields)) {
+          const control = this.editableField(path);
+          if (control) fields.set(path, { control, value: control.value, key });
+          else hasUnmapped = true;
+        }
+        this.serverErrors.set(fields);
+        if (hasUnmapped || fields.size === 0) {
+          this.modalToast.show({
+            key: failure.key,
+            traceId: failure.traceId,
+            owns: ownsValidation,
+          });
+        }
+        return;
+      }
+      this.modalToast.show({
+        key: failure.conflict ? 'Data conflict.' : failure.key,
+        traceId: failure.traceId,
+        owns,
+      });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

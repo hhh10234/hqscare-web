@@ -59,6 +59,7 @@ describe('Orchard registration', () => {
     service.owners.mockResolvedValue(available);
     TestBed.configureTestingModule({
       providers: [
+        provideTranslateService({ lang: 'en' }),
         // These tests drive owner loads explicitly, including the order of overlapping requests.
         { provide: ComponentFixtureAutoDetect, useValue: false },
         { provide: MemberOrchardsService, useValue: service },

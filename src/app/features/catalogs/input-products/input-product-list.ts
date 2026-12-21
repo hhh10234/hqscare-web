@@ -5,12 +5,14 @@ import {
   DestroyRef,
   effect,
   inject,
+  linkedSignal,
   OnInit,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { merge, startWith, switchMap } from 'rxjs';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -23,11 +25,11 @@ import {
 } from '@core/routing/utils/list-route-query';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
-import { MasterDataStatus } from '@api/models/master-data-status';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import {
   FilterApplyPayload,
   FilterField,
+  FilterLiteralOption,
   FilterValues,
 } from '@shared/components/app-filter/models/filter.model';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
@@ -39,11 +41,15 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
-import { INPUT_PRODUCT_DEFAULT_FILTER } from './constants/input-product.constants';
+import {
+  INPUT_PRODUCT_DEFAULT_FILTER,
+  INPUT_PRODUCT_LIMITS,
+} from './constants/input-product.constants';
 import { InputProductDetail } from './components/input-product-detail';
 import { InputProductForm } from './components/input-product-form';
 import { InputProductFilter, ParsedInputProductError } from './models/input-product.model';
 import { InputProductService } from './services/input-product.service';
+import { categoryNames, normalizeCategory } from './utils/input-product-category.util';
 import { isInputProductVersionConflict } from './utils/input-product-error.util';
 
 const COLUMN_KEYS = [
@@ -52,8 +58,7 @@ const COLUMN_KEYS = [
   'Purchase package',
   'Brand',
   'Manufacturer',
-  'VietGAP status',
-  'Status',
+  'VietGAP',
   'Actions',
 ] as const;
 
@@ -68,6 +73,7 @@ import { VIETGAP_PRODUCT_STATUSES } from './constants/input-product.constants';
     TranslatePipe,
     Button,
     Dialog,
+    ModalFocus,
     Tag,
     Message,
     Tooltip,
@@ -93,6 +99,9 @@ export class InputProductList implements OnInit {
   protected readonly appliedFilterKey = computed(() => JSON.stringify(this.appliedFilter()));
 
   protected readonly formVisible = signal<boolean>(false);
+  protected readonly editingId = signal<string | null>(null);
+  protected readonly editLoadFailed = signal(false);
+  private editRequest = 0;
   protected readonly formMode = signal<'create' | 'edit'>('create');
   protected readonly formProduct = signal<InputProductDto | null>(null);
   protected readonly detailVisible = signal<boolean>(false);
@@ -107,7 +116,8 @@ export class InputProductList implements OnInit {
     error: ParsedInputProductError;
   } | null>(null);
 
-  protected readonly filterFields: readonly FilterField[] = [
+  private readonly draftCategory = linkedSignal(() => this.appliedFilter().category);
+  protected readonly filterFields = computed<readonly FilterField[]>(() => [
     {
       type: 'text',
       key: 'searchTerm',
@@ -116,24 +126,32 @@ export class InputProductList implements OnInit {
       maxLength: 100,
     },
     {
-      type: 'text',
+      type: 'select',
       key: 'category',
       labelKey: 'Category',
-      placeholderKey: 'Enter the exact category, e.g. Fertilizer',
-      maxLength: 50,
+      searchable: true,
+      wrapOptionLabels: true,
+      loading: this.service.categoriesLoading(),
+      allLabelKey: 'All product categories',
+      options: categoryNames(
+        this.service.categories(),
+        this.appliedFilter().category,
+        this.draftCategory(),
+      ).map<FilterLiteralOption<string>>((value) => ({
+        label: normalizeCategory(value),
+        labelKey: '',
+        value,
+      })),
     },
-    {
-      type: 'select',
-      key: 'status',
-      labelKey: 'Status',
-      placeholderKey: 'All',
-      showClear: true,
-      options: [
-        { labelKey: 'Currently in use', value: 'Active' },
-        { labelKey: 'No longer in use', value: 'Inactive' },
-      ],
-    },
-  ];
+  ]);
+
+  /**
+   * Retain a pending selection when the filter reconciles refreshed options.
+   * @param values - Current unapplied filter values.
+   */
+  protected rememberCategory(values: FilterValues): void {
+    this.draftCategory.set(this.toFilter(values).category);
+  }
 
   // stream() without a lang only re-emits on onLangChange; also follow same-language dictionary updates.
   private readonly columnLabels = toSignal(
@@ -178,13 +196,8 @@ export class InputProductList implements OnInit {
       },
       {
         kind: 'custom',
-        name: this.labelFor(labels, 'VietGAP status'),
+        name: this.labelFor(labels, 'VietGAP'),
         key: 'vietgap',
-      },
-      {
-        kind: 'custom',
-        name: this.labelFor(labels, 'Status'),
-        key: 'status',
       },
       {
         kind: 'custom',
@@ -197,9 +210,7 @@ export class InputProductList implements OnInit {
 
   protected readonly isFilterActive = computed<boolean>(() => {
     const current = this.service.filter();
-    return (
-      current.searchTerm.trim() !== '' || current.category.trim() !== '' || current.status !== null
-    );
+    return current.searchTerm.trim() !== '' || current.category.trim() !== '';
   });
 
   constructor() {
@@ -217,7 +228,13 @@ export class InputProductList implements OnInit {
   }
 
   ngOnInit(): void {
+    void this.service.loadCategories();
     this.listRoute.watch((params) => {
+      this.cancelEditRead();
+      if (params.has('Status')) {
+        this.listRoute.update({ Status: null }, true);
+        return;
+      }
       const requestedSize = Number(readSingleListParam(params, 'PageSize'));
       const pageSize: PageSize = isValidPageSize(requestedSize) ? requestedSize : 12;
       const pageIndex = readListPageIndex(readSingleListParam(params, 'PageNumber'), pageSize);
@@ -225,14 +242,12 @@ export class InputProductList implements OnInit {
       const category = (readSingleListParam(params, 'Category') ?? '').trim();
       const filter = this.toFilter({
         searchTerm: term.length <= 100 ? term : '',
-        category: category.length <= 50 ? category : '',
-        status: readSingleListParam(params, 'Status'),
+        category: category.length <= INPUT_PRODUCT_LIMITS.category ? category : '',
       });
       const currentFilter = this.appliedFilter();
       if (
         currentFilter.searchTerm !== filter.searchTerm ||
-        currentFilter.category !== filter.category ||
-        currentFilter.status !== filter.status
+        currentFilter.category !== filter.category
       )
         this.appliedFilter.set(filter);
       this.routePage = { pageIndex, pageSize, first: pageIndex * pageSize };
@@ -280,18 +295,10 @@ export class InputProductList implements OnInit {
     const rawCategory = values['category'];
     const category = typeof rawCategory === 'string' ? rawCategory : '';
 
-    const rawStatus = values['status'];
-    let status: MasterDataStatus | null = null;
-    if (rawStatus === 'Active') {
-      status = 'Active';
-    } else if (rawStatus === 'Inactive') {
-      status = 'Inactive';
-    }
-
     return {
       searchTerm,
       category,
-      status,
+      status: null,
     };
   }
 
@@ -305,12 +312,11 @@ export class InputProductList implements OnInit {
     const filter = this.toFilter(payload.values);
     const searchTerm = filter.searchTerm.trim();
     const category = filter.category.trim();
-    if (searchTerm.length > 100 || category.length > 50) return;
+    if (searchTerm.length > 100 || category.length > INPUT_PRODUCT_LIMITS.category) return;
     this.listRoute.update({
       PageNumber: null,
       SearchTerm: searchTerm || null,
       Category: category || null,
-      Status: filter.status,
     });
   }
 
@@ -325,7 +331,6 @@ export class InputProductList implements OnInit {
       PageSize: null,
       SearchTerm: null,
       Category: null,
-      Status: null,
     });
   }
 
@@ -362,6 +367,8 @@ export class InputProductList implements OnInit {
    * @returns {void}
    */
   protected openCreate(): void {
+    if (!this.service.canManage()) return;
+    this.cancelEditRead();
     this.keepDraft();
     this.detailVisible.set(false);
     this.formMode.set('create');
@@ -376,10 +383,41 @@ export class InputProductList implements OnInit {
    * @returns {void}
    */
   protected openDetail(product: InputProductDto): void {
+    this.cancelEditRead();
     this.keepDraft();
     this.loadedDetail.set(null);
     this.detailId.set(product.id);
     this.detailVisible.set(true);
+  }
+
+  /** Invalidate a pending row read when another drawer takes over. */
+  private cancelEditRead(): void {
+    this.editRequest++;
+    this.editingId.set(null);
+    this.editLoadFailed.set(false);
+  }
+
+  /**
+   * Read links and their concurrency version together before editing a list row.
+   * @param id - Product selected in the list.
+   * @returns {Promise<void>} Completes when the latest selection is ready or unavailable.
+   */
+  protected async editFromList(id: string): Promise<void> {
+    if (!this.service.canManage() || this.service.saving()) return;
+    const request = ++this.editRequest;
+    this.editingId.set(id);
+    this.editLoadFailed.set(false);
+    const result = await this.service.getById(id);
+    if (this.destroyRef.destroyed || request !== this.editRequest) return;
+    this.editingId.set(null);
+    if (!this.service.canManage()) return;
+    if (result.ok && result.value.id === id) {
+      this.openEdit(result.value);
+      return;
+    }
+    if (!result.ok && result.error.kind === 'discarded') return;
+    this.editLoadFailed.set(true);
+    if (!result.ok && result.error.kind === 'notFound') this.onProductGone();
   }
 
   /**
@@ -389,6 +427,8 @@ export class InputProductList implements OnInit {
    * @returns {void}
    */
   protected openEdit(product: InputProductDto): void {
+    if (!this.service.canManage()) return;
+    this.cancelEditRead();
     this.keepDraft();
     this.detailVisible.set(false);
     this.formMode.set('edit');

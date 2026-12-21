@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { firstValueFrom } from 'rxjs';
 import { vi } from 'vitest';
 import { Api } from '@api/api';
 import { FarPlantPositionResponse as FarPlantPositionDto } from '@api/models/far-plant-position-response';
@@ -12,7 +13,6 @@ import { UpdatePlantingRowResponse as UpdatePlantingRowResponseDto } from '@api/
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { ZoneMapListResponse as ZoneMapListDto } from '@api/models/zone-map-list-response';
 import { AuthService } from '@core/auth/auth.service';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import {
   CanonicalVertex,
   LineStringCoordinates,
@@ -192,7 +192,6 @@ describe('OrchardRowCoordinator', () => {
     translate.setTranslation(
       'en',
       {
-        [TRACE_ID_SUFFIX_TEMPLATE]: TRACE_ID_SUFFIX_TEMPLATE,
         'Failed to load planting rows.': 'Failed to load planting rows.',
         'Failed to load planting row detail.': 'Failed to load planting row detail.',
       },
@@ -808,6 +807,12 @@ describe('OrchardRowCoordinator', () => {
     });
 
     it('should reject authoritative detail response with missing or null rowVersion token', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Failed to load planting row detail.': 'Không thể tải chi tiết luống cây.',
+      });
+      await firstValueFrom(translate.use('vi'));
+
       const selectPromise = coordinator.selectRow(rowId1);
       const req = httpTesting.expectOne(
         `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${rowId1}`,
@@ -823,7 +828,8 @@ describe('OrchardRowCoordinator', () => {
       expect(coordinator.selectedRowDetail()).toBeNull();
       expect(coordinator.rowVersion()).toBeUndefined();
       expect(coordinator.mode()).toBe('VIEW');
-      expect(coordinator.detailError()).toContain('MALFORMED_ROW_DETAIL_RESPONSE');
+      expect(coordinator.detailError()).toBe('Không thể tải chi tiết luống cây.');
+      expect(coordinator.detailError()).not.toContain('MALFORMED_ROW_DETAIL_RESPONSE');
       expect(coordinator.startEditing()).toBe(false);
       expect(coordinator.isDirty()).toBe(false);
     });
@@ -3512,7 +3518,7 @@ describe('OrchardRowCoordinator', () => {
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          detail: expect.stringContaining('trace-row-400'),
+          detail: expect.not.stringContaining('trace-row-400'),
         }),
       );
     });

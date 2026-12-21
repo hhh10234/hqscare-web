@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { InputCampaignStatus } from '@api/models/input-campaign-status';
 import { CoordinationDocumentsService } from '../services/coordination-documents.service';
 import { registerLocaleData } from '@angular/common';
@@ -168,7 +169,13 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
           provide: AuthService,
           useValue: { sessionState: signal('authenticated'), sessionEpoch: epoch, role },
         },
-        { provide: LanguageService, useValue: { currentLang: signal('vi') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('vi'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'vi', requestId: 1 }),
+          },
+        },
         { provide: InputCampaignsService, useValue: campaigns },
         { provide: InputDemandsService, useValue: demands },
         { provide: CoordinationReferencesService, useValue: references },
@@ -380,8 +387,10 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
     expect(element.textContent).toContain('Registration has not started. Opens on 13/11/2026.');
     expect(element.textContent).toContain(campaign.campaignCode);
     const materials = element.querySelector('table[aria-label="Materials in this round"]');
-    const demandButton = materials?.querySelector<HTMLButtonElement>('tbody button');
-    expect(demandButton?.textContent).toContain('Manage my demand');
+    const demandButton = materials?.querySelector<HTMLButtonElement>(
+      'tbody button[aria-label="Manage my demand"]',
+    );
+    expect(demandButton?.querySelector('.pi-pencil')).not.toBeNull();
     expect(demandButton?.disabled).toBe(true);
   });
   it('distinguishes missing owner orchard from unrelated failures and inactive orchards', async () => {
@@ -441,7 +450,7 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
     const rowHeaders = materials?.querySelectorAll('tbody th[scope="row"]');
     expect(rowHeaders).toHaveLength(1);
     expect(rowHeaders?.[0]?.textContent?.trim()).toBe(item.productName);
-    expect(materials?.textContent).not.toContain('Manage my demand');
+    expect(materials?.querySelector('tbody button[aria-label="Manage my demand"]')).toBeNull();
     const link = [...element.querySelectorAll('a')].find((anchor) =>
       anchor.textContent?.includes('Cooperative coordination'),
     );
@@ -462,9 +471,9 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
       item.productName,
     );
     expect(ownerMaterials?.querySelector('thead')?.textContent).toContain('My demand');
-    expect(ownerMaterials?.querySelector('tbody button')?.textContent).toContain(
-      'Manage my demand',
-    );
+    expect(
+      ownerMaterials?.querySelector('tbody button[aria-label="Manage my demand"]'),
+    ).not.toBeNull();
     expect(
       [...ownerElement.querySelectorAll('a')].some((anchor) =>
         anchor.textContent?.includes('Cooperative coordination'),

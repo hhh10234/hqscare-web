@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,6 +33,7 @@ import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
@@ -87,6 +89,7 @@ type CarePlanDateControlsGroup = FormGroup<Record<string, FormControl<Date | nul
     ButtonDirective,
     DatePicker,
     Dialog,
+    ModalFocus,
     Message,
     Skeleton,
     Tag,
@@ -107,6 +110,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly assignedOwnerName = resolveAssignedCareOwnerName;
   protected readonly actionLabelKey = resolveCareActionLabelKey;
   private readonly messageService = inject(MessageService);
+  private readonly modalToast = inject(ModalActionToastService);
+  private publishAttempt = 0;
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
@@ -122,7 +127,6 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly registry = ROUTE_LINKS;
   protected readonly dateBounds = CROP_SEASON_DATE_BOUNDS;
   protected readonly skeletonRows = CROP_SEASON_SKELETON_ROWS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly routeId = signal('');
   protected readonly viewState = signal<CropSeasonDetailViewState>('loading');
@@ -205,7 +209,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   /** Whether this crop season is currently eligible to apply a seasonal care plan (`!hasCarePlan && Active`). */
   protected readonly canApplyCarePlan = computed<boolean>(() => {
     const current = this.detail();
-    return current !== null && current.hasCarePlan !== true && current.status === 'Active';
+    return this.owns() && current !== null && current.hasCarePlan !== true && current.status === 'Active';
   });
 
   /** Sorted crop season stages for read-only display when `hasCarePlan === true`. */
@@ -222,7 +226,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly canReviewActiveStage = computed<boolean>(() => {
     const current = this.detail();
     return (
-      current !== null &&
+      this.owns() && current !== null &&
       current.status === 'Active' &&
       current.hasCarePlan === true &&
       this.activeStage() !== null
@@ -307,7 +311,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    *
    * @returns {boolean} True when mounted under the original session epoch and owner role.
    */
-  private owns(): boolean {
+  protected owns(): boolean {
     return (
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
@@ -897,6 +901,14 @@ export class CropSeasonDetail implements HasUnsavedChanges {
         if (res.error.kind === 'discarded') {
           return;
         }
+
+        if (!res.handledGlobally) {
+          const key =
+            res.error.kind === 'conflict' || res.error.kind === 'carePlanAlreadyApplied'
+              ? 'Data conflict.'
+              : res.error.unmappedErrors[0];
+          if (key) this.modalToast.show({ key, owns: ownsApply });
+        }
         if (res.error.kind === 'carePlanAlreadyApplied') {
           this.carePlanForm.markAsPristine();
           this.applyFailure.set(res.error);
@@ -1137,6 +1149,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    */
   protected onOpenPublishConfirm(): void {
     if (this.summaryState() === 'unpublished' && !this.publishingSummary()) {
+      ++this.publishAttempt;
       this.publishConfirmVisible.set(true);
     }
   }
@@ -1148,6 +1161,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    */
   protected onCancelPublish(): void {
     if (!this.publishingSummary()) {
+      ++this.publishAttempt;
       this.publishConfirmVisible.set(false);
     }
   }
@@ -1161,9 +1175,11 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected async onConfirmPublish(): Promise<void> {
     const id = this.routeId();
     const generation = this.loadGeneration;
-    if (!this.owns() || !isRecordId(id) || this.publishingSummary()) {
+    if (!this.owns() || this.detail()?.status === 'Cancelled' || !isRecordId(id) || this.publishingSummary()) {
       return;
     }
+    const attempt = ++this.publishAttempt;
+    const orchardId = this.service.orchardId();
 
     /**
      * Checks ownership across async production summary publication.
@@ -1171,7 +1187,11 @@ export class CropSeasonDetail implements HasUnsavedChanges {
      * @returns {boolean} True when current.
      */
     const ownsPublish = (): boolean =>
-      this.owns() && generation === this.loadGeneration && this.routeId() === id;
+      this.owns() &&
+      generation === this.loadGeneration &&
+      this.routeId() === id &&
+      orchardId === this.service.orchardId() &&
+      attempt === this.publishAttempt;
 
     this.publishingSummary.set(true);
     this.summaryError.set(null);
@@ -1212,7 +1232,15 @@ export class CropSeasonDetail implements HasUnsavedChanges {
         return;
       }
 
-      this.summaryError.set(res.error);
+      if (res.error.uncertain) {
+        this.summaryError.set(res.error);
+      } else if (!res.handledGlobally) {
+        this.modalToast.show({
+          key: res.error.messageKey,
+          traceId: res.error.traceId,
+          owns: ownsPublish,
+        });
+      }
     } finally {
       if (this.owns()) {
         this.publishingSummary.set(false);
