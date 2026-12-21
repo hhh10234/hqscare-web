@@ -1,0 +1,175 @@
+<ng-template #searchBox>
+  <div class="flex flex-wrap gap-2">
+    <input
+      pInputText
+      type="search"
+      class="min-w-0 flex-1"
+      [id]="inputId() + '-search'"
+      [attr.aria-label]="'Find input products' | translate"
+      [formControl]="search"
+      [readonly]="disabled()"
+      (keydown.enter)="submit($event)"
+    />
+    <p-button
+      type="button"
+      severity="secondary"
+      [outlined]="true"
+      [icon]="mode() === 'filter' ? 'pi pi-search' : undefined"
+      [label]="mode() === 'multiple' ? ('Search' | translate) : undefined"
+      [ariaLabel]="'Search' | translate"
+      [disabled]="disabled()"
+      (onClick)="submit()"
+    />
+  </div>
+</ng-template>
+<ng-template #pagination>
+  <div role="status" class="text-sm text-muted-color">
+    @if (loading()) {
+      {{ 'Loading input products...' | translate }}
+    } @else if (metadata(); as meta) {
+      @if (meta.totalCount === 0) {
+        {{ 'No matching input products' | translate }}
+      } @else {
+        <span
+          [textContent]="
+            'Page {{page}} of {{total}}'
+              | translate: { page: meta.pageNumber, total: meta.totalPages }
+          "
+        ></span>
+      }
+    }
+  </div>
+  @if (failed()) {
+    <p-message severity="error" size="small">{{
+      'The input product catalog could not be loaded. Please try again.' | translate
+    }}</p-message>
+    <p-button
+      type="button"
+      [label]="'Retry' | translate"
+      [disabled]="disabled()"
+      (onClick)="navigate(0)"
+    />
+  }
+  @if (metadata(); as meta) {
+    @if (meta.hasPreviousPage || meta.hasNextPage) {
+      <div class="flex flex-wrap justify-between gap-2">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="(mode() === 'multiple' ? 'Previous page' : 'Previous') | translate"
+          [disabled]="disabled() || !meta.hasPreviousPage"
+          (onClick)="navigate(-1)"
+        />
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="(mode() === 'multiple' ? 'Next page' : 'Next') | translate"
+          [disabled]="disabled() || !meta.hasNextPage"
+          (onClick)="navigate(1)"
+        />
+      </div>
+    }
+  }
+</ng-template>
+<div class="flex min-w-0 flex-col" [class]="mode() === 'filter' ? 'gap-1' : 'gap-2'">
+  @if (mode() === 'multiple') {
+    <label [for]="inputId() + '-search'">{{ 'Find input products' | translate }}</label>
+    <ng-container [ngTemplateOutlet]="searchBox" />
+    <p-multiselect
+      panelStyleClass="max-w-[calc(100vw-2rem)]"
+      class="w-full min-w-0"
+      [inputId]="inputId()"
+      [ariaLabel]="'Materials' | translate"
+      [placeholder]="'Choose input products' | translate"
+      [options]="options()"
+      optionLabel="name"
+      optionValue="id"
+      [filter]="false"
+      [showToggleAll]="false"
+      [ngModel]="pageIds()"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="chooseMany($event)"
+      [loading]="loading()"
+      [disabled]="disabled() || loading() || failed()"
+      appendTo="body"
+    >
+      <ng-template #item let-product
+        ><span class="whitespace-normal wrap-anywhere">{{ product.name }}</span></ng-template
+      >
+
+      <ng-template #selecteditems>
+        @if (embedded() || !pageNames()) {
+          {{ 'Choose input products' | translate }}
+        } @else {
+          {{ pageNames() }}
+        }
+      </ng-template>
+    </p-multiselect>
+    <ng-container [ngTemplateOutlet]="pagination" />
+  } @else {
+    <label [for]="inputId()" class="text-sm font-medium text-color">
+      {{ 'Input product' | translate }}
+    </label>
+    <p-select
+      class="w-full min-w-0"
+      [inputId]="inputId()"
+      [ariaLabel]="'Input product' | translate"
+      [placeholder]="filterProduct()?.name ?? ('Choose an input product' | translate)"
+      [options]="options()"
+      optionLabel="name"
+      optionValue="id"
+      [filter]="false"
+      [ngModel]="filterProduct()?.id ?? null"
+      [ngModelOptions]="{ standalone: true }"
+      (ngModelChange)="chooseOne($event)"
+      [disabled]="disabled()"
+      appendTo="body"
+      panelStyleClass="max-w-[calc(100vw-2rem)]"
+      scrollHeight="30vh"
+    >
+      <ng-template #header
+        ><div class="min-w-0 p-2"><ng-container [ngTemplateOutlet]="searchBox" /></div
+      ></ng-template>
+      <ng-template #item let-product
+        ><span class="min-w-0 whitespace-normal wrap-anywhere">{{
+          product.name
+        }}</span></ng-template
+      >
+      <ng-template #footer>
+        <div class="grid min-w-0 grid-cols-1 gap-2 p-2 whitespace-normal wrap-anywhere">
+          <ng-container [ngTemplateOutlet]="pagination" />
+          @if (filterProduct()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [text]="true"
+              [label]="'Clear filter' | translate"
+              [disabled]="disabled()"
+              (onClick)="chooseOne(null)"
+            />
+          }
+        </div>
+      </ng-template>
+    </p-select>
+  }
+  @if (mode() === 'multiple' && !embedded() && selected().length) {
+    <ul class="flex flex-col gap-1" [attr.aria-label]="'Selected input products' | translate">
+      @for (product of selected(); track product.id) {
+        <li class="flex min-w-0 items-center justify-between gap-2">
+          <span class="wrap-anywhere">{{ product.name }}</span>
+          <p-button
+            type="button"
+            severity="secondary"
+            [text]="true"
+            icon="pi pi-times"
+            [ariaLabel]="'Remove {{name}}' | translate: { name: product.name }"
+            [disabled]="disabled()"
+            (onClick)="remove(product.id)"
+          />
+        </li>
+      }
+    </ul>
+  }
+</div>

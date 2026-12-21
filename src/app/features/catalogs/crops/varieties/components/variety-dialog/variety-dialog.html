@@ -1,13 +1,5 @@
-@if (!visible() && notice()) {
-  <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
-}
 @if (!visible() && !statusItem() && statusError(); as failure) {
-  <p-message severity="error" size="small"
-    >{{ failure.key | translate }}
-    @if (failure.traceId) {
-      {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-    }
-  </p-message>
+  <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
 }
 <p-dialog
   [header]="
@@ -15,6 +7,8 @@
       | translate
   "
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   (visibleChange)="close($event)"
   [modal]="true"
   [closable]="!saving()"
@@ -28,19 +22,11 @@
     [attr.data-form-state]="formTick()"
   >
     <div class="app-dialog-body grid gap-5 pt-1">
-      @if (notice()) {
-        <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
-      }
       @if (detailLoading()) {
         <p role="status">{{ 'Loading…' | translate }}</p>
       }
-      @if (error(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-          }
-        </p-message>
+      @if (saveErrorBanner() || error()?.conflict ? error() : null; as failure) {
+        <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       }
       @if (error() && !selected() && mode() !== 'create' && !detailLoading()) {
         <p-button
@@ -65,9 +51,6 @@
       @if (canCompare() && compareError(); as failure) {
         <p-message severity="error" size="small">
           {{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-          }
         </p-message>
       }
       @if (canCompare() ? latest() : null; as value) {
@@ -210,6 +193,8 @@
 <p-dialog
   [header]="'Confirm status change' | translate"
   [visible]="!!statusItem() && canWrite()"
+  [appModalFocus]="!!statusItem() && canWrite()"
+  [focusOnShow]="false"
   (visibleChange)="!$event && !saving() ? statusItem.set(null) : null"
   [modal]="true"
   [closable]="!saving()"
@@ -236,12 +221,7 @@
           }}
         </p>
         @if (statusError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-            }
-          </p-message>
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
       </div>
       <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
@@ -256,7 +236,7 @@
           <p-button
             [label]="'Reload record' | translate"
             [disabled]="saving()"
-            (onClick)="statusDialog(current.id, true)"
+            (onClick)="statusDialog(current.id, statusTarget())"
           />
         }
         <p-button

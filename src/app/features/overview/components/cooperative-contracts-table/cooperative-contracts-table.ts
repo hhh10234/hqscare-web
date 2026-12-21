@@ -1,11 +1,13 @@
+import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { CooperativeContractSummaryResponse as CooperativeContractSummaryDto } from '@api/models/cooperative-contract-summary-response';
 import { TranslatePipe } from '@ngx-translate/core';
-import { ButtonDirective } from 'primeng/button';
+import { ButtonDirective, ButtonIcon } from 'primeng/button';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 
 /**
  * Presentational component rendering the output contracts overview for cooperatives.
@@ -14,7 +16,16 @@ import { Tag } from 'primeng/tag';
  */
 @Component({
   selector: 'app-cooperative-contracts-table',
-  imports: [TranslatePipe, AppTableComponent, AppTableCellDirective, ButtonDirective, Tag],
+  imports: [
+    AppTableTextComponent,
+    ButtonIcon,
+    Tooltip,
+    TranslatePipe,
+    AppTableComponent,
+    AppTableCellDirective,
+    ButtonDirective,
+    Tag,
+  ],
   templateUrl: './cooperative-contracts-table.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

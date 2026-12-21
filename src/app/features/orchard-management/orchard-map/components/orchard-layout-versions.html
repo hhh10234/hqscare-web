@@ -1,5 +1,7 @@
 <p-dialog
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   (visibleChange)="onVisibleChange($event)"
   (onShow)="onDialogShown()"
   (onHide)="onDialogHidden()"
@@ -57,9 +59,6 @@
             <p-message severity="error" size="small" class="w-full">
               <div class="flex flex-col gap-0.5 text-xs">
                 <span>{{ err | translate }}</span>
-                @if (listTraceId(); as tid) {
-                  <span class="text-[11px] opacity-80">{{ formatTraceSuffix(tid) }}</span>
-                }
               </div>
             </p-message>
             <button
@@ -159,11 +158,6 @@
                         }
                       </div>
 
-                      @if (editSubmitError(); as eSubErr) {
-                        <p-message severity="error" size="small" role="alert" class="w-full">
-                          {{ eSubErr | translate }}
-                        </p-message>
-                      }
                       <div class="flex items-center justify-end gap-1.5">
                         <button
                           pButton
@@ -334,9 +328,6 @@
             <p-message severity="error" size="small" class="w-full">
               <div class="flex flex-col gap-0.5 text-xs">
                 <span>{{ dErr | translate }}</span>
-                @if (detailTraceId(); as tid) {
-                  <span class="text-[11px] opacity-80">{{ formatTraceSuffix(tid) }}</span>
-                }
               </div>
             </p-message>
           } @else if (detailLoading() && !versionDetail()) {
@@ -696,6 +687,8 @@
 <!-- Create Manual Layout Version Modal Dialog -->
 <p-dialog
   [visible]="isCreateFormOpen()"
+  [appModalFocus]="isCreateFormOpen()"
+  [focusOnShow]="false"
   (visibleChange)="onCreateDialogVisibleChange($event)"
   [modal]="true"
   [draggable]="false"
@@ -782,12 +775,6 @@
           </p-message>
         }
       </div>
-
-      @if (createSubmitError(); as submitErr) {
-        <p-message severity="error" size="small" role="alert" class="w-full">
-          {{ submitErr | translate }}
-        </p-message>
-      }
     </div>
 
     <ng-template #footer>
@@ -822,6 +809,8 @@
 <!-- Delete Manual Layout Version Modal Confirmation Dialog -->
 <p-dialog
   [visible]="pendingDeleteVersion() !== null"
+  [appModalFocus]="pendingDeleteVersion() !== null"
+  [focusOnShow]="false"
   (visibleChange)="onDeleteDialogVisibleChange($event)"
   [modal]="true"
   [draggable]="false"
@@ -850,12 +839,6 @@
         <span class="font-mono text-muted-color shrink-0">v{{ target.versionNumber }}</span>
         <span class="font-semibold text-color truncate">{{ target.versionName }}</span>
       </div>
-
-      @if (deleteError(); as dErr) {
-        <p-message severity="error" size="small" role="alert" class="w-full">
-          {{ dErr | translate }}
-        </p-message>
-      }
     </div>
 
     <ng-template #footer>

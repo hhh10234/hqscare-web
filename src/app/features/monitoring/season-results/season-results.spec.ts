@@ -339,7 +339,7 @@ describe('SeasonResults', () => {
     fixture.detectChanges();
     expect(component['viewState']()).toBe('seasonsError');
     expect(fixture.nativeElement.textContent).toContain('Không tải được danh sách mùa vụ');
-    expect(fixture.nativeElement.textContent).toContain('trace-101');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-101');
     fixture.debugElement.query(By.css('p-button')).triggerEventHandler('onClick');
     expect(fakeService.loadSeasons).toHaveBeenCalledTimes(1);
 
@@ -386,7 +386,7 @@ describe('SeasonResults', () => {
 
     expect(component['viewState']()).toBe('resultsError');
     expect(fixture.nativeElement.textContent).toContain('Không tải được kết quả mùa vụ.');
-    expect(fixture.nativeElement.textContent).toContain('trace-err-888');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-err-888');
 
     const retryBtn = fixture.debugElement.query(By.css('[data-action="retry-results"]'));
     expect(retryBtn).toBeTruthy();

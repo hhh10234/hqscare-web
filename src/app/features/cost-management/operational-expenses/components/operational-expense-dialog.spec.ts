@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -152,6 +154,12 @@ describe('OperationalExpenseDialog', () => {
         provideTranslateService(),
         { provide: OperationalExpenseService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     })
       .overrideComponent(OperationalExpenseDialog, {
@@ -285,6 +293,81 @@ describe('OperationalExpenseDialog', () => {
 
     expect(fakeService.create).not.toHaveBeenCalled();
     expect(component['getFieldError']('target')).toBe('Select the linked item.');
+  });
+
+  it('keeps the translated expense group name visually hidden', async () => {
+    fixture.componentRef.setInput('visible', true);
+    await fixture.whenStable();
+    const legend = document
+      .querySelector('#expenseDate')
+      ?.closest('fieldset')
+      ?.querySelector('legend');
+    expect(legend?.textContent?.trim()).toBe(viCatalog['Expense details']);
+    expect(legend?.classList.contains('sr-only')).toBe(true);
+  });
+
+  it('filters inline, preserves the chosen id and label, clears and resets search', async () => {
+    fixture.componentRef.setInput('visible', true);
+    await fixture.whenStable();
+    component['onShow']();
+    const { linkType, targetId } = component['form'].controls;
+    const options = ['North', 'South'].map((text, index) => ({
+      id: 'zone-' + index,
+      text,
+      searchText: text + ' code-' + index,
+      typeKey: null,
+      subtitle: null,
+      statusKey: null,
+      statusSeverity: null,
+    }));
+    mockZones.update((state) => ({ ...state, options }));
+    linkType.setValue('Zone');
+    await fixture.whenStable();
+    const section = document.querySelector('#expense-target-fields');
+    const search = section?.querySelector<HTMLInputElement>('[role="searchbox"]');
+    if (!search) throw new Error('Missing inline search');
+    expect(search.id).toBe('targetId');
+    expect(document.activeElement).not.toBe(search);
+    expect(section?.querySelectorAll('[role="listbox"] [role="option"]')).toHaveLength(2);
+    search.value = 'code-1';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    const matches = section?.querySelectorAll<HTMLElement>('[role="option"]');
+    expect(matches).toHaveLength(1);
+    expect(matches?.[0]?.textContent).toContain('South');
+    matches?.[0]?.click();
+    await fixture.whenStable();
+    expect(targetId.value).toBe('zone-1');
+    search.value = 'North';
+    search.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(section?.querySelector('[role="option"]')?.textContent).toContain('North');
+    expect(section?.querySelector('#target-value')?.textContent).toContain('South');
+    expect(search.getAttribute('aria-describedby')).toContain('target-value');
+    section?.querySelector<HTMLButtonElement>('button')?.click();
+    await fixture.whenStable();
+    expect(targetId.value).toBeNull();
+    expect(document.activeElement).toBe(search);
+    expect(section?.querySelector('#target-error')?.textContent).toContain(
+      viCatalog['Select the linked item.'],
+    );
+    expect(search.getAttribute('aria-describedby')).toContain('target-error');
+    expect(section?.querySelector('[role="listbox"]')?.getAttribute('aria-describedby')).toContain(
+      'target-error',
+    );
+    linkType.setValue('CropSeason');
+    await fixture.whenStable();
+    const next = section?.querySelector<HTMLInputElement>('[role="searchbox"]');
+    expect(next?.value).toBe('');
+    if (!next) throw new Error('Missing crop season search');
+    next.value = 'old';
+    next.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    component['onShow']();
+    await fixture.whenStable();
+    linkType.setValue('CropSeason');
+    await fixture.whenStable();
+    expect(section?.querySelector<HTMLInputElement>('[role="searchbox"]')?.value).toBe('');
   });
 
   it('loads zones and crop seasons lazily when their link type is chosen', async () => {
@@ -525,6 +608,9 @@ describe('OperationalExpenseDialog', () => {
       'Amount must be greater than 0 with at most 2 decimal places.',
     );
     expect(component['getFieldError']('note')).toBe('Note must not exceed 500 characters.');
+    const summary = document.getElementById('errorSummary');
+    expect(document.activeElement).toBe(summary);
+    expect(summary?.textContent).toContain(viCatalog['Please check the highlighted fields.']);
     expect(component['form'].getRawValue().note).toBe('draft note');
     expect(component.visible()).toBe(true);
   });
@@ -600,9 +686,15 @@ describe('OperationalExpenseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
+    expect(fakeService.create).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ linkType: 'Zone', targetId: 'zone-deleted' }),
+    );
     expect(component['form'].controls.targetId.value).toBeNull();
     expect(component['getFieldError']('target')).toBe(
       'The selected zone no longer exists. Select another one.',
+    );
+    expect(document.querySelector('#target-error')?.textContent).toContain(
+      translate.instant('The selected zone no longer exists. Select another one.'),
     );
     expect(lookupMock.reloadZones).toHaveBeenCalledTimes(1);
     expect(component['form'].controls.note.value).toBe('zone note');
@@ -662,12 +754,72 @@ describe('OperationalExpenseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual([
-      "Couldn't save the expense. Your draft is kept. Try again.",
-    ]);
-    expect(document.body.textContent).not.toContain('trace-12345');
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: TestBed.inject(TranslateService).instant(
+          "Couldn't save the expense. Your draft is kept. Try again.",
+        ),
+      }),
+    );
+    expect(JSON.stringify(mockMessageService.add.mock.calls)).not.toContain('trace-12345');
     expect(component['form'].controls.note.value).toBe('saved draft');
   });
+
+  it.each([true, false])(
+    'restores submit focus after a delayed form-level 400 only within the write scope (%s)',
+    async (ownsScope) => {
+      fixture.componentRef.setInput('visible', true);
+      await fixture.whenStable();
+      component['onShow']();
+      component['form'].patchValue({ amount: 100000, category: 'Transport' });
+      await fixture.whenStable();
+
+      interface Failure {
+        ok: false;
+        error: ParsedOperationalExpenseError;
+        ownsScope: () => boolean;
+      }
+      let completeSave: ((failure: Failure) => void) | undefined;
+      const request = new Promise<Failure>((resolve) => {
+        completeSave = resolve;
+      });
+      const pending = request.finally(() => mockSaving.set(false));
+      fakeService.create.mockImplementation(() => {
+        mockSaving.set(true);
+        return pending;
+      });
+      const button = saveButton();
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      triggerSubmit();
+      await fixture.whenStable();
+
+      expect(fakeService.create).toHaveBeenCalledTimes(1);
+      expect(button.disabled).toBe(true);
+      // jsdom requires the element to be enabled to simulate the browser blur.
+      button.disabled = false;
+      button.blur();
+      button.disabled = true;
+      expect(document.activeElement).toBe(document.body);
+
+      completeSave?.({
+        ok: false,
+        error: {
+          kind: 'validation',
+          status: 400,
+          fieldErrors: {},
+          formErrors: ['Submitted data is invalid.'],
+        },
+        ownsScope: () => ownsScope,
+      });
+      await pending;
+      await fixture.whenStable();
+      expect(button.disabled).toBe(false);
+      expect(component['formErrors']()).toEqual([]);
+      expect(document.activeElement).toBe(ownsScope ? button : document.body);
+    },
+  );
 
   it('shows a retry action when a lookup fails', async () => {
     fixture.componentRef.setInput('visible', true);

@@ -20,12 +20,14 @@ import { Select } from 'primeng/select';
 import { SelectButton } from 'primeng/selectbutton';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { merge, startWith, switchMap } from 'rxjs';
 import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import {
   HARVEST_GRADE_STATUS_FILTER_OPTIONS,
   HARVEST_GRADE_STATUS_LABELS,
@@ -68,6 +70,7 @@ export type HarvestGradeListViewState =
 @Component({
   selector: 'app-harvest-grade-list',
   imports: [
+    Tooltip,
     AppFilterComponent,
     TranslatePipe,
     FormsModule,
@@ -78,6 +81,7 @@ export type HarvestGradeListViewState =
     Message,
     Skeleton,
     ConfirmDialog,
+    ModalFocus,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,

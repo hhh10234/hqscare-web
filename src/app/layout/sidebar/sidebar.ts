@@ -24,6 +24,7 @@ import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.con
 import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
 import { observeSidebarScrollbar } from '@core/theme/native-scrollbar-fade';
 import { TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Avatar } from 'primeng/avatar';
 import { ButtonDirective, ButtonProps } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
@@ -189,7 +190,16 @@ const ITEM_LINK_BASE =
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [PanelMenu, Drawer, ButtonDirective, Avatar, Tooltip, RouterLink, NgTemplateOutlet],
+  imports: [
+    PanelMenu,
+    Drawer,
+    ModalFocus,
+    ButtonDirective,
+    Avatar,
+    Tooltip,
+    RouterLink,
+    NgTemplateOutlet,
+  ],
   templateUrl: './sidebar.html',
   styles: [':host { display: contents; }'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -829,8 +839,7 @@ export class Sidebar {
   }
 
   /**
-   * Moves keyboard focus to the first focusable element inside the drawer overlay upon display.
-   * Ensures PrimeNG focus trap engages without focus escaping to outer controls.
+   * Restores the mobile menu scroll position and observes its scrollport when the drawer opens.
    *
    * @returns Void.
    */
@@ -846,10 +855,6 @@ export class Sidebar {
       this.stopObservingDrawerScrollbar?.();
       this.stopObservingDrawerScrollbar = observeSidebarScrollbar(scrollport, menu);
     }
-    const focusable = host?.querySelector<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    );
-    if (focusable?.isConnected) focusable.focus({ preventScroll: true });
   }
 
   /**

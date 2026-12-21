@@ -34,7 +34,7 @@
         />
       </div>
     } @else {
-      <p-tag severity="secondary" [value]="'Locked (Resolved)' | translate" />
+      <p-tag severity="secondary" [value]="(detail().status === 'Cancelled' ? 'Cancelled' : 'Locked (Resolved)') | translate" />
     }
   </div>
 
@@ -43,11 +43,6 @@
       <div class="flex flex-wrap items-center justify-between gap-3 w-full">
         <div class="flex flex-col gap-1">
           <span>{{ err.messageKey | translate }}</span>
-          @if (err.traceId; as traceId) {
-            <span class="text-xs opacity-80">
-              {{ traceIdKey | translate: { traceId: traceId } }}
-            </span>
-          }
         </div>
         @if (err.kind === 'alreadyResolved' || err.kind === 'conflict') {
           <p-button

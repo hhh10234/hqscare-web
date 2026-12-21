@@ -32,13 +32,13 @@
   <div class="flex flex-col gap-2">
     @for (filter of [appliedFilter()]; track appliedFilterKey()) {
       <app-filter
-        [fields]="filterFields"
+        [fields]="filterFields()"
         [initialValues]="{
           searchTerm: filter.searchTerm,
-          category: filter.category,
-          status: filter.status,
+          category: filter.category || null,
         }"
         [loading]="service.loading()"
+        (valuesChange)="rememberCategory($event.values)"
         (filterApply)="onFilterApply($event)"
         (filterReset)="onFilterReset()"
       >
@@ -53,12 +53,34 @@
         }
       </app-filter>
     }
-    <p class="text-xs text-muted-color m-0">
-      {{ 'Keyword up to 100 characters. Category matches the exact value entered.' | translate }}
-    </p>
+    <div class="flex flex-wrap items-center gap-2 text-xs text-muted-color" aria-live="polite">
+      @if (service.categoriesLoading()) {
+        <span>{{ 'Loading product categories…' | translate }}</span>
+      } @else if (service.categoriesFailed()) {
+        <p-message severity="error" size="small">{{
+          'Could not load product categories.' | translate
+        }}</p-message>
+        <p-button
+          type="button"
+          icon="pi pi-refresh"
+          variant="text"
+          [label]="'Try again' | translate"
+          (onClick)="service.loadCategories()"
+        />
+      } @else if (!service.categories().length) {
+        <span>{{ 'No product categories yet.' | translate }}</span>
+      } @else {
+        <span>{{ 'Enter up to 100 characters or select a product category.' | translate }}</span>
+      }
+    </div>
   </div>
 
   <!-- Table Card -->
+  @if (editLoadFailed()) {
+    <p-message severity="error" size="small">{{
+      "Couldn't load the product" | translate
+    }}</p-message>
+  }
   <section class="app-paginated-region min-w-0 flex flex-col gap-4">
     @if (service.loadError()) {
       <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
@@ -109,14 +131,15 @@
             </div>
           </ng-template>
 
-          <!-- Status custom column template -->
+          <!-- VietGAP custom column template -->
           <ng-template appTableCell="vietgap" [appTableCellType]="service.items()" let-row="row">
             <div class="flex flex-col items-start gap-1">
               @if (row.vietGapPermittedStatus; as status) {
-                <p-tag
-                  [severity]="permittedStatuses[status].severity"
-                  [value]="permittedStatuses[status].label | translate"
-                />
+                <p-tag [severity]="permittedStatuses[status].severity"
+                  ><app-table-text
+                    size="tag"
+                    value="{{ permittedStatuses[status].label | translate }}"
+                /></p-tag>
               }
               @if (row.registrationCode) {
                 <span><app-table-text size="code" [value]="row.registrationCode" /></span>
@@ -133,14 +156,6 @@
               }
             </div>
           </ng-template>
-          <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
-            <p-tag
-              [severity]="row.status === 'Active' ? 'success' : 'secondary'"
-              [value]="
-                (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
-              "
-            />
-          </ng-template>
 
           <!-- Actions custom column template -->
           <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
@@ -151,6 +166,7 @@
                 [rounded]="true"
                 [ariaLabel]="'View details' | translate"
                 [pTooltip]="'View details' | translate"
+                tooltipPosition="left"
                 (onClick)="openDetail(row)"
               />
               @if (service.canManage()) {
@@ -160,7 +176,9 @@
                   [rounded]="true"
                   [ariaLabel]="'Edit' | translate"
                   [pTooltip]="'Edit' | translate"
-                  (onClick)="openEdit(row)"
+                  tooltipPosition="left"
+                  [loading]="editingId() === row.id"
+                  (onClick)="editFromList(row.id)"
                 />
               }
             </div>
@@ -169,7 +187,7 @@
             <p appTableEmptyAction class="m-0 mt-2">
               {{
                 (isFilterActive()
-                  ? 'Category matches the exact value entered. Try removing some conditions.'
+                  ? 'Try another keyword or select a different product category.'
                   : 'Add the first product so input campaigns and orchard inventory can share it.'
                 ) | translate
               }}
@@ -190,14 +208,16 @@
   </section>
 
   <!-- Input Product Form Drawer -->
-  <app-input-product-form
-    [visible]="formVisible()"
-    (visibleChange)="onFormVisibility($event)"
-    [mode]="formMode()"
-    [product]="formProduct()"
-    (conflictDetected)="onFormConflict($event)"
-    (productGone)="onProductGone()"
-  />
+  @if (service.canManage()) {
+    <app-input-product-form
+      [visible]="formVisible()"
+      (visibleChange)="onFormVisibility($event)"
+      [mode]="formMode()"
+      [product]="formProduct()"
+      (conflictDetected)="onFormConflict($event)"
+      (productGone)="onProductGone()"
+    />
+  }
 
   <!-- Input Product Detail Drawer -->
   <app-input-product-detail
@@ -219,6 +239,8 @@
     "
     [modal]="true"
     [visible]="conflictVisible()"
+    [appModalFocus]="conflictVisible()"
+    [focusOnShow]="false"
     (visibleChange)="onConflictVisibility($event)"
     [draggable]="false"
     [resizable]="false"

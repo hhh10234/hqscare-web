@@ -63,4 +63,9 @@ export interface ParsedHarvestGradeError {
 /** Result wrapper for harvest grade async actions. */
 export type HarvestGradeResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedHarvestGradeError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedHarvestGradeError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };

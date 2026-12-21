@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonDirective } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
 import { Message } from 'primeng/message';
@@ -44,6 +45,7 @@ let nextDrawerInstanceId = 0;
     AppTableComponent,
     AppTableCellDirective,
     Drawer,
+    ModalFocus,
     Tag,
     Message,
     ButtonDirective,

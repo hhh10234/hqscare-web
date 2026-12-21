@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { DOCUMENT } from '@angular/common';
 import {
@@ -24,6 +25,7 @@ import { InspectionScope } from '@api/models/inspection-scope';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
@@ -80,6 +82,7 @@ interface SelectButtonOption<T> {
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     SelectModule,
     SelectButtonModule,
     DatePickerModule,
@@ -100,6 +103,9 @@ export class FindingCreate implements OnInit, HasUnsavedChanges {
   protected readonly orchardMapUrl = ROUTE_LINKS.orchardMap.router;
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private submission = 0;
+  protected readonly submitToastPresented = signal(false);
 
   /** When true, hides standalone header/back-link and emits completion instead of navigating. */
   readonly embeddedModal = input(false);
@@ -118,8 +124,6 @@ export class FindingCreate implements OnInit, HasUnsavedChanges {
   readonly dateBounds = INSPECTION_FINDING_DATE_BOUNDS;
   /** Maximum selectable recorded date based on today in Vietnam (`UTC+7`). */
   readonly maxRecordedDate = computed(() => maxVietnamTodayDate());
-
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
   private destroyed = false;
@@ -677,8 +681,13 @@ export class FindingCreate implements OnInit, HasUnsavedChanges {
       notes: raw.notes,
     });
 
-    const result = await this.service.create(payload, () => !this.destroyed);
-    if (this.destroyed) {
+    const orchardId = this.service.orchardId();
+    const submission = ++this.submission;
+    this.submitToastPresented.set(false);
+    /** @returns Whether this modal action still belongs to the active view. */
+    const ownsSubmission = () => !this.destroyed && this.service.orchardId() === orchardId;
+    const result = await this.service.create(payload, ownsSubmission);
+    if (!ownsSubmission()) {
       return;
     }
 
@@ -702,6 +711,20 @@ export class FindingCreate implements OnInit, HasUnsavedChanges {
         .filter(([field]) => !this.isTargetFieldVisible(field))
         .map(([, message]) => message),
     ]);
+    if (
+      !result.globallyHandled &&
+      (result.error.kind === 'conflict' ||
+        this.unmappedErrors().length > 0 ||
+        (Object.keys(this.serverFieldErrors()).length === 0 &&
+          (this.embeddedModal() || result.error.kind === 'validation')))
+    ) {
+      this.submitToastPresented.set(true);
+      this.modalToast.show({
+        key: this.unmappedErrors()[0] ?? result.error.messageKey,
+        traceId: result.error.traceId,
+        owns: () => ownsSubmission() && submission === this.submission,
+      });
+    }
   }
 
   /**

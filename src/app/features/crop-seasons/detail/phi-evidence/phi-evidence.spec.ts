@@ -10,11 +10,14 @@ import {
 } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { LanguageService } from '@core/i18n/language.service';
+import { MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 import { Select } from 'primeng/select';
-import { BehaviorSubject, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import { onTestFinished } from 'vitest';
 import { PhiEvidenceService } from '@app/features/crop-seasons/services/phi-evidence.service';
+import { CropSeasonService } from '@app/features/crop-seasons/services/crop-season.service';
 import { PhiEvidence } from './phi-evidence';
 
 const seasonId = '11111111-1111-4111-8111-111111111111';
@@ -65,6 +68,7 @@ const detail: PhiEvidenceDetailDto = {
 };
 
 describe('PhiEvidence', () => {
+  const getById = vi.fn<CropSeasonService['getById']>();
   const api = {
     lot: vi.fn(),
     list: vi.fn(),
@@ -76,6 +80,16 @@ describe('PhiEvidence', () => {
   const role = signal('OrchardOwner');
   const params = new BehaviorSubject(convertToParamMap({ id: seasonId }));
   const query = new BehaviorSubject(convertToParamMap({}));
+
+  /**
+   * Finds the owner form even when the dialog is mounted under the document body.
+   * @returns {HTMLFormElement} Current submission or correction form.
+   */
+  function ownerForm(): HTMLFormElement {
+    const form = document.getElementById('phi-evidence-date')?.closest('form');
+    if (!form) throw new Error('Missing PHI evidence form');
+    return form;
+  }
 
   /**
    * Selects a labeled option through the real PrimeNG combobox keyboard controls.
@@ -95,7 +109,7 @@ describe('PhiEvidence', () => {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
       });
     }
-    const root: HTMLElement = fixture.nativeElement;
+    const root = ownerForm();
     const combobox = root.querySelector<HTMLElement>(`#${id}[role="combobox"]`);
     const select = fixture.debugElement
       .queryAll(By.directive(Select))
@@ -150,6 +164,7 @@ describe('PhiEvidence', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     role.set('OrchardOwner');
+    getById.mockResolvedValue({ ok: true, value: { id: seasonId, startDate: '2026-11-10' } });
     params.next(convertToParamMap({ id: seasonId }));
     query.next(convertToParamMap({}));
     api.list.mockResolvedValue({ items: [detail.evidence], metadata: { hasNextPage: true } });
@@ -167,6 +182,8 @@ describe('PhiEvidence', () => {
         { provide: AuthService, useValue: { sessionEpoch: signal(1), currentRole: role } },
         { provide: PhiEvidenceService, useValue: api },
       ],
+    }).overrideComponent(PhiEvidence, {
+      set: { providers: [{ provide: CropSeasonService, useValue: { getById } }] },
     });
   });
 
@@ -186,14 +203,14 @@ describe('PhiEvidence', () => {
     create.click();
     await fixture.whenStable();
 
-    const submit = host.querySelector('form button[type="submit"]');
+    const submit = ownerForm().querySelector('button[type="submit"]');
     expect(submit?.textContent?.trim()).toBe('Save');
     expect(submit?.querySelectorAll('.pi')).toHaveLength(1);
     expect(submit?.querySelector('.pi-plus')).toBeInstanceOf(HTMLElement);
 
     await chooseOption(fixture, 'phi-evidence-kind', 'Pesticide label evidence');
     expect(page['kind']()).toBe('LabelBasis');
-    const root: HTMLElement = fixture.nativeElement;
+    const root = ownerForm();
     const kindCombobox = root.querySelector('#phi-evidence-kind');
     const reiCombobox = root.querySelector('#phi-evidence-rei');
     expect(reiCombobox?.textContent?.trim()).toBe('Choose a value');
@@ -255,7 +272,7 @@ describe('PhiEvidence', () => {
       fields: { 'content.labelEvidenceRevisionId': 'Enter a valid record ID.' },
     });
     await fixture.whenStable();
-    const root: HTMLElement = fixture.nativeElement;
+    const root = ownerForm();
     expect(root.querySelector('#phi-field-labelEvidenceRevisionId-error')).not.toBeNull();
     page['changeKind']('NonUse');
     await fixture.whenStable();
@@ -273,12 +290,76 @@ describe('PhiEvidence', () => {
     expect(root.querySelector('#phi-field-labelEvidenceRevisionId-error')).toBeNull();
   });
 
-  it('prefills a legacy lot submission and requests the saved detail', async () => {
-    query.next(convertToParamMap({ lotId }));
+  it('uses the supplied start and linked lot for inclusive correction bounds', async () => {
+    api.detail.mockResolvedValue({
+      ...detail,
+      evidence: { ...detail.evidence, kind: 'HarvestSubstitute', deliveryLotId: lotId },
+      revisions: [{ ...revision, endDate: null }],
+    } satisfies PhiEvidenceDetailDto);
+    const fixture = TestBed.createComponent(PhiEvidence);
+    fixture.componentRef.setInput('seasonStartInput', '2026-11-10');
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    await page['open'](evidenceId);
+    page['lookupSet'].update((options) => ({
+      ...options,
+      lots: [{ id: lotId, lotCode: 'LOT-01', deliveryDate: '2026-11-10' }],
+    }));
+    page['edit']('correct');
+    await fixture.whenStable();
+    expect(getById).not.toHaveBeenCalled();
+    for (const day of ['2026-11-09', '2026-11-11']) {
+      page['form'].controls.date.setValue(day);
+      await page['save']();
+      expect(page['evidenceFieldError']('date')).toBeTruthy();
+      expect(api.correct).not.toHaveBeenCalled();
+    }
+    page['form'].controls.date.setValue('2026-11-10');
+    await page['save']();
+    expect(api.correct).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks harvest dates until the missing season start can be retried', async () => {
+    getById.mockResolvedValueOnce({ ok: true, value: { id: seasonId } });
     const fixture = TestBed.createComponent(PhiEvidence);
     await fixture.whenStable();
     const page = fixture.componentInstance;
     page['edit']('submit');
+    await fixture.whenStable();
+    expect(getById).not.toHaveBeenCalled();
+    page['changeKind']('PlannedHarvest');
+    page['form'].patchValue({
+      date: '2099-11-10',
+      reason: revision.reason,
+      sourceReference: revision.sourceReference,
+      sourceContent: revision.sourceContent,
+    });
+    await fixture.whenStable();
+    await page['save']();
+    expect(api.submit).not.toHaveBeenCalled();
+    expect(page['evidenceFieldError']('date')).toBe('Could not load the crop season start date.');
+    await page['loadSeasonStart']();
+    expect(getById).toHaveBeenCalledTimes(2);
+    await page['save']();
+    expect(api.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('prefills a legacy lot submission and requests the saved detail', async () => {
+    query.next(convertToParamMap({ lotId }));
+    api.lot.mockResolvedValue({
+      id: lotId,
+      cropSeasonId: seasonId,
+      lotCode: 'LOT-01',
+      deliveryDate: '2026-11-10',
+    });
+    const fixture = TestBed.createComponent(PhiEvidence);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    expect(getById).not.toHaveBeenCalled();
+    page['edit']('submit');
+    await fixture.whenStable();
+    expect(getById).toHaveBeenCalledTimes(1);
+    expect(page['maxDate']()).toEqual(new Date(2026, 10, 10));
     page['form'].patchValue({
       date: '2026-11-10',
       reason: 'A reason',
@@ -328,9 +409,58 @@ describe('PhiEvidence', () => {
     openCorrection.click();
     await fixture.whenStable();
 
-    const correction = host.querySelector('form button[type="submit"]');
+    const correction = ownerForm().querySelector('button[type="submit"]');
     expect(correction?.textContent?.trim()).toBe('Save');
     expect(correction?.querySelectorAll('.pi')).toHaveLength(0);
+  });
+
+  it('rejects an impossible expiry after typing and blur until explicitly cleared', async () => {
+    const fixture = TestBed.createComponent(PhiEvidence);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page['edit']('submit');
+    page['changeKind']('LabelBasis');
+    page['form'].patchValue({
+      date: '2099-11-10',
+      endDate: '2099-11-10',
+      reason: revision.reason,
+      sourceReference: revision.sourceReference,
+      sourceContent: revision.sourceContent,
+      inputProductId: zoneId,
+      registrationCode: 'REG-12',
+      registrationVersion: '2026',
+      applicationUse: 'Fruit',
+      applicationMethod: 'Spray',
+      minimumDose: 1,
+      maximumDose: 2,
+      doseUnit: 'ml',
+      preHarvestIntervalDays: 0,
+      reEntryApplies: false,
+    });
+    await fixture.whenStable();
+    const input = ownerForm().querySelector('#phi-evidence-end-date');
+    if (!(input instanceof HTMLInputElement)) throw new Error('Missing expiry input');
+    expect(input.value).toBe('10/11/2099');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
+    input.value = '31/02/2100';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    input.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect(input.value).toBe('31/02/2100');
+    await page['save']();
+    expect(api.submit).not.toHaveBeenCalled();
+    expect(page['evidenceFieldError']('endDate')).toBe('Enter a valid date in dd/mm/yyyy format.');
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await page['save']();
+    expect(api.submit).toHaveBeenCalledWith(
+      seasonId,
+      expect.objectContaining({
+        content: expect.objectContaining({ date: '2099-11-10', endDate: null }),
+      }),
+      expect.any(Function),
+    );
   });
 
   it('refreshes a stale correction token while keeping the edited content', async () => {
@@ -464,6 +594,7 @@ describe('PhiEvidence', () => {
     },
   ])('serializes only relevant fields for $kind', async ({ kind, fields, expected }) => {
     const fixture = TestBed.createComponent(PhiEvidence);
+    fixture.componentRef.setInput('seasonStartInput', '2026-11-16');
     await fixture.whenStable();
     const page = fixture.componentInstance;
     page['edit']('submit');
@@ -515,6 +646,7 @@ describe('PhiEvidence', () => {
     },
   ])('keeps invalid $kind evidence in the editor', async ({ kind, fields }) => {
     const fixture = TestBed.createComponent(PhiEvidence);
+    fixture.componentRef.setInput('seasonStartInput', '2026-11-10');
     await fixture.whenStable();
     const page = fixture.componentInstance;
     page['edit']('submit');
@@ -573,6 +705,18 @@ describe('PhiEvidence', () => {
   });
 
   it('paginates evidence and reviews the displayed revision as the cooperative', async () => {
+    const toast = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MessageService, useValue: { add: toast } },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
+      ],
+    });
     role.set('CooperativeRepresentative');
     const harness = await RouterTestingHarness.create();
     const page = await harness.navigateByUrl(
@@ -602,6 +746,11 @@ describe('PhiEvidence', () => {
     await chooseOption(harness.fixture, 'phi-evidence-decision', 'Reject');
     await page['save']();
     expect(page['reviewOpen']()).toBe(false);
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      severity: 'success',
+      summary: 'PHI evidence saved.',
+    });
+    expect(harness.routeNativeElement?.textContent).not.toContain('PHI evidence saved.');
     expect(api.review).toHaveBeenCalledWith(
       seasonId,
       evidenceId,

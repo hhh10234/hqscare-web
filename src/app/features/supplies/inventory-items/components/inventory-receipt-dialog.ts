@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DecimalPipe, formatNumber } from '@angular/common';
 import {
   afterNextRender,
@@ -6,6 +7,8 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
+  untracked,
   ElementRef,
   inject,
   Injector,
@@ -26,12 +29,17 @@ import {
 import { map, merge } from 'rxjs';
 import { InventoryItemResponse as InventoryItemDto } from '@api/models/inventory-item-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
 import { InputNumber } from 'primeng/inputnumber';
 import { Message } from 'primeng/message';
+import { Select } from 'primeng/select';
+import type { InputProductResponse } from '@api/models';
+import { InventoryLookupService } from '../services/inventory-lookup.service';
+import { inventoryUnits } from '../utils/inventory-item-form.util';
 import { Textarea } from 'primeng/textarea';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { STOCK_MOVEMENT_LIMITS } from '@core/inventory/constants/stock-movement.constants';
@@ -86,8 +94,10 @@ function receiptValueValidator(control: AbstractControl<number | null>): Validat
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputNumber,
     Message,
+    Select,
     Textarea,
     AppFormLabelComponent,
   ],
@@ -96,10 +106,13 @@ function receiptValueValidator(control: AbstractControl<number | null>): Validat
 })
 export class InventoryReceiptDialog {
   protected readonly service = inject(InventoryItemService);
+  private readonly lookup = inject(InventoryLookupService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -132,6 +145,7 @@ export class InventoryReceiptDialog {
   protected readonly submitted = signal<boolean>(false);
 
   protected readonly form = this.fb.group({
+    packageUnitId: this.fb.control<string | null>(null),
     receivedAt: this.fb.control<Date | null>(null, [Validators.required, notInFutureValidator]),
     packageQuantity: this.fb.control<number | null>(null, [
       Validators.required,
@@ -151,8 +165,44 @@ export class InventoryReceiptDialog {
     },
   );
 
+  private readonly product = signal<InputProductResponse | null>(null);
+  protected readonly lookupFailed = signal(false);
+  private lookupGeneration = 0;
+  private draftItemId: string | null = null;
+  private draftProductId: string | null = null;
+  protected readonly waitingForProduct = computed(() => {
+    const id = this.item()?.inputProductId;
+    return !!id && this.product()?.id !== id;
+  });
+  protected readonly configuration = computed(() =>
+    this.item()?.inputProductId && !this.waitingForProduct()
+      ? inventoryUnits(this.product()?.unitLinks)
+      : null,
+  );
+  protected readonly purchaseOptions = computed(() => {
+    const config = this.configuration();
+    return config &&
+      config.base?.unitId === this.item()?.stockUnitId &&
+      this.product()?.status === 'Active'
+      ? config.purchases
+      : [];
+  });
+  protected readonly lostConfiguration = computed(
+    () => !this.waitingForProduct() && !this.configuration() && !!this.formValue().packageUnitId,
+  );
+  protected readonly purchase = computed(() =>
+    this.purchaseOptions().find((link) => link.unitId === this.formValue().packageUnitId),
+  );
+  protected readonly factor = computed(() => {
+    if (this.waitingForProduct() || this.lostConfiguration()) return null;
+    return this.configuration()
+      ? (this.purchase()?.conversionFactor ?? null)
+      : (this.item()?.conversionFactor ?? null);
+  });
+
   protected readonly packageUnitLabel = computed(
     () =>
+      this.purchase()?.unitName ||
       this.item()?.purchasePackageUnitName ||
       this.item()?.purchasePackage ||
       this.item()?.stockUnitName ||
@@ -163,13 +213,15 @@ export class InventoryReceiptDialog {
     () =>
       this.item()?.status === 'Active' &&
       this.item()?.itemType === 'ConsumableMaterial' &&
+      this.factor() !== null &&
       !this.retiredLocked(),
   );
 
   protected readonly estimate = computed<ReceiptEstimate | null>(() => {
     const currentItem = this.item();
     const val = this.formValue();
-    if (!currentItem) {
+    const factor = this.factor();
+    if (!currentItem || factor === null) {
       return null;
     }
     const q = val.packageQuantity;
@@ -177,10 +229,33 @@ export class InventoryReceiptDialog {
     if (q === null || p === null || !isValidReceiptValue(q) || !isValidReceiptValue(p)) {
       return null;
     }
-    return estimateReceipt(q, p, currentItem.conversionFactor);
+    return estimateReceipt(q, p, factor);
   });
 
   constructor() {
+    effect(() => {
+      const visible = this.visible();
+      const item = this.item();
+      if (!visible || !item) {
+        this.lookupGeneration++;
+        this.openGeneration++;
+        if (!visible) {
+          this.draftItemId = null;
+          this.draftProductId = null;
+        }
+        return;
+      }
+      untracked(() => {
+        if (this.draftItemId !== item.id) {
+          this.onShow();
+        } else if (this.draftProductId !== item.inputProductId) {
+          this.form.controls.packageUnitId.reset(null);
+        }
+        this.draftItemId = item.id;
+        this.draftProductId = item.inputProductId;
+        void this.loadProduct();
+      });
+    });
     this.destroyRef.onDestroy(() => {
       this.pendingFocusRenderRef?.destroy();
       this.pendingFocusRenderRef = null;
@@ -195,6 +270,7 @@ export class InventoryReceiptDialog {
     const now = new Date();
     this.maxDate.set(now);
     this.form.reset({
+      packageUnitId: null,
       receivedAt: now,
       packageQuantity: null,
       packagePrice: null,
@@ -205,6 +281,47 @@ export class InventoryReceiptDialog {
     this.submitted.set(false);
     this.retiredLocked.set(false);
     this.bannerSeverity.set('error');
+  }
+
+  /**
+   * Preserves the draft selection across retries and ignores obsolete dialog responses.
+   * @returns {Promise<void>} Settles after updating the current receipt or discarding the result.
+   */
+  protected async loadProduct(): Promise<void> {
+    const generation = ++this.lookupGeneration;
+    const item = this.item();
+    this.product.set(null);
+    this.lookupFailed.set(false);
+    if (!item?.inputProductId) return;
+    const id = item.inputProductId;
+    /** @returns {boolean} Whether the response still belongs to the open receipt. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.lookupGeneration &&
+      this.item()?.id === item.id &&
+      this.item()?.inputProductId === id;
+    try {
+      const product = await this.lookup.receiptProduct(id);
+      if (!owns()) return;
+      this.product.set(product);
+      const control = this.form.controls.packageUnitId;
+      const options = this.purchaseOptions();
+      if (!this.configuration()) return;
+      const saved = options.find((link) => link.unitId === item.purchasePackageUnitId);
+      if (control.value === null && control.pristine) {
+        control.setValue(
+          saved?.unitId ??
+            options.find((link) => link.isDefaultPurchase)?.unitId ??
+            (options.length === 1 ? options[0].unitId : null),
+        );
+      } else if (!options.some((link) => link.unitId === control.value)) {
+        control.setValue(null);
+        control.markAsDirty();
+      }
+    } catch {
+      if (owns()) this.lookupFailed.set(true);
+    }
   }
 
   /**
@@ -302,7 +419,7 @@ export class InventoryReceiptDialog {
    * @returns {Promise<void>} Resolves once submission handling completes.
    */
   protected async submit(): Promise<void> {
-    if (this.service.saving() || !this.canSave()) {
+    if (!this.visible() || this.service.saving() || !this.canSave()) {
       return;
     }
     this.submitted.set(true);
@@ -316,7 +433,9 @@ export class InventoryReceiptDialog {
 
     const value = this.form.getRawValue();
     const currentItem = this.item();
-    if (!currentItem) {
+    const factor = this.factor();
+    const purchase = this.purchase();
+    if (!currentItem || factor === null) {
       return;
     }
 
@@ -328,10 +447,7 @@ export class InventoryReceiptDialog {
       return;
     }
 
-    if (
-      value.packageQuantity === null ||
-      !isExactStockQuantity(value.packageQuantity, currentItem.conversionFactor)
-    ) {
+    if (value.packageQuantity === null || !isExactStockQuantity(value.packageQuantity, factor)) {
       this.serverErrors.set({
         packageQuantity: [
           'Package quantity × conversion factor must give at most 4 decimal places. Adjust the package quantity.',
@@ -354,24 +470,30 @@ export class InventoryReceiptDialog {
       note: value.note,
     };
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      this.item()?.id === currentItem.id &&
+      this.item()?.inputProductId === currentItem.inputProductId &&
+      attempt === this.notificationAttempt;
 
     const result = await this.service.recordMaterialReceipt(
       currentItem.id,
       receiptValue,
       currentItem.rowVersion,
+      purchase ? { packageUnitId: purchase.unitId, quantityPerPackage: factor } : undefined,
     );
 
-    if (generation !== this.openGeneration) {
+    if (!owns()) {
       return;
     }
 
     if (result.ok) {
       const summary = this.translate.instant('Stock received');
-      const quantityFormatted = formatNumber(
-        receiptValue.packageQuantity * currentItem.conversionFactor,
-        'vi',
-        '1.0-4',
-      );
+      const quantityFormatted = formatNumber(receiptValue.packageQuantity * factor, 'vi', '1.0-4');
       const detail = this.translate.instant('"{{name}}": +{{quantity}} {{unit}}.', {
         name: currentItem.itemName,
         quantity: quantityFormatted,
@@ -383,21 +505,38 @@ export class InventoryReceiptDialog {
       return;
     }
 
-    this.handleError(result.error);
+    this.handleError(
+      result.error,
+      () => owns() && (result.ownsScope?.() ?? true),
+      result.globallyHandled,
+    );
   }
 
   /**
    * Processes API stock movement failure responses according to classified error kinds.
    *
    * @param error - Parsed stock movement failure details.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
    */
-  private handleError(error: ParsedStockMovementError): void {
+  private handleError(
+    error: ParsedStockMovementError,
+    owns: () => boolean,
+    globallyHandled = false,
+  ): void {
     switch (error.kind) {
       case 'validation': {
         this.serverErrors.set(error.fieldErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        const hasFieldErrors = Object.keys(error.fieldErrors).length > 0;
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
+        if (hasFieldErrors) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+        }
+        if (key && !globallyHandled) {
+          void this.modalToast.show({ key, traceId: error.traceId, owns });
+        }
         this.bannerSeverity.set('error');
         this.focusErrorSummary();
         break;
@@ -430,13 +569,13 @@ export class InventoryReceiptDialog {
       case 'network':
       case 'unknown':
       default: {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ["Couldn't record. Your draft is kept. Try again."],
-        );
-        this.bannerSeverity.set('error');
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? "Couldn't record. Your draft is kept. Try again.",
+            traceId: error.traceId,
+            owns,
+          });
+        }
         break;
       }
     }

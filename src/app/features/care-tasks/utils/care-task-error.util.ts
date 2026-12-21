@@ -22,6 +22,12 @@ import {
   resolveValidationErrorText,
 } from '@core/orchard-context/utils/orchard-error.util';
 
+const EXECUTION_DATE_CODES = new Set<string>([
+  API_ERROR_CODES.CareTask_ExecutionDateOutsideDueWindow,
+  API_ERROR_CODES.CareTask_ExecutionDate_PastDateNotAllowed,
+  API_ERROR_CODES.CareTask_PastExecutionDateNotAllowed,
+]);
+
 const PHOTO_ATTACHMENT_ERROR_CODE_SET = new Set<string>(
   Object.values(CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES),
 );
@@ -362,7 +368,33 @@ export function parseCareTaskError(
   const resourceErrors: Record<string, Record<string, string>> = {};
   const unmappedErrors: string[] = [];
 
-  if (errorCode === API_ERROR_CODES.WorkerPortal_InvitationNotFound) {
+  if (parsed.status === 409 && errorCode === API_ERROR_CODES.WorkerPortal_TaskAlreadyAssigned) {
+    return {
+      kind: 'conflict',
+      messageKey:
+        'This task is already assigned. Check who accepted it before approving a rejoin request.',
+      errorCode,
+      fieldErrors,
+      resourceErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (parsed.status === 503 && errorCode === API_ERROR_CODES.WorkerPortal_ProjectionUnavailable) {
+    return {
+      kind: 'error',
+      messageKey: 'The report is unchanged. Please try requesting rework again shortly.',
+      errorCode,
+      traceId,
+      fieldErrors,
+      resourceErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (parsed.status === 404 && errorCode === API_ERROR_CODES.WorkerPortal_InvitationNotFound) {
     return {
       kind: 'invitationNotFound',
       messageKey: resolveSafeErrorCodeMessage(errorCode, 404),
@@ -670,7 +702,12 @@ export function parseCareTaskError(
     };
   }
 
+  const dateField = options?.dateFieldName ?? 'executionDate';
   for (const item of parsed.validationErrors ?? []) {
+    if (item.code && EXECUTION_DATE_CODES.has(item.code) && dateField !== 'actualVerifiedDate') {
+      fieldErrors[dateField] = resolveSafeErrorCodeMessage(item.code, parsed.status);
+      continue;
+    }
     const resolvedKey = resolveValidationErrorText(item);
     const path = stripFieldPrefix(item.field);
 
@@ -732,11 +769,8 @@ export function parseCareTaskError(
     }
   }
 
-  if (errorCode === API_ERROR_CODES.CareTask_PastExecutionDateNotAllowed) {
-    const dateField = options?.dateFieldName ?? 'executionDate';
-    if (!Object.prototype.hasOwnProperty.call(fieldErrors, dateField)) {
-      fieldErrors[dateField] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
-    }
+  if (errorCode && EXECUTION_DATE_CODES.has(errorCode) && dateField !== 'actualVerifiedDate') {
+    fieldErrors[dateField] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
   } else if (
     (errorCode === API_ERROR_CODES.CareTask_VerificationDateOutOfRange ||
       errorCode === API_ERROR_CODES.CareTask_ActualVerifiedDate_FutureDate) &&

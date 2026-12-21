@@ -272,11 +272,13 @@ describe('PlantWorkspace', () => {
     expect(text).not.toContain('Inspect row positions');
 
     const root: unknown = fixture.nativeElement;
-    const hrefs =
+    const detail =
       root instanceof HTMLElement
-        ? Array.from(root.querySelectorAll('a')).map((a) => a.getAttribute('href'))
-        : [];
-    expect(hrefs).toContain(`/orchard-management/plants/${PLANT_ID}`);
+        ? root.querySelector<HTMLAnchorElement>('tbody a[href][aria-label="View details"]')
+        : null;
+    expect(detail?.getAttribute('href')).toBe(`/orchard-management/plants/${PLANT_ID}`);
+    expect(detail?.tabIndex).toBe(0);
+    expect(detail?.querySelector('[tabindex], button, a')).toBeNull();
 
     const registerBtn =
       root instanceof HTMLElement
@@ -369,7 +371,7 @@ describe('PlantWorkspace', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain('Submitted data is invalid.');
-    expect(fixture.nativeElement.textContent).toContain('trace-search');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-search');
     expect(fixture.nativeElement.textContent).not.toContain(NO_MATCHES);
     expect(fixture.nativeElement.textContent).not.toContain(SEARCH_GUIDANCE);
 

@@ -1,3 +1,4 @@
+import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { ProtocolAdoptionSummaryResponse as ProtocolAdoptionSummaryDto } from '@api/models/protocol-adoption-summary-response';
@@ -41,6 +42,7 @@ import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
@@ -53,6 +55,7 @@ import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import { Tooltip } from 'primeng/tooltip';
 import { map } from 'rxjs';
 import {
   VARIETY_LIFECYCLE_DATE_BOUNDS,
@@ -82,6 +85,7 @@ import {
 } from '@core/variety-lifecycles/utils/variety-lifecycle.util';
 import { EmbeddedCropSeasonCreate } from '@core/crop-seasons/embedded/embedded-crop-season-create';
 import { EmbeddedPhiEvidence } from '@core/crop-seasons/embedded/embedded-phi-evidence';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { VarietyLifecycleTreeEditor } from '../components/variety-lifecycle-tree-editor';
 import { VarietyLifecycleTreeView } from '../components/variety-lifecycle-tree-view';
 
@@ -93,6 +97,8 @@ import { VarietyLifecycleTreeView } from '../components/variety-lifecycle-tree-v
 @Component({
   selector: 'app-variety-lifecycle-detail',
   imports: [
+    AppTableTextComponent,
+    Tooltip,
     AppTableComponent,
     AppTableCellDirective,
     DatePipe,
@@ -103,6 +109,7 @@ import { VarietyLifecycleTreeView } from '../components/variety-lifecycle-tree-v
     ButtonDirective,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     MultiSelect,
@@ -124,6 +131,8 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly service = inject(VarietyLifecycleService);
   private readonly authService = inject(AuthService);
   private readonly messageService = inject(MessageService, { optional: true });
+  private readonly modalToast = inject(ModalActionToastService);
+  private adoptionAttempt = 0;
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly router = inject(Router);
@@ -168,7 +177,6 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly limits = VARIETY_LIFECYCLE_LIMITS;
   protected readonly dateBounds = VARIETY_LIFECYCLE_DATE_BOUNDS;
   protected readonly skeletonRows = VARIETY_LIFECYCLE_SKELETON_ROWS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly routeId = signal('');
   protected readonly viewState = signal<VarietyLifecycleDetailViewState>('loading');
@@ -241,6 +249,71 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly canEditVersion = computed(
     () => this.isCooperative() && (this.isDraft() || this.isCurrentVersion()),
   );
+
+  protected readonly deletion = signal<VarietyLifecycleDetailDto | null>(null);
+  protected readonly deleteFailed = signal(false);
+  protected readonly canDeleteDraft = computed(() => {
+    const draft = this.detail();
+    return this.owns() && this.isCooperative() && !this.editMode() && this.viewState() === 'ready' &&
+      draft?.status === 'Draft' && draft.isCurrent === false && draft.approvedAt == null &&
+      !draft.adoptions?.length && draft.id === this.routeId() && isRecordId(this.routeId()) &&
+      !!draft.varietyName?.trim() && Number.isInteger(draft.version) &&
+      /^[A-Za-z0-9+/]{10}[AEIMQUYcgkosw048]=$/.test(draft.rowVersion ?? '');
+  });
+
+  /** Drops the confirmation and optionally fetches the latest version. */
+  protected dismissDeletion(): void {
+    if (this.saving()) return;
+    this.deletion.set(null);
+    if (this.deleteFailed()) {
+      this.deleteFailed.set(false);
+      void this.loadVersionData(this.routeId());
+    }
+  }
+
+  /**
+   * Removes only the version still displayed in the confirmation.
+   * @returns {Promise<void>} Settles after deletion and list handoff.
+   */
+  protected async deleteDraft(): Promise<void> {
+    const draft = this.deletion();
+    if (!draft?.id || !draft.rowVersion || this.saving() || this.deleteFailed()) return;
+    /** @returns {boolean} Whether the confirmed draft still owns this view. */
+    const owns = (): boolean =>
+      this.deletion() === draft && this.detail() === draft && this.canDeleteDraft();
+    if (!owns()) return;
+    this.saving.set(true);
+    try {
+      const result = await this.service.deleteDraft(
+        { id: draft.id, body: { rowVersion: draft.rowVersion } },
+        owns,
+      );
+      if (!owns()) return;
+      if (!result.ok) {
+        this.deleteFailed.set(true);
+        if (!result.handledGlobally && result.error.kind !== 'discarded') {
+          const key = result.error.errorCode === API_ERROR_CODES.VarietyLifecycle_DraftDeletionNotAllowed
+            ? 'Only unreferenced drafts can be deleted.'
+            : result.error.messageKey;
+          this.modalToast.show({ key, owns });
+        }
+        return;
+      }
+      this.deletion.set(null);
+      this.detail.set(null);
+      this.viewState.set('notFound');
+      this.modalToast.show({ key: 'Protocol draft deleted.', severity: 'success', owns: () => this.owns() });
+      if (this.embeddedModal()) {
+        this.updated.emit();
+        this.onEmbeddedUpdated()?.();
+        this.closed.emit();
+      } else {
+        await this.router.navigateByUrl(this.listRoute(), { replaceUrl: true });
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
 
   /** UUID of the active current version from version history (used for shortcut navigation). */
   protected readonly currentVersionId = computed<string | null>(() => {
@@ -399,6 +472,8 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
    * @returns {void}
    */
   private applyVersionSelection(nextId: string): void {
+    this.deletion.set(null);
+    this.deleteFailed.set(false);
     ++this.loadGeneration;
     this.routeId.set(nextId);
     this.editMode.set(false);
@@ -583,10 +658,12 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     )
       return;
     const generation = this.loadGeneration;
+    const attempt = ++this.adoptionAttempt;
     /** @returns {boolean} Whether this action still owns the same owner, orchard and version. */
     const owns = (): boolean =>
       this.owns() &&
       this.loadGeneration === generation &&
+      this.adoptionAttempt === attempt &&
       this.service.orchardId() === orchardId &&
       this.routeId() === id;
     this.adoptionBusy.set(true);
@@ -600,7 +677,15 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
         this.onEmbeddedUpdated()?.();
         await this.loadVersionData(id);
       } else if (result.error.kind !== 'discarded') {
-        this.adoptionError.set(result.error.messageKey);
+        if (!this.embeddedModal()) {
+          this.adoptionError.set(result.error.messageKey);
+        } else if (!result.handledGlobally) {
+          this.modalToast.show({
+            key: result.error.messageKey,
+            traceId: result.error.traceId,
+            owns,
+          });
+        }
       }
     } finally {
       if (owns()) this.adoptionBusy.set(false);
@@ -1172,6 +1257,25 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
           return;
         }
         this.failure.set(result.error);
+        if (
+          this.embeddedModal() &&
+          !result.handledGlobally &&
+          result.error.kind !== 'conflict' &&
+          !result.error.uncertain
+        ) {
+          const key = result.error.unmappedErrors[0];
+          if (
+            key ||
+            (!Object.keys(result.error.rootFieldErrors).length &&
+              !Object.keys(result.error.nodeErrors).length)
+          ) {
+            this.modalToast.show({
+              key: key ?? result.error.messageKey,
+              traceId: result.error.traceId,
+              owns: ownsUpdate,
+            });
+          }
+        }
         if (result.error.rootFieldErrors['stages']) {
           this.treeStructureError.set(result.error.rootFieldErrors['stages']);
         }

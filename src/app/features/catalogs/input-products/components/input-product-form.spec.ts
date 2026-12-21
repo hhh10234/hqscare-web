@@ -39,6 +39,10 @@ describe('InputProductForm', () => {
   let mockSaving: WritableSignal<boolean>;
   let fakeService: {
     saving: WritableSignal<boolean>;
+    canManage: () => boolean;
+    categories: () => readonly string[];
+    categoriesLoading: () => boolean;
+    categoriesFailed: () => boolean;
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
   };
@@ -112,6 +116,10 @@ describe('InputProductForm', () => {
     mockSaving = signal<boolean>(false);
     fakeService = {
       saving: mockSaving,
+      canManage: () => true,
+      categories: () => ['Fertilizer'],
+      categoriesLoading: () => false,
+      categoriesFailed: () => false,
       create: vi.fn(),
       update: vi.fn(),
     };
@@ -876,8 +884,8 @@ describe('InputProductForm', () => {
     const counters = fixture.debugElement.queryAll(
       By.css('span.text-xs.text-muted-color.whitespace-nowrap'),
     );
-    expect(counters.length).toBe(6);
+    expect(counters.length).toBe(5);
     expect(counters[0].nativeElement.textContent.trim()).toBe('6/150');
-    expect(counters[1].nativeElement.textContent.trim()).toBe('0/50');
+    expect(counters[1].nativeElement.textContent.trim()).toBe('0/100');
   });
 });

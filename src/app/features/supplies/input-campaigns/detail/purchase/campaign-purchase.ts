@@ -1,3 +1,6 @@
+import { modalCoordinationToastKey } from '@app/features/supplies/input-campaigns/utils/coordination-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { CAMPAIGN_STATUS_LABELS } from '@app/features/supplies/input-campaigns/constants/coordination-ui.constants';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -5,7 +8,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
   HostAttributeToken,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -13,6 +18,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
@@ -66,6 +72,7 @@ import {
     DatePicker,
     Message,
     Dialog,
+    ModalFocus,
     CoordinationDocuments,
   ],
   templateUrl: './campaign-purchase.html',
@@ -79,6 +86,8 @@ export class CampaignPurchase {
     optional: true,
   });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
 
   /** When true, reads `campaignIdInput` and hides standalone back/header navigation. */
   readonly embeddedModal = input(false);
@@ -90,6 +99,7 @@ export class CampaignPurchase {
   readonly closed = output<void>();
   protected readonly language = inject(LanguageService);
   protected readonly statuses = CAMPAIGN_STATUS_LABELS;
+  protected readonly canConfirmPurchase = canConfirmPurchase;
   protected readonly inputLocale = this.language.currentLang();
   private readonly epoch = this.auth.sessionEpoch();
   private destroyed = false;
@@ -118,6 +128,12 @@ export class CampaignPurchase {
   protected readonly latest = signal<PurchaseSnapshot | null>(null);
   protected readonly review = signal<ConfirmPurchaseInput | null>(null);
   protected readonly state = signal<CommandState>('idle');
+  private readonly purchaseBody = viewChild<ElementRef<HTMLElement>>('purchaseBody');
+  protected readonly savedModal = computed(
+    () =>
+      this.embeddedModal() &&
+      (this.state() === 'saved-awaiting-refresh' || this.state() === 'synchronized'),
+  );
   protected readonly failure = signal<CoordinationFailure | null>(null);
   protected readonly loading = signal(false);
   protected readonly attempted = signal(false);
@@ -133,6 +149,13 @@ export class CampaignPurchase {
       this.state() === 'outcome-unknown',
   );
   constructor() {
+    afterRenderEffect(() => {
+      if (!this.savedModal()) return;
+      const body = this.purchaseBody()?.nativeElement;
+      // Reveal both the pending message and the result of each reload.
+      this.loading();
+      if (body) body.scrollTop = 0;
+    });
     /**
      * Warns before losing a local draft or unresolved write outcome.
      * @param event - Native unload request.
@@ -314,6 +337,7 @@ export class CampaignPurchase {
   protected async prepareReview(): Promise<void> {
     const original = this.snapshot();
     if (!this.owns() || this.locked() || !original) return;
+    this.notificationAttempt++;
     this.attempted.set(true);
     this.form.markAllAsTouched();
     const body = purchaseCommand(
@@ -385,6 +409,7 @@ export class CampaignPurchase {
       id = this.id();
     /** @returns {boolean} Whether this write still belongs to its mounted record/session. */
     const owns = () => this.owns() && generation === this.generation && id === this.id();
+    const notificationAttempt = ++this.notificationAttempt;
     this.state.set('saving');
     this.form.disable({ emitEvent: false });
     this.failure.set(null);
@@ -392,6 +417,7 @@ export class CampaignPurchase {
       await this.service.confirmPurchase(id, structuredClone(body), owns);
       if (!owns()) return;
       this.state.set('saved-awaiting-refresh');
+      if (this.embeddedModal()) this.form.markAsPristine();
       this.review.set(null);
       await this.refreshSaved();
     } catch (error: unknown) {
@@ -406,7 +432,18 @@ export class CampaignPurchase {
             key: 'This purchase round changed while you were reviewing. Your entries are kept on this page. Review the latest state before confirming again.',
           }
         : failure;
-      this.failure.set(presentation);
+      if (presentation && !presentation.uncertain && !presentation.conflict) {
+        const key = modalCoordinationToastKey(error, presentation, []);
+        this.failure.set({ ...presentation, modalPresented: true });
+        if (key)
+          this.modalToast.show({
+            key,
+            traceId: presentation.traceId,
+            owns: () => owns() && notificationAttempt === this.notificationAttempt,
+          });
+      } else {
+        this.failure.set(presentation);
+      }
       this.state.set(
         failure?.conflict ? 'conflict' : failure?.uncertain ? 'outcome-unknown' : 'idle',
       );
@@ -429,7 +466,9 @@ export class CampaignPurchase {
     this.loading.set(true);
     this.failure.set(null);
     try {
-      const snapshot = await this.service.loadPurchaseSnapshot(id, owns, false);
+      // The saved modal reports read failures inline while ownership still guards each read.
+      const ownsToast = this.embeddedModal() ? () => false : owns;
+      const snapshot = await this.service.loadPurchaseSnapshot(id, owns, false, ownsToast);
       if (!owns()) return;
       if (
         snapshot.campaign.effectiveStatus !== 'Purchased' ||
@@ -441,6 +480,7 @@ export class CampaignPurchase {
         { pageNumber: 1, pageSize: 25, campaignItemId: '', targetOrchardId: '' },
         true,
         owns,
+        ownsToast,
       );
       if (!owns()) return;
       if (!validCoordinationPage(allocations, 1, 25)) throw new Error('Invalid allocation result');
@@ -451,7 +491,7 @@ export class CampaignPurchase {
         this.synchronized.emit();
       }
     } catch (error: unknown) {
-      if (owns()) this.failure.set(purchaseCoordinationFailure(error));
+      if (owns() && !this.embeddedModal()) this.failure.set(purchaseCoordinationFailure(error));
     } finally {
       if (owns()) this.loading.set(false);
     }

@@ -220,6 +220,10 @@ describe('InventoryItemDetail', () => {
     expect(fakeService.getById).toHaveBeenCalledWith('item-001');
     expect(component.item()).toEqual(sampleConsumable);
 
+    const shell = fixture.debugElement.query(By.css('.p-drawer'));
+    expect(shell?.nativeElement.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(shell?.nativeElement);
+
     const headerTitle = fixture.debugElement.query(By.css('h2'));
     expect(headerTitle.nativeElement.textContent.trim()).toBe('Phân NPK 16-16-8');
 

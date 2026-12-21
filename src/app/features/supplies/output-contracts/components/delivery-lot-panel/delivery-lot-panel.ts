@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import {
   FilterChangePayload,
@@ -29,6 +30,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { TranslatePipe } from '@ngx-translate/core';
 import { DeliveryLotDetailResponse as DeliveryLotDetailDto, DeliveryLotStatus } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -36,6 +38,7 @@ import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -61,6 +64,7 @@ export interface LotRow extends DeliveryLotDetailDto {
 @Component({
   selector: 'app-delivery-lot-panel',
   imports: [
+    Tooltip,
     AppFilterComponent,
     AppTableComponent,
     AppTableTextComponent,
@@ -73,6 +77,7 @@ export interface LotRow extends DeliveryLotDetailDto {
     DecimalPipe,
     Button,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Tag,
@@ -84,6 +89,8 @@ export interface LotRow extends DeliveryLotDetailDto {
 export class DeliveryLotPanel {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private modalAttempt = 0;
   private sequence = 0;
   private inspectionSequence = 0;
   private detailSequence = 0;
@@ -95,7 +102,6 @@ export class DeliveryLotPanel {
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly notice = signal<string | null>(null);
   protected readonly expanded = signal<string | null>(null);
   protected readonly expandedLot = computed(() =>
     this.lots().find((lot) => lot.id === this.expanded()),
@@ -338,8 +344,8 @@ export class DeliveryLotPanel {
    * @returns {Promise<void>} Completion of the detail read.
    */
   protected async startInspection(lot: DeliveryLotDetailDto): Promise<void> {
+    this.modalAttempt++;
     this.dialogError.set(null);
-    this.notice.set(null);
     const ticket = ++this.inspectionSequence;
     try {
       const latest = await this.service.getDeliveryLot({ id: lot.id });
@@ -372,8 +378,8 @@ export class DeliveryLotPanel {
    * @returns {Promise<void>} Completion of the lot reload.
    */
   protected async startCorrection(lot: DeliveryLotDetailDto): Promise<void> {
+    this.modalAttempt++;
     this.dialogError.set(null);
-    this.notice.set(null);
     const ticket = ++this.inspectionSequence;
     try {
       const latest = await this.service.getDeliveryLot({ id: lot.id });
@@ -436,6 +442,18 @@ export class DeliveryLotPanel {
     if (this.form.invalid || !this.balanced() || !this.inspectionPermitted()) return;
     if (this.needsReason() && !value.rejectionReason.trim()) return;
     const ticket = this.inspectionSequence;
+    const scope = this.context().contractId;
+    const targetAtSubmit = this.inspecting();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.inspecting() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     const body = {
@@ -454,16 +472,26 @@ export class DeliveryLotPanel {
           body: { ...body, reason: value.correctionReason.trim() },
         });
       else await this.service.inspectDeliveryLot({ id: lot.id, body });
-      if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
+      if (!owns() || ticket !== this.inspectionSequence) return;
       this.inspecting.set(null);
-      this.notice.set(correcting ? 'Inspection result corrected.' : 'Inspection recorded.');
+      void this.modalToast.show({
+        key: correcting ? 'Inspection result corrected.' : 'Inspection recorded.',
+        severity: 'success',
+        owns: ownsScope,
+      });
       this.changed.emit();
       await this.load();
     } catch (error: unknown) {
-      if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
+      if (!owns() || ticket !== this.inspectionSequence) return;
       const failure = featureError(error);
-      this.dialogError.set(failure);
       const code = extractProblemDetails(error)?.errorCode;
+      const needsRecovery =
+        failure?.conflict ||
+        code === API_ERROR_CODES.DeliveryLot_PhiViolation ||
+        code === API_ERROR_CODES.DeliveryLot_PhiEvidenceInsufficient;
+      if (needsRecovery) this.dialogError.set(failure);
+      else if (failure && owns())
+        void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
       if (
         failure?.conflict ||
         code === API_ERROR_CODES.DeliveryLot_PhiViolation ||
@@ -472,8 +500,7 @@ export class DeliveryLotPanel {
         this.inspecting.set({ ...lot, rowVersion: '' });
         try {
           const latest = await this.service.getDeliveryLot({ id: lot.id });
-          if (!this.destroy.destroyed && ticket === this.inspectionSequence)
-            this.inspecting.set(latest);
+          if (ownsScope() && ticket === this.inspectionSequence) this.inspecting.set(latest);
         } catch {
           // Keep the draft visible with the stale token removed.
         }

@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { DatePipe, DOCUMENT } from '@angular/common';
@@ -7,11 +8,13 @@ import {
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import {
   AbstractControl,
@@ -27,6 +30,7 @@ import { WorkerRejoinRequestItemResponse as WorkerRejoinRequestItemDto } from '@
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -98,6 +102,7 @@ function requiredUuidValidator(control: AbstractControl): ValidationErrors | nul
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -119,6 +124,7 @@ export class CareTaskWorkerInvitationPanel {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly translate = inject(TranslateService);
   private readonly messageService = inject(MessageService, { optional: true });
+  private readonly modalToast = inject(ModalActionToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
 
@@ -132,7 +138,6 @@ export class CareTaskWorkerInvitationPanel {
   readonly reloadRequested = output<void>();
 
   protected readonly limits = CARE_TASK_EXECUTION_LIMITS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly rejoinPageSummaryKey =
     'Page {{page}} of {{totalPages}} ({{totalCount}} requests)';
   protected readonly approveIdentityPromptKey =
@@ -148,6 +153,8 @@ export class CareTaskWorkerInvitationPanel {
   private copyGeneration = 0;
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
   private qrGeneration = 0;
+  private readonly qrTrigger = viewChild<ElementRef<HTMLButtonElement>>('qrTrigger');
+  private readonly qrSource = signal<{ taskId: string; url: string } | null>(null);
   private loadedKey: string | null = null;
   private lastSyncedDetailRowVersion: string | null = null;
 
@@ -161,6 +168,7 @@ export class CareTaskWorkerInvitationPanel {
   protected readonly invitationUrlVisible = signal(false);
   protected readonly qrDataUrl = signal<string | null>(null);
   protected readonly qrError = signal(false);
+  protected readonly qrLoading = signal(false);
   protected readonly shareAvailable =
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   protected readonly invitationForTask = computed(() => {
@@ -174,12 +182,27 @@ export class CareTaskWorkerInvitationPanel {
       ? validWorkerInvitationUrl(invitation.invitationUrl)
       : null;
   });
+  protected readonly qrDialogVisible = computed(() => {
+    const source = this.qrSource();
+    return (
+      source !== null &&
+      source.taskId === this.detail().id &&
+      source.url === this.activeInvitationUrl()
+    );
+  });
   protected readonly revokeDialogVisible = signal(false);
+  private revokeAttempt = 0;
 
   protected readonly rejoinLoading = signal(false);
   protected readonly rejoinError = signal<CareTaskFailure | null>(null);
   protected readonly rejoinItems = signal<readonly WorkerRejoinRequestItemDto[]>([]);
   protected readonly rejoinMetadata = signal<PaginationMetadata | null>(null);
+  protected readonly showRejoinQueue = computed(
+    () =>
+      this.rejoinLoading() ||
+      !!this.rejoinError() ||
+      (this.rejoinMetadata()?.totalCount ?? this.rejoinItems().length) > 0,
+  );
   protected readonly rejoinRowOffset = computed(() => {
     const page = this.rejoinMetadata();
     return page ? (page.pageNumber - 1) * page.pageSize : 0;
@@ -234,6 +257,16 @@ export class CareTaskWorkerInvitationPanel {
   protected readonly canManageInvitation = computed(() =>
     canManageWorkerInvitation(this.detail().status, this.detail().executionMethod),
   );
+  private invitationWriteVersion = 0;
+  private wasCompleted = false;
+  private reservationAttempt = 0;
+  protected readonly canReserve = computed(
+    () =>
+      this.canManageInvitation() &&
+      !this.invitationLoading() &&
+      !this.submittingInvitation() &&
+      this.invitationForTask()?.invitationActive === true,
+  );
   protected readonly effectiveTaskRowVersion = computed(
     () => this.latestTaskRowVersion() || this.detail().rowVersion,
   );
@@ -252,11 +285,13 @@ export class CareTaskWorkerInvitationPanel {
       this.loadGeneration++;
       this.copyGeneration++;
       this.clearCopyTimer();
-      this.qrGeneration++;
+      this.closeInvitationQr();
     });
 
     effect(() => {
       const task = this.detail();
+      const reopened = this.wasCompleted && task.status === 'InProgress';
+      this.wasCompleted = task.status === 'Completed';
       const key = `${task.id}|${task.executionMethod}`;
       untracked(() => {
         if (task.executionMethod !== 'Worker') {
@@ -265,7 +300,10 @@ export class CareTaskWorkerInvitationPanel {
           this.lastSyncedDetailRowVersion = null;
           return;
         }
-        if (this.loadedKey !== key) {
+        if (!this.canManageInvitation()) {
+          this.resetReservation();
+        }
+        if (this.loadedKey !== key || reopened) {
           this.loadedKey = key;
           this.lastSyncedDetailRowVersion = task.rowVersion;
           this.resetAllState();
@@ -352,11 +390,6 @@ export class CareTaskWorkerInvitationPanel {
       return;
     }
     this.checkingWorkerState.set(false);
-    if (!this.invitationError()) {
-      if (this.shouldCheckWorkerState(this.invitationActionError())) {
-        this.invitationActionError.set(null);
-      }
-    }
     if (this.rejoinError()) {
       return;
     }
@@ -420,7 +453,12 @@ export class CareTaskWorkerInvitationPanel {
     this.submittingInvitation.set(true);
     this.invitationActionError.set(null);
     const capturedTaskId = task.id;
-    const owns = (): boolean => !this.destroyed && this.detail().id === capturedTaskId;
+    const generation = this.loadGeneration;
+    const owns = (): boolean =>
+      !this.destroyed &&
+      generation === this.loadGeneration &&
+      this.detail().id === capturedTaskId &&
+      this.detail().executionMethod === 'Worker';
 
     const result = await this.service.createOrReturnWorkerInvitation(
       capturedTaskId,
@@ -439,6 +477,7 @@ export class CareTaskWorkerInvitationPanel {
       if (result.value.taskId !== capturedTaskId) {
         return;
       }
+      this.invitationWriteVersion++;
       this.latestTaskRowVersion.set(result.value.rowVersion);
       const successKey = 'Worker invitation link is active.';
       this.notifySuccessToast(successKey);
@@ -518,25 +557,30 @@ export class CareTaskWorkerInvitationPanel {
   }
 
   /**
-   * Generates a QR image locally after the owner requests it.
-   * @returns {Promise<void>} Resolves when the QR image is ready or cannot be generated.
+   * Opens the dialog immediately and generates its QR image locally for the current invitation.
+   * @returns {Promise<void>} Resolves once this generation attempt settles.
    */
   async showInvitationQr(): Promise<void> {
     const url = this.activeInvitationUrl();
-    if (!url || this.isBusy()) {
+    if (!url || this.isBusy() || this.qrDialogVisible()) {
       return;
     }
+
     const generation = ++this.qrGeneration;
-    const taskId = this.detail().id;
+    this.qrDataUrl.set(null);
     this.qrError.set(false);
+    this.qrLoading.set(true);
+    this.qrSource.set({ taskId: this.detail().id, url });
+    /**
+     * Checks whether this QR request can still update the dialog.
+     * @returns {boolean} True when this generation still owns the visible QR dialog.
+     */
+    const owns = (): boolean =>
+      !this.destroyed && generation === this.qrGeneration && this.qrDialogVisible();
+
     try {
-      const { default: qrcode } = await import('qrcode-generator');
-      if (
-        this.destroyed ||
-        generation !== this.qrGeneration ||
-        this.detail().id !== taskId ||
-        this.activeInvitationUrl() !== url
-      ) {
+      const qrcode = await this.loadQrGenerator();
+      if (!owns()) {
         return;
       }
       const qr = qrcode(0, 'M');
@@ -546,14 +590,39 @@ export class CareTaskWorkerInvitationPanel {
       const quietZoneModules = 4;
       this.qrDataUrl.set(qr.createDataURL(moduleSize, moduleSize * quietZoneModules));
     } catch {
-      if (
-        !this.destroyed &&
-        generation === this.qrGeneration &&
-        this.activeInvitationUrl() === url
-      ) {
+      if (owns()) {
         this.qrError.set(true);
       }
+    } finally {
+      if (owns()) {
+        this.qrLoading.set(false);
+      }
     }
+  }
+
+  /** Closes the modal and invalidates any unfinished generation before it can update the UI. */
+  protected closeInvitationQr(): void {
+    this.qrGeneration++;
+    this.qrSource.set(null);
+    this.qrDataUrl.set(null);
+    this.qrError.set(false);
+    this.qrLoading.set(false);
+  }
+
+  /** Restores focus after the dialog leaves if its trigger is still available. */
+  protected restoreQrTriggerFocus(): void {
+    if (!this.qrDialogVisible()) {
+      this.qrTrigger()?.nativeElement.focus();
+    }
+  }
+
+  /**
+   * Loads the client-side generator on demand.
+   * @returns {Promise<typeof import('qrcode-generator')>} The QR generator factory.
+   */
+  private async loadQrGenerator(): Promise<typeof import('qrcode-generator')> {
+    const { default: qrcode } = await import('qrcode-generator');
+    return qrcode;
   }
 
   /**
@@ -566,6 +635,7 @@ export class CareTaskWorkerInvitationPanel {
       return;
     }
     this.invitationActionError.set(null);
+    this.revokeAttempt++;
     this.revokeDialogVisible.set(true);
   }
 
@@ -595,8 +665,14 @@ export class CareTaskWorkerInvitationPanel {
 
     this.submittingInvitation.set(true);
     this.invitationActionError.set(null);
+    const attempt = ++this.revokeAttempt;
     const capturedTaskId = task.id;
-    const owns = (): boolean => !this.destroyed && this.detail().id === capturedTaskId;
+    const generation = this.loadGeneration;
+    const owns = (): boolean =>
+      !this.destroyed &&
+      generation === this.loadGeneration &&
+      this.detail().id === capturedTaskId &&
+      this.detail().executionMethod === 'Worker';
 
     const result = await this.service.revokeWorkerInvitation(
       capturedTaskId,
@@ -619,11 +695,30 @@ export class CareTaskWorkerInvitationPanel {
       return;
     }
 
-    if (result.error.kind === 'discarded') {
+    this.revokeDialogVisible.set(false);
+    const failure = result.error;
+    if (failure.kind === 'discarded') {
+      this.updateInvitation(null);
       return;
     }
-    this.revokeDialogVisible.set(false);
-    this.invitationActionError.set(result.error);
+    if (failure.kind === 'conflict' || failure.kind === 'invalidTransition') {
+      this.invitationActionError.set(failure);
+      await this.loadInvitation(capturedTaskId, generation);
+    } else if (
+      failure.kind === 'invitationNotFound' ||
+      failure.kind === 'invitationNotAllowed' ||
+      failure.kind === 'requestNotPending' ||
+      failure.uncertain
+    ) {
+      this.updateInvitation(null);
+      this.invitationActionError.set(failure);
+    } else if (!result.globallyHandled) {
+      this.modalToast.show({
+        key: failure.messageKey,
+        traceId: failure.traceId,
+        owns: () => owns() && attempt === this.revokeAttempt,
+      });
+    }
   }
 
   /**
@@ -633,21 +728,34 @@ export class CareTaskWorkerInvitationPanel {
    * @returns {Promise<void>} Resolves once reservation completes.
    */
   async submitReservation(): Promise<void> {
-    const task = this.detail();
-    if (task.executionMethod !== 'Worker' || this.isBusy()) {
+    const invitation = this.invitationForTask();
+    if (
+      !invitation ||
+      !this.canReserve() ||
+      !this.reservationExpanded() ||
+      this.isBusy() ||
+      this.destroyed
+    ) {
       return;
     }
+
+    const attempt = ++this.reservationAttempt;
+    const capturedTaskId = invitation.taskId;
+    const owns = (): boolean =>
+      !this.destroyed &&
+      this.reservationAttempt === attempt &&
+      this.canReserve() &&
+      this.detail().id === capturedTaskId &&
+      this.invitationForTask()?.generation === invitation.generation;
 
     this.reservationSubmitted.set(true);
     this.reservationError.set(null);
     this.reservationForm.markAllAsTouched();
-    if (this.reservationForm.invalid) {
+    if (this.reservationForm.invalid || !owns() || !this.reservationExpanded() || this.isBusy()) {
       return;
     }
 
     this.submittingReservation.set(true);
-    const capturedTaskId = task.id;
-    const owns = (): boolean => !this.destroyed && this.detail().id === capturedTaskId;
     const receiptId = this.reservationForm.controls.admissionReceiptId.value.trim();
 
     const result = await this.service.reserveWorkerRejoinAdmission(
@@ -664,6 +772,9 @@ export class CareTaskWorkerInvitationPanel {
     this.submittingReservation.set(false);
 
     if (result.ok) {
+      if (result.value.taskId !== capturedTaskId) {
+        return;
+      }
       this.activeReservation.set(result.value);
       this.latestTaskRowVersion.set(result.value.taskRowVersion);
       this.reservationSubmitted.set(false);
@@ -679,7 +790,16 @@ export class CareTaskWorkerInvitationPanel {
     if (result.error.kind === 'discarded') {
       return;
     }
-    this.reservationError.set(result.error);
+    const failure = result.error;
+    if (failure.kind === 'invitationNotFound' || failure.kind === 'invitationNotAllowed') {
+      this.updateInvitation(null);
+      this.invitationActionError.set(failure);
+      return;
+    }
+    this.reservationError.set(failure);
+    if (failure.kind === 'conflict' || failure.kind === 'invalidTransition') {
+      await this.loadInvitation(capturedTaskId, this.loadGeneration);
+    }
   }
 
   /**
@@ -693,11 +813,15 @@ export class CareTaskWorkerInvitationPanel {
     if (nextPage < 1 || this.rejoinLoading()) {
       return;
     }
-    const totalPages = this.rejoinMetadata()?.totalPages ?? 1;
-    if (nextPage > Math.max(1, totalPages)) {
+    const totalPages = Math.max(1, this.rejoinMetadata()?.totalPages ?? 1);
+    if (delta === 1 && nextPage > totalPages) {
       return;
     }
-    await this.loadRejoinRequests(this.detail().id, nextPage, this.loadGeneration);
+    await this.loadRejoinRequests(
+      this.detail().id,
+      Math.min(nextPage, totalPages),
+      this.loadGeneration,
+    );
   }
 
   /**
@@ -857,6 +981,18 @@ export class CareTaskWorkerInvitationPanel {
       return;
     }
     this.approveError.set(result.error);
+    if (
+      !result.globallyHandled &&
+      !this.shouldCheckWorkerState(result.error) &&
+      Object.keys(result.error.fieldErrors).length === 0
+    ) {
+      const failure = result.error;
+      this.modalToast.show({
+        key: failure.messageKey,
+        traceId: failure.traceId,
+        owns: () => owns() && this.approveError() === failure && this.approveDialogVisible(),
+      });
+    }
   }
 
   /**
@@ -938,6 +1074,18 @@ export class CareTaskWorkerInvitationPanel {
       return;
     }
     this.denyError.set(result.error);
+    if (
+      !result.globallyHandled &&
+      !this.shouldCheckWorkerState(result.error) &&
+      Object.keys(result.error.fieldErrors).length === 0
+    ) {
+      const failure = result.error;
+      this.modalToast.show({
+        key: failure.messageKey,
+        traceId: failure.traceId,
+        owns: () => owns() && this.denyError() === failure && this.denyDialogVisible(),
+      });
+    }
   }
 
   /**
@@ -1057,6 +1205,7 @@ export class CareTaskWorkerInvitationPanel {
    * @returns {Promise<void>} Resolves once invitation state updates.
    */
   private async loadInvitation(taskId: string, expectedGen: number): Promise<void> {
+    this.closeInvitationQr();
     this.invitationLoading.set(true);
     this.invitationError.set(null);
 
@@ -1076,23 +1225,24 @@ export class CareTaskWorkerInvitationPanel {
       this.invitationMissing.set(false);
       this.invitationError.set(null);
       if (result.value.taskId === taskId) {
+        this.invitationActionError.set(null);
         this.latestTaskRowVersion.set(result.value.rowVersion);
       }
       return;
     }
 
+    this.updateInvitation(null);
+    this.invitationMissing.set(false);
     if (result.error.kind === 'discarded') {
       return;
     }
     if (result.error.kind === 'invitationNotFound') {
-      this.updateInvitation(null);
+      this.invitationActionError.set(null);
       this.invitationMissing.set(true);
       this.invitationError.set(null);
       return;
     }
 
-    this.updateInvitation(null);
-    this.invitationMissing.set(false);
     this.invitationError.set(result.error);
   }
 
@@ -1118,6 +1268,7 @@ export class CareTaskWorkerInvitationPanel {
       this.loadGeneration === expectedGen &&
       this.detail().id === taskId &&
       this.detail().executionMethod === 'Worker';
+    const versionAtRead = this.invitationWriteVersion;
     const result = await this.service.getWorkerRejoinRequests(
       taskId,
       pageNumber,
@@ -1134,7 +1285,7 @@ export class CareTaskWorkerInvitationPanel {
       this.rejoinItems.set(result.value.page.items);
       this.rejoinMetadata.set(result.value.page.metadata);
       this.rejoinPageNumber.set(result.value.page.metadata.pageNumber);
-      if (result.value.taskRowVersion) {
+      if (result.value.taskRowVersion && versionAtRead === this.invitationWriteVersion) {
         this.latestTaskRowVersion.set(result.value.taskRowVersion);
       }
       return;
@@ -1188,9 +1339,18 @@ export class CareTaskWorkerInvitationPanel {
    */
   private updateInvitation(invitation: WorkerInvitationResponseDto | null): void {
     const previous = this.invitation();
+    const identityChanged =
+      previous?.taskId !== invitation?.taskId || previous?.generation !== invitation?.generation;
     if (
-      previous?.taskId !== invitation?.taskId ||
-      previous?.generation !== invitation?.generation ||
+      identityChanged ||
+      invitation?.invitationActive !== true ||
+      invitation.taskId !== this.detail().id ||
+      !this.canManageInvitation()
+    ) {
+      this.resetReservation();
+    }
+    if (
+      identityChanged ||
       previous?.invitationActive !== invitation?.invitationActive ||
       previous?.invitationUrl !== invitation?.invitationUrl
     ) {
@@ -1202,12 +1362,10 @@ export class CareTaskWorkerInvitationPanel {
   /** Clears visible sharing data and invalidates pending clipboard and QR feedback. */
   private resetInvitationSharing(): void {
     this.copyGeneration++;
-    this.qrGeneration++;
     this.clearCopyTimer();
     this.copiedInvitationUrl.set(false);
     this.invitationUrlVisible.set(false);
-    this.qrDataUrl.set(null);
-    this.qrError.set(false);
+    this.closeInvitationQr();
   }
 
   /**
@@ -1240,6 +1398,21 @@ export class CareTaskWorkerInvitationPanel {
   }
 
   /**
+   * Invalidates pending submissions and clears the invitation-specific form.
+   *
+   * @returns {void} Nothing.
+   */
+  private resetReservation(): void {
+    this.reservationAttempt++;
+    this.submittingReservation.set(false);
+    this.reservationSubmitted.set(false);
+    this.reservationError.set(null);
+    this.activeReservation.set(null);
+    this.reservationExpanded.set(false);
+    this.reservationForm.reset({ admissionReceiptId: '' });
+  }
+
+  /**
    * Clears invitation, rejoin queue, reservation, and modal state when switching tasks or execution methods.
    *
    * @returns {void}
@@ -1263,13 +1436,7 @@ export class CareTaskWorkerInvitationPanel {
     this.checkingWorkerState.set(false);
     this.queueWasAway = false;
     this.latestTaskRowVersion.set(null);
-    this.submittingReservation.set(false);
-    this.reservationSubmitted.set(false);
-    this.reservationError.set(null);
-    this.activeReservation.set(null);
-    this.reservationExpanded.set(false);
-    this.reservationForm.reset({ admissionReceiptId: '' });
-    this.reservationForm.markAsPristine();
+    this.resetReservation();
     this.workerCandidates.set([]);
     this.workerCandidatesLoading.set(false);
     this.workerCandidatesError.set(false);

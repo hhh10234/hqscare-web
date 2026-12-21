@@ -1,3 +1,5 @@
+import type { RecordMaterialStockReceiptRequest } from '@api/models';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { OrchardListState } from '@core/orchard-context/utils/orchard-list-query.util';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
@@ -334,18 +336,20 @@ export class InventoryItemService {
    * @param itemId - Target inventory item identifier.
    * @param value - Validated material receipt form values.
    * @param rowVersion - Concurrency token for the target item.
+   * @param purchase - Explicit package and factor for this receipt only.
    * @returns {Promise<StockMovementResult<void>>} Completion status or classified movement failure.
    */
   recordMaterialReceipt(
     itemId: string,
     value: MaterialReceiptFormValue,
     rowVersion: string,
+    purchase?: Pick<RecordMaterialStockReceiptRequest, 'packageUnitId' | 'quantityPerPackage'>,
   ): Promise<StockMovementResult<void>> {
     return this.runMutation(async (orchardId) => {
       await this.api.invoke(inventoryItemsRecordMaterialReceipt, {
         orchardId,
         itemId,
-        body: toMaterialReceiptRequest(value, rowVersion),
+        body: { ...toMaterialReceiptRequest(value, rowVersion), ...purchase },
       });
     }, parseStockMovementError);
   }
@@ -417,12 +421,20 @@ export class InventoryItemService {
    * Coordinates mutation outcomes and saving state without leaking across sessions.
    * @param operation - Operation returning the mutation value given an active orchard id.
    * @param parse - Error parser converting unknown failures into domain-specific error structures.
-   * @returns {Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E }>} Outcome with value or parsed failure.
+   * @returns {Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E; readonly globallyHandled?: boolean; readonly ownsScope?: () => boolean }>} Outcome with value or parsed failure.
    */
   private async runMutation<T, E extends { readonly kind: string }>(
     operation: (orchardId: string) => Promise<T>,
     parse: (err: unknown) => E,
-  ): Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E }> {
+  ): Promise<
+    | { readonly ok: true; readonly value: T }
+    | {
+        readonly ok: false;
+        readonly error: E;
+        readonly globallyHandled?: boolean;
+        readonly ownsScope?: () => boolean;
+      }
+  > {
     const epoch = this.synchronizeSession();
     const orchardId = this.context.orchardId();
     if (!orchardId) {
@@ -452,6 +464,9 @@ export class InventoryItemService {
     } catch (err: unknown) {
       return {
         ok: false,
+        ownsScope: () =>
+          this.authService.sessionEpoch() === epoch && this.context.orchardId() === orchardId,
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
         error: this.withOrchardState(
           parse(
             epoch !== this.authService.sessionEpoch() ? { name: 'SessionDiscardedError' } : err,

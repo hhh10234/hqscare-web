@@ -1,4 +1,8 @@
-import { Injectable, inject } from '@angular/core';
+import { AuthService } from '@core/auth/auth.service';
+import { Injectable, inject, Injector } from '@angular/core';
+import { supplementaryRequestsCorrect, SupplementaryRequestsCorrect$Params } from '@api/fn/supplementary-requests/supplementary-requests-correct';
+import { supplementaryRequestsClose, SupplementaryRequestsClose$Params } from '@api/fn/supplementary-requests/supplementary-requests-close';
+import { supplementaryRequestsGetById } from '@api/fn/supplementary-requests/supplementary-requests-get-by-id';
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
@@ -20,6 +24,7 @@ import {
   PaginatedListOfSupplyRequestDetailResponse as PaginatedListOfSupplyRequestDetailDto,
   StagedContractUploadReceipt,
   SupplementaryBatchResultResponse as SupplementaryBatchResultDto,
+  SupplementaryRequestDetailResponse,
   SupplyRequestMutationResponse as SupplyRequestMutationDto,
 } from '@api/models';
 import {
@@ -148,6 +153,17 @@ export const OUTPUT_CONTRACTS_INDICATOR = 'OutputContracts';
 @Injectable({ providedIn: 'root' })
 export class OutputContractsService {
   private readonly api = inject(Api);
+  private readonly injector = inject(Injector);
+
+  /**
+   * Captures the authenticated session for asynchronous mutation presentation.
+   * @returns {() => boolean} A check that the original session still owns the result.
+   */
+  captureMutationScope(): () => boolean {
+    const auth = this.injector.get(AuthService);
+    const epoch = auth.sessionEpoch();
+    return () => auth.sessionEpoch() === epoch;
+  }
 
   /**
    * Creates a context that lets the feature render validation errors itself.
@@ -429,6 +445,33 @@ export class OutputContractsService {
     params: DeliveryLotsCorrectInspection$Params,
   ): Promise<InspectedDeliveryLotDto> {
     return this.api.invoke(deliveryLotsCorrectInspection, params, this.context());
+  }
+
+  /**
+   * Reads a single request after a change.
+   * @param id - Request identifier.
+   * @returns {Promise<SupplementaryRequestDetailResponse>} Updated detail.
+   */
+  getSupplementary(id: string): Promise<SupplementaryRequestDetailResponse> {
+    return this.api.invoke(supplementaryRequestsGetById, { id }, this.context());
+  }
+
+  /**
+   * Corrects an open request without replacing its orchard.
+   * @param params - Contract, request and versioned changes.
+   * @returns {Promise<void>} Resolves after the correction.
+   */
+  correctSupplementary(params: SupplementaryRequestsCorrect$Params): Promise<void> {
+    return this.api.invoke(supplementaryRequestsCorrect, params, this.context());
+  }
+
+  /**
+   * Closes one supplementary request.
+   * @param params - Contract, request and versioned reason.
+   * @returns {Promise<void>} Resolves after closure.
+   */
+  closeSupplementary(params: SupplementaryRequestsClose$Params): Promise<void> {
+    return this.api.invoke(supplementaryRequestsClose, params, this.context());
   }
 
   /**

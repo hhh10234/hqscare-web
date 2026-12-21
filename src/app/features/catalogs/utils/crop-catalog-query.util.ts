@@ -2,7 +2,6 @@ import { CropCatalogGetFruitTypes$Params } from '@api/fn/crop-catalog/crop-catal
 import { CropCatalogFilterScope } from '@api/models';
 import { ParamMap, Params } from '@angular/router';
 import { readListPageIndex, readSingleListParam } from '@core/routing/utils/list-route-query';
-import { isRecordId } from '@core/routing/utils/route-url.util';
 import { PageSize } from '@shared/components/app-pagination/models/pagination.model';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
 
@@ -11,8 +10,6 @@ export const CROP_CATALOG_VARIETY_PAGE_SIZE = 20;
 
 export interface CropCatalogFilters {
   readonly searchTerm: string;
-  readonly status: 'Active' | 'Inactive' | '';
-  readonly fruitTypeId: string;
   readonly filterScope: CropCatalogFilterScope;
 }
 
@@ -40,23 +37,17 @@ export function readCropCatalogQuery(params: ParamMap): CropCatalogQuery {
   const pageSize =
     readCropPageSize(readSingleListParam(params, 'PageSize')) ?? CROP_CATALOG_PAGE_SIZE;
   const search = (readSingleListParam(params, 'SearchTerm') ?? '').trim();
-  const status = readSingleListParam(params, 'Status');
-  const parent = readSingleListParam(params, 'FruitTypeId') ?? '';
+  const searchTerm = search.length <= 100 ? search : '';
   const scope = readSingleListParam(params, 'FilterScope');
   return {
-    searchTerm: search.length <= 100 ? search : '',
-    status: status === 'Active' || status === 'Inactive' ? status : '',
-    fruitTypeId: isRecordId(parent) ? parent.toLowerCase() : '',
-    filterScope: scope === 'FruitType' || scope === 'Variety' ? scope : null,
+    searchTerm,
+    filterScope: searchTerm && (scope === 'FruitType' || scope === 'Variety') ? scope : null,
     pageNumber: readListPageIndex(readSingleListParam(params, 'PageNumber'), pageSize) + 1,
     pageSize,
   };
 }
 
-type CropCatalogReadFilters = Pick<
-  CropCatalogGetFruitTypes$Params,
-  'SearchTerm' | 'Status' | 'FilterScope'
->;
+type CropCatalogReadFilters = Pick<CropCatalogGetFruitTypes$Params, 'SearchTerm' | 'FilterScope'>;
 
 /**
  * Converts applied filters to the query names shared by both generated reads.
@@ -66,7 +57,6 @@ type CropCatalogReadFilters = Pick<
 export function cropCatalogReadFilters(filters: CropCatalogFilters): CropCatalogReadFilters {
   return {
     SearchTerm: filters.searchTerm || undefined,
-    Status: filters.status || undefined,
     FilterScope: filters.filterScope ?? undefined,
   };
 }
@@ -82,15 +72,14 @@ export function legacyCropCatalogParams(
   source: 'fruit-types' | 'varieties',
 ): Params {
   const query = readCropCatalogQuery(params);
-  const filters = {
-    ...(query.searchTerm ? { SearchTerm: query.searchTerm } : {}),
-    ...(query.status ? { Status: query.status } : {}),
-    ...(query.searchTerm || query.status
-      ? { FilterScope: source === 'fruit-types' ? 'FruitType' : 'Variety' }
-      : {}),
-  };
+  const filters = query.searchTerm
+    ? {
+        SearchTerm: query.searchTerm,
+        FilterScope: source === 'fruit-types' ? 'FruitType' : 'Variety',
+      }
+    : {};
   if (source === 'varieties') {
-    return query.fruitTypeId ? { ...filters, FruitTypeId: query.fruitTypeId } : filters;
+    return filters;
   }
   const pageSize = readCropPageSize(readSingleListParam(params, 'PageSize'));
   const page = readSingleListParam(params, 'PageNumber');
@@ -107,10 +96,5 @@ export function legacyCropCatalogParams(
  * @returns {string} Identity for child list state.
  */
 export function cropCatalogFilterKey(filters: CropCatalogFilters): string {
-  return JSON.stringify([
-    filters.searchTerm,
-    filters.status,
-    filters.fruitTypeId,
-    filters.filterScope,
-  ]);
+  return JSON.stringify([filters.searchTerm, filters.filterScope]);
 }

@@ -1,3 +1,5 @@
+import { LanguageService } from '@core/i18n/language.service';
+import { MessageService } from 'primeng/api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -16,7 +18,7 @@ import {
   TranslateService,
 } from '@ngx-translate/core';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
-import { BehaviorSubject, firstValueFrom } from 'rxjs';
+import { of, BehaviorSubject, firstValueFrom } from 'rxjs';
 import {
   CareTaskOrchardState,
   CareTaskResult,
@@ -66,6 +68,8 @@ function makeDetail(overrides: Partial<CareTaskDetailDto> = {}): CareTaskDetailD
     cropSeasonId: SEASON_ID,
     cropSeasonStageId: STAGE_ID,
     expectedCareId: EXP_ID,
+    dueWindowStart: '2000-01-01',
+    dueWindowEnd: '2100-12-31',
     findingId: null,
     chosenTreatment: null,
     cycleIntervalDays: null,
@@ -101,8 +105,7 @@ function makePending(canSchedule = true): CareTaskDetailDto {
     executionMethod: null,
     targetScope: null,
     targetZoneId: null,
-    expectedDate: '2026-12-01',
-    dueWindowEnd: '2026-12-06',
+    expectedDate: '2001-12-01',
     resources: [],
   });
 }
@@ -145,11 +148,13 @@ describe('CareTaskDetail', () => {
    *
    * @param initialId - Route `:id` string under test.
    * @param initialTask - Care task payload returned by `getById`.
+   * @param activeInvitation - Whether the initial task has an active invitation.
    * @returns {Promise<void>} Resolves once initial data settles.
    */
   async function mountDetail(
     initialId: string = TASK_ID,
     initialTask: CareTaskDetailDto = makeDetail(),
+    activeInvitation = false,
   ): Promise<void> {
     paramMapSubject = new BehaviorSubject<ParamMap>(convertToParamMap({ id: initialId }));
     orchardState = signal<CareTaskOrchardState>('ready');
@@ -271,6 +276,13 @@ describe('CareTaskDetail', () => {
       imports: [CareTaskDetail],
       providers: [
         provideRouter([]),
+        MessageService,
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
@@ -319,6 +331,10 @@ describe('CareTaskDetail', () => {
               ok: true,
               value: { id: TASK_ID, status: 'InProgress', rowVersion: 'rv-2' },
             }),
+            getProgressUpdates: vi.fn().mockResolvedValue({
+              ok: false,
+              error: { kind: 'error' },
+            }),
             uploadPhoto: vi.fn().mockResolvedValue({
               ok: false,
               error: {
@@ -346,18 +362,31 @@ describe('CareTaskDetail', () => {
               ok: true,
               value: { id: TASK_ID, status: 'Verified', rowVersion: 'rv-2' },
             }),
-            getWorkerInvitation: vi.fn().mockResolvedValue({
-              ok: false,
-              error: {
-                kind: 'invitationNotFound',
-                messageKey: 'No active worker invitation exists for this care task.',
-                errorCode: 'WorkerPortal.InvitationNotFound',
-                fieldErrors: {},
-                resourceErrors: {},
-                unmappedErrors: [],
-                uncertain: false,
-              },
-            }),
+            getWorkerInvitation: vi.fn().mockResolvedValue(
+              activeInvitation
+                ? {
+                    ok: true,
+                    value: {
+                      taskId: initialTask.id,
+                      invitationUrl: 'https://portal.hqscare.local/inv',
+                      generation: 1,
+                      invitationActive: true,
+                      rowVersion: initialTask.rowVersion,
+                    },
+                  }
+                : {
+                    ok: false,
+                    error: {
+                      kind: 'invitationNotFound',
+                      messageKey: 'No active worker invitation exists for this care task.',
+                      errorCode: 'WorkerPortal.InvitationNotFound',
+                      fieldErrors: {},
+                      resourceErrors: {},
+                      unmappedErrors: [],
+                      uncertain: false,
+                    },
+                  },
+            ),
             createOrReturnWorkerInvitation: vi.fn().mockResolvedValue({
               ok: true,
               value: {
@@ -506,11 +535,99 @@ describe('CareTaskDetail', () => {
     el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   }
 
+  it('shows the linked name and window before and after a save on the last permitted day', async () => {
+    const metadata = {
+      careActionName: 'Watering',
+      expectedDate: '2099-04-15',
+      dueWindowStart: '2099-04-14',
+      dueWindowEnd: '2099-04-16',
+    };
+    await mountDetail(TASK_ID, { ...makePending(), ...metadata });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', { Watering: 'Unwanted translation' });
+    await firstValueFrom(translate.use('vi'));
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain('Watering');
+    expect(host.textContent).toContain('15/04/2099');
+    expect(host.textContent?.replace(/\s+/g, ' ')).toContain('14/04/2099 – 16/04/2099');
+    expect(scheduleForm().form.get('executionDate')?.value).toEqual(new Date(2099, 3, 15));
+    expect(scheduleSpy).not.toHaveBeenCalled();
+
+    fillSchedule('Zone', new Date(2099, 3, 16));
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: makeDetail({ ...metadata, executionDate: '2099-04-16', rowVersion: 'rv-2' }),
+    });
+    submitSchedule();
+    await fixture.whenStable();
+    expect(scheduleSpy).toHaveBeenCalledExactlyOnceWith(
+      TASK_ID,
+      expect.objectContaining({ executionDate: '2099-04-16' }),
+      [],
+      expect.any(Function),
+    );
+    expect(host.querySelector('app-care-task-schedule-panel')).toBeNull();
+    expect(host.textContent).toContain('Watering');
+    expect(host.textContent).toContain('16/04/2099');
+    expect(host.textContent).toContain('15/04/2099');
+    expect(host.textContent?.replace(/\s+/g, ' ')).toContain('14/04/2099 – 16/04/2099');
+  });
+
+  it('pairs each due label with exactly the available dates', async () => {
+    const task = makePending(false);
+    await mountDetail(TASK_ID, task);
+    const host: HTMLElement = fixture.nativeElement;
+    const start = '2026-12-21';
+    const end = '2026-12-23';
+    for (const { dueWindowStart, dueWindowEnd, expected } of [
+      {
+        dueWindowStart: start,
+        dueWindowEnd: end,
+        expected: [['Due window', '21/12/2026 – 23/12/2026']],
+      },
+      { dueWindowStart: start, dueWindowEnd: null, expected: [['From date', '21/12/2026']] },
+      { dueWindowStart: null, dueWindowEnd: end, expected: [['Due date', '23/12/2026']] },
+      { dueWindowStart: null, dueWindowEnd: null, expected: [] },
+    ]) {
+      fixture.componentInstance.detail.set({ ...task, dueWindowStart, dueWindowEnd });
+      await fixture.whenStable();
+      const dates = Array.from(host.querySelectorAll('dl dt'))
+        .filter((term) => ['Due window', 'From date', 'Due date'].includes(term.textContent.trim()))
+        .map((term) => [
+          term.textContent.trim(),
+          term.nextElementSibling?.textContent.trim().replace(/\s+/g, ' '),
+        ]);
+      expect(dates).toEqual(expected);
+    }
+  });
+
+  it('shows a lone start date and respects the scheduling flag even when overdue', async () => {
+    const task = {
+      ...makePending(false),
+      isOverdue: true,
+      dueWindowStart: '2001-11-29',
+      dueWindowEnd: null,
+      careActionName: '   ',
+    } satisfies CareTaskDetailDto;
+    await mountDetail(TASK_ID, task);
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain('29/11/2001');
+    expect(host.textContent).toContain('Foliar spray');
+    expect(host.querySelector('app-care-task-schedule-panel')).toBeNull();
+    fixture.componentInstance.detail.set({ ...task, canSchedule: true });
+    await fixture.whenStable();
+    expect(host.querySelector('app-care-task-schedule-panel')).not.toBeNull();
+    expect(scheduleForm().form.get('executionDate')?.value).toBeNull();
+  });
+
   it('shows empty scheduling fields only for a permitted owner and keeps the lifecycle hidden', async () => {
     await mountDetail(TASK_ID, makePending());
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).toContain('Expected date');
-    expect(host.textContent).toContain('Due date');
+    expect(host.textContent).toContain('Due window');
+    expect(host.textContent).toContain('31/12/2100');
+    expect(host.querySelector('app-care-task-progress-panel')).toBeNull();
     expect(host.querySelector('app-care-task-execution-panel')).toBeNull();
     expect(host.querySelector('app-care-task-verification-panel')).toBeNull();
     expect(host.querySelector('app-care-task-worker-invitation-panel')).toBeNull();
@@ -591,6 +708,11 @@ describe('CareTaskDetail', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(input.getAttribute('aria-describedby')).toBe(errorId);
 
+    fixture.componentInstance.detail.set({ ...makePending(), expectedDate: '2099-03-01' });
+    await fixture.whenStable();
+    expect(dateControl?.value).toBeNull();
+    expect(input.value).toBe('');
+
     enterScheduleDate(input, validDate);
     await fixture.whenStable();
     expect(dateControl?.valid).toBe(true);
@@ -663,7 +785,9 @@ describe('CareTaskDetail', () => {
 
   it('keeps the draft after stale token and requires the owner to reload and submit again', async () => {
     await mountDetail(TASK_ID, makePending());
-    fillSchedule('Zone', futureDate());
+    const chosen = futureDate();
+    fillSchedule('Zone', chosen);
+    scheduleForm().form.get('executionDate')?.markAsDirty();
     scheduleForm().form.get('notes')?.setValue('Keep this draft');
     scheduleSpy.mockResolvedValueOnce({
       ok: false,
@@ -677,7 +801,10 @@ describe('CareTaskDetail', () => {
       },
     } satisfies CareTaskResult<CreateCareTaskResponseDto>);
     getByIdSpy
-      .mockResolvedValueOnce({ ok: true, value: { ...makePending(), rowVersion: 'rv-fresh' } })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { ...makePending(), expectedDate: '2099-05-10', rowVersion: 'rv-fresh' },
+      })
       .mockResolvedValueOnce({ ok: true, value: makeDetail({ rowVersion: 'rv-2' }) });
 
     submitSchedule();
@@ -704,6 +831,7 @@ describe('CareTaskDetail', () => {
       TASK_ID,
       expect.objectContaining({
         rowVersion: 'rv-fresh',
+        executionDate: formatLocalDate(chosen),
         notes: 'Keep this draft',
       }),
       [],
@@ -814,6 +942,37 @@ describe('CareTaskDetail', () => {
     expect(fixture.componentInstance.viewState()).toBe('notFound');
   });
 
+  it('keeps worker reports and verification independent of a failed progress request', async () => {
+    const task = makeDetail({
+      executionMethod: 'Worker',
+      status: 'Completed',
+      currentCompletion: {
+        completedAt: '2026-12-20T18:00:00Z',
+        completionNotes: 'Watered all rows',
+        photos: [],
+      },
+    });
+    await mountDetail(TASK_ID, task);
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain('Could not load progress updates.');
+    expect(host.textContent).toContain('Awaiting verification');
+    const panel = host.querySelector('app-care-task-verification-panel');
+    expect(panel?.textContent).toContain('Watered all rows');
+    expect(panel?.textContent).toContain('Verify task');
+    expect(panel?.textContent).toContain('Request rework');
+
+    fixture.componentInstance.detail.set({ ...task, status: 'Verified', rowVersion: 'rv-2' });
+    fixture.detectChanges();
+    const verified = host.querySelector('app-care-task-verification-panel');
+    expect(verified?.textContent).toContain('Watered all rows');
+    expect(verified?.textContent).not.toContain('Verify task');
+    expect(verified?.textContent).not.toContain('Request rework');
+
+    fixture.componentInstance.detail.set(makeDetail({ executionMethod: 'Personal' }));
+    fixture.detectChanges();
+    expect(host.querySelector('app-care-task-progress-panel')).toBeNull();
+  });
+
   it('enforces strict status permissions across Scheduled, InProgress, Completed, Verified, and Cancelled', async () => {
     await mountDetail(TASK_ID, makeDetail({ status: 'Scheduled' }));
     const comp = fixture.componentInstance;
@@ -856,6 +1015,8 @@ describe('CareTaskDetail', () => {
     await mountDetail(TASK_ID, makeDetail({ status: 'Scheduled' }));
     const comp = fixture.componentInstance;
 
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
+
     // 1) 409 CareTask.DetailsLockedAfterStart
     rescheduleSpy.mockResolvedValueOnce({
       ok: false,
@@ -882,8 +1043,12 @@ describe('CareTaskDetail', () => {
 
     expect(comp.rescheduleDialogVisible()).toBe(false);
     expect(comp.hasUnsavedChanges()).toBe(false);
-    expect(comp.actionBannerErrorKey()).toBe(
-      'Task details can no longer be edited once execution has started.',
+    expect(comp.actionBannerErrorKey()).toBeNull();
+    expect(add).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Task details can no longer be edited once execution has started.',
+      }),
     );
     expect(getByIdSpy).toHaveBeenCalledTimes(2);
     expect(comp.detail()?.status).toBe('InProgress');
@@ -914,8 +1079,12 @@ describe('CareTaskDetail', () => {
     fixture.detectChanges();
 
     expect(comp.rescheduleDialogVisible()).toBe(false);
-    expect(comp.actionBannerErrorKey()).toBe(
-      'This status change is not allowed for the current care task.',
+    expect(comp.actionBannerErrorKey()).toBeNull();
+    expect(add).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'This status change is not allowed for the current care task.',
+      }),
     );
     expect(getByIdSpy).toHaveBeenCalledTimes(3);
     expect(comp.detail()?.status).toBe('InProgress');
@@ -982,7 +1151,7 @@ describe('CareTaskDetail', () => {
       expect(view.textContent).toContain(message);
       expect(view.textContent).not.toContain('Raw server detail');
       if (traceId) {
-        expect(view.textContent?.split(traceId)).toHaveLength(2);
+        expect(view.outerHTML).not.toContain(traceId);
       } else {
         expect(view.textContent).not.toContain('Trace ID');
       }
@@ -1028,6 +1197,68 @@ describe('CareTaskDetail', () => {
     expect(comp.activeInlineMode()).toBe('none');
     expect(comp.detail()?.notes).toBe('Fresh server note');
     expect(comp.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('replaces an old reschedule date with invalid native input and clears only its error', async () => {
+    await mountDetail(TASK_ID, makeDetail());
+    const comp = fixture.componentInstance;
+    comp.openRescheduleDialog();
+    await fixture.whenStable();
+    comp.rescheduleForm.controls.newExecutionDate.setValue(futureDate());
+    comp.rescheduleServerFieldErrors.set({ newExecutionDate: 'Old date', reason: 'Keep reason' });
+    const input = document.querySelector<HTMLInputElement>('#care-task-reschedule-date');
+    if (!input) throw new Error('Missing reschedule date');
+    input.value = '29/02/2099';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect(input.value).toBe('29/02/2099');
+    expect(input.getAttribute('aria-describedby')).toBe('care-task-reschedule-date-error');
+    expect(comp.rescheduleServerFieldErrors()).toEqual({ reason: 'Keep reason' });
+    await comp.submitReschedule();
+    expect(rescheduleSpy).not.toHaveBeenCalled();
+  });
+
+  it('retains a reschedule draft and rechecks the refreshed occurrence after 409', async () => {
+    await mountDetail(TASK_ID, makeDetail());
+    const comp = fixture.componentInstance;
+    comp.openRescheduleDialog();
+    const date = new Date(2099, 3, 17);
+    comp.rescheduleForm.setValue({ newExecutionDate: date, reason: 'Keep this reason' });
+    comp.rescheduleForm.markAsDirty();
+    rescheduleSpy.mockResolvedValueOnce({
+      ok: false,
+      error: parseCareTaskError(new HttpErrorResponse({ status: 409 })),
+    });
+    await comp.submitReschedule();
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: makeDetail({ dueWindowEnd: '2099-04-16', rowVersion: 'rv-new' }),
+    });
+    await comp.reloadLatestAfterConflict();
+    expect(comp.rescheduleDialogVisible()).toBe(true);
+    expect(comp.rescheduleForm.getRawValue()).toEqual({
+      newExecutionDate: date,
+      reason: 'Keep this reason',
+    });
+    expect(comp.getRescheduleFieldError('newExecutionDate')).toContain('window');
+    await comp.submitReschedule();
+    expect(rescheduleSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks a linked reschedule without both dates and frees an unlinked task', async () => {
+    await mountDetail(TASK_ID, makeDetail({ dueWindowEnd: null }));
+    const comp = fixture.componentInstance;
+    comp.openRescheduleDialog();
+    await fixture.whenStable();
+    const control = comp.rescheduleForm.controls.newExecutionDate;
+    expect(control.disabled).toBe(true);
+    control.setValue(futureDate());
+    await comp.submitReschedule();
+    expect(rescheduleSpy).not.toHaveBeenCalled();
+    comp.detail.set(makeDetail({ expectedCareId: null, dueWindowEnd: null }));
+    await fixture.whenStable();
+    expect(control.valid).toBe(true);
   });
 
   it('submits Edit Details and Cancel workflows cleanly with validation checks', async () => {
@@ -1079,20 +1310,33 @@ describe('CareTaskDetail', () => {
   });
 
   it('embeds worker invitation panel only for Worker executionMethod, delegates hasUnsavedChanges to child panels, and reloads quietly on child mutation', async () => {
-    await mountDetail(TASK_ID, makeDetail({ status: 'Scheduled', executionMethod: 'Worker' }));
+    await mountDetail(
+      TASK_ID,
+      makeDetail({ status: 'Scheduled', executionMethod: 'Worker' }),
+      true,
+    );
     expect(
       fixture.nativeElement.querySelector('app-care-task-worker-invitation-panel'),
     ).toBeTruthy();
 
-    // Dirty reservation form inside child panel propagates to CareTaskDetail.hasUnsavedChanges()
-    const receiptInput = fixture.nativeElement.querySelector('#care-task-rejoin-receipt-id');
+    const root: HTMLElement = fixture.nativeElement;
+    const toggle = root.querySelector<HTMLButtonElement>(
+      'button[aria-controls="care-task-rejoin-reservation"]',
+    );
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    toggle?.click();
+    await fixture.whenStable();
+    const receiptInput = root.querySelector<HTMLInputElement>('#care-task-rejoin-receipt-id');
     expect(receiptInput instanceof HTMLInputElement).toBe(true);
     if (receiptInput instanceof HTMLInputElement) {
       receiptInput.value = 'rcpt-draft';
       receiptInput.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
     }
+    await fixture.whenStable();
+    toggle?.click();
+    await fixture.whenStable();
+    expect(root.querySelector('#care-task-rejoin-receipt-id')).toBeNull();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
 
     // Child panel mutation banner + silent reload updates task status
     getByIdSpy.mockResolvedValueOnce({

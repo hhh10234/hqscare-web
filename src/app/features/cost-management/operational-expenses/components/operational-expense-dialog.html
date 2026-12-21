@@ -1,14 +1,27 @@
 <p-dialog
-  [(visible)]="visible"
+  [visible]="visible()"
+  (visibleChange)="!$event && cancel()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
   styleClass="w-full max-w-lg"
-  [header]="'Record operational expense' | translate"
+  [header]="heading() | translate"
+  [closable]="!prompt() && (!revision() || !service.saving())"
+  [closeOnEscape]="!revision() || !service.saving()"
+  [pt]="{ header: { class: 'pb-0' } }"
   (onShow)="onShow()"
   appendTo="body"
 >
-  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2"
+    [attr.inert]="revision() && (service.saving() || stale()) ? '' : null">
+    @if (revision(); as change) {
+      <div class="flex flex-wrap justify-between gap-2 rounded-lg border border-surface p-3">
+        <span>{{ reviewedDate() }}</span>
+        <strong>{{ amountPattern | translate: { amount: (change.expense.amount | number: '1.0-2' : 'vi') } }}</strong>
+      </div>
+    }
     <!-- Banner for error summary -->
     <div
       #errorSummary
@@ -19,7 +32,7 @@
     >
       @if (formErrors().length > 0) {
         <p-message severity="error" class="w-full">
-          <div class="flex flex-col gap-1">
+          <div class="flex min-w-0 flex-col gap-1">
             @for (err of formErrors(); track $index) {
               <span>{{ err | translate }}</span>
             }
@@ -28,157 +41,174 @@
       }
     </div>
 
-    <!-- Expense Date -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="expenseDate" [required]="true">
-        {{ 'Expense date' | translate }}
-      </app-form-label>
-      <p-datepicker
-        inputId="expenseDate"
-        formControlName="expenseDate"
-        dateFormat="dd/mm/yy"
-        [placeholder]="'Select expense date' | translate"
-        [showClear]="true"
-        [showIcon]="true"
-        [fluid]="true"
-        appendTo="body"
-        [invalid]="hasError('expenseDate')"
-        (onSelect)="clearFieldError('expenseDate')"
-        (onInput)="clearFieldError('expenseDate')"
-      />
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('expenseDate')) {
-          <p-message severity="error" size="small" variant="simple" id="expenseDate-error">
-            {{ getFieldError('expenseDate') | translate }}
-          </p-message>
-        } @else {
-          <small class="text-xs text-muted-color" id="expenseDate-help">
-            {{ 'The day the expense was incurred.' | translate }}
-          </small>
-        }
-      </div>
-    </div>
-
-    <!-- 2 columns: Amount & Category -->
-    <div class="grid grid-cols-2 gap-3">
-      <!-- Amount -->
-      <div class="flex flex-col gap-1">
-        <app-form-label id="amount-label" for="amount" [required]="true">
-          {{ 'Expense amount' | translate }}
+    @if (revision()?.action === 'void') {
+      <p-message severity="warn">{{ 'Voiding this expense removes it from the total.' | translate }}</p-message>
+    } @else {
+    <fieldset class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+      <legend class="sr-only">{{ 'Expense details' | translate }}</legend>
+      <!-- Expense Date -->
+      <div class="flex min-w-0 flex-col gap-1">
+        <app-form-label for="expenseDate" [required]="true">
+          {{ 'Expense date' | translate }}
         </app-form-label>
-        <p-inputnumber
-          inputId="amount"
-          ariaLabelledBy="amount-label"
-          [ariaDescribedBy]="getDescribedBy('amount') ?? undefined"
-          formControlName="amount"
-          mode="decimal"
-          locale="vi"
-          [minFractionDigits]="0"
-          [maxFractionDigits]="2"
-          [min]="0"
-          [max]="amountMax"
-          [useGrouping]="true"
-          suffix=" đ"
+        <p-datepicker
+          inputId="expenseDate"
+          formControlName="expenseDate"
+          dateFormat="dd/mm/yy"
+          [placeholder]="'Select expense date' | translate"
+          [showClear]="true"
+          [showIcon]="true"
           [fluid]="true"
-          [placeholder]="'0'"
-          [invalid]="hasError('amount')"
-          [pt]="{
-            pcInputText: {
-              root: { 'aria-invalid': hasError('amount') ? 'true' : null },
-            },
-          }"
-          (onInput)="clearFieldError('amount')"
+          appendTo="body"
+          [invalid]="hasError('expenseDate')"
+          (onSelect)="clearFieldError('expenseDate')"
+          (onInput)="clearFieldError('expenseDate')"
         />
         <div class="flex items-center justify-between gap-2 mt-1">
-          @if (hasError('amount')) {
-            <p-message severity="error" size="small" variant="simple" id="amount-error">
-              {{ getFieldError('amount') | translate }}
+          @if (hasError('expenseDate')) {
+            <p-message severity="error" size="small" variant="simple" id="expenseDate-error">
+              {{ getFieldError('expenseDate') | translate }}
             </p-message>
           } @else {
-            <small class="text-xs text-muted-color" id="amount-help">
-              {{ 'Greater than 0, at most 2 decimal places.' | translate }}
+            <small class="text-xs text-muted-color" id="expenseDate-help">
+              {{ 'The day the expense was incurred.' | translate }}
             </small>
           }
         </div>
       </div>
 
-      <!-- Category -->
-      <div class="flex flex-col gap-1">
-        <app-form-label id="category-label" for="category" [required]="true">
-          {{ 'Expense category' | translate }}
-        </app-form-label>
-        <p-select
-          inputId="category"
-          formControlName="category"
-          [options]="categoryOptions"
-          optionValue="value"
-          optionLabel="labelKey"
-          [placeholder]="'Select a category' | translate"
-          [showClear]="true"
-          [fluid]="true"
-          appendTo="body"
-          [invalid]="hasError('category')"
-          (onChange)="clearFieldError('category')"
-        >
-          <ng-template #item let-option>
-            {{ option.labelKey | translate }}
-          </ng-template>
-          <ng-template #selectedItem #selecteditem let-option>
-            {{ option.labelKey | translate }}
-          </ng-template>
-        </p-select>
-        <div class="flex items-center justify-between gap-2 mt-1">
+      <!-- 2 columns: Amount & Category -->
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <!-- Amount -->
+        <div class="flex min-w-0 flex-col gap-1">
+          <app-form-label id="amount-label" for="amount" [required]="true">
+            {{ 'Expense amount' | translate }}
+          </app-form-label>
+          <p-inputnumber
+            inputId="amount"
+            ariaLabelledBy="amount-label"
+            [ariaDescribedBy]="getDescribedBy('amount') ?? undefined"
+            formControlName="amount"
+            mode="decimal"
+            locale="vi"
+            [minFractionDigits]="0"
+            [maxFractionDigits]="2"
+            [min]="0"
+            [max]="amountMax"
+            [useGrouping]="true"
+            suffix=" đ"
+            [fluid]="true"
+            [placeholder]="'0'"
+            [invalid]="hasError('amount')"
+            [pt]="{
+              pcInputText: {
+                root: { 'aria-invalid': hasError('amount') ? 'true' : null },
+              },
+            }"
+            (onInput)="clearFieldError('amount')"
+          />
+          <div class="flex items-center justify-between gap-2 mt-1">
+            @if (hasError('amount')) {
+              <p-message severity="error" size="small" variant="simple" id="amount-error">
+                {{ getFieldError('amount') | translate }}
+              </p-message>
+            } @else {
+              <small class="text-xs text-muted-color" id="amount-help">
+                {{ 'Greater than 0, at most 2 decimal places.' | translate }}
+              </small>
+            }
+          </div>
+        </div>
+
+        <!-- Category -->
+        <div class="flex min-w-0 flex-col gap-1">
+          <app-form-label id="category-label" for="category" [required]="true">
+            {{ 'Expense category' | translate }}
+          </app-form-label>
+          <p-select
+            inputId="category"
+            formControlName="category"
+            [options]="categoryOptions"
+            optionValue="value"
+            optionLabel="labelKey"
+            [placeholder]="'Select a category' | translate"
+            [showClear]="true"
+            [fluid]="true"
+            appendTo="body"
+            [invalid]="hasError('category')"
+            (onChange)="clearFieldError('category')"
+          >
+            <ng-template #item let-option>
+              {{ option.labelKey | translate }}
+            </ng-template>
+            <ng-template #selectedItem #selecteditem let-option>
+              {{ option.labelKey | translate }}
+            </ng-template>
+          </p-select>
           @if (hasError('category')) {
             <p-message severity="error" size="small" variant="simple" id="category-error">
               {{ getFieldError('category') | translate }}
             </p-message>
-          } @else {
-            <span></span>
           }
         </div>
       </div>
-    </div>
 
-    <!-- Note -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="note">
-        {{ 'Note' | translate }}
-      </app-form-label>
-      <textarea
-        pTextarea
-        id="note"
-        rows="3"
-        formControlName="note"
-        [placeholder]="'Optional.' | translate"
-        class="w-full"
-        [fluid]="true"
-        [invalid]="hasError('note')"
-        [attr.maxlength]="noteMax"
-        [attr.aria-invalid]="hasError('note') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('note')"
-        (input)="clearFieldError('note')"
-      ></textarea>
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('note')) {
-          <p-message severity="error" size="small" variant="simple" id="note-error">
-            {{ getFieldError('note') | translate }}
-          </p-message>
-        } @else {
-          <span></span>
-        }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ formValue().note.length }}/{{ noteMax }}
-        </span>
+      <!-- Note -->
+      <div class="flex min-w-0 flex-col gap-1">
+        <app-form-label for="note">
+          {{ 'Note' | translate }}
+        </app-form-label>
+        <textarea
+          pTextarea
+          id="note"
+          rows="3"
+          formControlName="note"
+          [placeholder]="'Optional.' | translate"
+          class="w-full"
+          [fluid]="true"
+          [invalid]="hasError('note')"
+          [attr.maxlength]="noteMax"
+          [attr.aria-invalid]="hasError('note') ? 'true' : null"
+          [attr.aria-describedby]="getDescribedBy('note')"
+          (input)="clearFieldError('note')"
+        ></textarea>
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('note')) {
+            <p-message severity="error" size="small" variant="simple" id="note-error">
+              {{ getFieldError('note') | translate }}
+            </p-message>
+          } @else {
+            <span></span>
+          }
+          <span class="text-xs text-muted-color whitespace-nowrap">
+            {{ formValue().note.length }}/{{ noteMax }}
+          </span>
+        </div>
       </div>
-    </div>
-
+    </fieldset>
+    }
+    @if (revision()) {
+      <div class="flex flex-col gap-1">
+        <app-form-label for="expense-reason" [required]="true">{{ 'Reason for this change' | translate }}</app-form-label>
+        <textarea pTextarea id="expense-reason" rows="3" [formControl]="reason"
+          [invalid]="invalidReason()" [attr.aria-invalid]="invalidReason()"
+          [attr.aria-describedby]="invalidReason() ? 'expense-reason-error' : null"
+          (input)="reasonServerError.set(false)"></textarea>
+        @if (invalidReason()) {
+          <p-message id="expense-reason-error" severity="error" variant="simple" size="small">
+            {{ 'Enter a reason between 1 and 500 characters.' | translate }}
+          </p-message>
+        }
+      </div>
+    } @else {
     <!-- Link Section -->
-    <div class="flex flex-col">
-      <app-form-label class="mb-2" id="linkType-label" for="linkType">
+    <fieldset class="m-0 flex min-w-0 flex-col border-0 p-0">
+      <legend class="mb-2 font-semibold" id="linkType-label">
         {{ 'Link (at most one)' | translate }}
-      </app-form-label>
+      </legend>
       <p-selectbutton
         #linkTypePicker
+        class="flex flex-wrap gap-y-1"
         formControlName="linkType"
         [options]="linkTypeOptions"
         optionValue="value"
@@ -199,128 +229,206 @@
       @let state = lookupState();
       <div
         id="expense-target-fields"
-        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+        class="grid grid-cols-1 grid-rows-[1fr] overflow-visible [&[inert]]:overflow-hidden transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
         [attr.inert]="state ? null : ''"
       >
-        <div class="min-h-0 min-w-0 overflow-hidden flex flex-col gap-2 pt-2">
+        <div class="min-h-0 min-w-0 flex flex-col gap-1 pt-2 wrap-anywhere">
           <app-form-label id="target-label" for="targetId" [required]="true">
             {{ targetLabelKey() | translate }}
           </app-form-label>
-          <p-select
-            #targetPicker
-            inputId="targetId"
-            ariaLabelledBy="target-label"
-            [pt]="{
-              label: {
-                'aria-invalid': hasError('target') ? 'true' : null,
-                'aria-describedby': getDescribedBy('target'),
-              },
-            }"
-            formControlName="targetId"
-            [options]="state?.options ?? []"
-            optionValue="id"
-            optionLabel="searchText"
-            [filter]="true"
-            filterBy="searchText"
-            [filterPlaceholder]="'Search' | translate"
-            [loading]="!!state?.loading"
-            [placeholder]="targetPlaceholderKey() | translate"
-            [emptyMessage]="targetEmptyKey() | translate"
-            [emptyFilterMessage]="'No matching items' | translate"
-            [showClear]="true"
-            [fluid]="true"
-            appendTo="body"
-            [invalid]="hasError('target')"
-            (onChange)="clearFieldError('target')"
-          >
-            <ng-template #item let-option>
-              <div class="flex items-center justify-between gap-3 w-full">
-                <div class="flex flex-col min-w-0">
-                  <span class="font-medium">
-                    @if (option.typeKey) {
-                      {{ option.typeKey | translate }} ·
-                    }
-                    {{ option.text }}
-                  </span>
-                  @if (option.subtitle) {
-                    <span class="text-xs text-muted-color truncate">{{ option.subtitle }}</span>
-                  }
-                </div>
-                @if (option.statusKey) {
-                  <p-tag
-                    [severity]="option.statusSeverity"
-                    [value]="option.statusKey | translate"
-                  />
+          <div class="flex min-w-0 items-center gap-1 text-sm">
+            <span id="target-value" role="status" class="min-w-0 flex-1 wrap-anywhere">
+              @if (selectedTarget(); as option) {
+                @if (option.typeKey) {
+                  {{ option.typeKey | translate }} ·
                 }
-              </div>
-            </ng-template>
-            <ng-template #selectedItem #selecteditem let-option>
-              @if (option.typeKey) {
-                {{ option.typeKey | translate }} ·
+                {{ option.text }}
+                @if (option.subtitle) {
+                  · {{ option.subtitle }}
+                }
+              } @else if (state) {
+                {{ targetPlaceholderKey() | translate }}
               }
-              {{ option.text }}
-              @if (option.subtitle) {
-                · {{ option.subtitle }}
-              }
-            </ng-template>
-          </p-select>
-
-          <div class="flex flex-col gap-1 mt-1">
-            @if (hasError('target')) {
-              <p-message severity="error" size="small" variant="simple" id="target-error">
-                {{ getFieldError('target') | translate }}
-              </p-message>
-            }
-            @if (state?.failed) {
-              <div class="flex items-center gap-2">
-                <p-message severity="error" size="small" variant="simple">
-                  {{ "Couldn't load the list. Try again." | translate }}
-                </p-message>
-                <p-button
-                  [text]="true"
-                  size="small"
-                  icon="pi pi-refresh"
-                  [label]="'Try again' | translate"
-                  (onClick)="retryLookup()"
-                />
-              </div>
-            }
-
-            @if (formValue().linkType === 'CareTask') {
-              <small id="target-help" class="text-xs text-muted-color">
-                {{
-                  'Shows tasks with an execution date within 30 days of the expense date; cancelled tasks are excluded.'
-                    | translate
-                }}
-              </small>
-            }
-            @if (truncatedKey(); as key) {
-              <small id="target-truncated-help" class="text-xs text-muted-color">
-                {{ key | translate }}
-              </small>
+            </span>
+            @if (formValue().targetId) {
+              <p-button
+                type="button"
+                icon="pi pi-times"
+                [text]="true"
+                [ariaLabel]="'Clear input' | translate"
+                [disabled]="!!state?.loading || form.controls.targetId.disabled"
+                (onClick)="clearTarget()"
+              />
             }
           </div>
+          @if (state?.loading) {
+            <span role="status">{{ 'Loading...' | translate }}</span>
+          } @else if (state && !state.failed) {
+            @let description = getDescribedBy('target');
+            @let invalid = hasError('target');
+            <p-listbox
+              class="min-w-0 w-full"
+              formControlName="targetId"
+              [options]="state.options"
+              optionValue="id"
+              optionLabel="searchText"
+              [filter]="true"
+              filterBy="searchText"
+              [filterPlaceHolder]="'Search' | translate"
+              [ariaFilterLabel]="'Search' | translate"
+              [ariaLabel]="targetLabelKey() | translate"
+              [emptyMessage]="targetEmptyKey() | translate"
+              [emptyFilterMessage]="'No matching items' | translate"
+              [invalid]="invalid"
+              scrollHeight="min(12rem, 28dvh)"
+              [pt]="{
+                pcFilterContainer: { root: { class: 'min-w-0 w-full' } },
+                pcFilter: {
+                  root: {
+                    id: 'targetId',
+                    class: 'min-w-0 w-full',
+                    'aria-describedby': description,
+                    'aria-invalid': invalid ? 'true' : null,
+                  },
+                },
+                list: {
+                  'aria-describedby': description,
+                  'aria-invalid': invalid ? 'true' : null,
+                  'aria-multiselectable': 'false',
+                  'aria-required': 'true',
+                },
+                option: { class: 'min-w-0 whitespace-normal wrap-anywhere' },
+              }"
+              (onChange)="clearFieldError('target')"
+            >
+              <ng-template #item let-option>
+                <div
+                  class="flex min-w-0 w-full flex-wrap items-center justify-between gap-1 whitespace-normal wrap-anywhere"
+                >
+                  <div class="flex flex-col min-w-0 flex-auto">
+                    <span class="font-medium">
+                      @if (option.typeKey) {
+                        {{ option.typeKey | translate }} ·
+                      }
+                      {{ option.text }}
+                    </span>
+                    @if (option.subtitle) {
+                      <span class="text-xs text-muted-color">{{ option.subtitle }}</span>
+                    }
+                  </div>
+                  @if (option.statusKey) {
+                    <p-tag
+                      class="max-w-full whitespace-normal wrap-anywhere"
+                      [severity]="option.statusSeverity"
+                      [value]="option.statusKey | translate"
+                    />
+                  }
+                </div>
+              </ng-template>
+            </p-listbox>
+          }
+
+          @if (hasError('target')) {
+            <p-message severity="error" size="small" variant="simple" id="target-error">
+              {{ getFieldError('target') | translate }}
+            </p-message>
+          }
+          @if (state?.failed) {
+            <div class="flex flex-wrap items-center gap-2">
+              <p-message severity="error" size="small" variant="simple">
+                {{ "Couldn't load the list. Try again." | translate }}
+              </p-message>
+              <p-button
+                [text]="true"
+                size="small"
+                icon="pi pi-refresh"
+                [label]="'Try again' | translate"
+                (onClick)="retryLookup()"
+              />
+            </div>
+          }
+
+          @if (formValue().linkType === 'CareTask') {
+            <small id="target-help" class="text-xs text-muted-color">
+              {{
+                'Shows tasks with an execution date within 30 days of the expense date; cancelled tasks are excluded.'
+                  | translate
+              }}
+            </small>
+          }
+          @if (truncatedKey(); as key) {
+            <small id="target-truncated-help" class="text-xs text-muted-color">
+              {{ key | translate }}
+            </small>
+          }
         </div>
       </div>
-    </div>
+    </fieldset>
+    }
   </form>
 
   <ng-template #footer>
-    <div class="flex items-center justify-end gap-2 w-full">
+    <div class="flex flex-wrap items-center justify-end gap-2 w-full">
       <p-button
         type="button"
         [label]="'Cancel' | translate"
+        [disabled]="!!revision() && service.saving()"
         severity="secondary"
         [outlined]="true"
         (onClick)="cancel()"
       />
+      @if (stale()) {
+        <p-button [label]="'Reload record' | translate" icon="pi pi-refresh" (onClick)="reload()" />
+      } @else {
       <p-button
+        #submitButton
         type="button"
-        [label]="'Save expense' | translate"
-        icon="pi pi-plus"
+        [label]="(revision() ? heading() : 'Save expense') | translate"
+        [severity]="revision()?.action === 'void' ? 'danger' : 'primary'"
+        [icon]="revision() ? 'pi pi-check' : 'pi pi-plus'"
         [loading]="service.saving()"
         (onClick)="submit()"
       />
+      }
     </div>
   </ng-template>
 </p-dialog>
+@if (prompt(); as change) {
+  <p-dialog
+    [visible]="true"
+    [appModalFocus]="true"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closeOnEscape]="false"
+    [closable]="!service.saving()"
+    (visibleChange)="!$event && cancelConfirmation()"
+    [header]="heading() | translate"
+    [pt]="{ root: { 'aria-describedby': 'expense-confirm-message' } }"
+    styleClass="w-full max-w-md"
+    appendTo="body"
+  >
+    <p id="expense-confirm-message">
+      {{ (change.action === 'void' ? 'Confirm expense void' : 'Confirm expense correction') | translate }}
+    </p>
+    <ng-template #footer>
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Cancel' | translate"
+        [disabled]="service.saving()"
+        (onClick)="cancelConfirmation()"
+      />
+      <p-button
+        type="button"
+        [severity]="change.action === 'void' ? 'danger' : 'primary'"
+        [label]="'Confirm' | translate"
+        [loading]="service.saving()"
+        [disabled]="service.saving()"
+        (onClick)="acceptConfirmation()"
+      />
+    </ng-template>
+  </p-dialog>
+}

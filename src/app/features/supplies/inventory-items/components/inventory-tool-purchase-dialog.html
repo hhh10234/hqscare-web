@@ -1,5 +1,7 @@
 <p-dialog
   [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"

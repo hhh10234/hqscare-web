@@ -51,6 +51,7 @@ export interface FilterSelectField<
   readonly options: readonly (FilterOption<T> | FilterLiteralOption<T>)[];
   readonly showClear?: boolean;
   readonly searchable?: boolean;
+  readonly wrapOptionLabels?: boolean;
   readonly loading?: boolean;
   readonly allLabelKey?: string;
 }

@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   afterNextRender,
@@ -27,6 +28,7 @@ import { CareTaskStatus } from '@api/models/care-task-status';
 import { TaskLaborCostResponse as TaskLaborCostDto } from '@api/models/task-labor-cost-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -83,6 +85,7 @@ function laborCostValidator(control: AbstractControl<number | null>): Validation
     TranslatePipe,
     Button,
     Dialog,
+    ModalFocus,
     InputNumber,
     Message,
     Skeleton,
@@ -99,6 +102,8 @@ export class LaborCostDialog {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -298,12 +303,9 @@ export class LaborCostDialog {
    */
   protected getFieldError(field: LaborCostField): string | null {
     const server = this.serverErrors()[field];
-    if (server && server.length > 0) {
-      return server[0];
-    }
     const control = this.form.controls[field];
     if (!control.invalid || (!control.touched && !this.submitted())) {
-      return null;
+      return server?.[0] ?? null;
     }
     if (control.hasError('required')) {
       switch (field) {
@@ -395,6 +397,13 @@ export class LaborCostDialog {
       correctionReason: rawValue.correctionReason,
     };
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      attempt === this.notificationAttempt;
 
     const result = await this.service.recordLaborCost(taskId, formValue, current);
 
@@ -413,44 +422,64 @@ export class LaborCostDialog {
       return;
     }
 
-    await this.handleError(result.error);
+    await this.handleError(
+      result.error,
+      () => owns() && (result.ownsScope?.() ?? true),
+      result.globallyHandled,
+    );
   }
 
   /**
    * Handles API failure outcomes by updating error banners, locking the form, or dispatching events.
    *
    * @param error - Parsed error returned by the labor cost service.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
    * @returns {Promise<void>}
    */
-  private async handleError(error: ParsedLaborCostError): Promise<void> {
+  private async handleError(
+    error: ParsedLaborCostError,
+    owns: () => boolean,
+    globallyHandled = false,
+  ): Promise<void> {
     switch (error.kind) {
       case 'validation': {
         this.serverErrors.set(error.fieldErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        const hasFieldErrors = Object.keys(error.fieldErrors).length > 0;
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
+        if (hasFieldErrors) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+        }
+        if (key && !globallyHandled) {
+          void this.modalToast.show({ key, traceId: error.traceId, owns });
+        }
         this.bannerSeverity.set('error');
         this.focusErrorSummary();
         break;
       }
       case 'unchanged': {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ['The amount and note have not changed.'],
-        );
-        this.bannerSeverity.set('warn');
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? 'The amount and note have not changed.',
+            traceId: error.traceId,
+            severity: 'warn',
+            owns,
+          });
+        }
         break;
       }
+
       case 'conflict': {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ['The labor cost was just changed. Check the latest figures, then save again.'],
-        );
-        this.bannerSeverity.set('warn');
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          this.modalToast.show({
+            key:
+              error.formErrors[0] ??
+              'The labor cost was just changed. Check the latest figures, then save again.',
+            owns,
+          });
+        }
         await this.loadDetail(false);
         break;
       }
@@ -479,13 +508,13 @@ export class LaborCostDialog {
       case 'network':
       case 'unknown':
       default: {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ["Couldn't save. Your draft is kept. Try again."],
-        );
-        this.bannerSeverity.set('error');
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? "Couldn't save. Your draft is kept. Try again.",
+            traceId: error.traceId,
+            owns,
+          });
+        }
         break;
       }
     }

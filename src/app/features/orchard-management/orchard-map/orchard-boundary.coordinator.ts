@@ -4,7 +4,6 @@ import { MessageService } from 'primeng/api';
 import { PositionCoordinates as PositionCoordinatesDto } from '@api/models/position-coordinates';
 import { RelocateOrchardResponse as RelocateOrchardResponseDto } from '@api/models/relocate-orchard-response';
 import { AuthService } from '@core/auth/auth.service';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import {
   GeometryValidationResult,
@@ -470,7 +469,8 @@ export class OrchardBoundaryCoordinator implements OnDestroy {
   async relocate(
     targetCenter: PositionCoordinatesDto,
   ): Promise<
-    { ok: true; response: RelocateOrchardResponseDto } | { ok: false; error: ParsedOrchardError }
+    | { ok: true; response: RelocateOrchardResponseDto }
+    | { ok: false; error: ParsedOrchardError; globallyHandled?: true }
   > {
     if (
       this._isDestroyed() ||
@@ -540,7 +540,11 @@ export class OrchardBoundaryCoordinator implements OnDestroy {
       this._isValid.set(validatePolygonCoordinates(serverCoords).isValid);
       return { ok: true, response };
     } catch (err: unknown) {
-      return { ok: false, error: parseOrchardError(err) };
+      return {
+        ok: false,
+        error: parseOrchardError(err),
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
+      };
     }
   }
 
@@ -599,17 +603,10 @@ export class OrchardBoundaryCoordinator implements OnDestroy {
       }
 
       if (!(err instanceof HandledHttpError)) {
-        const traceId =
-          err && typeof err === 'object' && 'traceId' in err && typeof err.traceId === 'string'
-            ? err.traceId
-            : undefined;
         const baseMsg =
           this.translate.instant('Cannot reconcile boundary with server state.') ||
           'Cannot reconcile boundary with server state.';
-        const traceSuffix = traceId
-          ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId })
-          : '';
-        const detail = `${baseMsg}${traceSuffix}`;
+        const detail = baseMsg;
 
         this.messageService?.add({
           severity: 'error',

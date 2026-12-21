@@ -151,11 +151,9 @@
             <!-- Task custom column template -->
             <ng-template appTableCell="task" [appTableCellType]="service.items()" let-row="row">
               <div class="flex flex-col gap-1">
-                <p-tag
-                  [severity]="typeSeverity[row.taskType]"
-                  [value]="typeLabels[row.taskType] | translate"
-                  class="self-start"
-                />
+                <p-tag [severity]="typeSeverity[row.taskType]" class="self-start"
+                  ><app-table-text size="tag" value="{{ typeLabels[row.taskType] | translate }}"
+                /></p-tag>
                 <span class="text-xs text-muted-color">
                   <app-table-text
                     value="{{ row.cropSeasonName ?? ('Not in a crop season' | translate) }}"
@@ -196,10 +194,9 @@
 
             <!-- Status custom column template -->
             <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
-              <p-tag
-                [severity]="statusSeverity[row.status]"
-                [value]="statusLabels[row.status] | translate"
-              />
+              <p-tag [severity]="statusSeverity[row.status]"
+                ><app-table-text size="tag" value="{{ statusLabels[row.status] | translate }}"
+              /></p-tag>
             </ng-template>
 
             <!-- Labor cost custom column template -->
@@ -209,7 +206,9 @@
               let-row="row"
             >
               @if (row.totalLaborCost === null) {
-                <p-tag severity="secondary" [value]="'Not recorded' | translate" />
+                <p-tag severity="secondary"
+                  ><app-table-text size="tag" value="{{ 'Not recorded' | translate }}"
+                /></p-tag>
               } @else {
                 <span class="font-bold">
                   {{
@@ -230,8 +229,11 @@
                   variant="outlined"
                   size="small"
                   [icon]="row.totalLaborCost === null ? 'pi pi-plus' : 'pi pi-pencil'"
-                  [label]="(row.totalLaborCost === null ? 'Record cost' : 'Edit') | translate"
                   (onClick)="openCost(row)"
+                  [ariaLabel]="(row.totalLaborCost === null ? 'Record cost' : 'Edit') | translate"
+                  [pTooltip]="(row.totalLaborCost === null ? 'Record cost' : 'Edit') | translate"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
                 />
               </div>
             </ng-template>

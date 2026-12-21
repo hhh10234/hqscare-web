@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -44,7 +46,7 @@ const sampleConsumable = {
   itemName: 'Phân bón NPK 20-20-15',
   stockUnitId: 'unit-kg',
   stockUnitName: 'kg',
-  inputProductId: 'prod-001',
+  inputProductId: null,
   inputProductName: 'Phân bón NPK 20-20-15',
   purchasePackage: 'Bao 50 kg',
   purchasePackageUnitId: null,
@@ -115,6 +117,12 @@ describe('InventoryReceiptDialog', () => {
         provideTranslateService(),
         { provide: InventoryItemService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -297,6 +305,7 @@ describe('InventoryReceiptDialog', () => {
         note: ' x ',
       },
       'v1',
+      undefined,
     );
   });
 
@@ -326,6 +335,7 @@ describe('InventoryReceiptDialog', () => {
       'item-1',
       expect.anything(),
       'v2',
+      undefined,
     );
   });
 
@@ -359,7 +369,7 @@ describe('InventoryReceiptDialog', () => {
     );
   });
 
-  it('shows ReceiptValueOutOfRange in the banner', async () => {
+  it('toasts ReceiptValueOutOfRange once and keeps the receipt draft', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -370,6 +380,7 @@ describe('InventoryReceiptDialog', () => {
       packagePrice: 650000,
     });
 
+    const draft = component['form'].getRawValue();
     const error: ParsedStockMovementError = {
       kind: 'validation',
       status: 400,
@@ -384,10 +395,19 @@ describe('InventoryReceiptDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual([
-      'The received quantity or total value is out of range. Check the package quantity and price.',
-    ]);
-    expect(component['bannerSeverity']()).toBe('error');
+    const summary =
+      viCatalog[
+        'The received quantity or total value is out of range. Check the package quantity and price.'
+      ];
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary,
+      detail: undefined,
+    });
+    expect(document.body.textContent).not.toContain(summary);
+    expect(component.visible()).toBe(true);
+    expect(component['form'].getRawValue()).toEqual(draft);
   });
 
   it('keeps the draft and emits conflictDetected on conflict', async () => {
@@ -421,6 +441,7 @@ describe('InventoryReceiptDialog', () => {
     expect(conflictSpy).toHaveBeenCalledWith(conflictError);
     expect(component['bannerSeverity']()).toBe('warn');
     expect(component['form'].getRawValue()).toEqual({
+      packageUnitId: null,
       receivedAt: expectedDate,
       packageQuantity: 4,
       packagePrice: 650000,
@@ -488,7 +509,7 @@ describe('InventoryReceiptDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner without exposing the trace ID on network errors', async () => {
+  it('shows one translated toast for a network error without diagnostic details', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -511,8 +532,14 @@ describe('InventoryReceiptDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual(["Couldn't record. Your draft is kept. Try again."]);
-    expect(document.body.textContent).not.toContain('trace-12345');
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: TestBed.inject(TranslateService).instant(
+        "Couldn't record. Your draft is kept. Try again.",
+      ),
+    });
+    expect(document.body.innerHTML).not.toContain('trace-12345');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
@@ -538,7 +565,10 @@ describe('InventoryReceiptDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(document.body.textContent).not.toContain('trace-old');
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'error', summary: expect.any(String) }),
+    );
+    expect(JSON.stringify(mockMessageService.add.mock.calls)).not.toContain('trace-old');
 
     fakeService.recordMaterialReceipt.mockResolvedValueOnce({
       ok: false,

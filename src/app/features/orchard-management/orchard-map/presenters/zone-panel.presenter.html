@@ -97,9 +97,6 @@
           }
           @if (observation.error) {
             <span>{{ observation.error | translate }}</span>
-            @if (observation.traceId) {
-              <span class="text-sm text-muted-color">Trace ID: {{ observation.traceId }}</span>
-            }
           }
         }
         <button

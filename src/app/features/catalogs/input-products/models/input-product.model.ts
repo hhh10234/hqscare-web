@@ -1,5 +1,6 @@
 import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
 import { MasterDataStatus } from '@api/models/master-data-status';
+import type { ProductUnitDraft } from '../utils/input-product-unit.util';
 
 export interface InputProductFilter {
   readonly searchTerm: string;
@@ -8,6 +9,7 @@ export interface InputProductFilter {
 }
 
 export interface InputProductFormValue {
+  unitLinks?: readonly ProductUnitDraft[];
   productName: string;
   category: string;
   purchasePackage: string;
@@ -48,4 +50,9 @@ export interface ParsedInputProductError {
 
 export type InputProductResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedInputProductError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedInputProductError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };

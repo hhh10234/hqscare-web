@@ -1,3 +1,6 @@
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { MessageService } from 'primeng/api';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -16,7 +19,6 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RelocateOrchardResponse as RelocateOrchardResponseDto } from '@api/models/relocate-orchard-response';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MapViewportChrome } from '@shared/components/app-map-viewport-chrome/map-viewport-chrome';
@@ -40,10 +42,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { Tooltip } from 'primeng/tooltip';
 import { MapSurface, PolygonCoordinates, Position2D } from '../models/orchard-geo.model';
-import {
-  resolveOrchardSaveErrorKey,
-  resolveValidationErrorText,
-} from '@core/orchard-context/utils/orchard-error.util';
+import { resolveValidationErrorText } from '@core/orchard-context/utils/orchard-error.util';
 import { calculatePolygonExtent } from '../utils/orchard-geo.util';
 import {
   attachPreviewSatelliteLayer,
@@ -84,6 +83,7 @@ function roundCoord(value: number): number {
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     InputNumberModule,
     MessageModule,
     Tooltip,
@@ -98,6 +98,8 @@ export class OrchardRelocateDialog {
   private readonly themeService = inject(ThemeService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private readonly localMessages = inject(MessageService, { optional: true });
 
   readonly visible = model<boolean>(false);
   readonly boundaryCoordinates = input<PolygonCoordinates>([]);
@@ -106,6 +108,7 @@ export class OrchardRelocateDialog {
 
   readonly targetLon = signal<number | null>(null);
   readonly targetLat = signal<number | null>(null);
+  private submitAttempt = 0;
   readonly submitting = signal<boolean>(false);
   readonly errorKey = signal<string | null>(null);
   readonly traceId = signal<string | null>(null);
@@ -330,6 +333,8 @@ export class OrchardRelocateDialog {
       return;
     }
 
+    const attempt = ++this.submitAttempt;
+    const boundary = this.boundaryCoordinates();
     this.submitting.set(true);
     this.errorKey.set(null);
     this.traceId.set(null);
@@ -350,34 +355,49 @@ export class OrchardRelocateDialog {
         this.visible.set(false);
         return;
       }
+      /** @returns Whether this response still belongs to the submitted coordinates. */
+      const owns = (): boolean =>
+        !this.destroyed &&
+        this.visible() &&
+        this.boundaryCoordinates() === boundary &&
+        attempt === this.submitAttempt &&
+        this.targetLon() === lon &&
+        this.targetLat() === lat;
+      if (!owns()) return;
       const parsed = outcome.error;
       const mappedFields: Record<string, string> = {};
+      let unmapped: string | undefined;
       for (const item of parsed.validationErrors ?? []) {
-        const lower = (item.field ?? '').toLowerCase();
         const text = resolveValidationErrorText(item);
-        if (lower.includes('longitude')) {
+        if (item.field === 'targetCenter.longitude') {
           mappedFields['longitude'] = text;
-        } else if (lower.includes('latitude')) {
+        } else if (item.field === 'targetCenter.latitude') {
           mappedFields['latitude'] = text;
+        } else {
+          unmapped ??= text;
         }
       }
       this.fieldErrors.set(mappedFields);
-      const codeKey = resolveOrchardSaveErrorKey(parsed.errorCode);
-      const firstVal =
-        parsed.validationErrors && parsed.validationErrors.length > 0
-          ? resolveValidationErrorText(parsed.validationErrors[0])
-          : null;
-      this.errorKey.set(firstVal ?? codeKey ?? parsed.detail ?? 'Failed to relocate orchard.');
       this.traceId.set(parsed.traceId ?? null);
+      const codeKey = parsed.errorCode
+        ? resolveValidationErrorText({ code: parsed.errorCode })
+        : null;
+      const messages = this.localMessages;
+      if (
+        !outcome.globallyHandled &&
+        (parsed.status === 409 || unmapped || Object.keys(mappedFields).length === 0)
+      ) {
+        this.modalToast.show({
+          key: unmapped ?? codeKey ?? 'Failed to relocate orchard.',
+          messages,
+          owns,
+        });
+      }
       return;
     }
 
     this.visible.set(false);
     this.relocated.emit(outcome.response);
-  }
-
-  formatTraceSuffix(traceId: string): string {
-    return this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId });
   }
 
   private initializeDraft(boundary: PolygonCoordinates): void {

@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -27,6 +28,7 @@ import {
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
@@ -73,6 +75,7 @@ export interface AllocationRow {
     Button,
     Checkbox,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -85,6 +88,8 @@ export interface AllocationRow {
 export class AllocationPanel {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private modalAttempt = 0;
   private sequence = 0;
   readonly context = input.required<ContractContext>();
   /** Emits after an allocation plan has been applied. */
@@ -97,10 +102,8 @@ export class AllocationPanel {
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly notice = signal<string | null>(null);
   protected readonly preview = signal<AllocationPreviewDto | null>(null);
   protected readonly busy = signal(false);
-  protected readonly dialogError = signal<FeatureError | null>(null);
   /** Rows whose new allocation is below what the orchard already delivered (MSG-86), by row key. */
   protected readonly belowDelivered = signal<ReadonlySet<string>>(new Set());
   protected readonly confirmBelowTarget = signal(false);
@@ -348,12 +351,12 @@ export class AllocationPanel {
    * @returns {Promise<void>} Completion of the preview request.
    */
   protected async runPreview(): Promise<void> {
+    this.modalAttempt++;
     const pairs = this.pairs();
     if (!pairs || this.busy()) return;
     this.busy.set(true);
     this.loadFailed.set(false);
     this.error.set(null);
-    this.notice.set(null);
     this.belowDelivered.set(new Set());
     try {
       const preview = await this.service.previewAllocation({
@@ -364,7 +367,6 @@ export class AllocationPanel {
       this.confirmBelowTarget.set(false);
       this.confirmAboveCommitment.set(false);
       this.reason.reset();
-      this.dialogError.set(null);
       this.preview.set(preview);
     } catch (error: unknown) {
       if (this.destroy.destroyed) return;
@@ -384,8 +386,19 @@ export class AllocationPanel {
     if (!preview || this.busy() || this.reason.invalid) return;
     if (this.hasBelowTarget() && !this.confirmBelowTarget()) return;
     if (this.hasAboveCommitment() && !this.confirmAboveCommitment()) return;
+    const scope = this.context().contractId;
+    const targetAtSubmit = this.preview();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.preview() === targetAtSubmit;
     this.busy.set(true);
-    this.dialogError.set(null);
     try {
       const result = await this.service.applyAllocation({
         id: this.context().contractId,
@@ -398,19 +411,27 @@ export class AllocationPanel {
           reason: this.reason.value.trim() || null,
         },
       });
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       this.preview.set(null);
-      this.notice.set(
-        result.changedCount ? 'Allocation applied.' : 'Allocation unchanged; nothing to apply.',
-      );
+      void this.modalToast.show({
+        key: result.changedCount
+          ? 'Allocation applied.'
+          : 'Allocation unchanged; nothing to apply.',
+        severity: 'success',
+        owns: ownsScope,
+      });
       this.changed.emit();
       await this.load();
     } catch (error: unknown) {
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       if (this.markBelowDelivered(error)) {
         this.preview.set(null);
         this.error.set(featureError(error));
-      } else this.dialogError.set(featureError(error));
+      } else {
+        const failure = featureError(error);
+        if (failure)
+          void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
+      }
     } finally {
       if (!this.destroy.destroyed) this.busy.set(false);
     }

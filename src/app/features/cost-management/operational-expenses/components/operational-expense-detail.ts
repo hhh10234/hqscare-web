@@ -1,4 +1,4 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { OperationalExpenseResponse as OperationalExpenseDto } from '@api/models/operational-expense-response';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -25,16 +26,18 @@ import {
 } from '@core/operational-expenses/utils/operational-expense.util';
 
 /**
- * Modal dialog presenting read-only details of an operational expense record (UC-075).
+ * Present expense details and offer versioned actions for the current owner.
  */
 @Component({
   selector: 'app-operational-expense-detail',
-  imports: [DecimalPipe, TranslatePipe, Button, Dialog, Message, Skeleton, Tag],
+  imports: [DatePipe, DecimalPipe, TranslatePipe, Button, Dialog, ModalFocus, Message, Skeleton, Tag],
   templateUrl: './operational-expense-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OperationalExpenseDetail {
-  private readonly service = inject(OperationalExpenseService);
+  protected readonly service = inject(OperationalExpenseService);
+  readonly revise = output<{ expense: OperationalExpenseDto; action: 'correct' | 'void' }>();
+  protected readonly reviewedScope = signal<object | null>(null);
 
   readonly visible = model<boolean>(false);
   readonly expenseId = input<string | null>(null);
@@ -72,6 +75,7 @@ export class OperationalExpenseDetail {
       return;
     }
     const generation = ++this.openGeneration;
+    this.reviewedScope.set(this.service.ownerScope());
     this.expense.set(null);
     this.error.set(null);
     this.loading.set(true);

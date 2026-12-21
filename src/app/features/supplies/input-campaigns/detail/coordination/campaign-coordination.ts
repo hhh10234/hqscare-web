@@ -22,6 +22,7 @@ import { merge, startWith } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -73,6 +74,7 @@ import { CoordinationScopePicker } from '@app/features/supplies/input-campaigns/
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     Message,
     Tag,
     AppTableComponent,

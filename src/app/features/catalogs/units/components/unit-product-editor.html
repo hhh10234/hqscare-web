@@ -1,0 +1,129 @@
+<fieldset class="grid min-w-0 grid-cols-1 gap-3 wrap-anywhere">
+  <legend class="mb-2 font-semibold">{{ 'Materials' | translate }}</legend>
+  @if (!readOnly()) {
+    <app-unit-product-picker
+      [inputId]="inputId()"
+      [disabled]="disabled()"
+      [embedded]="true"
+      [stockNameFor]="stockNameFor()"
+      [selected]="selected()"
+      (selectedChange)="select($event)"
+    />
+  }
+  @for (row of rows(); track row.product.id) {
+    <fieldset class="grid min-w-0 grid-cols-1 gap-2 rounded-lg border border-surface p-3">
+      <legend class="max-w-full px-1 font-semibold">{{ row.product.name }}</legend>
+      @if (row.status === 'Inactive') {
+        <span class="text-muted-color">{{ 'Inactive' | translate }}</span>
+      }
+      @if (row.editable) {
+        <fieldset class="min-w-0">
+          <legend class="mb-1 text-muted-color">{{ 'Unit type' | translate }}</legend>
+          <div class="flex flex-wrap gap-2">
+            @for (role of roles; track role) {
+              <button
+                pButton
+                type="button"
+                class="max-w-full whitespace-normal"
+                [disabled]="disabled()"
+                [class.p-button-outlined]="row.role !== role"
+                [attr.aria-pressed]="row.role === role"
+                (click)="edit(row.product.id, { role: role })"
+              >
+                {{ labels[role] | translate }}
+              </button>
+            }
+          </div>
+        </fieldset>
+      } @else {
+        <dl>
+          <dt class="text-muted-color">{{ 'Unit type' | translate }}</dt>
+          <dd>{{ labels[row.role] | translate }}</dd>
+        </dl>
+      }
+      @if (row.stock) {
+        <dl>
+          <dt class="text-muted-color">{{ 'Conversion factor' | translate }}</dt>
+          <dd>{{ row.factorText }}</dd>
+        </dl>
+      } @else if (row.purchase) {
+        @let invalid = row.editable && showErrors() && row.invalidFactor;
+        @if (row.editable) {
+          <label [for]="row.fieldId">{{ 'Conversion factor' | translate }}</label>
+          <input
+            #factor
+            pInputText
+            class="w-full min-w-0"
+            inputmode="decimal"
+            [id]="row.fieldId"
+            [value]="row.factorText"
+            [disabled]="disabled()"
+            [invalid]="invalid"
+            [attr.aria-invalid]="invalid"
+            [attr.aria-describedby]="
+              row.fieldId + '-hint' + (invalid ? ' ' + row.fieldId + '-error' : '')
+            "
+            (input)="edit(row.product.id, { text: factor.value })"
+          />
+          @if (invalid) {
+            <p-message
+              severity="error"
+              variant="simple"
+              size="small"
+              class="mt-1 inline-block"
+              [id]="row.fieldId + '-error'"
+              >{{
+                'Use a positive factor that saves exactly (up to 14 integer digits and 4 decimal places).'
+                  | translate
+              }}</p-message
+            >
+          }
+        } @else {
+          <dl>
+            <dt class="text-muted-color">{{ 'Conversion factor' | translate }}</dt>
+            <dd>{{ row.factorText }}</dd>
+          </dl>
+        }
+        <p class="text-sm text-muted-color" [id]="row.fieldId + '-hint'">
+          {{ 'Stock units per purchase unit' | translate }}
+          @if (row.product.stockName; as name) {
+            ({{ name }})
+          }
+        </p>
+      }
+      @if (row.purchase && row.editable) {
+        <button
+          pButton
+          type="button"
+          class="justify-self-start whitespace-normal"
+          [disabled]="disabled()"
+          [class.p-button-outlined]="!row.defaultPurchase"
+          [attr.aria-pressed]="row.defaultPurchase"
+          (click)="edit(row.product.id, { toggle: true })"
+        >
+          {{ 'Default purchase unit' | translate }}
+        </button>
+      } @else if (row.defaultPurchase) {
+        <span>{{ 'Default purchase unit' | translate }}</span>
+      }
+      @if (!readOnly()) {
+        <button
+          pButton
+          type="button"
+          class="justify-self-end"
+          severity="danger"
+          [text]="true"
+          [disabled]="disabled()"
+          [attr.aria-label]="'Remove {{name}}' | translate: { name: row.product.name }"
+          (click)="remove(row.product.id)"
+        >
+          <i class="pi pi-times" aria-hidden="true"></i>{{ 'Remove material' | translate }}
+        </button>
+      }
+    </fieldset>
+  } @empty {
+    @if (readOnly()) {
+      <p class="text-muted-color">{{ 'No input products yet' | translate }}</p>
+    }
+  }
+</fieldset>

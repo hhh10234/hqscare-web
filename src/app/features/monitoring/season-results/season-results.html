@@ -90,11 +90,6 @@
     <p-message severity="warn" [closable]="true" (onClose)="service.clearNotice()" class="w-full">
       <div class="flex flex-col gap-1">
         <span>{{ notice.message | translate }}</span>
-        @if (notice.traceId) {
-          <span class="text-xs">
-            {{ traceIdKey | translate: { traceId: notice.traceId } }}
-          </span>
-        }
       </div>
     </p-message>
   }
@@ -163,11 +158,6 @@
         <div class="text-lg font-semibold text-color">
           {{ "Couldn't load the crop season list" | translate }}
         </div>
-        @if (service.seasonsError()?.traceId; as traceId) {
-          <p class="text-xs text-muted-color m-0">
-            {{ traceIdKey | translate: { traceId: traceId } }}
-          </p>
-        }
         <p-button
           [label]="'Try again' | translate"
           icon="pi pi-refresh"
@@ -209,11 +199,6 @@
         <p-message severity="error" class="w-full">
           <div class="flex flex-col gap-2">
             <span>{{ err.message | translate }}</span>
-            @if (err.traceId) {
-              <span class="text-xs">
-                {{ traceIdKey | translate: { traceId: err.traceId } }}
-              </span>
-            }
             <div>
               <p-button
                 [label]="'Try again' | translate"
@@ -376,7 +361,9 @@
                       [value]="row.grade.gradeName"
                     />
                     @if (row.grade.gradeStatus === 'Retired') {
-                      <p-tag severity="secondary" [value]="'Retired' | translate" />
+                      <p-tag severity="secondary"
+                        ><app-table-text size="tag" value="{{ 'Retired' | translate }}"
+                      /></p-tag>
                     }
                   </div>
                 } @else {

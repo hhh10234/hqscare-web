@@ -7,14 +7,6 @@
     [attr.data-form-state]="formTick()"
   >
     <div class="app-dialog-body grid gap-4">
-      @if (error(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate:{traceId:failure.traceId} }}
-          }
-        </p-message>
-      }
       <div class="flex flex-col gap-2">
         <label for="target-owner">{{ 'Orchard owner account' | translate }}</label>
         <p-select
@@ -41,7 +33,7 @@
           }"
         />
         @if (
-          error()?.fields?.['targetOwnerId'] || controlError(form.controls.targetOwnerId);
+          controlError(form.controls.targetOwnerId) || error()?.fields?.['targetOwnerId'];
           as message
         ) {
           <p-message id="target-owner-error" severity="error" variant="simple" size="small">{{
@@ -49,12 +41,7 @@
           }}</p-message>
         }
         @if (ownersError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: {traceId: failure.traceId} }}
-            }
-          </p-message>
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
           <p-button
             type="button"
             severity="secondary"
@@ -103,36 +90,46 @@
           </div>
         }
       </div>
-      @for (field of fields; track field.key) {
-        <div class="flex flex-col gap-2">
-          <label [for]="field.key">{{ field.label | translate }}</label>
-          <input
-            pInputText
-            [id]="field.key"
-            [formControlName]="field.key"
-            [placeholder]="field.label | translate"
-            [readonly]="saving()"
-            [attr.inputmode]="field.key === 'approximateArea' ? 'decimal' : null"
-            [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
-            [attr.aria-invalid]="
-              !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
-            "
-            [attr.aria-describedby]="
-              controlError(form.controls[field.key]) || error()?.fields?.[field.key]
-                ? field.key + '-error'
-                : null
-            "
-          />
-          @if (error()?.fields?.[field.key] || controlError(form.controls[field.key]); as message) {
-            <p-message [id]="field.key + '-error'" severity="error" variant="simple" size="small">{{
-              message | translate
-            }}</p-message>
-          }
-        </div>
-      }
-      <p-message severity="info" size="small">{{
-        'Enter area in m² using a decimal point, with at most four decimal places.' | translate
-      }}</p-message>
+      <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0">
+        <legend class="font-semibold">{{ 'Orchard details' | translate }}</legend>
+        @for (field of fields; track field.key) {
+          <div class="flex flex-col gap-2">
+            <label [for]="field.key">{{ field.label | translate }}</label>
+            <input
+              pInputText
+              [id]="field.key"
+              [formControlName]="field.key"
+              [placeholder]="field.label | translate"
+              [readonly]="saving()"
+              [attr.inputmode]="field.key === 'approximateArea' ? 'decimal' : null"
+              [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
+              [attr.aria-invalid]="
+                !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+              "
+              [attr.aria-describedby]="
+                controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                  ? field.key + '-error'
+                  : null
+              "
+            />
+            @if (
+              controlError(form.controls[field.key]) || error()?.fields?.[field.key];
+              as message
+            ) {
+              <p-message
+                [id]="field.key + '-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+        }
+        <p-message severity="info" size="small">{{
+          'Enter area in m² using a decimal point, with at most four decimal places.' | translate
+        }}</p-message>
+      </fieldset>
     </div>
     <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
       <p-button
@@ -154,6 +151,9 @@
   </form>
   <p-dialog
     [visible]="ownerCreateOpen()"
+    [appModalFocus]="ownerCreateOpen()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"
@@ -187,6 +187,9 @@
 
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

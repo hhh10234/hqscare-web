@@ -373,11 +373,12 @@ describe('VietGAP compliance report', () => {
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
     const buttons = root.querySelectorAll<HTMLButtonElement>(
-      'app-table button[aria-haspopup="dialog"]',
+      'app-table button[aria-haspopup="dialog"][aria-label="View crop season PHI evidence"]',
     );
     expect(buttons).toHaveLength(1);
     const trigger = buttons[0];
-    expect(trigger.textContent?.trim()).toBe('View crop season PHI evidence');
+    expect(trigger.textContent?.trim()).toBe('');
+    expect(trigger.querySelector('.pi-file')).not.toBeNull();
     expect(trigger.tabIndex).toBe(0);
     expect(listEvidence).not.toHaveBeenCalled();
     expect(root.textContent).toContain('No mandatory care due in this period');
@@ -387,10 +388,9 @@ describe('VietGAP compliance report', () => {
     await fixture.whenStable();
     expect(listEvidence).toHaveBeenCalledExactlyOnceWith(appliedId, 1, expect.any(Function));
     await vi.waitFor(() => {
-      expect(root.querySelector('[role="dialog"]')).not.toBeNull();
-      expect(root.ownerDocument.activeElement).toBe(
-        root.querySelector('app-phi-evidence')?.parentElement,
-      );
+      const dialog = root.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(root.ownerDocument.activeElement).toBe(dialog);
     });
     expect(root.querySelector('app-phi-evidence')?.textContent).toContain(
       'This crop season has no PHI evidence',
@@ -445,6 +445,9 @@ describe('VietGAP compliance report', () => {
       await fixture.whenStable();
       expect(listEvidence).toHaveBeenNthCalledWith(index + 1, seasonId, 1, expect.any(Function));
       const close = await vi.waitFor(() => {
+        const dialog = root.querySelector('[role="dialog"]');
+        expect(dialog).not.toBeNull();
+        expect(root.ownerDocument.activeElement).toBe(dialog);
         const button = root.querySelector<HTMLButtonElement>(
           '[role="dialog"] .p-dialog-close-button',
         );
@@ -581,7 +584,19 @@ describe('VietGAP compliance report', () => {
           acknowledgedAt: '2026-11-17T12:00:00Z',
         },
       ],
-      deviations: [{ adjustmentId: 'deviation', careType: 'Pruning' }],
+      deviations: [
+        {
+          adjustmentId: 'deviation',
+          careType: 'Pruning',
+          baselineRuleSnapshot: JSON.stringify({
+            careActionId: ownerId,
+            expectedDate: '2026-11-25',
+            recurrence: 'OneTime',
+          }),
+          originalRule: 'Previous adjustment',
+          adjustedRule: 'Move to next week',
+        },
+      ],
       phiWarnings: [{ harvestRecordId: 'harvest', harvestDate: '2026-11-18' }],
     };
     overview.mockResolvedValueOnce(reportWithDetails);
@@ -606,6 +621,8 @@ describe('VietGAP compliance report', () => {
       Watering: 'Tưới nước',
       Fertilizing: 'Bón phân',
       Pruning: 'Tỉa cành',
+      'One-time': 'Một lần',
+      'Expected on {{date}}': 'Dự kiến {{date}}',
       'Name unavailable': 'Chưa có tên hiển thị',
       Save: 'Lưu',
     });
@@ -631,6 +648,11 @@ describe('VietGAP compliance report', () => {
       expect(root.textContent).toContain(expected);
     }
     expect(root.textContent).not.toMatch(/\bLưu\b|Watering|Fertilizing|Pruning|2026-11-/);
+    expect(root.querySelector('app-protocol-rule')?.textContent).toContain(
+      'Một lần · Dự kiến 25/11/2026',
+    );
+    expect(root.textContent).not.toMatch(/careActionId|Previous adjustment/);
+    expect(root.textContent).toContain('Move to next week');
     expect(root.textContent).not.toContain(ownerId);
 
     params.next(convertToParamMap({ orchardId: ORCHARD_ID }));
@@ -639,6 +661,10 @@ describe('VietGAP compliance report', () => {
     expect(root.textContent).toContain('19/11/2026');
     expect(root.textContent).toContain('20/11/2026');
     expect(root.textContent).toContain('21/11/2026 01:30');
+    expect(root.querySelector('app-protocol-rule')?.textContent).toContain(
+      'Một lần · Dự kiến 25/11/2026',
+    );
+    expect(root.textContent).not.toMatch(/careActionId|Previous adjustment/);
     expect(root.textContent).not.toContain(ownerId);
   });
 

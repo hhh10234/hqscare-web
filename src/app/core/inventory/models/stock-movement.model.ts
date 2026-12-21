@@ -87,7 +87,12 @@ export interface ParsedStockMovementError {
 
 export type StockMovementResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedStockMovementError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedStockMovementError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };
 
 export interface ReceiptEstimate {
   readonly stockQuantity: number;

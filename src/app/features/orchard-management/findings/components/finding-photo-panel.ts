@@ -102,7 +102,6 @@ export class FindingPhotoPanel {
   readonly reloadRequested = output<void>();
 
   protected readonly limits = INSPECTION_FINDING_LIMITS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly photoCountKey = '{{count}}/10 photos';
 
   private destroyed = false;

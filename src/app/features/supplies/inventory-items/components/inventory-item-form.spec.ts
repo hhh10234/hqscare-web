@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
 import { InventoryItemResponse as InventoryItemDto } from '@api/models/inventory-item-response';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
+import { LanguageService } from '@core/i18n/language.service';
 import {
   InventoryItemFormValue,
   ParsedInventoryItemError,
@@ -111,7 +112,8 @@ const sampleUnit2 = {
 describe('InventoryItemForm', () => {
   let fixture: ComponentFixture<InventoryItemForm>;
   let component: InventoryItemForm;
-  let translate: TranslateService;
+  let previousDocumentLang: string | null;
+  let previousStoredLang: string | null;
 
   let mockSaving: WritableSignal<boolean>;
   let mockOrchardName: WritableSignal<string>;
@@ -164,6 +166,8 @@ describe('InventoryItemForm', () => {
   }
 
   beforeEach(async () => {
+    previousDocumentLang = document.documentElement.getAttribute('lang');
+    previousStoredLang = localStorage.getItem('app.lang');
     mockSaving = signal<boolean>(false);
     mockOrchardName = signal<string>('Vườn Cam Sành 1');
     fakeService = {
@@ -207,9 +211,8 @@ describe('InventoryItemForm', () => {
       ],
     }).compileComponents();
 
-    translate = TestBed.inject(TranslateService);
-    translate.setTranslation('vi', viCatalog, true);
-    translate.use('vi');
+    TestBed.inject(TranslateService).setTranslation('vi', viCatalog, true);
+    TestBed.inject(LanguageService).init();
 
     fixture = TestBed.createComponent(InventoryItemForm);
     component = fixture.componentInstance;
@@ -217,6 +220,16 @@ describe('InventoryItemForm', () => {
   });
 
   afterEach(() => {
+    if (previousDocumentLang === null) {
+      document.documentElement.removeAttribute('lang');
+    } else {
+      document.documentElement.setAttribute('lang', previousDocumentLang);
+    }
+    if (previousStoredLang === null) {
+      localStorage.removeItem('app.lang');
+    } else {
+      localStorage.setItem('app.lang', previousStoredLang);
+    }
     if (fixture.nativeElement.parentNode) {
       fixture.nativeElement.parentNode.removeChild(fixture.nativeElement);
     }
@@ -240,19 +253,26 @@ describe('InventoryItemForm', () => {
     expect(saveButton().querySelector('.pi-save')).toBeInstanceOf(HTMLElement);
   });
 
-  it('opens an accessible modal, focuses the item name and cancels without saving a draft', async () => {
+  it('focuses only the accessible dialog shell on open and reopen and cancels without saving a draft', async () => {
     const closed = vi.fn();
     component.closed.subscribe(closed);
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    const entered = vi.fn();
+    root.addEventListener('focusin', entered);
     component.visible.set(true);
     await fixture.whenStable();
 
-    const root: HTMLElement = fixture.nativeElement;
     const dialog = root.querySelector('[role="dialog"][aria-modal="true"]');
     const titleId = dialog?.getAttribute('aria-labelledby');
     expect(titleId).toBeTruthy();
     expect(document.getElementById(titleId ?? '')?.textContent?.trim()).toBe(viCatalog['Add item']);
     const name = dialog?.querySelector<HTMLInputElement>('#itemName');
-    expect(document.activeElement).toBe(name);
+    expect(name).toBeInstanceOf(HTMLInputElement);
+    expect(document.activeElement).toBe(dialog);
+    expect(dialog?.getAttribute('tabindex')).toBe('-1');
+    expect(entered.mock.calls.map(([event]) => event.target)).toEqual([dialog]);
+    expect(component['form'].controls.itemName.untouched).toBe(true);
     component['form'].controls.itemName.setValue('Draft');
 
     const cancel = [...(dialog?.querySelectorAll('button') ?? [])].find(
@@ -267,14 +287,17 @@ describe('InventoryItemForm', () => {
 
     component.visible.set(true);
     await fixture.whenStable();
+    const reopened = root.querySelector('[role="dialog"][aria-modal="true"]');
+    expect(document.activeElement).toBe(reopened);
+    expect(entered.mock.calls.map(([event]) => event.target)).toEqual([dialog, reopened]);
     expect(component['form'].controls.itemName.value).toBe('');
   });
 
-  it('loads lookups on show and lists products with manufacturer and units as code — name', async () => {
+  it('loads lookups on show and lists products with manufacturer and units by name', async () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    expect(fakeLookup.ensureLoaded).toHaveBeenCalledTimes(1);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
 
     const productOptions = component['productOptions']();
     expect(productOptions).toEqual([
@@ -284,8 +307,8 @@ describe('InventoryItemForm', () => {
 
     const unitOptions = component['unitOptions']();
     expect(unitOptions).toEqual([
-      { id: 'unit-001', code: 'BAO', name: 'Bao', label: 'Bao' },
-      { id: 'unit-002', code: 'CAI', name: 'Cái', label: 'Cái' },
+      { id: 'unit-001', label: 'Bao' },
+      { id: 'unit-002', label: 'Cái' },
     ]);
   });
 
@@ -491,7 +514,7 @@ describe('InventoryItemForm', () => {
     ).toContain('Bao 25kg');
   });
 
-  it('keeps a locked legacy factor and requires a distinct package unit before saving', async () => {
+  it('keeps the existing units when editing a locked legacy item', async () => {
     const legacy = {
       ...sampleConsumable,
       purchasePackage: 'Bao 50kg',
@@ -511,9 +534,7 @@ describe('InventoryItemForm', () => {
       fixture.debugElement.query(By.css('#purchasePackageUnitId-help')).nativeElement.textContent,
     ).toContain('Bao 50kg');
 
-    triggerSubmit();
-    expect(fakeService.update).not.toHaveBeenCalled();
-    expect(component['getFieldError']('purchasePackageUnitId')).toBe('Choose a unit');
+    expect(component['getFieldError']('purchasePackageUnitId')).toBeNull();
 
     component['form'].controls.purchasePackageUnitId.setValue('unit-001');
     triggerSubmit();
@@ -521,7 +542,7 @@ describe('InventoryItemForm', () => {
     expect(component['getFieldError']('purchasePackageUnitId')).toBe('Invalid value.');
 
     fakeService.update.mockResolvedValue({ ok: true, value: undefined });
-    component['form'].controls.purchasePackageUnitId.setValue('unit-002');
+    component['form'].controls.purchasePackageUnitId.setValue(null);
     triggerSubmit();
     await fixture.whenStable();
 
@@ -532,7 +553,7 @@ describe('InventoryItemForm', () => {
         itemName: legacy.itemName,
         stockUnitId: legacy.stockUnitId,
         inputProductId: legacy.inputProductId,
-        purchasePackageUnitId: 'unit-002',
+        purchasePackageUnitId: null,
         conversionFactor: 50,
       },
       legacy.itemType,
@@ -554,7 +575,7 @@ describe('InventoryItemForm', () => {
     ]);
   });
 
-  it('blocks submit with required errors, marks fields invalid and focuses the error summary after render', async () => {
+  it('blocks submit with required errors, shows the summary and focuses the first invalid field', async () => {
     document.body.appendChild(fixture.nativeElement);
     component.visible.set(true);
     await fixture.whenStable();
@@ -565,10 +586,7 @@ describe('InventoryItemForm', () => {
     if (!(errorSummaryEl instanceof HTMLElement)) {
       throw new Error('error summary element not rendered');
     }
-    let hiddenAtFocus: boolean | undefined;
-    const focusSpy = vi.spyOn(errorSummaryEl, 'focus').mockImplementation(() => {
-      hiddenAtFocus = errorSummaryEl.classList.contains('hidden');
-    });
+    const focusSpy = vi.spyOn(errorSummaryEl, 'focus');
 
     triggerSubmit();
     await fixture.whenStable();
@@ -598,8 +616,112 @@ describe('InventoryItemForm', () => {
     expect(unitError).toBeTruthy();
     expect(unitError.nativeElement.textContent).toContain(viCatalog['Stock unit is required.']);
 
-    expect(focusSpy).toHaveBeenCalledTimes(1);
-    expect(hiddenAtFocus).toBe(false);
+    expect(document.activeElement).toBe(nameInput);
+    expect(errorSummaryEl.classList.contains('hidden')).toBe(false);
+    expect(focusSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['itemType', '#itemTypeConsumable'],
+    ['inputProductId', '#inputProductId[role="combobox"]'],
+  ] as const)(
+    'focuses the invalid %s ahead of the invalid item name in create mode',
+    async (field, selector) => {
+      const root: HTMLElement = fixture.nativeElement;
+      document.body.appendChild(root);
+      component.visible.set(true);
+      await fixture.whenStable();
+
+      component['form'].controls[field].setErrors({ required: true });
+      triggerSubmit();
+      await fixture.whenStable();
+
+      expect(fakeService.create).not.toHaveBeenCalled();
+      expect(component['form'].controls.itemName.invalid).toBe(true);
+      expect(document.activeElement).toBe(root.querySelector(selector));
+    },
+  );
+
+  it('focuses the package select for the cross-field conversion error in edit mode', async () => {
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('item', sampleConsumable);
+    component.visible.set(true);
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(root.querySelector('[role="dialog"]'));
+
+    const { conversionFactor, purchasePackageUnitId } = component['form'].controls;
+    conversionFactor.setValue(2);
+    purchasePackageUnitId.setValue(null);
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.update).not.toHaveBeenCalled();
+    expect(component['hasError']('purchasePackageUnitId')).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('#purchasePackage[role="combobox"]'));
+  });
+
+  it('skips an unavailable invalid field when a later invalid select can receive focus', async () => {
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    component.visible.set(true);
+    await fixture.whenStable();
+    const name = root.querySelector<HTMLInputElement>('#itemName');
+    if (!name) throw new Error('Expected the item name input');
+    name.setAttribute('inert', '');
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(component['hasError']('itemName')).toBe(true);
+    expect(component['hasError']('stockUnitId')).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('#stockUnitId[role="combobox"]'));
+  });
+
+  it.each(['unavailable control', 'form-level error'])(
+    'focuses the visible summary for a %s',
+    async (reason) => {
+      const root: HTMLElement = fixture.nativeElement;
+      document.body.appendChild(root);
+      component.visible.set(true);
+      await fixture.whenStable();
+      const name = root.querySelector<HTMLInputElement>('#itemName');
+      if (!name) throw new Error('Expected the item name input');
+
+      const form = component['form'];
+      form.controls.stockUnitId.setValue(sampleUnit1.id);
+      if (reason === 'unavailable control') {
+        name.hidden = true;
+      } else {
+        form.controls.itemName.setValue('Valid name');
+        form.setErrors({ invalidForm: true });
+      }
+
+      triggerSubmit();
+      await fixture.whenStable();
+      const summary = root.querySelector('#errorSummary');
+
+      expect(fakeService.create).not.toHaveBeenCalled();
+      expect(summary?.classList.contains('hidden')).toBe(false);
+      expect(document.activeElement).toBe(summary);
+    },
+  );
+
+  it('preserves a focus change before client validation finishes rendering', async () => {
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    component.visible.set(true);
+    await fixture.whenStable();
+    const radio = root.querySelector<HTMLInputElement>('#itemTypeTool');
+    if (!radio) throw new Error('Expected the tool radio');
+
+    triggerSubmit();
+    radio.focus();
+    await fixture.whenStable();
+
+    expect(component['form'].controls.itemName.invalid).toBe(true);
+    expect(document.activeElement).toBe(radio);
   });
 
   it('renders the translated conversion hint', async () => {
@@ -625,7 +747,7 @@ describe('InventoryItemForm', () => {
     await fixture.whenStable();
 
     const hintEl = fixture.debugElement.query(By.css('#conversionFactor-help'));
-    expect(hintEl.nativeElement.textContent.trim()).toBe('1 quy cách mua = 50 kg');
+    expect(hintEl.nativeElement.textContent.trim()).toBe('1 quy cách mua = 50 Kilôgam');
   });
 
   it('links select and number inputs to their labels and errors', async () => {
@@ -860,7 +982,7 @@ describe('InventoryItemForm', () => {
     expect(productCombobox.nativeElement.getAttribute('aria-describedby')).toBe(
       'inputProductId-error',
     );
-    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
     expect(component['form'].getRawValue()).toEqual(draft);
 
     component.visible.set(false);
@@ -960,7 +1082,7 @@ describe('InventoryItemForm', () => {
       expect(document.activeElement).toBe(summary);
       expect(fixture.debugElement.query(By.css('#stockUnitId-error'))).toBeNull();
       expect(fixture.debugElement.query(By.css('#purchasePackageUnitId-error'))).toBeNull();
-      expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+      expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
       expect(component['form'].getRawValue()).toEqual(draft);
       expect(component.visible()).toBe(true);
     },
@@ -1040,7 +1162,7 @@ describe('InventoryItemForm', () => {
       expect(summary.textContent).not.toContain(message);
       expect(component['form'].controls.itemName.value).toBe(draftWithTwoUnits.itemName);
       expect(fakeService.create).toHaveBeenCalledExactlyOnceWith(draftWithTwoUnits);
-      expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+      expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
       if (action === 'tool') {
         expect(
           fixture.debugElement
@@ -1105,12 +1227,52 @@ describe('InventoryItemForm', () => {
       expect(focus).not.toHaveBeenCalled();
       expect(fixture.debugElement.query(By.css('#stockUnitId-error'))).toBeNull();
       expect(fixture.debugElement.query(By.css('#purchasePackageUnitId-error'))).toBeNull();
-      expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+      expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
       expect(form.getRawValue()).toEqual(draftWithTwoUnits);
     },
   );
 
-  it('keeps independent form and field errors after a package selection changes during save', async () => {
+  it('restores submit focus after a delayed form-level 400 with no field summary', async () => {
+    component.visible.set(true);
+    await fixture.whenStable();
+    component['form'].setValue(draftWithTwoUnits);
+    await fixture.whenStable();
+
+    const request = deferSaveError();
+    const pending = request.promise.finally(() => mockSaving.set(false));
+    fakeService.create.mockImplementation(() => {
+      mockSaving.set(true);
+      return pending;
+    });
+    const button = saveButton();
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.create).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(true);
+    // jsdom requires the element to be enabled to simulate the browser blur.
+    button.disabled = false;
+    button.blur();
+    button.disabled = true;
+    expect(document.activeElement).toBe(document.body);
+
+    request.resolve({
+      kind: 'validation',
+      status: 400,
+      fieldErrors: {},
+      formErrors: ['Submitted data is invalid.'],
+      reloadLookups: false,
+    });
+    await pending;
+    await fixture.whenStable();
+    expect(button.disabled).toBe(false);
+    expect(component['formErrors']()).toEqual([]);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('toasts the independent form error and keeps only current field errors after a package change', async () => {
     component.visible.set(true);
     await fixture.whenStable();
     component['form'].setValue(draftWithTwoUnits);
@@ -1125,9 +1287,11 @@ describe('InventoryItemForm', () => {
 
     const formMessage = 'The item version is missing or invalid. Reload and try again.';
     const nameMessage = 'This name is already in use.';
+    const traceId = 'trace-item-validation';
     resolve({
       kind: 'validation',
       status: 400,
+      traceId,
       fieldErrors: {
         itemName: [nameMessage],
         purchasePackageUnitId: ['Invalid value.'],
@@ -1140,7 +1304,13 @@ describe('InventoryItemForm', () => {
 
     const summary = fixture.debugElement.query(By.css('#errorSummary')).nativeElement;
     expect(summary.classList.contains('hidden')).toBe(false);
-    expect(summary.textContent).toContain(viCatalog[formMessage]);
+    expect(summary.textContent.trim()).toBe(viCatalog['Please check the highlighted fields.']);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: viCatalog[formMessage],
+    });
+    expect(document.body.textContent).not.toContain(viCatalog[formMessage]);
+    expect(document.body.textContent).not.toContain(traceId);
     expect(
       fixture.debugElement.query(By.css('#itemName-error')).nativeElement.textContent,
     ).toContain(viCatalog[nameMessage]);
@@ -1148,7 +1318,8 @@ describe('InventoryItemForm', () => {
     expect(component['form'].controls.itemName.value).toBe(draftWithTwoUnits.itemName);
     expect(component['form'].controls.stockUnitId.value).toBe(draftWithTwoUnits.stockUnitId);
     expect(component['form'].controls.purchasePackageUnitId.value).toBeNull();
-    expect(fakeLookup.reload).not.toHaveBeenCalled();
+    expect(component.visible()).toBe(true);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an error for the unchanged stock unit when switching to tools', async () => {
@@ -1177,7 +1348,7 @@ describe('InventoryItemForm', () => {
     ).toContain(viCatalog[message]);
     expect(component['form'].controls.stockUnitId.value).toBe(draft.stockUnitId);
     expect(fakeService.create).toHaveBeenCalledExactlyOnceWith(draft);
-    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
   });
 
   it('emits conflictDetected and keeps the draft on ConcurrencyConflict', async () => {
@@ -1299,7 +1470,7 @@ describe('InventoryItemForm', () => {
     expect(mockMessageService.add).not.toHaveBeenCalled();
   });
 
-  it('does not toast on server errors', async () => {
+  it('keeps server field errors inline without a toast', async () => {
     component.visible.set(true);
     await fixture.whenStable();
 
@@ -1324,6 +1495,7 @@ describe('InventoryItemForm', () => {
     triggerSubmit();
     await fixture.whenStable();
 
+    expect(component['serverErrors']().itemName).toEqual(['Item name is invalid.']);
     expect(mockMessageService.add).not.toHaveBeenCalled();
   });
 });

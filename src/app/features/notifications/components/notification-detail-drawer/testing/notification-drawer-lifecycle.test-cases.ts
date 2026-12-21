@@ -1,5 +1,23 @@
+import { TestBed } from '@angular/core/testing';
+import { PrimeNG } from 'primeng/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { DrawerTestContext, ObserveCallRecord } from './notification-drawer.test-support';
+
+/**
+ * Sends a cancelable Escape through the drawer's native event path.
+ * @param target - Element from which the key event originates.
+ * @returns {KeyboardEvent} The dispatched event for cancellation assertions.
+ */
+function dispatchEscape(target: HTMLElement): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    code: 'Escape',
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
 
 /**
  * Registers drawer overlay lifecycle, teardown completion, and modal cleanup test cases.
@@ -458,179 +476,142 @@ export function registerDrawerLifecycleTests(getContext: () => DrawerTestContext
       expect(drawer.cachedMaskRef).toBeNull();
     });
 
-    it('TC-Focus-01: moves initial focus to close button when drawer opens with valid 1:1 ownership, falls back with tabindex, and blocks focus on invalid ownership', () => {
+    it('TC-Focus-01: focuses the shell for valid ownership and preserves opener focus for ambiguous ownership', async () => {
       const { fixture, host, getDrawerInstance } = getContext();
-      host.selectedId.set('notif-focus-01');
-      fixture.detectChanges();
-
       const drawer = getDrawerInstance();
-      const container = document.body.querySelector(
-        `.app-notif-detail-drawer-container-${drawer.instanceId}`,
-      );
-      let mask: HTMLElement | null = null;
-      for (const child of Array.from(document.body.children)) {
-        if (
-          child instanceof HTMLElement &&
-          child.style.getPropertyValue('--app-notif-detail-mask-id').trim() === drawer.instanceId
-        ) {
-          mask = child;
-          break;
-        }
+      const containerClass = 'app-notif-detail-drawer-container-' + drawer.instanceId;
+      const opener = document.createElement('button');
+      const duplicate = document.createElement('div');
+      duplicate.className = containerClass;
+      document.body.append(opener);
+
+      try {
+        opener.focus();
+        host.selectedId.set('notif-focus-01');
+        await fixture.whenStable();
+
+        const shell = document.body.querySelector<HTMLElement>('.' + containerClass);
+        if (!shell) throw new Error('Expected the drawer shell');
+        expect(drawer.hasValidOwnedRefs).toBe(true);
+        expect(drawer.cachedContainerRef).toBe(shell);
+        expect(drawer.cachedMaskRef?.isConnected).toBe(true);
+        expect(drawer.boundContainerRef).toBe(shell);
+        expect(drawer.isContainerKeydownListenerActive).toBe(true);
+        expect(shell.getAttribute('tabindex')).toBe('-1');
+        expect(document.activeElement).toBe(shell);
+
+        host.selectedId.set(null);
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(drawer.currentOverlayState).toBe('closed'));
+
+        document.body.append(duplicate);
+        opener.focus();
+        host.selectedId.set('notif-focus-01-ambiguous');
+        await fixture.whenStable();
+
+        expect(document.body.querySelectorAll('.' + containerClass)).toHaveLength(2);
+        expect(drawer.isEffectiveVisible).toBe(true);
+        expect(drawer.hasValidOwnedRefs).toBe(false);
+        expect(drawer.boundContainerRef).toBeNull();
+        expect(drawer.isContainerKeydownListenerActive).toBe(false);
+        expect(document.activeElement).toBe(opener);
+      } finally {
+        duplicate.remove();
+        opener.remove();
       }
-      expect(container).toBeInstanceOf(HTMLElement);
-      expect(mask).toBeInstanceOf(HTMLElement);
-      if (!(container instanceof HTMLElement) || !(mask instanceof HTMLElement)) {
-        throw new Error('Expected container and mask');
-      }
-
-      // Query the actual PrimeNG close button rendered inside container
-      const closeBtn = container.querySelector<HTMLElement>(
-        '[data-pc-section="pcclosebutton"] button:not([disabled]), button.p-drawer-close-button:not([disabled]), [data-pc-section="header"] button:not([disabled])',
-      );
-      expect(closeBtn).toBeInstanceOf(HTMLElement);
-      if (!(closeBtn instanceof HTMLElement)) {
-        throw new Error('Expected close button in PrimeNG drawer header');
-      }
-
-      // Part A: Valid 1:1 ownership moves focus to close button
-      drawer.onDrawerShow();
-      expect(drawer.hasValidOwnedRefs).toBe(true);
-      expect(document.activeElement).toBe(closeBtn);
-      expect(drawer.isContainerKeydownListenerActive).toBe(true);
-      expect(drawer.boundContainerRef).toBe(container);
-
-      // Part B: Container fallback when close button is absent or disabled
-      const buttons = Array.from(container.querySelectorAll('button'));
-      buttons.forEach((b) => b.remove());
-
-      drawer.onDrawerShow();
-      expect(container.getAttribute('tabindex')).toBe('-1');
-      expect(document.activeElement).toBe(container);
-
-      // Part C: Invalid/ambiguous ownership barrier blocks focus change
-      const outsideButton = document.createElement('button');
-      document.body.appendChild(outsideButton);
-      outsideButton.focus();
-      expect(document.activeElement).toBe(outsideButton);
-
-      // Simulate ambiguous container matching
-      const duplicateContainer = document.createElement('div');
-      duplicateContainer.className = `app-notif-detail-drawer-container-${drawer.instanceId}`;
-      document.body.appendChild(duplicateContainer);
-
-      drawer.onDrawerShow();
-      // Must fail closed and not move focus
-      expect(drawer.hasValidOwnedRefs).toBe(false);
-      expect(document.activeElement).toBe(outsideButton);
-
-      duplicateContainer.remove();
-      outsideButton.remove();
     });
 
-    it('TC-Focus-02: scoped capture Escape keydown from child close control intercepts event and starts close cycle once', () => {
+    it('TC-Focus-02: captures Escape before it reaches the child close control and requests close once', async () => {
       const { fixture, host, getDrawerInstance } = getContext();
       host.selectedId.set('notif-focus-02');
-      fixture.detectChanges();
+      await fixture.whenStable();
 
       const drawer = getDrawerInstance();
-      const container = document.body.querySelector(
-        `.app-notif-detail-drawer-container-${drawer.instanceId}`,
-      );
-      let mask: HTMLElement | null = null;
-      for (const child of Array.from(document.body.children)) {
-        if (
-          child instanceof HTMLElement &&
-          child.style.getPropertyValue('--app-notif-detail-mask-id').trim() === drawer.instanceId
-        ) {
-          mask = child;
-          break;
-        }
-      }
-      expect(container).toBeInstanceOf(HTMLElement);
-      expect(mask).toBeInstanceOf(HTMLElement);
-      if (!(container instanceof HTMLElement) || !(mask instanceof HTMLElement)) {
-        throw new Error('Expected container and mask');
-      }
+      const shell = drawer.cachedContainerRef;
+      const closeButton = shell?.querySelector<HTMLButtonElement>('.p-drawer-close-button button');
+      if (!shell || !closeButton) throw new Error('Expected the owned shell and its close button');
 
-      const closeBtn = container.querySelector<HTMLElement>(
-        '[data-pc-section="pcclosebutton"] button:not([disabled]), button.p-drawer-close-button:not([disabled]), [data-pc-section="header"] button:not([disabled])',
-      );
-      expect(closeBtn).toBeInstanceOf(HTMLElement);
-      if (!(closeBtn instanceof HTMLElement)) {
-        throw new Error('Expected close button in PrimeNG drawer header');
-      }
-
-      drawer.onDrawerShow();
       expect(drawer.hasValidOwnedRefs).toBe(true);
       expect(drawer.currentOverlayState).toBe('open');
-      expect(document.activeElement).toBe(closeBtn);
+      expect(document.activeElement).toBe(shell);
+      closeButton.focus();
+      expect(document.activeElement).toBe(closeButton);
 
-      // Dispatch Escape keydown from child close control
-      const escapeEvent = new KeyboardEvent('keydown', {
-        key: 'Escape',
-        bubbles: true,
-        cancelable: true,
-      });
+      const childKeydown = vi.fn();
+      const closeRequest = vi.spyOn(drawer.closeRequest, 'emit');
+      closeButton.addEventListener('keydown', childKeydown);
+      try {
+        expect(dispatchEscape(closeButton).defaultPrevented).toBe(true);
+        expect(childKeydown).not.toHaveBeenCalled();
+        expect(drawer.currentOverlayState).toBe('closing');
+        expect(host.closeRequestEmitted).toBe(true);
 
-      closeBtn.dispatchEvent(escapeEvent);
-
-      // Verify capture listener intercepted the event, prevented default, and initiated existing close lifecycle
-      expect(escapeEvent.defaultPrevented).toBe(true);
-      expect(drawer.currentOverlayState).toBe('closing');
-      expect(host.closeRequestEmitted).toBe(true);
+        dispatchEscape(closeButton);
+        expect(childKeydown).toHaveBeenCalledTimes(1);
+        expect(closeRequest).toHaveBeenCalledTimes(1);
+      } finally {
+        closeButton.removeEventListener('keydown', childKeydown);
+        closeRequest.mockRestore();
+      }
     });
 
-    it('TC-Focus-04: cleans up scoped capture keydown listener and restores fallback tabindex on drawer close or destroy', () => {
-      const { fixture, host, getDrawerInstance } = getContext();
-      host.selectedId.set('notif-focus-04');
-      fixture.detectChanges();
+    it.each(['self', 'body'])(
+      'TC-Focus-04: releases the old shell on close, focuses the reopened shell, and cleans up on destroy (append to %s)',
+      async (appendTo) => {
+        const { fixture, host, getDrawerInstance } = getContext();
+        const drawer = getDrawerInstance();
+        TestBed.inject(PrimeNG).overlayAppendTo.set(appendTo);
+        host.closeCycle.set(404);
+        host.selectedId.set('notif-focus-04');
+        await fixture.whenStable();
 
-      const drawer = getDrawerInstance();
-      const container = document.body.querySelector(
-        `.app-notif-detail-drawer-container-${drawer.instanceId}`,
-      );
-      let mask: HTMLElement | null = null;
-      for (const child of Array.from(document.body.children)) {
-        if (
-          child instanceof HTMLElement &&
-          child.style.getPropertyValue('--app-notif-detail-mask-id').trim() === drawer.instanceId
-        ) {
-          mask = child;
-          break;
-        }
-      }
-      expect(container).toBeInstanceOf(HTMLElement);
-      expect(mask).toBeInstanceOf(HTMLElement);
-      if (!(container instanceof HTMLElement) || !(mask instanceof HTMLElement)) {
-        throw new Error('Expected container and mask');
-      }
+        const shell = drawer.cachedContainerRef;
+        const mask = drawer.cachedMaskRef;
+        if (!shell || !mask) throw new Error('Expected the owned shell and mask');
+        expect(shell.parentElement === document.body).toBe(appendTo === 'body');
+        expect(document.activeElement).toBe(shell);
+        expect(drawer.isContainerKeydownListenerActive).toBe(true);
+        expect(drawer.boundContainerRef).toBe(shell);
 
-      // Remove all buttons inside container to trigger fallback tabindex="-1"
-      const buttons = Array.from(container.querySelectorAll('button'));
-      buttons.forEach((b) => b.remove());
+        host.selectedId.set(null);
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(host.lastTeardownCycle).toBe(404));
 
-      // Open drawer without close button to trigger fallback tabindex="-1"
-      drawer.onDrawerShow();
-      expect(container.getAttribute('tabindex')).toBe('-1');
-      expect(drawer.isContainerKeydownListenerActive).toBe(true);
-      expect(drawer.boundContainerRef).toBe(container);
+        expect(host.teardownCallCount).toBe(1);
+        expect(drawer.currentOverlayState).toBe('closed');
+        expect(shell.isConnected).toBe(false);
+        expect(mask.isConnected).toBe(false);
+        expect(drawer.isContainerKeydownListenerActive).toBe(false);
+        expect(drawer.boundContainerRef).toBeNull();
+        expect(dispatchEscape(shell).defaultPrevented).toBe(false);
+        expect(host.closeRequestEmitted).toBe(false);
 
-      // Close drawer -> verify listener detached and fallback tabindex removed
-      drawer.beginClose(true);
-      expect(drawer.isContainerKeydownListenerActive).toBe(false);
-      expect(drawer.boundContainerRef).toBeNull();
-      expect(container.hasAttribute('tabindex')).toBe(false);
+        host.selectedId.set('notif-focus-04');
+        await fixture.whenStable();
 
-      // Reopen drawer -> verify fresh listener reattached cleanly without duplicate accumulation
-      drawer.onDrawerShow();
-      // Since overlayState is 'closing', onDrawerShow is a no-op
-      expect(drawer.isContainerKeydownListenerActive).toBe(false);
+        const reopenedShell = drawer.cachedContainerRef;
+        const reopenedMask = drawer.cachedMaskRef;
+        if (!reopenedShell || !reopenedMask)
+          throw new Error('Expected the reopened shell and mask');
+        expect(reopenedShell).not.toBe(shell);
+        expect(drawer.hasValidOwnedRefs).toBe(true);
+        expect(document.activeElement).toBe(reopenedShell);
+        expect(reopenedShell.getAttribute('tabindex')).toBe('-1');
+        expect(drawer.isContainerKeydownListenerActive).toBe(true);
+        expect(drawer.boundContainerRef).toBe(reopenedShell);
+        expect(dispatchEscape(shell).defaultPrevented).toBe(false);
+        expect(drawer.currentOverlayState).toBe('open');
 
-      // Destroy component -> verify final cleanup
-      drawer.ngOnDestroy();
-      expect(drawer.isContainerKeydownListenerActive).toBe(false);
-      expect(drawer.boundContainerRef).toBeNull();
-      expect(container.hasAttribute('tabindex')).toBe(false);
-    });
+        fixture.destroy();
+
+        expect(reopenedShell.isConnected).toBe(false);
+        expect(reopenedMask.isConnected).toBe(false);
+        expect(drawer.isContainerKeydownListenerActive).toBe(false);
+        expect(drawer.boundContainerRef).toBeNull();
+        expect(dispatchEscape(reopenedShell).defaultPrevented).toBe(false);
+        expect(host.closeRequestEmitted).toBe(false);
+        expect(host.teardownCallCount).toBe(1);
+      },
+    );
   });
 }

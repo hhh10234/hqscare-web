@@ -1,3 +1,4 @@
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { firstValueFrom, Subscription } from 'rxjs';
@@ -233,7 +234,9 @@ export class OrchardBoundaryService implements OnDestroy {
         if (parsed.isSessionDiscarded) {
           this.resetState();
         } else {
-          this._loadError.set(parsed.detail || 'Failed to load orchard boundary');
+          this._loadError.set(
+            getBackendErrorMessageKey(parsed.errorCode) ?? 'Failed to load orchard boundary',
+          );
         }
       }
       throw err;
@@ -347,17 +350,12 @@ export class OrchardBoundaryService implements OnDestroy {
         const codeMsg = parsed.errorCode
           ? resolveValidationErrorText({ code: parsed.errorCode })
           : null;
-        const fallbackMsg =
-          parsed.detail &&
-          (!parsed.validationErrors || parsed.validationErrors.length === 0) &&
-          !parsed.errorCode
-            ? parsed.detail
-            : 'Submitted data is invalid.';
+        const fallbackMsg = 'Submitted data is invalid.';
         this._saveError.set(firstMsg || codeMsg || fallbackMsg);
       } else {
         this._saveState.set('BUSINESS_ERROR_409');
         this._saveError.set(
-          parsed.errorCode || parsed.detail || 'Validation error while saving boundary.',
+          getBackendErrorMessageKey(parsed.errorCode) ?? 'Validation error while saving boundary.',
         );
       }
 

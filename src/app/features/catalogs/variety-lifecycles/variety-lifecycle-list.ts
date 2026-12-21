@@ -38,6 +38,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -88,6 +89,7 @@ const COLUMN_KEYS = [
     TranslatePipe,
     Button,
     Dialog,
+    ModalFocus,
     Message,
     Tag,
     Tooltip,
@@ -141,7 +143,6 @@ export class VarietyLifecycleList implements OnInit {
   protected readonly createModalOpen = signal(false);
   protected readonly createModalVarietyId = signal<string | null>(null);
   protected readonly detailLifecycleId = signal<string | null>(null);
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   /** Opens the Create Variety Lifecycle modal with an optional preselected variety ID. */
   protected openCreateModal(varietyId: string | null = null): void {

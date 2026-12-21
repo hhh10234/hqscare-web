@@ -449,7 +449,8 @@ describe('ProductionSummaryService', () => {
       expect(publishedSpy).not.toHaveBeenCalled();
       expect(service.summary()).toBeNull();
       expect(service.error()?.errorCode).toBe(errorCode);
-      expect(service.error()?.message).toContain('preview-trace');
+      expect(service.error()).toMatchObject({ traceId: 'preview-trace' });
+      expect(service.error()?.message).not.toContain('preview-trace');
       expect(service.canPublish()).toBe(false);
       expect(service.loading()).toBe(false);
     },

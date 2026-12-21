@@ -1,8 +1,12 @@
+import { HttpContext } from '@angular/common/http';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
 import { inputProductsCreate } from '@api/fn/input-products/input-products-create';
 import { inputProductsDelete } from '@api/fn/input-products/input-products-delete';
 import { inputProductsGetById } from '@api/fn/input-products/input-products-get-by-id';
+import { inputProductsGetCategories } from '@api/fn/input-products/input-products-get-categories';
 import { inputProductsGetPaged } from '@api/fn/input-products/input-products-get-paged';
 import { inputProductsUpdate } from '@api/fn/input-products/input-products-update';
 import { inputProductsUpdateStatus } from '@api/fn/input-products/input-products-update-status';
@@ -43,10 +47,14 @@ export class InputProductService {
   private readonly authService = inject(AuthService);
   private activeEpoch = this.authService.sessionEpoch();
   private listToken = 0;
+  private categoriesToken = 0;
   private detailToken = 0;
   private pendingMutations = 0;
 
   private readonly _items = signal<InputProductDto[]>([]);
+  private readonly _categories = signal<readonly string[]>([]);
+  private readonly _categoriesLoading = signal(false);
+  private readonly _categoriesFailed = signal(false);
   private readonly _totalCount = signal(0);
   private readonly _pageIndex = signal(0);
   private readonly _pageSize = signal<PageSize>(12);
@@ -57,6 +65,9 @@ export class InputProductService {
   private readonly _saving = signal(false);
 
   readonly items = this._items.asReadonly();
+  readonly categories = this._categories.asReadonly();
+  readonly categoriesLoading = this._categoriesLoading.asReadonly();
+  readonly categoriesFailed = this._categoriesFailed.asReadonly();
   readonly totalCount = this._totalCount.asReadonly();
   readonly pageIndex = this._pageIndex.asReadonly();
   readonly pageSize = this._pageSize.asReadonly();
@@ -84,9 +95,13 @@ export class InputProductService {
     if (epoch !== this.activeEpoch) {
       this.activeEpoch = epoch;
       this.listToken++;
+      this.categoriesToken++;
       this.detailToken++;
       this.pendingMutations = 0;
       this._items.set([]);
+      this._categories.set([]);
+      this._categoriesLoading.set(false);
+      this._categoriesFailed.set(false);
       this._totalCount.set(0);
       this._pageIndex.set(0);
       this._pageSize.set(12);
@@ -97,6 +112,29 @@ export class InputProductService {
       this._saving.set(false);
     }
     return epoch;
+  }
+
+  /**
+   * Loads all categories independently of pagination, retaining the last successful list on failure.
+   * @returns {Promise<void>} Settles after applying or discarding the latest request outcome.
+   */
+  async loadCategories(): Promise<void> {
+    const epoch = this.synchronizeSession();
+    const token = ++this.categoriesToken;
+    this._categoriesLoading.set(true);
+    this._categoriesFailed.set(false);
+    try {
+      const categories = await this.api.invoke(inputProductsGetCategories);
+      if (token !== this.categoriesToken || epoch !== this.authService.sessionEpoch()) return;
+      this._categories.set(categories);
+    } catch {
+      if (token !== this.categoriesToken || epoch !== this.authService.sessionEpoch()) return;
+      this._categoriesFailed.set(true);
+    } finally {
+      if (token === this.categoriesToken && epoch === this.authService.sessionEpoch()) {
+        this._categoriesLoading.set(false);
+      }
+    }
   }
 
   /**
@@ -194,10 +232,12 @@ export class InputProductService {
    * @returns {Promise<InputProductResult<string>>} Created identifier or a parsed failure.
    */
   create(value: InputProductFormValue): Promise<InputProductResult<string>> {
-    return this.mutate(async () => {
-      const response = await this.api.invoke(inputProductsCreate, {
-        body: toCreateInputProductCommand(value),
-      });
+    return this.mutate('create', async () => {
+      const response = await this.api.invoke(
+        inputProductsCreate,
+        { body: toCreateInputProductCommand(value) },
+        new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      );
       return response.id;
     });
   }
@@ -214,11 +254,12 @@ export class InputProductService {
     value: InputProductFormValue,
     rowVersion: string,
   ): Promise<InputProductResult<void>> {
-    return this.mutate(async () => {
-      await this.api.invoke(inputProductsUpdate, {
-        id,
-        body: toUpdateInputProductRequest(value, rowVersion),
-      });
+    return this.mutate('update', async () => {
+      await this.api.invoke(
+        inputProductsUpdate,
+        { id, body: toUpdateInputProductRequest(value, rowVersion) },
+        new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      );
     });
   }
 
@@ -230,7 +271,7 @@ export class InputProductService {
    * @returns {Promise<InputProductResult<void>>} Status change outcome.
    */
   setStatus(id: string, isActive: boolean, rowVersion: string): Promise<InputProductResult<void>> {
-    return this.mutate(async () => {
+    return this.mutate('status', async () => {
       await this.api.invoke(inputProductsUpdateStatus, { id, body: { isActive, rowVersion } });
     });
   }
@@ -243,6 +284,7 @@ export class InputProductService {
    */
   remove(id: string, rowVersion: string): Promise<InputProductResult<void>> {
     return this.mutate(
+      'remove',
       async () => {
         await this.api.invoke(inputProductsDelete, { id, rowVersion });
       },
@@ -257,11 +299,13 @@ export class InputProductService {
 
   /**
    * Coordinates mutation outcomes and saving state without leaking across sessions.
+   * @param kind - Mutation type determining whether the category list can change.
    * @param operation - Generated API invocation returning the mutation value.
    * @param onSuccess - Optional local reconciliation before refreshing the list.
    * @returns {Promise<InputProductResult<T>>} Successful value or sanitized failure.
    */
   private async mutate<T>(
+    kind: 'create' | 'update' | 'remove' | 'status',
     operation: () => Promise<T>,
     onSuccess?: () => void,
   ): Promise<InputProductResult<T>> {
@@ -274,6 +318,7 @@ export class InputProductService {
         return { ok: false, error: parseInputProductError({ name: 'SessionDiscardedError' }) };
       }
       onSuccess?.();
+      if (kind !== 'status') void this.loadCategories();
       await this.load();
       if (epoch !== this.authService.sessionEpoch()) {
         return { ok: false, error: parseInputProductError({ name: 'SessionDiscardedError' }) };
@@ -282,6 +327,8 @@ export class InputProductService {
     } catch (err: unknown) {
       return {
         ok: false,
+        ownsScope: () => this.authService.sessionEpoch() === epoch,
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
         error: parseInputProductError(
           epoch !== this.authService.sessionEpoch() ? { name: 'SessionDiscardedError' } : err,
         ),

@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import {
   ChangeDetectionStrategy,
@@ -101,6 +102,7 @@ import {
   calculateLineStringLengthMeters,
   validatePolygonCoordinates,
 } from './utils/orchard-geo.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { isRecord } from '@shared/utils/type-guards.util';
 import { APP_TOAST_BREAKPOINTS, APP_TOAST_PT } from '@app/app';
 
@@ -289,6 +291,7 @@ export function mapMapPositionDtoToPositionItem(
     ButtonModule,
     ToastModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     TooltipModule,
     MapEditorComponent,
@@ -332,6 +335,8 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   public readonly rowService = inject(OrchardRowService);
   public readonly transitionGate = inject(WorkspaceTransitionGate);
   private readonly bulkCleanupService = inject(OrchardBulkCleanupService);
+  private readonly modalToast = inject(ModalActionToastService);
+  private bulkCleanupAttempt = 0;
 
   protected readonly toastBreakpoints = APP_TOAST_BREAKPOINTS;
   protected readonly toastPt = APP_TOAST_PT;
@@ -4833,6 +4838,8 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (!orchardId || this.isBulkDeletingZones() || this.hasActivePlantsInOrchard()) {
       return;
     }
+    const attempt = ++this.bulkCleanupAttempt;
+    const dialog = this.pendingDeleteAllZonesPreview();
     const startEpoch = this.authService.sessionEpoch();
     const startRole = this.authService.currentRole();
     const owns = (): boolean =>
@@ -4881,7 +4888,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         this.pendingDeleteAllZonesPreview.set(null);
         return;
       }
-      this.deleteAllZonesError.set(res.messageKey);
+      if (res.partialDeleted) {
+        this.deleteAllZonesError.set(res.messageKey);
+      } else if (!res.globallyHandled) {
+        this.modalToast.show({
+          key: res.toastKey ?? res.messageKey,
+          traceId: res.traceId,
+          messages: this.messageService,
+          owns: () =>
+            owns() &&
+            this.pendingDeleteAllZonesPreview() === dialog &&
+            attempt === this.bulkCleanupAttempt,
+        });
+      }
       return;
     }
 
@@ -4949,6 +4968,8 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (!preview || !orchardId || this.isBulkDeletingZoneRows()) {
       return;
     }
+    const attempt = ++this.bulkCleanupAttempt;
+    const dialog = this.pendingDeleteAllZoneRowsPreview();
     const startEpoch = this.authService.sessionEpoch();
     const startRole = this.authService.currentRole();
     const owns = (): boolean =>
@@ -4998,7 +5019,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         this.pendingDeleteAllZoneRowsPreview.set(null);
         return;
       }
-      this.deleteAllZoneRowsError.set(res.messageKey);
+      if (res.partialDeleted) {
+        this.deleteAllZoneRowsError.set(res.messageKey);
+      } else if (!res.globallyHandled) {
+        this.modalToast.show({
+          key: res.toastKey ?? res.messageKey,
+          traceId: res.traceId,
+          messages: this.messageService,
+          owns: () =>
+            owns() &&
+            this.pendingDeleteAllZoneRowsPreview() === dialog &&
+            attempt === this.bulkCleanupAttempt,
+        });
+      }
       return;
     }
 
@@ -5068,6 +5101,8 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (!preview || !orchardId || this.isBulkClearingRowPositions()) {
       return;
     }
+    const attempt = ++this.bulkCleanupAttempt;
+    const dialog = this.pendingClearRowPositionsPreview();
     const startEpoch = this.authService.sessionEpoch();
     const startRole = this.authService.currentRole();
     const owns = (): boolean =>
@@ -5099,7 +5134,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         this.pendingClearRowPositionsPreview.set(null);
         return;
       }
-      this.clearRowPositionsError.set(res.messageKey);
+      if (res.partialDeleted) {
+        this.clearRowPositionsError.set(res.messageKey);
+      } else if (!res.globallyHandled) {
+        this.modalToast.show({
+          key: res.toastKey ?? res.messageKey,
+          traceId: res.traceId,
+          messages: this.messageService,
+          owns: () =>
+            owns() &&
+            this.pendingClearRowPositionsPreview() === dialog &&
+            attempt === this.bulkCleanupAttempt,
+        });
+      }
       return;
     }
 

@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -112,7 +113,13 @@ describe('CampaignDemandEditor command lifecycle', () => {
     TestBed.configureTestingModule({
       imports: [Harness],
       providers: [
-        { provide: LanguageService, useValue: { currentLang: signal('vi') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('vi'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'vi', requestId: 1 }),
+          },
+        },
         { provide: InputCampaignsService, useValue: campaigns },
         { provide: InputDemandsService, useValue: demands },
         { provide: CoordinationReferencesService, useValue: references },

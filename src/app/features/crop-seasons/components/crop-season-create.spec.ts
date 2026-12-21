@@ -4,7 +4,12 @@ import { provideRouter } from '@angular/router';
 import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-response';
 import { AuthService } from '@core/auth/auth.service';
 import { MessageService } from 'primeng/api';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { Subject } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
+import { SettlementState } from '@core/i18n/models/language.model';
+import { parseCropSeasonError } from '../utils/crop-season-error.util';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   CropSeasonOrchardState,
   ZoneLookupOption,
@@ -83,6 +88,7 @@ describe('CropSeasonCreate', () => {
   let getCurrentLifecycleByVarietySpy: ReturnType<typeof vi.fn>;
   let createSpy: ReturnType<typeof vi.fn>;
   let messageAddSpy: ReturnType<typeof vi.fn>;
+  let settlement: Subject<SettlementState>;
 
   beforeEach(async () => {
     orchardState = signal<CropSeasonOrchardState>('ready');
@@ -111,12 +117,14 @@ describe('CropSeasonCreate', () => {
     getCurrentLifecycleByVarietySpy = vi.fn();
     createSpy = vi.fn();
     messageAddSpy = vi.fn();
+    settlement = new Subject<SettlementState>();
 
     await TestBed.configureTestingModule({
       imports: [CropSeasonCreate],
       providers: [
         provideRouter([]),
         provideTranslateService(),
+        { provide: LanguageService, useValue: { waitForSettlement: () => settlement } },
         {
           provide: AuthService,
           useValue: {
@@ -176,41 +184,52 @@ describe('CropSeasonCreate', () => {
     },
   );
 
-  it('renders the description and basic fields directly in the modal body without a section card', async () => {
-    await fixture.whenStable();
+  it.each([true, false])(
+    'groups the basic fields with the appropriate legend and card styling (embedded: %s)',
+    async (embedded) => {
+      fixture.componentRef.setInput('embeddedModal', embedded);
+      await fixture.whenStable();
 
-    const host: HTMLElement = fixture.nativeElement;
-    expect(host.textContent).toContain(
-      'Start a new crop season for a zone and variety using its active lifecycle template.',
-    );
-    expect(host.textContent).not.toContain('Season information');
-    const name = host.querySelector('#create-seasonName');
-    const nameLabel = host.querySelector('label[for="create-seasonName"]');
-    const nameLabelRow = nameLabel?.closest('app-form-label')?.parentElement;
-    expect(nameLabelRow?.textContent?.trim()).toContain('0/150');
-    expect(nameLabelRow?.nextElementSibling).toBe(name);
-    expect(name?.nextElementSibling).toBeNull();
-    const grid = name?.closest('.grid');
-    expect(grid?.parentElement).toBe(host.querySelector('form > .app-dialog-body'));
-    expect(grid?.classList.contains('border')).toBe(false);
-    expect(grid?.classList.contains('p-5')).toBe(false);
-    expect(
-      Array.from(grid?.querySelectorAll('[formcontrolname]') ?? [], (field) =>
-        field.getAttribute('formcontrolname'),
-      ),
-    ).toEqual(['seasonName', 'zoneId', 'varietyId', 'startDate', 'endDate']);
-  });
+      const host: HTMLElement = fixture.nativeElement;
+      const body = host.querySelector('form > .app-dialog-body');
+      const group = body?.querySelector(':scope > fieldset');
+      const legend = group?.firstElementChild;
+      expect(group).toBeInstanceOf(HTMLFieldSetElement);
+      expect(legend).toBeInstanceOf(HTMLLegendElement);
+      expect(legend?.textContent?.trim()).toBe('Season information');
+      expect(legend?.closest('[hidden], [aria-hidden="true"]')).toBeNull();
+      expect(legend?.classList.contains('sr-only')).toBe(embedded);
+      expect(group?.querySelectorAll('legend, h2')).toHaveLength(1);
+      expect(group?.classList.contains('p-0')).toBe(embedded);
+      expect(group?.classList.contains('border')).toBe(!embedded);
+      expect(group?.classList.contains('p-5')).toBe(!embedded);
+      expect(group?.classList.contains('rounded-xl')).toBe(!embedded);
 
-  it('keeps the season information heading and card styling outside the modal', async () => {
-    fixture.componentRef.setInput('embeddedModal', false);
-    await fixture.whenStable();
+      if (embedded) {
+        const description = body?.querySelector(':scope > p');
+        expect(description?.textContent?.trim()).toBe(
+          'Start a new crop season for a zone and variety using its active lifecycle template.',
+        );
+        expect(description?.nextElementSibling).toBe(group);
+      }
 
-    const host: HTMLElement = fixture.nativeElement;
-    const heading = host.querySelector('form h2');
-    expect(heading?.textContent?.trim()).toBe('Season information');
-    expect(heading?.parentElement?.classList.contains('border')).toBe(true);
-    expect(heading?.parentElement?.classList.contains('p-5')).toBe(true);
-  });
+      const name = group?.querySelector('#create-seasonName');
+      const nameLabel = group?.querySelector('label[for="create-seasonName"]');
+      const nameLabelRow = nameLabel?.closest('app-form-label')?.parentElement;
+      expect(nameLabelRow?.textContent?.trim()).toContain('0/150');
+      expect(nameLabelRow?.nextElementSibling).toBe(name);
+      expect(name?.nextElementSibling).toBeNull();
+      const grid = name?.closest('.grid');
+      expect(legend?.nextElementSibling).toBe(grid);
+      expect(grid?.classList.contains('border')).toBe(false);
+      expect(grid?.classList.contains('p-5')).toBe(false);
+      expect(
+        Array.from(grid?.querySelectorAll('[formcontrolname]') ?? [], (field) =>
+          field.getAttribute('formcontrolname'),
+        ),
+      ).toEqual(['seasonName', 'zoneId', 'varietyId', 'startDate', 'endDate']);
+    },
+  );
 
   it('shows guidance without a create link when the orchard has no published protocol', async () => {
     await fixture.whenStable();
@@ -370,6 +389,184 @@ describe('CropSeasonCreate', () => {
     expect(messageAddSpy).toHaveBeenCalledTimes(1);
     expect(comp.hasUnsavedChanges()).toBe(false);
     expect(completed).toHaveBeenCalledExactlyOnceWith({ id: CREATED_SEASON_ID });
+  });
+
+  /**
+   * Populates a complete draft with the published lifecycle and its available stage.
+   * @returns The mounted create form with an editable draft.
+   */
+  async function fillDraft(): Promise<CropSeasonCreate> {
+    await fixture.whenStable();
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
+    const comp = fixture.componentInstance;
+    comp['form'].controls.varietyId.setValue(VARIETY_ID);
+    comp['onVarietyChanged'](VARIETY_ID);
+    await fixture.whenStable();
+    comp['onGrowthStageChanged'](GS_2);
+    comp['form'].patchValue({
+      seasonName: 'Winter-Spring 2026',
+      zoneId: ZONE_ID,
+      currentLifecycleStageId: GS_2,
+      initialSeasonalStageId: SS_2A,
+      startDate: new Date(2026, 10, 15),
+    });
+    return comp;
+  }
+
+  it.each([
+    {
+      lang: 'vi',
+      traceId: 'fixture-409',
+      summary: 'Đã tồn tại mùa vụ đang diễn ra cho phân vùng và giống cây này.',
+    },
+    {
+      lang: 'en',
+      traceId: undefined,
+      summary: 'An active crop season already exists for this zone and variety.',
+    },
+  ] satisfies (Pick<SettlementState, 'lang'> & {
+    traceId?: string;
+    summary: string;
+  })[])(
+    'shows one duplicate-season toast in $lang and keeps the draft',
+    async ({ lang, traceId, summary }) => {
+      const comp = await fillDraft();
+      const failure = parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: {
+            errorCode: 'CropSeason.ActiveSeasonAlreadyExists',
+            traceId,
+            title: 'Raw fixture',
+          },
+        }),
+      );
+      expect(failure.kind).toBe('activeAlreadyExists');
+      createSpy.mockResolvedValueOnce({ ok: false, error: failure });
+      const originalDraft = comp['form'].getRawValue();
+
+      await comp['submit']();
+      expect(messageAddSpy).not.toHaveBeenCalled();
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation(
+        lang,
+        lang === 'vi'
+          ? {
+              'An active crop season already exists for this zone and variety.':
+                'Đã tồn tại mùa vụ đang diễn ra cho phân vùng và giống cây này.',
+            }
+          : {},
+      );
+      translate.use(lang).subscribe();
+      settlement.next({ status: 'target-success', lang, requestId: 1 });
+      await fixture.whenStable();
+
+      const host: HTMLElement = fixture.nativeElement;
+      expect(host.textContent).not.toContain(summary);
+      expect(host.innerHTML).not.toMatch(/Raw fixture|fixture-409/);
+      expect(failure.traceId).toBe(traceId);
+      expect(comp['form'].getRawValue()).toEqual(originalDraft);
+      expect(messageAddSpy).toHaveBeenCalledExactlyOnceWith({ severity: 'error', summary });
+    },
+  );
+
+  it.each(['submit blur', 'intentional field focus'])(
+    'restores submit focus after a delayed duplicate-season toast only on uninterrupted blur (%s)',
+    async (focusChange) => {
+      const comp = await fillDraft();
+      const originalDraft = comp['form'].getRawValue();
+      const host: HTMLElement = fixture.nativeElement;
+      host.setAttribute('role', 'dialog');
+      host.setAttribute('aria-modal', 'true');
+      const error = parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: { errorCode: 'CropSeason.ActiveSeasonAlreadyExists' },
+        }),
+      );
+      let resolveRequest: ((result: { ok: false; error: typeof error }) => void) | undefined;
+      const request = new Promise<{ ok: false; error: typeof error }>((resolve) => {
+        resolveRequest = resolve;
+      });
+      createSpy.mockReturnValueOnce(request);
+
+      await fixture.whenStable();
+      const button = host.querySelector<HTMLButtonElement>('button[type="submit"]');
+      const field = host.querySelector<HTMLInputElement>('#create-seasonName');
+      if (!button || !field) throw new Error('Crop season submit or name input missing');
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      button.click();
+      await fixture.whenStable();
+
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      expect(button.disabled).toBe(true);
+      // jsdom requires the element to be enabled to simulate the browser blur.
+      button.disabled = false;
+      button.blur();
+      button.disabled = true;
+      if (focusChange === 'intentional field focus') {
+        field.focus();
+        expect(document.activeElement).toBe(field);
+        field.blur();
+      }
+      expect(document.activeElement).toBe(document.body);
+      expect(messageAddSpy).not.toHaveBeenCalled();
+
+      resolveRequest?.({ ok: false, error });
+      await request;
+      TestBed.inject(TranslateService).use('en').subscribe();
+      settlement.next({ status: 'target-success', lang: 'en', requestId: 1 });
+      await fixture.whenStable();
+
+      const summary = 'An active crop season already exists for this zone and variety.';
+      expect(messageAddSpy).toHaveBeenCalledExactlyOnceWith({
+        severity: 'error',
+        summary,
+      });
+      expect(host.textContent).not.toContain(summary);
+      expect(comp['form'].getRawValue()).toEqual(originalDraft);
+      expect(button.disabled).toBe(false);
+      expect(document.activeElement).toBe(focusChange === 'submit blur' ? button : document.body);
+    },
+  );
+
+  it('keeps field-only failures inline and suppresses globally handled errors', async () => {
+    const comp = await fillDraft();
+    const generic = parseCropSeasonError(new HttpErrorResponse({ status: 400 }));
+    createSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        ...generic,
+        fieldErrors: { seasonName: 'Season name is required.' },
+        unmappedErrors: [],
+      },
+    });
+    await comp['submit']();
+    settlement.next({ status: 'target-success', lang: 'en', requestId: 1 });
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('#create-seasonName-error')?.textContent).toContain(
+      'Season name is required.',
+    );
+    expect(messageAddSpy).not.toHaveBeenCalled();
+
+    createSpy.mockResolvedValueOnce({ ok: false, error: generic, handledGlobally: true });
+    await comp['submit']();
+    settlement.next({ status: 'target-success', lang: 'en', requestId: 2 });
+    expect(messageAddSpy).not.toHaveBeenCalled();
+  });
+
+  it('drops a pending localized result when the modal is destroyed', async () => {
+    const comp = await fillDraft();
+    createSpy.mockResolvedValueOnce({
+      ok: false,
+      error: parseCropSeasonError(new HttpErrorResponse({ status: 400 })),
+    });
+    await comp['submit']();
+    fixture.destroy();
+    settlement.next({ status: 'target-success', lang: 'en', requestId: 1 });
+    expect(messageAddSpy).not.toHaveBeenCalled();
   });
 
   it('shows a required start on blur, rejects short input and accepts the lower calendar bound', async () => {

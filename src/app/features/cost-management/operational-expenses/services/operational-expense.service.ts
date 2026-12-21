@@ -1,3 +1,10 @@
+import { HttpContext } from '@angular/common/http';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import { operationalExpensesCorrect } from '@api/fn/operational-expenses/operational-expenses-correct';
+import { operationalExpensesVoid } from '@api/fn/operational-expenses/operational-expenses-void';
+import type { CorrectOperationalExpenseRequest } from '@api/models/correct-operational-expense-request';
+import type { VoidOperationalExpenseRequest } from '@api/models/void-operational-expense-request';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { OrchardListState } from '@core/orchard-context/utils/orchard-list-query.util';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
@@ -70,6 +77,13 @@ export class OperationalExpenseService {
   readonly loadError = this._loadError.asReadonly();
   readonly filterError = this._filterError.asReadonly();
   readonly saving = this._saving.asReadonly();
+  readonly ownerScope = computed(() =>
+    this.authService.sessionState() === 'authenticated' &&
+    this.authService.role() === 'OrchardOwner' &&
+    this.context.orchardId()
+      ? { orchardId: this.context.orchardId(), epoch: this.authService.sessionEpoch() }
+      : null,
+  );
   readonly orchardState = this._orchardState.asReadonly();
   readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
 
@@ -285,12 +299,36 @@ export class OperationalExpenseService {
   }
 
   /**
-   * Coordinates mutation outcomes, resets to page 1 upon success, and manages saving state across sessions.
+   * Apply a versioned correction or void without changing any related records.
+   * @param expenseId - Identifier of the reviewed record.
+   * @param body - Generated correction or void payload.
+   * @returns {Promise<OperationalExpenseResult<void>>} Classified outcome after refreshing the page.
+   */
+  revise(
+    expenseId: string,
+    body: CorrectOperationalExpenseRequest | VoidOperationalExpenseRequest,
+  ): Promise<OperationalExpenseResult<void>> {
+    if (!this.ownerScope() || this.saving()) {
+      return Promise.resolve({ ok: false, error: this.parseError({ name: 'SessionDiscardedError' }) });
+    }
+    const context = new HttpContext().set(FEATURE_FORM_ERRORS, true);
+    return this.runMutation((orchardId) =>
+      'amount' in body
+        ? this.api.invoke(operationalExpensesCorrect, { orchardId, expenseId, body }, context)
+        : this.api.invoke(operationalExpensesVoid, { orchardId, expenseId, body }, context),
+      false,
+    );
+  }
+
+  /**
+   * Coordinate mutation outcomes and manage saving state across sessions.
    * @param operation - Generated API invocation returning the mutation value.
+   * @param resetPage - Whether to return to page one after creation.
    * @returns {Promise<OperationalExpenseResult<T>>} Outcome with value or parsed failure.
    */
   private async runMutation<T>(
     operation: (orchardId: string) => Promise<T>,
+    resetPage = true,
   ): Promise<OperationalExpenseResult<T>> {
     const epoch = this.synchronizeSession();
     const orchardId = this.context.orchardId();
@@ -310,7 +348,7 @@ export class OperationalExpenseService {
           error: this.parseError({ name: 'SessionDiscardedError' }),
         };
       }
-      this._pageIndex.set(0);
+      if (resetPage) this._pageIndex.set(0);
       await this.load();
       if (epoch !== this.authService.sessionEpoch()) {
         return {
@@ -322,6 +360,9 @@ export class OperationalExpenseService {
     } catch (err: unknown) {
       return {
         ok: false,
+        ownsScope: () =>
+          this.authService.sessionEpoch() === epoch && this.context.orchardId() === orchardId,
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
         error: this.parseError(
           epoch !== this.authService.sessionEpoch() ? { name: 'SessionDiscardedError' } : err,
         ),

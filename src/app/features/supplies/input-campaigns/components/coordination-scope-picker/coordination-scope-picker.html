@@ -1,6 +1,8 @@
 <p-dialog
   styleClass="mx-4 w-full max-w-4xl"
   [visible]="true"
+  [appModalFocus]="true"
+  [focusOnShow]="false"
   [modal]="true"
   [header]="
     (kind() === 'campaignItem' ? 'Choose a campaign item' : 'Choose an orchard') | translate

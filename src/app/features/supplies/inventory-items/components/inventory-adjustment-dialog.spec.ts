@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -109,6 +111,12 @@ describe('InventoryAdjustmentDialog', () => {
         provideTranslateService(),
         { provide: InventoryItemService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -501,7 +509,7 @@ describe('InventoryAdjustmentDialog', () => {
     expect(component['getFieldError']('note')).toBe('Enter a note when the reason is Other.');
   });
 
-  it('shows AdjustmentValueOutOfRange in the banner', async () => {
+  it('toasts AdjustmentValueOutOfRange once and keeps the adjustment draft', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -525,10 +533,22 @@ describe('InventoryAdjustmentDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual([
-      'The adjustment is outside the range the system can store. Check the physical quantity.',
-    ]);
-    expect(component['bannerSeverity']()).toBe('error');
+    const summary =
+      viCatalog[
+        'The adjustment is outside the range the system can store. Check the physical quantity.'
+      ];
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary,
+      detail: undefined,
+    });
+    expect(component['formErrors']()).toEqual([]);
+    expect(document.body.textContent).not.toContain(summary);
+    expect(component.visible()).toBe(true);
+    expect(component['form'].getRawValue()).toMatchObject({
+      physicalQuantity: 100,
+      reason: 'CountDifference',
+    });
   });
 
   it('keeps the draft and emits conflictDetected on conflict', async () => {
@@ -624,7 +644,7 @@ describe('InventoryAdjustmentDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner without exposing the trace ID on network errors', async () => {
+  it('shows one translated toast for a network error without diagnostic details', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -646,8 +666,14 @@ describe('InventoryAdjustmentDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual(["Couldn't record. Your draft is kept. Try again."]);
-    expect(document.body.textContent).not.toContain('trace-12345');
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: TestBed.inject(TranslateService).instant(
+        "Couldn't record. Your draft is kept. Try again.",
+      ),
+    });
+    expect(document.body.innerHTML).not.toContain('trace-12345');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
@@ -672,7 +698,10 @@ describe('InventoryAdjustmentDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(document.body.textContent).not.toContain('trace-old');
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'error', summary: expect.any(String) }),
+    );
+    expect(JSON.stringify(mockMessageService.add.mock.calls)).not.toContain('trace-old');
 
     fakeService.recordStockAdjustment.mockResolvedValueOnce({
       ok: false,

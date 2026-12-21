@@ -20,6 +20,7 @@ import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { merge, startWith, switchMap } from 'rxjs';
 import { ExecutedCareTaskResponse as ExecutedCareTaskDto } from '@api/models/executed-care-task-response';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
@@ -82,6 +83,7 @@ export type LaborCostListViewState =
 @Component({
   selector: 'app-labor-cost-list',
   imports: [
+    Tooltip,
     DatePipe,
     DecimalPipe,
     TranslatePipe,

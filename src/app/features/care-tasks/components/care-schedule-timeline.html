@@ -125,11 +125,6 @@
                 | translate
             }}
           </p>
-          @if (service.scheduleError()?.traceId; as tid) {
-            <p class="text-xs text-muted-color m-0">
-              {{ traceIdKey | translate: { traceId: tid } }}
-            </p>
-          }
           <p-button
             type="button"
             severity="secondary"
@@ -152,11 +147,6 @@
                 | translate
             }}
           </p>
-          @if (service.scheduleError()?.traceId; as tid) {
-            <p class="text-xs text-muted-color m-0">
-              {{ traceIdKey | translate: { traceId: tid } }}
-            </p>
-          }
           <p-button
             type="button"
             severity="secondary"
@@ -386,6 +376,8 @@
   <!-- Schedule Care Task Modal -->
   <p-dialog
     [visible]="scheduleModalParams() !== null"
+    [appModalFocus]="scheduleModalParams() !== null"
+    [focusOnShow]="false"
     [pt]="{ header: { class: 'pb-0' } }"
     [modal]="true"
     [draggable]="false"

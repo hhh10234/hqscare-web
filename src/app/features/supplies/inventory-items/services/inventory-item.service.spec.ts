@@ -428,8 +428,10 @@ describe('InventoryItemService', () => {
           { status: 404, statusText: 'Not Found' },
         );
 
-        expect(await pending).toEqual({
+        const result = await pending;
+        expect(result).toEqual({
           ok: false,
+          ownsScope: expect.any(Function),
           error: {
             kind: 'unit',
             status: 404,
@@ -444,6 +446,14 @@ describe('InventoryItemService', () => {
             reloadLookups: true,
           },
         });
+        if (result.ok) throw new Error('Expected a Unit.NotFound mutation failure');
+        expect(result.ownsScope?.()).toBe(true);
+        context.orchardId.set('orchard-2');
+        expect(result.ownsScope?.()).toBe(false);
+        context.orchardId.set('orchard-1');
+        auth.sessionEpoch.set(2);
+        expect(result.ownsScope?.()).toBe(false);
+        auth.sessionEpoch.set(1);
         expect(service.saving()).toBe(false);
       }
     },
@@ -578,8 +588,9 @@ describe('InventoryItemService', () => {
       { status: 400, statusText: 'Bad Request' },
     );
     const result = await pending;
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: false,
+      ownsScope: expect.any(Function),
       error: {
         kind: 'validation',
         status: 400,

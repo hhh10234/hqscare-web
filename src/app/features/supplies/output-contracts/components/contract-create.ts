@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,7 +23,12 @@ import { distinctUntilChanged } from 'rxjs';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CreateOutputContractItem, StagedContractUploadReceipt } from '@api/models';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
-import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import {
+  FeatureError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
@@ -75,6 +81,7 @@ function expiryAfterSigning(): ValidatorFn {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -86,6 +93,12 @@ function expiryAfterSigning(): ValidatorFn {
 export class ContractCreate implements HasUnsavedChanges {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private saveAttempt = 0;
+  private draftRevision = 0;
+  private readonly serverErrors = signal<
+    ReadonlyMap<string, { control: FormControl; value: unknown; key: string }>
+  >(new Map());
   private readonly fruitSelects = viewChildren<Select>('fruitSelect');
   private readonly varietySelects = viewChildren<Select>('varietySelect');
   protected readonly itemKeys = new WeakMap<ItemForm, number>();
@@ -136,8 +149,54 @@ export class ContractCreate implements HasUnsavedChanges {
   constructor() {
     this.addItem();
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.draftRevision++;
+      this.serverErrors.update(
+        (errors) =>
+          new Map(
+            [...errors].filter(
+              ([path, entry]) =>
+                this.editableField(path) === entry.control &&
+                Object.is(entry.value, entry.control.value),
+            ),
+          ),
+      );
+    });
     this.destroy.onDestroy(() => this.discardResolve?.(false));
     void this.loadLookups();
+  }
+
+  /**
+   * Resolves an API path to a control rendered in the current contract draft.
+   * @param path - Exact validation path from the API.
+   * @returns The editable control, or null when the path cannot be presented.
+   */
+  private editableField(path: string): FormControl | null {
+    const control = resolveValidationControl(this.form, path);
+    if (!control) return null;
+    const varietyRow = /^items\[([0-9]+)\]\.varietyId$/.exec(path);
+    if (
+      varietyRow &&
+      !this.form.controls.items.at(Number(varietyRow[1]))?.controls.fruitTypeId.value
+    )
+      return null;
+    return control;
+  }
+
+  /**
+   * Resolves a server message when the control has no local validation message.
+   * @param control - Control rendered by the contract form.
+   * @returns The safe message key, or null.
+   */
+  protected serverError(control: FormControl): string | null {
+    if (
+      control.invalid ||
+      (control === this.form.controls.expiryDate && this.form.hasError('expiryBeforeSigning'))
+    )
+      return null;
+    return (
+      [...this.serverErrors().values()].find((entry) => entry.control === control)?.key ?? null
+    );
   }
 
   /** Reports whether unsaved contract edits, staged uploads, or an active request exist. */
@@ -260,6 +319,8 @@ export class ContractCreate implements HasUnsavedChanges {
     const files = Array.from(input.files);
     input.value = '';
     this.uploadError.set(null);
+    const ownsSession = this.service.captureMutationScope?.();
+    let notified = false;
     this.uploading.set(true);
     try {
       for (const file of files) {
@@ -272,7 +333,16 @@ export class ContractCreate implements HasUnsavedChanges {
           if (this.destroy.destroyed) return;
           this.documents.update((list) => [...list, receipt]);
         } catch (error: unknown) {
-          this.uploadError.set(featureError(error)?.key ?? 'The document could not be uploaded.');
+          const failure = featureError(error);
+          if (failure && this.embeddedModal() && !notified) {
+            notified = true;
+            void this.modalToast.show({
+              key: failure.key,
+              traceId: failure.traceId,
+              owns: () =>
+                !this.destroy.destroyed && this.embeddedModal() && (ownsSession?.() ?? true),
+            });
+          } else if (failure && !this.embeddedModal()) this.uploadError.set(failure.key);
         }
       }
     } finally {
@@ -309,6 +379,7 @@ export class ContractCreate implements HasUnsavedChanges {
     this.form.markAllAsTouched();
     this.formTick.update((n) => n + 1);
     if (this.form.invalid) return;
+    this.serverErrors.set(new Map());
     const value = this.form.getRawValue();
     const items: CreateOutputContractItem[] = value.items.map((item) => ({
       fruitTypeId: item.fruitTypeId,
@@ -321,6 +392,16 @@ export class ContractCreate implements HasUnsavedChanges {
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),
     }));
     const documents = this.documents();
+    const attempt = ++this.saveAttempt;
+    const revision = this.draftRevision;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether the write still belongs to the current dialog. */
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.saveAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.draftRevision === revision &&
+      this.documents() === documents;
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -348,9 +429,29 @@ export class ContractCreate implements HasUnsavedChanges {
       }
       this.form.markAsPristine();
       this.documents.set([]);
-      this.created.emit(created.id);
+      if (ownsSession?.() !== false) this.created.emit(created.id);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.error.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (!failure) return;
+      if (failure.status === 409 || failure.conflict) {
+        this.modalToast.show({ key: failure.key, owns });
+        return;
+      }
+      if (failure.status === 400 || Object.keys(failure.fields).length > 0) {
+        let hasUnmapped = failure.hasUnmapped ?? false;
+        const fields = new Map<string, { control: FormControl; value: unknown; key: string }>();
+        for (const [path, key] of Object.entries(failure.fields)) {
+          const control = this.editableField(path);
+          if (control) fields.set(path, { control, value: control.value, key });
+          else hasUnmapped = true;
+        }
+        this.serverErrors.set(fields);
+        if (hasUnmapped || fields.size === 0) this.modalToast.show({ key: failure.key, owns });
+        return;
+      }
+      if (this.embeddedModal()) this.modalToast.show({ key: failure.key, owns });
+      else this.error.set(failure);
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

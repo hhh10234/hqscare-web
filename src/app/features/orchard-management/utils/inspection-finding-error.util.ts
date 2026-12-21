@@ -30,7 +30,13 @@ const PHOTO_ATTACHMENT_ERROR_CODE_SET = new Set<string>(
  * to English translation keys.
  */
 export const INSPECTION_FINDING_ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  // Inspection.* (16 codes)
+  [API_ERROR_CODES.Finding_Reason_Invalid]: 'A reason is required. Maximum 500 characters.',
+  [API_ERROR_CODES.Finding_AlreadyCancelled]: 'This finding has already been cancelled.',
+  [API_ERROR_CODES.Finding_CancelHasTasks]: 'A finding with linked corrective tasks cannot be cancelled.',
+  // Inspection.*
+  [API_ERROR_CODES.Inspection_Reason_Invalid]: 'A reason is required. Maximum 500 characters.',
+  [API_ERROR_CODES.Inspection_RowVersion_Invalid]:
+    'The reviewed version is invalid. Reload the current state.',
   [API_ERROR_CODES.Inspection_CrossOrchardTarget]:
     'The selected target does not belong to this orchard.',
   [API_ERROR_CODES.Inspection_Date_Required]: 'Inspection date is required.',
@@ -130,6 +136,8 @@ const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   plannedcareactionid: 'plannedCareActionId',
   result: 'result',
   notes: 'notes',
+  reason: 'reason',
+  rowversion: 'rowVersion',
   recordeddate: 'recordedDate',
   affectedscope: 'affectedScope',
   affectedzoneid: 'affectedZoneId',
@@ -150,7 +158,6 @@ const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   daterange: 'dateRange',
   status: 'status',
   isunresolved: 'isUnresolved',
-  rowversion: 'rowVersion',
   findingrowversion: 'findingRowVersion',
 };
 
@@ -388,6 +395,17 @@ function applyRootCodeFieldFallback(
   ) {
     assignIfAbsent('result');
   } else if (
+    errorCode === API_ERROR_CODES.Inspection_Reason_Invalid ||
+    errorCode === API_ERROR_CODES.Finding_Reason_Invalid
+  ) {
+    assignIfAbsent('reason');
+  } else if (
+    errorCode === API_ERROR_CODES.Inspection_RowVersion_Invalid ||
+    errorCode === API_ERROR_CODES.Finding_RowVersion_InvalidFormat ||
+    errorCode === API_ERROR_CODES.Finding_RowVersion_Required
+  ) {
+    assignIfAbsent('rowVersion');
+  } else if (
     errorCode === API_ERROR_CODES.Inspection_Notes_TooLong ||
     errorCode === API_ERROR_CODES.Finding_Notes_TooLong ||
     errorCode === API_ERROR_CODES.CareTask_Notes_TooLong
@@ -555,11 +573,22 @@ export function parseInspectionFindingError(
     };
   }
 
+  if (errorCode === API_ERROR_CODES.Finding_AlreadyCancelled ||
+      errorCode === API_ERROR_CODES.Finding_CancelHasTasks) {
+    return {
+      kind: 'conflict',
+      messageKey: INSPECTION_FINDING_ERROR_MESSAGES[errorCode],
+      errorCode, traceId, fieldErrors, resourceErrors, unmappedErrors, uncertain: false,
+    };
+  }
+
   if (parsed.status === 409 || errorCode === API_ERROR_CODES.Common_ConcurrencyConflict) {
     return {
       kind: 'conflict',
       messageKey:
-        'This record was updated by another session. Reload the latest data before saving.',
+        errorCode === API_ERROR_CODES.Inspection_LinkedFieldsLocked
+          ? 'A finding is linked. Reload to correct notes only.'
+          : 'This record was updated by another session. Reload the latest data before saving.',
       errorCode,
       traceId,
       fieldErrors,

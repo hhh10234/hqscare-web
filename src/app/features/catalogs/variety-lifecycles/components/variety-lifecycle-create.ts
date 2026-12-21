@@ -28,8 +28,10 @@ import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { Button } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
 import { DatePicker } from 'primeng/datepicker';
@@ -82,6 +84,7 @@ const APPROVAL_FIELDS = ['approverTechnicalTitle', 'approverCredentialRef'] as c
     DatePicker,
     Message,
     Dialog,
+    ModalFocus,
     Skeleton,
     AppFormLabelComponent,
     VarietyLifecycleTreeEditor,
@@ -95,6 +98,8 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
   protected readonly service = inject(VarietyLifecycleService);
   private readonly authService = inject(AuthService);
   private readonly messageService = inject(MessageService, { optional: true });
+  private readonly modalToast = inject(ModalActionToastService);
+  private submissionToken = 0;
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly document = inject(DOCUMENT);
@@ -121,7 +126,6 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
   protected readonly earliestEffectiveDate = signal(new Date());
   protected readonly latestEffectiveDate = VARIETY_LIFECYCLE_DATE_BOUNDS.max;
   protected readonly skeletonRows = VARIETY_LIFECYCLE_SKELETON_ROWS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly submitted = signal(false);
   protected readonly approvalSubmitted = signal(false);
@@ -262,6 +266,7 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
       return;
     }
     if (!this.hasUnsavedChanges() || (await this.confirmDiscardChanges())) {
+      ++this.submissionToken;
       this.cancelled.emit();
     }
   }
@@ -599,6 +604,11 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
     }
 
     this.saving.set(true);
+    const token = ++this.submissionToken;
+    const orchardId = this.service.orchardId();
+    /** @returns Whether the create draft still owns the pending result. */
+    const ownsSubmission = (): boolean =>
+      this.owns() && this.submissionToken === token && this.service.orchardId() === orchardId;
     const approvalValidationRevision = this.approvalValidationRevision;
     try {
       const command = {
@@ -608,14 +618,32 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
         standardVersion: this.standardVersion,
         protocolCode: this.form.controls.metadata.controls.protocolCode.value.trim() || null,
       };
-      const result = await this.service.create(command, snapshot, () => this.owns());
-      if (!this.owns()) {
+      const result = await this.service.create(command, snapshot, ownsSubmission);
+      if (!ownsSubmission()) {
         return;
       }
 
       if (!result.ok) {
         if (result.error.kind !== 'discarded') {
           this.failure.set(result.error);
+          if (
+            !result.handledGlobally &&
+            result.error.kind !== 'activeAlreadyExists' &&
+            !result.error.uncertain
+          ) {
+            const key = result.error.unmappedErrors[0];
+            if (
+              key ||
+              (!Object.keys(result.error.rootFieldErrors).length &&
+                !Object.keys(result.error.nodeErrors).length)
+            ) {
+              this.modalToast.show({
+                key: key ?? result.error.messageKey,
+                traceId: result.error.traceId,
+                owns: ownsSubmission,
+              });
+            }
+          }
           if (
             !command.publishImmediately ||
             approvalValidationRevision !== this.approvalValidationRevision

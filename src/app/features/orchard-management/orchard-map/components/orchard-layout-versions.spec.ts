@@ -1,3 +1,6 @@
+import { LanguageService } from '@core/i18n/language.service';
+import { MessageService } from 'primeng/api';
+import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -166,6 +169,13 @@ describe('OrchardLayoutVersionsComponent', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         provideTranslateService(),
+        MessageService,
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         Api,
         OrchardLayoutVersionService,
       ],
@@ -275,6 +285,34 @@ describe('OrchardLayoutVersionsComponent', () => {
       component.onViewPositionHistoryClick(firstPos);
       expect(historySpy).toHaveBeenCalledWith(posId);
     }
+  });
+
+  it('shows a version creation failure once while keeping the pending version draft', async () => {
+    await openAndFlushInitialLoad();
+    const add = vi.spyOn(fixture.debugElement.injector.get(MessageService), 'add');
+    component.openCreateForm();
+    component.createVersionName.set('Draft layout');
+    component.createNotes.set('Pending notes');
+    const creation = component.submitCreateVersion();
+    httpMock
+      .expectOne((r) => r.method === 'POST' && r.url.endsWith('/versions'))
+      .flush(
+        { traceId: 'fixture-layout', detail: 'Untrusted backend detail' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await creation;
+    fixture.detectChanges();
+
+    expect(component.isCreateFormOpen()).toBe(true);
+    expect(component.createVersionName()).toBe('Draft layout');
+    expect(component.createNotes()).toBe('Pending notes');
+    expect(
+      document.body.querySelector('[data-testid="version-create-form"]')?.textContent,
+    ).not.toContain('fixture-layout');
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: 'Failed to save layout version.',
+    });
   });
 
   it('supports manual version creation, metadata update, and guards system version deletion', async () => {

@@ -1,4 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import {
+  productUnitValidationKey,
+  productUnitWriteKey,
+} from '@features/catalogs/utils/catalog-error.util';
 import { ProblemDetails } from '@api/models/problem-details';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import {
@@ -98,14 +102,24 @@ function parseValidation(
 ): ParsedInputProductError {
   const fieldErrors: Partial<Record<InputProductField, string[]>> = {};
   const formErrors: string[] = [];
+  const linkErrors: string[] = [];
   for (const entry of entries) {
+    const linkKey = productUnitValidationKey(entry.code);
+    if (linkKey) {
+      linkErrors.push(linkKey);
+      continue;
+    }
     const key = messageFor(entry.code) ?? 'Invalid value.';
-    if (isInputProductField(entry.field)) {
+    if (/^(?:\$\.)?unitLinks(?:$|\[|\.)/i.test(entry.field ?? '')) {
+      (fieldErrors.unitLinks ??= []).push(key);
+    } else if (isInputProductField(entry.field)) {
       (fieldErrors[entry.field] ??= []).push(key);
     } else {
       formErrors.push(key);
     }
   }
+  // The editor shows the first error, so keep specific codes ahead of binding fallbacks.
+  if (linkErrors.length) fieldErrors.unitLinks = [...linkErrors, ...(fieldErrors.unitLinks ?? [])];
   if (entries.length === 0) {
     const key =
       errorCode === API_ERROR_CODES.Common_ConcurrencyConflict ? undefined : messageFor(errorCode);
@@ -115,7 +129,7 @@ function parseValidation(
 }
 
 /**
- * Classifies domain conflicts and HTTP failures already notified by the interceptor.
+ * Classifies local and globally handled HTTP failures by status and domain code.
  * @param status - HTTP status code.
  * @param errorCode - Domain wire code.
  * @param traceId - Diagnostic identifier.
@@ -125,7 +139,8 @@ function parseHttp(status: number, errorCode?: string, traceId?: string): Parsed
   const key =
     errorCode === API_ERROR_CODES.Common_ConcurrencyConflict && status !== 409
       ? undefined
-      : messageFor(errorCode);
+      : ((status === 409 ? productUnitWriteKey(status, errorCode) : undefined) ??
+        messageFor(errorCode));
   let kind: InputProductErrorKind = 'unknown';
   const fieldErrors: Partial<Record<InputProductField, string[]>> = {};
   if (errorCode === 'InputProduct.NameAlreadyExists') {
@@ -186,6 +201,9 @@ export function parseInputProductError(err: unknown): ParsedInputProductError {
     );
   }
   if (!(err instanceof HttpErrorResponse) && isProblemDetails(err)) {
+    if (err.status === 404 || err.status === 409) {
+      return parseHttp(err.status, err.errorCode, err.traceId);
+    }
     return parseValidation(extractValidationErrors(err), err.errorCode, err.traceId);
   }
   if (err instanceof HttpErrorResponse) {

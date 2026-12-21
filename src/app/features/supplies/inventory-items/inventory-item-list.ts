@@ -1,3 +1,4 @@
+import { RECEIPT_REFRESH } from './services/inventory-movement.service';
 import { ParamMap } from '@angular/router';
 import {
   injectOrchardListQuery,
@@ -10,6 +11,7 @@ import {
   Component,
   computed,
   ElementRef,
+  forwardRef,
   inject,
   OnInit,
   signal,
@@ -18,6 +20,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { merge, startWith, switchMap } from 'rxjs';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonModule } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Skeleton } from 'primeng/skeleton';
@@ -75,11 +78,17 @@ export type InventoryItemListViewState =
  */
 @Component({
   selector: 'app-inventory-item-list',
+  providers: [{
+    provide: RECEIPT_REFRESH,
+    deps: [forwardRef(() => InventoryItemList)],
+    useFactory: (list: InventoryItemList) => (id: string) => list.refreshReceipt(id),
+  }],
   imports: [
     DecimalPipe,
     TranslatePipe,
     ButtonModule,
     Dialog,
+    ModalFocus,
     Tag,
     Skeleton,
     Tooltip,
@@ -95,6 +104,15 @@ export type InventoryItemListViewState =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InventoryItemList implements OnInit {
+  /**
+   * Refreshes both inventory summaries and the originating drawer after a price change.
+   * @param id - Item whose receipt was corrected.
+   */
+  refreshReceipt(id: string): void {
+    if (this.detailVisible() && this.detailId() === id) this.detailComponent()?.refreshAfterEdit();
+    void this.service.load();
+  }
+
   protected readonly service = inject(InventoryItemService);
   private readonly translate = inject(TranslateService);
 

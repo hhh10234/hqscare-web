@@ -83,29 +83,29 @@
             </p>
           }
 
-          @if (submitErrorKey(); as errKey) {
+          @if (
+            !submitToastPresented() &&
+              (!embeddedModal() || unmappedErrors().length > 0) &&
+              submitErrorKey();
+            as errKey
+          ) {
             <p-message severity="error" size="small">
               <div class="flex flex-col gap-1">
                 <span>{{ errKey | translate }}</span>
                 @for (extraErr of unmappedErrors(); track $index) {
                   <span class="text-xs">{{ extraErr | translate }}</span>
                 }
-                @if (submitTraceId(); as traceId) {
-                  <span class="text-xs opacity-80">
-                    {{ traceIdKey | translate: { traceId: traceId } }}
-                  </span>
-                }
               </div>
             </p-message>
           }
 
           <!-- Optional Linked Inspection Section (prefilled or selectable from recent AbnormalityFound checks) -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Source field inspection' | translate }}
-            </h2>
+            </legend>
 
             @if (linkedInspection(); as linked) {
               <p-message severity="info" size="small">
@@ -158,15 +158,15 @@
                 }
               </div>
             }
-          </section>
+          </fieldset>
 
           <!-- Section 2: Affected Scope & Cascading Target -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Affected scope & target' | translate }}
-            </h2>
+            </legend>
 
             <div class="flex flex-col gap-2">
               <span id="finding-create-scope-label" class="text-sm font-medium text-color">
@@ -536,15 +536,15 @@
                 </p-message>
               }
             }
-          </section>
+          </fieldset>
 
           <!-- Section 3: Recorded Date, Description & Notes -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Finding details' | translate }}
-            </h2>
+            </legend>
 
             <div class="flex flex-col gap-1 max-w-sm">
               <app-form-label for="finding-create-date" [required]="true">
@@ -614,7 +614,7 @@
                 </p-message>
               }
             </div>
-          </section>
+          </fieldset>
         </div>
 
         <!-- Footer Actions -->
@@ -642,6 +642,8 @@
   <!-- Discard Unsaved Changes Dialog -->
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [header]="'Discard unsaved changes?' | translate"

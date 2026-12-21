@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -93,6 +95,12 @@ describe('HarvestGradeDialog', () => {
         provideTranslateService(),
         { provide: HarvestGradeService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -473,7 +481,7 @@ describe('HarvestGradeDialog', () => {
     }
   });
 
-  it('keeps the draft and shows the trace id for network errors', async () => {
+  it('shows one translated toast for a network error and keeps the draft', async () => {
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
     component['onShow']();
@@ -498,10 +506,15 @@ describe('HarvestGradeDialog', () => {
     await fixture.whenStable();
 
     expect(component.visible()).toBe(true);
-    expect(component['formErrors']()).toEqual([
-      "Couldn't save the grade. Your draft is kept. Try again.",
-    ]);
-    expect(component['traceId']()).toBe('trace-12345');
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: TestBed.inject(TranslateService).instant(
+        "Couldn't save the grade. Your draft is kept. Try again.",
+      ),
+    });
+    expect(component['traceId']()).toBeNull();
+    expect(document.body.innerHTML).not.toContain('trace-12345');
     expect(component['form'].getRawValue().gradeName).toBe('Loại Nháp');
     expect(component['form'].getRawValue().description).toBe('bản nháp quan trọng');
   });

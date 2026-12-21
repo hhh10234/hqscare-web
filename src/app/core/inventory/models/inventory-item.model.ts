@@ -55,7 +55,12 @@ export interface ParsedInventoryItemError {
 
 export type InventoryItemResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedInventoryItemError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedInventoryItemError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };
 
 export type InventoryOrchardState =
   'idle' | 'loading' | 'ready' | 'noOrchard' | 'orchardNotFound' | 'error';

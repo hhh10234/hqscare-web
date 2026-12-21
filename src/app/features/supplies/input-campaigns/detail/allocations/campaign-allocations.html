@@ -52,7 +52,7 @@
           <i class="pi pi-spinner pi-spin" aria-hidden="true"></i> {{ 'Loading…' | translate }}
         </p>
       }
-      @if (failure(); as error) {
+      @if (failure()?.modalPresented ? null : failure(); as error) {
         <p-message severity="error"
           >{{ error.key | translate }}
           @if (error.fields['']) {
@@ -60,9 +60,6 @@
           }
           @if (error.fields['expectedVersion']) {
             {{ error.fields['expectedVersion'] | translate }}
-          }
-          @if (error.traceId) {
-            {{ 'Reference: {{traceId}}' | translate: {traceId: error.traceId} }}
           }
         </p-message>
         @if (!campaign()) {
@@ -447,6 +444,8 @@
       <p-dialog
         styleClass="mx-4 w-full max-w-4xl"
         [visible]="true"
+        [appModalFocus]="true"
+        [focusOnShow]="false"
         [modal]="true"
         [header]="'Review selected allocations' | translate"
         (visibleChange)="closeReview()"
@@ -532,6 +531,8 @@
     <p-dialog
       styleClass="mx-4 w-full max-w-4xl"
       [visible]="discardVisible()"
+      [appModalFocus]="discardVisible()"
+      [focusOnShow]="false"
       [modal]="true"
       [header]="'Discard unsaved changes?' | translate"
       (visibleChange)="discard(false)"
@@ -550,6 +551,8 @@
     <p-dialog
       styleClass="mx-4 w-full max-w-4xl"
       [visible]="removeTarget() !== null"
+      [appModalFocus]="removeTarget() !== null"
+      [focusOnShow]="false"
       [modal]="true"
       [header]="'Discard selected edits?' | translate"
       (visibleChange)="remove(false)"

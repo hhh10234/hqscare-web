@@ -1636,10 +1636,7 @@ describe('OrchardRowsComponent', () => {
 
       fixture.detectChanges();
       expect(rowService.saveState()).toBe('CONFLICT_409');
-      expect(
-        fixture.debugElement.query(By.css('[data-testid="conflict-error-trace-id"]'))?.nativeElement
-          .textContent,
-      ).toContain('trace-conflict-409');
+      expect(fixture.nativeElement.outerHTML).not.toContain('trace-conflict-409');
 
       // Even if user edits formRowName or geometry, Save remains disabled and saveRow() sends no PUT
       component.formRowName.set('Thử Gửi Lại Với Version Cũ');
@@ -1747,7 +1744,8 @@ describe('OrchardRowsComponent', () => {
       expect(component.isPanelOpen()).toBe(true);
       expect(component.isPanelCollapsed()).toBe(false);
       expect(sidePanel.getAttribute('inert')).toBeNull();
-      expect(document.activeElement).toBe(component.panelCloseBtn()?.nativeElement);
+      expect(sidePanel.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(sidePanel);
       const expectedLength = component.activeLineLengthFormatted();
       expect(Number(expectedLength)).toBeGreaterThan(1000);
 
@@ -1975,11 +1973,11 @@ describe('OrchardRowsComponent', () => {
       expect(errorBanner).toBeTruthy();
       expect(errorBanner.nativeElement.textContent).toContain('This name is already in use.');
       expect(errorBanner.nativeElement.textContent).not.toContain('PlantingRow.NameAlreadyExists');
-      expect(errorBanner.nativeElement.textContent).toContain('trace-dup-409');
+      expect(errorBanner.nativeElement.textContent).not.toContain('trace-dup-409');
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          detail: expect.stringContaining('trace-dup-409'),
+          detail: expect.not.stringContaining('trace-dup-409'),
         }),
       );
 
@@ -2020,7 +2018,7 @@ describe('OrchardRowsComponent', () => {
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          detail: expect.stringContaining('trace-dist-500'),
+          detail: expect.not.stringContaining('trace-dist-500'),
         }),
       );
       const distBanner = fixture.debugElement.query(
@@ -2029,7 +2027,7 @@ describe('OrchardRowsComponent', () => {
       expect(distBanner.nativeElement.textContent).toContain(
         'Tính toán khoảng cách trắc địa thất bại trên máy chủ.',
       );
-      expect(distBanner.nativeElement.textContent).toContain('trace-dist-500');
+      expect(distBanner.nativeElement.textContent).not.toContain('trace-dist-500');
     });
 
     it('should separate CONFLICT_409 reload from UNKNOWN_OUTCOME_LOCKED confirmation reconcile and block actions while locked', async () => {
@@ -2088,10 +2086,7 @@ describe('OrchardRowsComponent', () => {
       expect(rowService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
       expect(component.isSaveLocked()).toBe(true);
       expect(component.rowInteractionMode()).toBe('view');
-      expect(
-        fixture.debugElement.query(By.css('[data-testid="unknown-outcome-trace-id"]'))
-          ?.nativeElement.textContent,
-      ).toContain('trace-500');
+      expect(fixture.nativeElement.outerHTML).not.toContain('trace-500');
 
       // While locked, mutating actions are blocked
       const lockedGeometry = component.draftCoords();
@@ -2209,7 +2204,11 @@ describe('OrchardRowsComponent', () => {
       const addRowBtn = component.addRowBtn()?.nativeElement;
       expect(addRowBtn).toBeDefined();
 
-      // 1. Open panel schedules render-safe focus to #panelCloseBtn
+      const shell = fixture.debugElement.query(
+        By.css('[data-testid="row-side-panel"]'),
+      ).nativeElement;
+
+      // 1. Open panel schedules render-safe focus to its shell
       addRowBtn?.focus();
       expect(document.activeElement).toBe(addRowBtn);
 
@@ -2218,7 +2217,7 @@ describe('OrchardRowsComponent', () => {
 
       const closeBtn = component.panelCloseBtn()?.nativeElement;
       expect(closeBtn).toBeDefined();
-      expect(document.activeElement).toBe(closeBtn);
+      expect(document.activeElement).toBe(shell);
 
       // 2. Clean close restores focus to last trigger element (addRowBtn)
       component.closePanel();
@@ -2229,7 +2228,7 @@ describe('OrchardRowsComponent', () => {
       component.openCreatePanel();
       component.formRowName.set('Luống Chưa Lưu');
       fixture.detectChanges();
-      expect(document.activeElement).toBe(closeBtn);
+      expect(document.activeElement).toBe(shell);
 
       let pendingReject: (() => void) | undefined;
       let pendingAccept: (() => void) | undefined;
@@ -2266,8 +2265,7 @@ describe('OrchardRowsComponent', () => {
       // Before render pass, sessionEpoch changes
       mockAuth.sessionEpoch.set(99);
       fixture.detectChanges();
-      // Close button should NOT have stolen focus
-      expect(document.activeElement).not.toBe(closeBtn);
+      expect(document.activeElement).toBe(addRowBtn);
     });
   });
 });

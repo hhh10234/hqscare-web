@@ -160,7 +160,7 @@ describe('DeliveryLotPanel', () => {
     );
     const toggle = root.querySelector<HTMLButtonElement>('app-table button[aria-expanded]');
     const row = toggle?.closest('tr');
-    expect(row?.querySelector('button:first-of-type')?.textContent).toContain('Inspect');
+    expect(row?.querySelector('button[aria-label="Inspect"] .pi-check-square')).not.toBeNull();
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     toggle?.click();
     await fixture.whenStable();
@@ -486,9 +486,7 @@ describe('DeliveryLotPanel', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('app-table button[aria-expanded]')).not.toBeNull(),
     );
-    const inspect = [...root.querySelectorAll('app-table button')].find(
-      (button) => button.textContent?.trim() === 'Inspect',
-    );
+    const inspect = root.querySelector('app-table tbody button[aria-label="Inspect"]');
     if (!(inspect instanceof HTMLButtonElement)) throw new Error('Inspection trigger missing');
     expect(inspect.disabled).toBe(false);
     inspect.click();

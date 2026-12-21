@@ -12,6 +12,7 @@ export const MOVEMENT_PAGE_SIZE = 20;
  */
 export const MOVEMENT_TYPE_LABELS: Readonly<Record<MovementType, string>> = {
   Receipt: 'Stock receipt',
+  ReceiptCorrection: 'Receipt price correction',
   ToolPurchase: 'Tool purchase',
   Reservation: 'Reservation',
   Release: 'Reservation release',
@@ -28,6 +29,7 @@ export const MOVEMENT_TYPE_SEVERITY: Readonly<
   Record<MovementType, 'success' | 'warn' | 'info' | 'secondary'>
 > = {
   Receipt: 'success',
+  ReceiptCorrection: 'info',
   ToolPurchase: 'success',
   Return: 'success',
   Consumption: 'warn',

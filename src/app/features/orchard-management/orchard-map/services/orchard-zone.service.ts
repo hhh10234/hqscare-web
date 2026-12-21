@@ -1,3 +1,5 @@
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
+import { featureError } from '@core/http/utils/form-error.util';
 import { HttpClient } from '@angular/common/http';
 import { effect, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { firstValueFrom, Subscription } from 'rxjs';
@@ -99,7 +101,7 @@ export class OrchardZoneService implements OnDestroy {
   /** Normalized field-level errors keyed by control field name */
   readonly fieldErrors = this._fieldErrors.asReadonly();
 
-  /** Unmapped, empty, or indexed validation errors destined for general form banner */
+  /** Safe translation keys for validation errors without an editable zone field */
   readonly unmappedErrors = this._unmappedErrors.asReadonly();
 
   /** RFC 9457 Trace ID for diagnostic tracking if returned */
@@ -202,6 +204,24 @@ export class OrchardZoneService implements OnDestroy {
     this._traceId.set(traceId);
     this._fieldErrors.set(fieldErrors);
     this._unmappedErrors.set(unmappedErrors);
+  }
+
+  /**
+   * Clears validation for a changed field or a discarded draft.
+   * @param field - Editable field to clear. Omit to clear the draft's validation.
+   */
+  clearDraftValidation(field?: 'zoneName' | 'zonePolygon'): void {
+    if (this._saveState() !== 'EDITING_DIRTY') return;
+    if (field) {
+      this._fieldErrors.update((errors) => {
+        const remaining = { ...errors };
+        delete remaining[field];
+        return remaining;
+      });
+      return;
+    }
+    this._fieldErrors.set({});
+    this._unmappedErrors.set([]);
   }
 
   /**
@@ -398,7 +418,9 @@ export class OrchardZoneService implements OnDestroy {
         if (parsed.isSessionDiscarded) {
           this.resetState();
         } else {
-          this._loadError.set(parsed.detail || 'Failed to load zones');
+          this._loadError.set(
+            getBackendErrorMessageKey(parsed.errorCode) ?? 'Failed to load zones',
+          );
         }
       }
       throw err;
@@ -452,7 +474,9 @@ export class OrchardZoneService implements OnDestroy {
         if (parsed.isSessionDiscarded) {
           this.resetState();
         } else {
-          this._loadError.set(parsed.detail || 'Failed to load zone detail');
+          this._loadError.set(
+            getBackendErrorMessageKey(parsed.errorCode) ?? 'Failed to load zone detail',
+          );
         }
       }
       throw err;
@@ -528,7 +552,7 @@ export class OrchardZoneService implements OnDestroy {
       ) {
         throw err;
       }
-      this.handleMutationError(err);
+      this.handleMutationError(err, true);
       this.hasUnknownCreate = this._saveState() === 'UNKNOWN_OUTCOME_LOCKED';
       throw err;
     }
@@ -622,7 +646,7 @@ export class OrchardZoneService implements OnDestroy {
       ) {
         throw err;
       }
-      this.handleMutationError(err);
+      this.handleMutationError(err, true);
       throw err;
     }
 
@@ -860,8 +884,9 @@ export class OrchardZoneService implements OnDestroy {
   /**
    * Maps a zone mutation response error to the safe-save state.
    * @param err - Mutation failure or invalid response.
+   * @param hasDraft - Whether this mutation owns an editable create or update draft.
    */
-  private handleMutationError(err: unknown): void {
+  private handleMutationError(err: unknown, hasDraft = false): void {
     if (err instanceof Error && err.message === 'MALFORMED_ZONE_CREATE_RESPONSE') {
       this._saveState.set('UNKNOWN_OUTCOME_LOCKED');
       this._saveError.set('Contract violation: server returned an invalid or malformed response.');
@@ -897,26 +922,47 @@ export class OrchardZoneService implements OnDestroy {
       }
     } else if (parsed.status === 400) {
       this._saveState.set('EDITING_DIRTY');
-      this._fieldErrors.set(parsed.fieldErrors || {});
-      this._unmappedErrors.set(parsed.unmappedErrors || []);
-      const firstMsg =
-        parsed.validationErrors && parsed.validationErrors.length > 0
-          ? resolveValidationErrorText(parsed.validationErrors[0])
-          : null;
-      const codeMsg = parsed.errorCode
-        ? resolveValidationErrorText({ code: parsed.errorCode })
-        : null;
-      const fallbackMsg =
-        parsed.detail &&
-        (!parsed.validationErrors || parsed.validationErrors.length === 0) &&
-        !parsed.errorCode
-          ? parsed.detail
-          : 'Submitted data is invalid.';
-      this._saveError.set(firstMsg || codeMsg || fallbackMsg);
+      if (!hasDraft) {
+        this._fieldErrors.set(parsed.fieldErrors ?? {});
+        this._unmappedErrors.set(parsed.unmappedErrors ?? []);
+        this._saveError.set(
+          resolveValidationErrorText(parsed.validationErrors?.[0] ?? { code: parsed.errorCode }),
+        );
+        return;
+      }
+      const failure = featureError(err);
+      if (!failure) return;
+      const fields: Record<string, string[]> = {};
+      const unmapped = new Set<string>();
+      const validation = parsed.validationErrors ?? [];
+      for (const [path, fallback] of Object.entries(failure.fields)) {
+        const entry = validation.find((item) => item.field === path);
+        const key = entry?.code ? resolveValidationErrorText({ code: entry.code }) : fallback;
+        switch (path) {
+          case 'zoneName':
+          case 'ZoneName':
+            fields['zoneName'] = [...new Set([...(fields['zoneName'] ?? []), key])];
+            break;
+          case 'zonePolygon':
+          case 'ZonePolygon':
+          case 'coordinates':
+          case 'Coordinates':
+            fields['zonePolygon'] = [...new Set([...(fields['zonePolygon'] ?? []), key])];
+            break;
+          default:
+            unmapped.add(key);
+        }
+      }
+      if (failure.hasUnmapped) unmapped.add(failure.key);
+      if (!Object.keys(failure.fields).length && !unmapped.size) {
+        unmapped.add(resolveValidationErrorText({ code: parsed.errorCode }));
+      }
+      this._fieldErrors.set(fields);
+      this._unmappedErrors.set([...unmapped]);
     } else {
       this._saveState.set('BUSINESS_ERROR_409');
       this._saveError.set(
-        parsed.errorCode || parsed.detail || 'Validation error while saving zone.',
+        getBackendErrorMessageKey(parsed.errorCode) ?? 'Validation error while saving zone.',
       );
     }
   }

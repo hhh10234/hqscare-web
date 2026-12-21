@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { InventoryItemResponse as InventoryItemDto } from '@api/models/inventory-item-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { ConfirmDialog } from 'primeng/confirmdialog';
@@ -39,6 +40,7 @@ import { stockWarning } from '../utils/inventory-movement.util';
     TranslatePipe,
     DecimalPipe,
     Drawer,
+    ModalFocus,
     Button,
     Tag,
     Message,
@@ -71,6 +73,7 @@ export class InventoryItemDetail {
 
   readonly visible = model<boolean>(false);
   readonly itemId = input<string | null>(null);
+  readonly focusFallback = input<HTMLElement | null>(null);
   readonly escapeBlocked = input(false);
 
   readonly editRequested = output<InventoryItemDto>();

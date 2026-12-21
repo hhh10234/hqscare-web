@@ -18,13 +18,8 @@
     @if (notice()) {
       <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
     }
-    @if (!confirmVisible() && error(); as failure) {
-      <p-message severity="error" size="small"
-        >{{ failure.key | translate }}
-        @if (failure.traceId) {
-          {{ 'Trace ID: {{traceId}}' | translate:{traceId:failure.traceId} }}
-        }
-      </p-message>
+    @if (!confirmVisible() && error() !== modalFailure() && error(); as failure) {
+      <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
     }
     @if (!loadFailed() && !confirmVisible() && !latest() && (form.dirty || error()?.conflict)) {
       <p-button
@@ -158,6 +153,8 @@
   <p-dialog
     [header]="'Confirm status change' | translate"
     [visible]="confirmVisible()"
+    [appModalFocus]="confirmVisible()"
+    [focusOnShow]="false"
     (visibleChange)="confirmVisible.set($event)"
     [modal]="true"
     [closable]="!saving()"
@@ -166,13 +163,8 @@
   >
     <div class="app-dialog-shell">
       <div class="app-dialog-body flex flex-col gap-3">
-        @if (error(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ ('Trace ID: {{traceId}}' | translate: {traceId:failure.traceId}) }}
-            }
-          </p-message>
+        @if (error()?.conflict && error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
         @if (!targetActive()) {
           <div class="flex flex-col gap-2">
@@ -218,6 +210,8 @@
 
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [header]="'Discard unsaved changes?' | translate"
     (visibleChange)="resolveDiscard(false)"

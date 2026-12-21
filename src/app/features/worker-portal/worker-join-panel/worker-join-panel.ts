@@ -42,7 +42,6 @@ export class WorkerJoinPanel {
   protected readonly clientNameError = signal<string | null>(null);
   protected readonly clientPhoneError = signal<string | null>(null);
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly receiptDisplayKey = 'Admission receipt: {{receipt}}';
 
   /** Resolved field error for worker name combining client validation and backend `validationErrors`. */

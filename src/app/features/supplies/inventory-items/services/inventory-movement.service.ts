@@ -1,4 +1,8 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
+import { inventoryItemsCorrectReceiptPrice, InventoryItemsCorrectReceiptPrice$Params } from '@api/fn/inventory-items/inventory-items-correct-receipt-price';
+import { InventoryMovementResponse } from '@api/models/inventory-movement-response';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import { computed, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { Api } from '@api/api';
 import { inventoryItemsGetMovements } from '@api/fn/inventory-items/inventory-items-get-movements';
 import { AuthService } from '@core/auth/auth.service';
@@ -16,6 +20,8 @@ import {
 } from '../utils/inventory-movement.util';
 import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
 
+export const RECEIPT_REFRESH = new InjectionToken<(id: string) => void>('Receipt refresh');
+
 /** Loads one item's movement history for the movement history dialog; provided per dialog instance. */
 @Injectable()
 export class InventoryMovementService {
@@ -23,6 +29,40 @@ export class InventoryMovementService {
   private readonly authService = inject(AuthService);
   private readonly context = inject(OrchardContextService);
   private token = 0;
+  private readonly epoch = this.authService.sessionEpoch();
+  private readonly movements = signal(new Map<string, InventoryMovementResponse>());
+  private readonly correctedIds = signal(new Set<string>());
+  readonly corrected = this.correctedIds.asReadonly();
+
+  /**
+   * Resolves the original source reference for the displayed movement.
+   * @param id - Movement identifier.
+   * @returns {InventoryMovementResponse | undefined} Current page record.
+   */
+  movement(id: string): InventoryMovementResponse | undefined {
+    return this.movements().get(id);
+  }
+
+  /**
+   * Restricts price changes to the current orchard owner.
+   * @param orchardId - Orchard from the selected inventory item.
+   * @returns {boolean} Whether the original session is active.
+   */
+  owns(orchardId: string): boolean {
+    return this.authService.sessionEpoch() === this.epoch &&
+      this.authService.sessionState() === 'authenticated' &&
+      this.authService.currentRole() === 'OrchardOwner' && this.context.orchardId() === orchardId;
+  }
+
+  /**
+   * Appends a cost correction without issuing any quantity movements.
+   * @param params - Original movement, item version and replacement price.
+   * @returns {Promise<void>} Settles after the atomic correction.
+   */
+  correctPrice(params: InventoryItemsCorrectReceiptPrice$Params): Promise<void> {
+    return this.api.invoke(inventoryItemsCorrectReceiptPrice, params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true));
+  }
 
   private readonly _rows = signal<MovementRow[]>([]);
   private readonly _totalCount = signal(0);
@@ -89,6 +129,15 @@ export class InventoryMovementService {
       if (!this.isCurrent(token, epoch)) {
         return;
       }
+      if (this.context.orchardId() !== orchardId) return;
+      this.movements.set(new Map(response.items.map((movement) => [movement.id, movement])));
+      const corrected = new Set(this.correctedIds());
+      for (const movement of response.items) {
+        if (movement.movementType === 'ReceiptCorrection' && movement.sourceReferenceId) {
+          corrected.add(movement.sourceReferenceId);
+        }
+      }
+      this.correctedIds.set(corrected);
       this._rows.set(response.items.map(toMovementRow));
       this._totalCount.set(response.metadata.totalCount);
       this._pageIndex.set(pageIndex);
@@ -126,6 +175,7 @@ export class InventoryMovementService {
    * @returns {void}
    */
   reset(): void {
+    this.movements.set(new Map());
     this.token++;
     this._rows.set([]);
     this._totalCount.set(0);

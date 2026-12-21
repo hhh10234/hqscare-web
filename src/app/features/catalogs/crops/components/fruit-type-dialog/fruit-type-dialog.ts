@@ -11,9 +11,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
 import { FruitTypeResponse as FruitTypeDto } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, controlError } from '@core/http/utils/form-error.util';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -24,6 +26,7 @@ import {
   CatalogsService,
   CATALOG_EDIT_CONFLICT_MESSAGE,
   catalogError,
+  catalogMutationToastKey,
   catalogReadError,
   isCatalogVersionConflict,
   fruitTypeForm,
@@ -31,7 +34,17 @@ import {
 
 @Component({
   selector: 'app-fruit-type-dialog',
-  imports: [ReactiveFormsModule, TranslatePipe, Button, InputText, Message, Dialog, Tag, Textarea],
+  imports: [
+    ReactiveFormsModule,
+    TranslatePipe,
+    Button,
+    InputText,
+    Message,
+    Dialog,
+    ModalFocus,
+    Tag,
+    Textarea,
+  ],
   templateUrl: './fruit-type-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -39,6 +52,8 @@ export class FruitTypeDialog {
   private readonly service = inject(CatalogsService);
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private mutationAttempt = 0;
   private detailSequence = 0;
   private detailId = '';
   protected readonly canWrite = computed(
@@ -49,7 +64,7 @@ export class FruitTypeDialog {
   protected readonly detailLoading = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly notice = signal('');
+  protected readonly saveErrorBanner = signal(false);
   protected readonly selected = signal<FruitTypeDto | null>(null);
   protected readonly latest = signal<FruitTypeDto | null>(null);
   private readonly comparePending = signal(false);
@@ -97,7 +112,7 @@ export class FruitTypeDialog {
     this.statusItem.set(null);
     this.statusError.set(null);
     this.error.set(null);
-    this.notice.set('');
+    ++this.mutationAttempt;
     this.mode.set('create');
     this.form.enable();
     this.form.reset();
@@ -112,7 +127,7 @@ export class FruitTypeDialog {
    */
   public async open(id: string, edit = false): Promise<void> {
     if (this.saving() || (edit && !this.canWrite())) return;
-    this.notice.set('');
+    ++this.mutationAttempt;
     await this.readDetail(id, edit);
   }
 
@@ -133,6 +148,7 @@ export class FruitTypeDialog {
     this.statusItem.set(null);
     this.statusError.set(null);
     this.error.set(null);
+    this.saveErrorBanner.set(true);
     this.detailLoading.set(true);
     try {
       const value = await this.service.fruitTypesGetById({ id });
@@ -213,7 +229,15 @@ export class FruitTypeDialog {
     if (this.mode() === 'edit' && (!isUpdate || !selected?.rowVersion?.trim())) return;
     this.saving.set(true);
     this.error.set(null);
-    this.notice.set('');
+    this.saveErrorBanner.set(false);
+    const attempt = ++this.mutationAttempt;
+    const epoch = this.auth.sessionEpoch();
+    /** @returns Whether the catalog still owns this notification. */
+    const ownsToast = (): boolean =>
+      !this.destroy.destroyed &&
+      this.canWrite() &&
+      this.auth.sessionEpoch() === epoch &&
+      this.mutationAttempt === attempt;
     try {
       let id = selected?.id;
       if (this.mode() === 'create') {
@@ -236,7 +260,7 @@ export class FruitTypeDialog {
       }
       if (this.destroy.destroyed || ticket !== this.detailSequence) return;
       this.resetComparison();
-      this.notice.set('Changes saved.');
+      this.modalToast.show({ key: 'Changes saved.', severity: 'success', owns: ownsToast });
       this.versionReady.set(false);
       if (id) {
         this.changed.emit(id);
@@ -253,6 +277,16 @@ export class FruitTypeDialog {
           conflict ? CATALOG_EDIT_CONFLICT_MESSAGE : undefined,
         );
         this.error.set(failure);
+        const key = catalogMutationToastKey(error, failure, (field) =>
+          Object.hasOwn(this.form.controls, field),
+        );
+        if (key) {
+          this.modalToast.show({
+            key,
+            traceId: failure?.traceId,
+            owns: () => ownsToast() && this.visible(),
+          });
+        }
         if (conflict) {
           this.comparePending.set(true);
           this.versionReady.set(false);
@@ -332,26 +366,34 @@ export class FruitTypeDialog {
   /**
    * Reads current status before opening a confirmation, or explicitly refreshes a conflicting status.
    * @param id - Record whose status is being inspected.
-   * @param refresh - Whether to retain the original requested transition while refreshing.
+   * @param target - Desired state from the table or the original confirmation on reload.
    * @returns {Promise<void>} Completion of the status read.
    */
-  public async statusDialog(id: string, refresh = false): Promise<void> {
+  public async statusDialog(id: string, target?: boolean): Promise<void> {
     if (!this.canWrite() || this.saving()) return;
-    if (!refresh) {
+    if (this.statusItem()?.id !== id) {
       this.close(false);
       this.statusItem.set(null);
     }
     this.saving.set(true);
     this.statusError.set(null);
     this.statusReady.set(false);
+    ++this.mutationAttempt;
     try {
       const value = await this.service.fruitTypesGetById({ id });
       if (this.destroy.destroyed || !this.canWrite()) return;
       if (value.id !== id || !value.rowVersion?.trim()) {
         throw new Error('Invalid catalog status snapshot');
       }
+      const active = value.status === 'Active';
+      if (target === active) {
+        // Another editor already applied the requested change. Refresh without reversing it.
+        this.statusItem.set(null);
+        this.changed.emit(value.id);
+        return;
+      }
       this.statusItem.set(value);
-      if (!refresh) this.statusTarget.set(value.status !== 'Active');
+      this.statusTarget.set(target ?? !active);
       this.statusReady.set(true);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.statusError.set(catalogReadError(error));
@@ -376,6 +418,14 @@ export class FruitTypeDialog {
       return;
     this.saving.set(true);
     this.statusError.set(null);
+    const attempt = ++this.mutationAttempt;
+    const epoch = this.auth.sessionEpoch();
+    /** @returns Whether the status action still owns this notification. */
+    const ownsToast = (): boolean =>
+      !this.destroy.destroyed &&
+      this.canWrite() &&
+      this.auth.sessionEpoch() === epoch &&
+      this.mutationAttempt === attempt;
     try {
       await this.service.fruitTypesUpdateStatus({
         id: current.id,
@@ -383,17 +433,24 @@ export class FruitTypeDialog {
       });
       if (this.destroy.destroyed) return;
       this.statusItem.set(null);
-      this.notice.set('Status updated.');
+      this.modalToast.show({ key: 'Status updated.', severity: 'success', owns: ownsToast });
       this.changed.emit(current.id);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) {
-        this.statusError.set(
-          catalogError(
-            error,
-            {},
-            'This record changed. Reload the record before confirming again.',
-          ),
+        const failure = catalogError(
+          error,
+          {},
+          'This record changed. Reload the record before confirming again.',
         );
+        this.statusError.set(failure?.conflict ? failure : null);
+        const key = catalogMutationToastKey(error, failure, () => false);
+        if (key) {
+          this.modalToast.show({
+            key,
+            traceId: failure?.traceId,
+            owns: () => ownsToast() && this.statusItem() === current,
+          });
+        }
         this.statusReady.set(false);
       }
     } finally {

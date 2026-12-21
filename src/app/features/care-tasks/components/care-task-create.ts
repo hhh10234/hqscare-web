@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,19 +9,18 @@ import {
   input,
   OnInit,
   output,
+  type Signal,
   signal,
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
-  AbstractControl,
   FormArray,
   FormControl,
   FormGroup,
   NonNullableFormBuilder,
   ReactiveFormsModule,
   TouchedChangeEvent,
-  ValidationErrors,
   Validators,
 } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -34,6 +34,7 @@ import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
@@ -48,7 +49,6 @@ import { merge } from 'rxjs';
 import { CareTaskPlannedResourcesEditor } from '@app/composition/care-tasks/care-task-planned-resources-editor';
 import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 import {
-  CARE_TASK_DATE_BOUNDS,
   CARE_TASK_EXECUTION_METHOD_OPTIONS,
   CARE_TASK_LIMITS,
   CARE_TASK_TARGET_SCOPE_OPTIONS,
@@ -62,18 +62,23 @@ import {
   PlantLookupOption,
 } from '@core/care-tasks/models/care-task.model';
 import { ZoneLookupOption } from '@core/crop-seasons/models/crop-season.model';
+import {
+  captureCareDate,
+  careDateErrors,
+  careDateWindow,
+  refreshCareDate,
+  vietnamMidnights,
+} from '../utils/care-task-date.util';
 import { CareTaskService } from '../services/care-task.service';
 import {
   buildPlannedResourcesFormArray,
   extractCropSeasonStageOptions,
   extractExpectedCareOptions,
   extractPlannedResourcesAndSnapshot,
-  isCalendarDateNotInPastVietnam,
   mergeSelectedPlantOptions,
   nonEmptyUniquePlantIdsValidator,
   PlannedResourceFormGroup,
   toCreateRoutineCareTaskRequest,
-  todayVietnamMinDate,
 } from '@core/care-tasks/utils/care-task.util';
 
 interface SelectButtonOption<T> {
@@ -92,20 +97,6 @@ const DEPENDENT_FIELDS = [
 type DependentField = (typeof DEPENDENT_FIELDS)[number];
 
 /**
- * Validator verifying a care task execution date is not earlier than today in Vietnam (`UTC+7`).
- *
- * @param control - Form control holding a `Date | null`.
- * @returns {ValidationErrors | null} `{ pastDate: true }` when earlier than Vietnam today, else null.
- */
-function executionDateNotPastValidator(control: AbstractControl): ValidationErrors | null {
-  const value: unknown = control.value;
-  if (!(value instanceof Date)) {
-    return null;
-  }
-  return isCalendarDateNotInPastVietnam(value) ? null : { pastDate: true };
-}
-
-/**
  * Routine orchard care task creation form (`UC-052`).
  * Coordinates cascading `CropSeason -> Stage -> ExpectedCare`, 4-mode `targetScope`
  * (`Zone | Row | Plant | SpecificPlants`), dynamic planned resource inventory rows,
@@ -119,6 +110,7 @@ function executionDateNotPastValidator(control: AbstractControl): ValidationErro
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     SelectModule,
     SelectButtonModule,
     MultiSelectModule,
@@ -142,6 +134,9 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private submission = 0;
+  protected readonly submitToastPresented = signal(false);
 
   /** When true, hides standalone header/back-link and emits completion instead of navigating. */
   readonly embeddedModal = input(false);
@@ -158,10 +153,11 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
   protected readonly registry = ROUTE_LINKS;
   /** Validation limits exposed for template attributes and length hints. */
   readonly limits = CARE_TASK_LIMITS;
-  /** Maximum upper calendar date bound for PrimeNG DatePicker. */
-  readonly dateBounds = CARE_TASK_DATE_BOUNDS;
-  /** Minimum execution date computed using Vietnam calendar day (`UTC+7`). */
-  readonly minExecutionDate = computed(() => todayVietnamMinDate());
+  private readonly dateTick = signal(0);
+  protected readonly dateWindow: Signal<ReturnType<typeof careDateWindow>> = computed(() => {
+    this.dateTick();
+    return careDateWindow(this.selectedExpectedCareId() ? this.selectedCare() : null);
+  });
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
   private destroyed = false;
@@ -234,9 +230,10 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
     targetRowId: new FormControl<string | null>(null),
     targetPlantId: new FormControl<string | null>(null),
     specificPlantIds: new FormControl<string[]>([], { nonNullable: true }),
-    executionDate: new FormControl<Date | null>(null, [
+    executionDate: new FormControl<Date | string | null>(null, [
       Validators.required,
-      executionDateNotPastValidator,
+      (control) =>
+        control.value == null ? null : careDateErrors(control.value, this.dateWindow()),
     ]),
     executionMethod: new FormControl<CareTaskExecutionMethod>('Worker', {
       nonNullable: true,
@@ -281,17 +278,17 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
     },
   );
 
-  /** Existing task for the selected obligation, when a milestone already has a care task. */
-  protected readonly pendingCareTaskId = computed(() => {
-    const expectedCareId = this.selectedExpectedCareId();
-    const stage = this.selectedSeasonDetail()?.stages?.find(
-      (item) => item.stageId === this.selectedStageId(),
-    );
-    return (
-      stage?.expectedCares?.find((care) => care.expectedCareId === expectedCareId)
-        ?.pendingCareTaskId ?? null
-    );
+  private readonly selectedCare = computed(() => {
+    const id = this.selectedExpectedCareId();
+    const season = this.selectedSeasonDetail();
+    if (!id || !season || season.id !== this.selectedCropSeasonId()) return undefined;
+    const stage = season.stages?.find((item) => item.stageId === this.selectedStageId());
+    return stage?.expectedCares?.find((care) => care.expectedCareId === id);
   });
+
+  protected readonly pendingCareTaskId = computed(
+    () => this.selectedCare()?.pendingCareTaskId ?? null,
+  );
 
   /** Shallow mutable active crop season options for PrimeNG Select. */
   readonly activeSeasonOptions = computed<CropSeasonLookupOption[]>(() => [
@@ -353,10 +350,28 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
   private readonly owns = (): boolean => !this.destroyed;
 
   constructor() {
+    vietnamMidnights()
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.dateTick.update((tick) => tick + 1);
+      });
+    effect(() => {
+      const window = this.dateWindow();
+      untracked(() => refreshCareDate(this.form.controls.executionDate, window));
+    });
+
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.discardResolve?.(false);
       this.discardResolve = null;
+    });
+
+    this.form.controls.expectedCareId.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.clearServerFieldErrors(['executionDate']);
+      refreshCareDate(this.form.controls.executionDate, this.dateWindow());
+    });
+    this.form.controls.executionDate.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.clearServerFieldErrors(['executionDate']);
     });
 
     // The MultiSelect can report a touch after its overlay finishes closing.
@@ -386,6 +401,16 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
         });
       }
     });
+  }
+
+  /**
+   * Tracks linked native edits even when the picker omits its own input event.
+   * @param event - Bubbling date input event.
+   */
+  protected onLinkedDateInput(event: Event): void {
+    if (!this.dateWindow().linked || this.form.controls.executionDate.disabled) return;
+    captureCareDate(event, this.form.controls.executionDate);
+    this.onFieldEdited('executionDate');
   }
 
   ngOnInit(): void {
@@ -850,12 +875,26 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
       }
     }
 
-    if (this.form.invalid || this.form.controls.plannedResources.invalid) {
+    this.dateTick.update((tick) => tick + 1);
+    refreshCareDate(this.form.controls.executionDate, this.dateWindow());
+    if (
+      this.dateWindow().blocked ||
+      this.form.invalid ||
+      this.form.controls.plannedResources.invalid
+    ) {
       return;
     }
 
     const raw = this.form.getRawValue();
-    if (!raw.cropSeasonId || !raw.cropSeasonStageId || !(raw.executionDate instanceof Date)) {
+    if (
+      !raw.cropSeasonId ||
+      !raw.cropSeasonStageId ||
+      !(raw.executionDate instanceof Date) ||
+      (raw.expectedCareId &&
+        (raw.expectedCareId !== this.selectedCare()?.expectedCareId ||
+          raw.cropSeasonStageId !== this.selectedStageId() ||
+          raw.cropSeasonId !== this.selectedSeasonDetail()?.id))
+    ) {
       return;
     }
 
@@ -879,6 +918,8 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
     });
 
     const orchardId = this.service.orchardId();
+    const submission = ++this.submission;
+    this.submitToastPresented.set(false);
     const dependentFieldVersions = { ...this.dependentFieldVersions };
     /**
      * Keeps create completion and duplicate recovery within the original orchard.
@@ -897,6 +938,13 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
         return;
       }
       const fieldErrors = { ...result.error.fieldErrors };
+      if (
+        raw.expectedCareId &&
+        (this.form.controls.executionDate.value !== raw.executionDate ||
+          this.form.controls.expectedCareId.value !== raw.expectedCareId)
+      ) {
+        delete fieldErrors['executionDate'];
+      }
       for (const field of DEPENDENT_FIELDS) {
         if (dependentFieldVersions[field] !== this.dependentFieldVersions[field]) {
           delete fieldErrors[field];
@@ -907,6 +955,22 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
       this.unmappedErrors.set(result.error.unmappedErrors);
       this.submitErrorKey.set(result.error.messageKey);
       this.submitTraceId.set(result.error.traceId ?? null);
+      if (
+        !result.globallyHandled &&
+        (result.error.kind === 'conflict' ||
+          result.error.kind === 'duplicateAssignment' ||
+          this.unmappedErrors().length > 0 ||
+          (Object.keys(this.serverFieldErrors()).length === 0 &&
+            Object.keys(this.serverResourceErrors()).length === 0 &&
+            (this.embeddedModal() || result.error.kind === 'validation')))
+      ) {
+        this.submitToastPresented.set(true);
+        this.modalToast.show({
+          key: this.unmappedErrors()[0] ?? result.error.messageKey,
+          traceId: result.error.traceId,
+          owns: () => ownsSubmission() && submission === this.submission,
+        });
+      }
       if (result.error.errorCode === API_ERROR_CODES.CareTask_ExpectedCareTaskAlreadyExists) {
         /**
          * Limits the duplicate lookup to the expected care in the original submission.
@@ -963,11 +1027,14 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
     if (dependentField && !this.isDependentFieldVisible(dependentField)) {
       return null;
     }
+    if (field === 'executionDate' && this.dateWindow().blocked) return this.dateWindow().blocked;
     const ctrl = this.form.controls[field];
     if ((ctrl.touched || ctrl.dirty || (!dependentField && this.submitted())) && ctrl.errors) {
       if (ctrl.errors['required']) {
         return this.requiredMessageFor(field);
       }
+      const dateError: unknown = ctrl.getError('careDate');
+      if (typeof dateError === 'string') return dateError;
       if (ctrl.errors['pastDate']) {
         return 'Execution date cannot be in the past.';
       }

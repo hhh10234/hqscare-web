@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Tag } from 'primeng/tag';
@@ -13,7 +14,7 @@ import { formatMonitoringKg } from '@core/monitoring/utils/monitoring-locale.uti
  */
 @Component({
   selector: 'app-production-summary-details',
-  imports: [ButtonDirective, Dialog, Tag, TranslatePipe],
+  imports: [ButtonDirective, Dialog, ModalFocus, Tag, TranslatePipe],
   templateUrl: './production-summary-details.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

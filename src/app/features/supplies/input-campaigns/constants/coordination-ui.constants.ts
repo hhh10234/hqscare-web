@@ -9,4 +9,5 @@ export const CAMPAIGN_STATUS_LABELS: Readonly<Record<InputCampaignStatus, string
   Open: 'Open for registration',
   RegistrationClosed: 'Registration closed',
   Purchased: 'Purchased',
+  Cancelled: 'Cancelled',
 };

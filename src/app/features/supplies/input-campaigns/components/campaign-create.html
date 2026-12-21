@@ -8,13 +8,15 @@
       <div #campaignBody class="app-dialog-body flex flex-col gap-6">
         <p class="m-0 text-sm text-muted-color">
           {{
-            'Prepare the details, choose materials, then review your draft before creating it.'
+            (draft() ? 'Review the round and its materials before saving changes.' :
+              'Prepare the details, choose materials, then review your draft before creating it.')
               | translate
           }}
         </p>
         @if (state() === 'outcome-unknown') {
           <p-message severity="warn">{{
-            'The result is unknown. Check existing rounds before considering another creation. A matching name does not prove this request succeeded.'
+            (draft() ? 'Reload the round before trying again.' :
+              'The result is unknown. Check existing rounds before considering another creation. A matching name does not prove this request succeeded.')
               | translate
           }}</p-message
           ><a
@@ -36,13 +38,8 @@
         @if (draftError(); as error) {
           <p-message severity="error" size="small">{{ error | translate }}</p-message>
         }
-        @if (failure(); as error) {
-          <p-message severity="error" size="small"
-            >{{ error.key | translate }}
-            @if (error.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}
-            }
-          </p-message>
+        @if (failure()?.modalPresented ? null : failure(); as error) {
+          <p-message severity="error" size="small">{{ error.key | translate }} </p-message>
         }
         <fieldset
           [disabled]="locked()"
@@ -398,6 +395,7 @@
                       outlined
                       class="min-w-0 justify-start text-left aria-invalid:border-[var(--app-danger-text)]"
                       aria-haspopup="dialog"
+                      [disabled]="row.product?.status !== 'Active'"
                       [id]="row.key + '-unit'"
                       [attr.aria-labelledby]="row.key + '-unit-label ' + row.key + '-unit-value'"
                       [attr.aria-invalid]="unitError ? true : null"
@@ -526,8 +524,8 @@
           type="button"
           severity="secondary"
           [outlined]="true"
-          [label]="'Cancel' | translate"
-          [disabled]="locked()"
+          [label]="(draft() ? 'Close' : 'Cancel') | translate"
+          [disabled]="draft() ? saving() : locked()"
           (onClick)="onCancelClick()"
         />
         <p-button
@@ -541,10 +539,13 @@
     @if (review(); as snapshot) {
       <p-dialog
         [visible]="true"
+        [appModalFocus]="true"
+        [focusOnShow]="false"
         [modal]="true"
-        [header]="'Review before creating' | translate"
+        [header]="(draft() ? 'Review draft' : 'Review before creating') | translate"
         [closable]="!locked()"
         [closeOnEscape]="!locked()"
+        (keydown.escape)="saving() && $event.stopPropagation()"
         [draggable]="false"
         [resizable]="false"
         styleClass="w-[calc(100vw-2rem)] max-w-4xl"
@@ -649,7 +650,7 @@
             <p-button
               type="button"
               icon="pi pi-plus"
-              [label]="'Create draft' | translate"
+              [label]="(draft() ? 'Save' : 'Create draft') | translate"
               [loading]="state() === 'saving'"
               [disabled]="locked()"
               (onClick)="submit()"
@@ -661,6 +662,8 @@
     @if (picker(); as target) {
       <app-coordination-reference-picker
         [kind]="target.kind"
+        [product]="pickerRow()?.product ?? null"
+        [excludedProducts]="excludedProducts()"
         [owner]="ownsPicker"
         (selected)="selectReference($event)"
         (closed)="closePicker()"
@@ -668,6 +671,8 @@
     }
     <p-dialog
       [visible]="confirmMode() !== null"
+      [appModalFocus]="confirmMode() !== null"
+      [focusOnShow]="false"
       [modal]="true"
       [header]="'Discard offered quantities?' | translate"
       (visibleChange)="confirmMode.set(null)"
@@ -690,6 +695,8 @@
     ></p-dialog>
     <p-dialog
       [visible]="discardVisible()"
+      [appModalFocus]="discardVisible()"
+      [focusOnShow]="false"
       [modal]="true"
       [header]="'Discard unsaved changes?' | translate"
       (visibleChange)="discard(false)"

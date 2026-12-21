@@ -4,10 +4,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { RouterLink } from '@angular/router';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { PlantOpenTasksConfirmation } from '../models/plant.model';
 import {
   resolveCareTaskStatusDisplay,
@@ -23,12 +25,14 @@ import { formatCalendarDateDisplay } from '@core/variety-lifecycles/utils/variet
 @Component({
   selector: 'app-plant-open-tasks-dialog',
   imports: [
+    Tooltip,
     AppTableComponent,
     AppTableCellDirective,
     RouterLink,
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     TagModule,
   ],

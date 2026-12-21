@@ -13,17 +13,20 @@ export interface CampaignQuery {
   readonly status: InputCampaignStatus | '';
   readonly mode: InputCampaignMode | '';
 }
+export type CampaignUnit = UnitDto | Pick<UnitDto, 'id' | 'name' | 'status'>;
+
 export interface CampaignDraftRow {
   readonly key: string;
   readonly product: InputProductDto | null;
-  readonly unit: UnitDto | null;
+  readonly unit: CampaignUnit | null;
   readonly price: string;
   readonly offered: string;
 }
 export type ReferenceSelection =
   | { readonly kind: 'product'; readonly value: InputProductDto }
-  | { readonly kind: 'unit'; readonly value: UnitDto };
+  | { readonly kind: 'unit'; readonly value: CampaignUnit };
 export interface CoordinationFailure {
+  readonly modalPresented?: boolean;
   readonly key: string;
   readonly traceId?: string;
   readonly code?: string;

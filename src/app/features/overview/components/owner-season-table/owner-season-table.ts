@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { CurrentSeasonZoneSummaryResponse as CurrentSeasonZoneSummaryDto } from '@api/models/current-season-zone-summary-response';
 import { TranslatePipe } from '@ngx-translate/core';
-import { ButtonDirective } from 'primeng/button';
+import { ButtonDirective, ButtonIcon } from 'primeng/button';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { LanguageService } from '@core/i18n/language.service';
 
 /**
@@ -17,6 +18,8 @@ import { LanguageService } from '@core/i18n/language.service';
 @Component({
   selector: 'app-owner-season-table',
   imports: [
+    ButtonIcon,
+    Tooltip,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,

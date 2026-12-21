@@ -13,6 +13,7 @@ import {
   provideTranslateService,
   TranslateService,
 } from '@ngx-translate/core';
+import { Tooltip } from 'primeng/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { PageSize } from '@shared/components/app-pagination/models/pagination.model';
 import {
@@ -423,6 +424,56 @@ describe('CareTaskList', () => {
     );
   });
 
+  it('renders only the available due dates in the task row', async () => {
+    await mountWithQuery();
+    const host: HTMLElement = fixture.nativeElement;
+    const start = '2026-12-21';
+    const end = '2026-12-23';
+    for (const { dueWindowStart, dueWindowEnd, expected } of [
+      { dueWindowStart: start, dueWindowEnd: end, expected: ['Due window 21/12/2026 – 23/12/2026'] },
+      { dueWindowStart: start, dueWindowEnd: null, expected: ['From date 21/12/2026'] },
+      { dueWindowStart: null, dueWindowEnd: end, expected: ['Due date 23/12/2026'] },
+      { dueWindowStart: null, dueWindowEnd: null, expected: [] },
+    ]) {
+      items.set([makeSummary({ dueWindowStart, dueWindowEnd })]);
+      await fixture.whenStable();
+      const row = host.querySelector(`a[href="/care-tasks/${TASK_ID}"]`)?.closest('tr');
+      expect(row).toBeTruthy();
+      const dates = Array.from(row?.querySelectorAll('small') ?? [], (element) =>
+        element.textContent.trim().replace(/\s+/g, ' '),
+      );
+      expect(dates).toEqual(expected);
+    }
+  });
+
+  it('keeps linked names literal across scheduling and looks up only missing names', async () => {
+    await mountWithQuery();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', { Watering: 'Tưới nước' });
+    await firstValueFrom(translate.use('vi'));
+    const task = makeSummary({
+      status: 'PendingScheduling',
+      expectedCareId: STAGE_ID,
+      careActionName: 'Watering',
+    });
+    const host: HTMLElement = fixture.nativeElement;
+    items.set([task]);
+    await fixture.whenStable();
+    expect(host.querySelector('tbody')?.textContent).toContain('Watering');
+    expect(getPendingTaskNamesSpy).not.toHaveBeenCalled();
+
+    items.set([makeSummary({ expectedCareId: STAGE_ID, careActionName: 'Watering' })]);
+    await fixture.whenStable();
+    expect(host.querySelector('tbody')?.textContent).toContain('Watering');
+
+    const blank = makeSummary({ ...task, id: STAGE_ID, careActionName: '  ' });
+    getPendingTaskNamesSpy.mockResolvedValue(new Map([[blank.id, 'Watering']]));
+    items.set([task, blank]);
+    await fixture.whenStable();
+    expect(getPendingTaskNamesSpy).toHaveBeenCalledExactlyOnceWith([blank], expect.any(Function));
+    expect(host.querySelector('tbody')?.textContent).toContain('Tưới nước');
+  });
+
   it('shows the localized action name and links only eligible owner rows to arrangement', async () => {
     await mountWithQuery();
     const translate = TestBed.inject(TranslateService);
@@ -444,17 +495,36 @@ describe('CareTaskList', () => {
 
     const host: HTMLElement = fixture.nativeElement;
     const href = '/care-tasks/' + TASK_ID;
-    const arrangeLink = host.querySelector<HTMLAnchorElement>('a[href="' + href + '"]');
-    expect(arrangeLink?.textContent.trim()).toBe('Bố trí');
+    const arrangeLink = host.querySelector<HTMLAnchorElement>('tbody a[href][aria-label="Bố trí"]');
+    expect(arrangeLink?.getAttribute('href')).toBe(href);
+    expect(arrangeLink?.textContent.trim()).toBe('');
+    expect(arrangeLink?.querySelector('.pi-calendar-plus')).not.toBeNull();
     expect(arrangeLink?.tabIndex).toBe(0);
-    expect(arrangeLink?.closest('tr')?.querySelectorAll('a')).toHaveLength(1);
+    const rowActions = arrangeLink
+      ?.closest('tr')
+      ?.querySelectorAll<HTMLElement>('a, button, [tabindex]');
+    expect(Array.from(rowActions ?? []).filter((control) => control.tabIndex >= 0)).toEqual([
+      arrangeLink,
+    ]);
     expect(arrangeLink?.closest('tr')?.textContent).toContain('Tưới nước');
-    const lockedLink = host.querySelector('a[href="/care-tasks/' + lockedId + '"]');
-    expect(lockedLink?.textContent.trim()).toBe('Xem chi tiết');
+    const detailLinks = Array.from(
+      host.querySelectorAll<HTMLAnchorElement>('tbody a[href][aria-label="Xem chi tiết"]'),
+    );
+    expect(detailLinks.map((link) => link.getAttribute('href'))).toEqual([
+      '/care-tasks/' + lockedId,
+      '/care-tasks/' + scheduledId,
+    ]);
+    for (const link of detailLinks) {
+      expect(link.querySelector('.pi-eye')).not.toBeNull();
+      expect(link.tabIndex).toBe(0);
+    }
+    const lockedLink = detailLinks[0];
+    const tooltip = fixture.debugElement
+      .query((element) => element.nativeElement === lockedLink)
+      .injector.get(Tooltip);
+    expect(tooltip.tooltipPosition).toBe('left');
+    expect(tooltip.tooltipEvent).toBe('both');
     expect(lockedLink?.closest('tr')?.textContent).toContain('Chưa có tên công việc');
-    expect(
-      host.querySelector('a[href="/care-tasks/' + scheduledId + '"]')?.textContent.trim(),
-    ).toBe('Xem chi tiết');
     const createBtn = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Tạo công việc chăm sóc'),
     );
@@ -466,7 +536,7 @@ describe('CareTaskList', () => {
 
     role.set('CooperativeRepresentative');
     await fixture.whenStable();
-    expect(host.querySelector('a[href="' + href + '"]')?.textContent.trim()).toBe('Xem chi tiết');
+    expect(host.querySelector('a[href="' + href + '"][aria-label="Xem chi tiết"]')).not.toBeNull();
     expect(
       Array.from(host.querySelectorAll('button')).filter(
         (button) => button.textContent?.trim() === 'Tạo công việc chăm sóc',
@@ -558,7 +628,7 @@ describe('CareTaskList', () => {
     });
     fixture.detectChanges();
     expect(comp.viewState()).toBe('listError');
-    expect(fixture.nativeElement.textContent).toContain('trace-list-1');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-list-1');
     expect(fixture.nativeElement.querySelector('app-table')).toBeNull();
     await comp.onRetryList();
     expect(loadSpy).toHaveBeenCalledTimes(1);

@@ -1,11 +1,12 @@
 <p-dialog
   [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
   styleClass="w-full max-w-lg"
   [header]="headerTitleKey | translate: { name: item()?.itemName ?? '' }"
-  (onShow)="onShow()"
   appendTo="body"
 >
   <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
@@ -28,23 +29,66 @@
       }
     </div>
 
+    @if (lookupFailed()) {
+      <p-message severity="warn">
+        {{ "Couldn't load units or products." | translate }}
+        <p-button type="button" [label]="'Try again' | translate" (onClick)="loadProduct()" />
+      </p-message>
+    } @else if (waitingForProduct()) {
+      <p-message severity="info">{{ 'Loading units…' | translate }}</p-message>
+    } @else if (lostConfiguration()) {
+      <p-message severity="warn">{{
+        'No compatible active purchase unit for this stock unit.' | translate
+      }}</p-message>
+    } @else if (configuration()) {
+      @if (purchaseOptions().length) {
+        <div class="flex flex-col gap-1">
+          <app-form-label
+            for="receiptPackageUnit"
+            id="receiptPackageUnit-label"
+            [required]="true"
+            >{{ 'Purchase package' | translate }}</app-form-label
+          >
+          <p-select
+            inputId="receiptPackageUnit"
+            ariaLabelledBy="receiptPackageUnit-label"
+            formControlName="packageUnitId"
+            [options]="purchaseOptions()"
+            optionValue="unitId"
+            optionLabel="unitName"
+            [placeholder]="'Choose a unit' | translate"
+            [readonly]="service.saving()"
+            appendTo="body"
+            class="w-full"
+            (onChange)="clearFieldError('packageQuantity')"
+          />
+        </div>
+      } @else {
+        <p-message severity="warn">{{
+          'No compatible active purchase unit for this stock unit.' | translate
+        }}</p-message>
+      }
+    }
+
     <!-- Read-only specifications block -->
     <dl class="border border-surface rounded-lg p-3 flex flex-col gap-2 m-0 text-sm">
       <div class="flex items-center justify-between gap-4">
         <dt class="text-muted-color">{{ 'Purchase package' | translate }}</dt>
         <dd class="font-medium text-color m-0">
-          @if (item()?.purchasePackageUnitName || item()?.purchasePackage; as packageUnit) {
+          @if (factor() === null) {
+            —
+          } @else if (purchase() || item()?.purchasePackageUnitName || item()?.purchasePackage) {
             {{
               factorPattern
                 | translate
                   : {
-                      package: packageUnit,
-                      factor: (item()?.conversionFactor | number: '1.0-4' : 'vi'),
+                      package: packageUnitLabel(),
+                      factor: (factor() | number: '1.0-4' : 'vi'),
                       unit: item()?.stockUnitName,
                     }
             }}
           } @else {
-            {{ item()?.conversionFactor | number: '1.0-4' : 'vi' }}
+            {{ factor() | number: '1.0-4' : 'vi' }}
           }
         </dd>
       </div>
@@ -125,7 +169,9 @@
             </p-message>
           } @else {
             <small class="text-xs text-muted-color" id="packageQuantity-help">
-              {{ packageUnitHelpKey | translate: { package: packageUnitLabel() } }}
+              @if (factor() !== null) {
+                {{ packageUnitHelpKey | translate: { package: packageUnitLabel() } }}
+              }
             </small>
           }
         </div>
@@ -165,7 +211,9 @@
             </p-message>
           } @else {
             <small class="text-xs text-muted-color" id="packagePrice-help">
-              {{ packagePriceHelpKey | translate: { package: packageUnitLabel() } }}
+              @if (factor() !== null) {
+                {{ packagePriceHelpKey | translate: { package: packageUnitLabel() } }}
+              }
             </small>
           }
         </div>

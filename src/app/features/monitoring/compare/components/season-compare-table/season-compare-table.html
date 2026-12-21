@@ -137,17 +137,13 @@
                   season.financialMetrics.hasInconsistentAttribution ||
                   season.financialMetrics.costAttributionStatus === 'Inconsistent'
                 ) {
-                  <p-tag
-                    [value]="'Inconsistent' | translate"
-                    severity="danger"
-                    [style]="{ fontSize: '10px' }"
-                  />
+                  <p-tag severity="danger" [style]="{ fontSize: '10px' }"
+                    ><app-table-text size="tag" value="{{ 'Inconsistent' | translate }}"
+                  /></p-tag>
                 } @else {
-                  <p-tag
-                    [value]="'Consistent' | translate"
-                    severity="success"
-                    [style]="{ fontSize: '10px' }"
-                  />
+                  <p-tag severity="success" [style]="{ fontSize: '10px' }"
+                    ><app-table-text size="tag" value="{{ 'Consistent' | translate }}"
+                  /></p-tag>
                 }
               }
               @case ('unrecorded') {

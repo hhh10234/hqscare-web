@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -28,6 +29,7 @@ import {
   SupplyRequestItemResponse as SupplyRequestItemDto,
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
@@ -104,6 +106,7 @@ function responseBeforeDelivery(): ValidatorFn {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -116,12 +119,13 @@ function responseBeforeDelivery(): ValidatorFn {
 export class SupplyRequestPanel {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private modalAttempt = 0;
   private sequence = 0;
   readonly context = input.required<ContractContext>();
   protected readonly requests = signal<SupplyRequestDetailDto[]>([]);
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly notice = signal<string | null>(null);
   protected readonly editing = signal<SupplyRequestDetailDto | 'new' | null>(null);
   protected readonly publishing = signal<SupplyRequestDetailDto | null>(null);
   protected readonly changing = signal<SupplyRequestDetailDto | null>(null);
@@ -269,6 +273,7 @@ export class SupplyRequestPanel {
    * @returns {void}
    */
   protected create(): void {
+    this.modalAttempt++;
     this.form.reset();
     this.form.controls.requestCode.enable();
     this.form.controls.items.clear();
@@ -293,6 +298,7 @@ export class SupplyRequestPanel {
    * @returns {void}
    */
   protected edit(request: SupplyRequestDetailDto): void {
+    this.modalAttempt++;
     this.form.reset({ requestCode: request.requestCode, notes: request.notes ?? '' });
     this.form.controls.requestCode.disable();
     this.form.controls.items.clear();
@@ -346,6 +352,18 @@ export class SupplyRequestPanel {
       responseDeadline: formatLocalDate(item.responseDeadline),
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),
     }));
+    const scope = this.context().contractId;
+    const targetAtSubmit = this.editing();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.editing() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
@@ -354,7 +372,11 @@ export class SupplyRequestPanel {
           id: this.context().contractId,
           body: { requestCode: value.requestCode.trim(), notes: value.notes.trim() || null, items },
         });
-        this.notice.set('Draft supply request created.');
+        void this.modalToast.show({
+          key: 'Draft supply request created.',
+          severity: 'success',
+          owns: ownsScope,
+        });
       } else {
         await this.service.updateSupplyRequest({
           id: target.id,
@@ -364,16 +386,33 @@ export class SupplyRequestPanel {
             items: items.map((item, index) => ({ ...item, id: value.items[index]?.id ?? null })),
           },
         });
-        this.notice.set('Draft supply request saved.');
+        void this.modalToast.show({
+          key: 'Draft supply request saved.',
+          severity: 'success',
+          owns: ownsScope,
+        });
       }
       if (this.destroy.destroyed) return;
       this.editing.set(null);
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
+  }
+
+  /**
+   * Opens the publication confirmation for a draft.
+   * @param request - Draft selected by the user.
+   * @returns {void}
+   */
+  protected openPublish(request: SupplyRequestDetailDto): void {
+    this.modalAttempt++;
+    this.dialogError.set(null);
+    this.publishing.set(request);
   }
 
   /**
@@ -383,6 +422,18 @@ export class SupplyRequestPanel {
   protected async publish(): Promise<void> {
     const target = this.publishing();
     if (!target || this.saving()) return;
+    const scope = this.context().contractId;
+    const targetAtSubmit = this.publishing();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.publishing() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
@@ -391,11 +442,17 @@ export class SupplyRequestPanel {
         body: { rowVersion: target.rowVersion },
       });
       if (this.destroy.destroyed) return;
-      this.notice.set('Supply request published to member orchards.');
+      void this.modalToast.show({
+        key: 'Supply request published to member orchards.',
+        severity: 'success',
+        owns: ownsScope,
+      });
       this.publishing.set(null);
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
@@ -407,6 +464,7 @@ export class SupplyRequestPanel {
    * @returns {void}
    */
   protected openChange(request: SupplyRequestDetailDto): void {
+    this.modalAttempt++;
     this.changeForm.reset();
     this.changeForm.controls.items.clear();
     for (const item of request.items) {
@@ -489,6 +547,18 @@ export class SupplyRequestPanel {
       });
       return;
     }
+    const scope = this.context().contractId;
+    const targetAtSubmit = this.changing();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.changing() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
@@ -501,11 +571,17 @@ export class SupplyRequestPanel {
         },
       });
       if (this.destroy.destroyed) return;
-      this.notice.set('Supply request changed. Orchards have been notified.');
+      void this.modalToast.show({
+        key: 'Supply request changed. Orchards have been notified.',
+        severity: 'success',
+        owns: ownsScope,
+      });
       this.changing.set(null);
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
@@ -517,6 +593,7 @@ export class SupplyRequestPanel {
    * @returns {void}
    */
   protected openClose(request: SupplyRequestDetailDto): void {
+    this.modalAttempt++;
     this.closeForm.reset();
     this.dialogError.set(null);
     this.closing.set(request);
@@ -531,6 +608,18 @@ export class SupplyRequestPanel {
     if (!target || this.saving()) return;
     this.closeForm.markAllAsTouched();
     if (this.closeForm.invalid) return;
+    const scope = this.context().contractId;
+    const targetAtSubmit = this.closing();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.closing() === targetAtSubmit;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
@@ -542,11 +631,17 @@ export class SupplyRequestPanel {
         },
       });
       if (this.destroy.destroyed) return;
-      this.notice.set('Supply request closed. Orchards can no longer commit to it.');
+      void this.modalToast.show({
+        key: 'Supply request closed. Orchards can no longer commit to it.',
+        severity: 'success',
+        owns: ownsScope,
+      });
       this.closing.set(null);
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

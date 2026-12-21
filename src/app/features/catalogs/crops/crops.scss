@@ -1,60 +1,16 @@
-@media (width >= 64rem) {
-  .crop-type-filter {
-    // Match the app-filter label line and the gap above each standard control.
-    padding-block-start: calc(var(--text-sm) * var(--text-sm--line-height) + var(--spacing));
-  }
-}
-
 .crop-table {
   --crop-ordinal-width: 3.5rem;
   --crop-count-width: 6.75rem;
-  --crop-status-width: 10rem;
   --crop-actions-width: 6.5rem;
   --crop-table-min-width: calc(
-    var(--crop-ordinal-width) + 11rem + var(--crop-count-width) + var(--crop-status-width) +
-      var(--crop-actions-width)
+    var(--crop-ordinal-width) + 11rem + var(--crop-count-width) + var(--crop-actions-width)
   );
 }
 
 .crop-table-can-write {
-  --crop-actions-width: 15rem;
+  --crop-actions-width: 12.5rem;
 
   @media (width < 48rem) {
-    --crop-actions-width: 7.5rem;
-  }
-}
-
-.crop-collapse {
-  display: grid;
-  grid-template-rows: 1fr;
-
-  &:is(.crop-collapse-enter-active, .crop-collapse-leave-active) > div {
-    overflow: clip;
-  }
-}
-
-.crop-collapse-enter-active {
-  animation: crop-collapse 180ms ease-out;
-}
-
-.crop-collapse-leave-active {
-  animation: crop-collapse 180ms ease-in reverse;
-}
-
-@keyframes crop-collapse {
-  from {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-
-  to {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :is(.crop-collapse-enter-active, .crop-collapse-leave-active) {
-    animation-duration: 0s;
+    --crop-actions-width: 6.5rem;
   }
 }

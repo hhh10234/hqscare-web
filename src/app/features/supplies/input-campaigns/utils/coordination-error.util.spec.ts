@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
-import { coordinationFailure } from './coordination-error.util';
+import { coordinationFailure, modalCoordinationToastKey } from './coordination-error.util';
 describe('coordination safe error mapping', () => {
   it('maps calendar field errors by validation code and preserves registration-not-started root errors', () => {
     const result = coordinationFailure(
@@ -68,6 +68,26 @@ describe('coordination safe error mapping', () => {
     );
     expect(coordinationFailure(new HttpErrorResponse({ status: 0 }))?.uncertain).toBe(true);
     expect(coordinationFailure(new Error('unknown'))?.uncertain).toBe(true);
+  });
+  it('keeps a Common error on its current row and notifies for a hidden or dictionary-only error', () => {
+    const error = new HttpErrorResponse({
+      status: 400,
+      error: {
+        errors: { notes: ['raw-dictionary-message'] },
+        validationErrors: [
+          { field: 'items[0].unitId', code: 'Common.InvalidInputType' },
+          { field: 'items[0].offeredQuantity', code: 'Common.InvalidInput' },
+          { field: 'items[00].unitId', code: 'Common.InvalidInputType' },
+        ],
+      },
+    });
+    const result = coordinationFailure(error, ['row-a'], false);
+    if (!result) throw new Error('Expected a validation failure');
+    expect(result.rows['row-a']).toEqual({
+      unitId: expect.any(String),
+    });
+    expect(modalCoordinationToastKey(error, result, ['notes'])).toBeTruthy();
+    expect(JSON.stringify(result)).not.toContain('raw-dictionary-message');
   });
   it('accepts legacy wrappers and raw ProblemDetails but discards obsolete sessions', () => {
     expect(coordinationFailure(new SessionDiscardedError('old'))).toBeNull();

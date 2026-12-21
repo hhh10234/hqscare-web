@@ -39,14 +39,15 @@ export function canEditDemand(campaign: CampaignDetailDto, owner: OrchardMapDto)
 }
 
 /**
- * Checks purchase eligibility exclusively against authoritative server dates and statuses.
+ * Accepts explicit closure immediately and checks server dates for automatic expiry.
  * @param campaign - Current server campaign snapshot.
  * @returns {boolean} Whether a complete purchase may be reviewed.
  */
 export function canConfirmPurchase(campaign: CampaignDetailDto): boolean {
+  if (campaign.effectiveStatus !== 'RegistrationClosed') return false;
+  if (campaign.storedStatus === 'RegistrationClosed') return true;
   return (
-    (campaign.storedStatus === 'Open' || campaign.storedStatus === 'RegistrationClosed') &&
-    campaign.effectiveStatus === 'RegistrationClosed' &&
+    campaign.storedStatus === 'Open' &&
     isValidCalendarDateString(campaign.registrationDeadline) &&
     isValidCalendarDateString(campaign.serverBusinessDate) &&
     campaign.registrationDeadline < campaign.serverBusinessDate

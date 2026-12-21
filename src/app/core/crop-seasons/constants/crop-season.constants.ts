@@ -30,29 +30,32 @@ export const CROP_SEASON_SKELETON_ROWS: readonly number[] = [0, 1, 2, 3, 4];
  * Select options for filtering crop seasons by status.
  */
 export const CROP_SEASON_STATUS_FILTER_OPTIONS: readonly {
-  readonly value: 'Active' | 'Closed';
+  readonly value: 'Active' | 'Closed' | 'Cancelled';
   readonly labelKey: string;
 }[] = [
   { value: 'Active', labelKey: 'Season in progress' },
+  { value: 'Cancelled', labelKey: 'Cancelled' },
   { value: 'Closed', labelKey: 'Season ended' },
 ];
 
 /**
  * English translation keys for crop season status badges.
  */
-export const CROP_SEASON_STATUS_LABEL_KEYS: Readonly<Record<'Active' | 'Closed', string>> = {
+export const CROP_SEASON_STATUS_LABEL_KEYS: Readonly<Record<'Active' | 'Closed' | 'Cancelled', string>> = {
   Active: 'Season in progress',
   Closed: 'Season ended',
+  Cancelled: 'Cancelled',
 };
 
 /**
  * PrimeNG Tag severities for crop season status badges.
  */
 export const CROP_SEASON_STATUS_SEVERITIES: Readonly<
-  Record<'Active' | 'Closed', CropSeasonTagSeverity>
+  Record<'Active' | 'Closed' | 'Cancelled', CropSeasonTagSeverity>
 > = {
   Active: 'success',
   Closed: 'secondary',
+  Cancelled: 'danger',
 };
 
 /**

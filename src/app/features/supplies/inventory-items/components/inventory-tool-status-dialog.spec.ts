@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -111,6 +113,12 @@ describe('InventoryToolStatusDialog', () => {
         provideTranslateService(),
         { provide: InventoryItemService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -493,7 +501,7 @@ describe('InventoryToolStatusDialog', () => {
     );
   });
 
-  it('shows InvalidTransition in the banner', async () => {
+  it('toasts InvalidTransition and retains the draft', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -514,13 +522,14 @@ describe('InventoryToolStatusDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual([
-      'This status change is not allowed. Choose another pair.',
-    ]);
-    expect(component['bannerSeverity']()).toBe('error');
-    expect(document.body.textContent).toContain(
-      viCatalog['This status change is not allowed. Choose another pair.'],
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledTimes(1);
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: viCatalog['This status change is not allowed. Choose another pair.'],
+      }),
     );
+    expect(component['form'].controls.quantity.value).toBe(2);
   });
 
   it('keeps the draft and emits conflictDetected on conflict', async () => {
@@ -609,7 +618,7 @@ describe('InventoryToolStatusDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner without exposing the trace ID on network errors', async () => {
+  it('toasts a network error with its trace once and keeps the tool status draft', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -630,9 +639,20 @@ describe('InventoryToolStatusDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
+    const summary = viCatalog["Couldn't record. Your draft is kept. Try again."];
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary,
+    });
+    expect(document.body.textContent).not.toContain(summary);
     expect(document.body.textContent).not.toContain('trace-xyz-987');
-    expect(component['formErrors']()).toContain("Couldn't record. Your draft is kept. Try again.");
-    expect(document.body.textContent).not.toContain('trace-xyz-987');
+    expect(component.visible()).toBe(true);
+    expect(component['form'].getRawValue()).toMatchObject({
+      fromStatus: 'Available',
+      toStatus: 'Damaged',
+      quantity: 2,
+    });
   });
 
   it('shows a success toast, closes and emits recorded on success', async () => {
@@ -728,7 +748,6 @@ describe('InventoryToolStatusDialog', () => {
       'Note',
       'Please check the highlighted fields.',
       "Couldn't record. Your draft is kept. Try again.",
-      'Trace ID: {{traceId}}',
       ...Object.values(TOOL_POOL_LABELS),
     ];
 

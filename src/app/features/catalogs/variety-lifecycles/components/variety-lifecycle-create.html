@@ -73,16 +73,14 @@
         class="app-dialog-form flex flex-col gap-6"
       >
         <div class="app-dialog-body flex flex-col gap-6">
-          @if (failure(); as err) {
+          @if (
+            failure()?.kind === 'activeAlreadyExists' || failure()?.uncertain ? failure() : null;
+            as err
+          ) {
             <p-message severity="error" size="small" class="w-full">
               <div class="flex flex-col gap-2 w-full">
                 @for (line of bannerErrors(); track $index) {
                   <span>{{ line | translate }}</span>
-                }
-                @if (err.traceId) {
-                  <span class="text-xs">
-                    {{ traceIdKey | translate: { traceId: err.traceId } }}
-                  </span>
                 }
                 @if (err.kind === 'activeAlreadyExists') {
                   <div>
@@ -105,10 +103,8 @@
           <fieldset
             class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
           >
-            <legend class="-ml-2 px-2">
-              <h2 class="text-lg font-semibold text-color m-0">
-                {{ 'Protocol metadata' | translate }}
-              </h2>
+            <legend class="-ml-2 px-2 text-lg font-semibold text-color">
+              {{ 'Protocol metadata' | translate }}
             </legend>
 
             @if (lookupFailed()) {
@@ -595,6 +591,8 @@
 
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [header]="'Discard unsaved changes?' | translate"
     (visibleChange)="resolveDiscard(false)"
