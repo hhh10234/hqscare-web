@@ -1,39 +1,38 @@
-import { Routes } from '@angular/router';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { Route, Routes } from '@angular/router';
+import { Type } from '@angular/core';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { guardOverviewAlias } from '@core/routing/overview-redirect';
 import { routeFor } from '@core/routing/route-for';
+import { routePrefix } from '@core/routing/route-prefix';
+import { ORCHARD_MONITORING_ROUTES } from './season-results/season-results.routes';
 
 /**
- * Lazy routes for UC-083 to UC-087 Monitoring and Reporting features.
- * Protected by authGuard enforcing required role authorization.
+ * Creates the monitoring routes with the shared overview alias loader.
+ * @param loadOverview - Lazy loader used by the overview aliases.
+ * @returns {Routes} Monitoring routes in matching order.
  */
-export const MONITORING_ROUTES: Routes = [
-  routeFor(ROUTES_REGISTRY.orchardProtocolCompliance, {
-    loadComponent: () =>
-      import('./pages/protocol-compliance/protocol-compliance').then((m) => m.ProtocolCompliance),
-  }),
-  routeFor(ROUTES_REGISTRY.cooperativeProtocolCompliance, {
-    loadComponent: () =>
-      import('./pages/protocol-compliance/protocol-compliance').then((m) => m.ProtocolCompliance),
-  }),
-  routeFor(ROUTES_REGISTRY.monitoringOwner, {
-    loadComponent: () =>
-      import('./pages/owner-dashboard/owner-dashboard').then((m) => m.OwnerDashboard),
-  }),
-  routeFor(ROUTES_REGISTRY.monitoringCooperative, {
-    loadComponent: () =>
-      import('./pages/cooperative-dashboard/cooperative-dashboard').then(
-        (m) => m.CooperativeDashboard,
-      ),
-  }),
-  routeFor(ROUTES_REGISTRY.monitoringCompare, {
-    loadComponent: () =>
-      import('./pages/season-compare/season-compare').then((m) => m.SeasonCompare),
-  }),
-  routeFor(ROUTES_REGISTRY.monitoringProductionSummary, {
-    loadComponent: () =>
-      import('./pages/production-summary/production-summary').then((m) => m.ProductionSummary),
-  }),
-  routeFor(ROUTES_REGISTRY.notifications, {
-    loadComponent: () => import('./pages/notifications/notifications').then((m) => m.Notifications),
-  }),
-];
+export function createMonitoringSectionRoutes(loadOverview: () => Promise<Type<unknown>>): Routes {
+  return [
+    ...[ROUTE_LINKS.monitoringOwner, ROUTE_LINKS.monitoringCooperative].map<Route>((item) => ({
+      ...routeFor(item, { loadComponent: loadOverview }),
+      pathMatch: 'full',
+      canActivate: [guardOverviewAlias],
+    })),
+    routeFor(ROUTE_LINKS.monitoringCompare, {
+      loadComponent: () => import('./compare/season-compare').then((m) => m.SeasonCompare),
+    }),
+    routeFor(ROUTE_LINKS.monitoringProductionSummary, {
+      loadComponent: () =>
+        import('./production-summary/production-summary').then((m) => m.ProductionSummary),
+    }),
+  ];
+}
+
+/**
+ * Mounts monitoring and season results under the registered prefix.
+ * @param sectionRoutes - Monitoring routes composed with the shared overview loader.
+ * @returns {Route} The monitoring route group.
+ */
+export function monitoringRoute(sectionRoutes: Routes): Route {
+  return routePrefix(ROUTES_REGISTRY.monitoring, [...sectionRoutes, ...ORCHARD_MONITORING_ROUTES]);
+}

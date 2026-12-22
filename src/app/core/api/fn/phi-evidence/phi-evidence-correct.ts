@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CorrectPhiEvidenceRequest } from '../../models/correct-phi-evidence-request';
-import { PhiEvidenceMutationDto } from '../../models/phi-evidence-mutation-dto';
+import { PhiEvidenceMutationResponse } from '../../models/phi-evidence-mutation-response';
 
 export interface PhiEvidenceCorrect$Params {
   cropSeasonId: string;
@@ -16,7 +16,7 @@ export interface PhiEvidenceCorrect$Params {
       body: CorrectPhiEvidenceRequest
 }
 
-export function phiEvidenceCorrect(http: HttpClient, rootUrl: string, params: PhiEvidenceCorrect$Params, context?: HttpContext): Observable<StrictHttpResponse<PhiEvidenceMutationDto>> {
+export function phiEvidenceCorrect(http: HttpClient, rootUrl: string, params: PhiEvidenceCorrect$Params, context?: HttpContext): Observable<StrictHttpResponse<PhiEvidenceMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, phiEvidenceCorrect.PATH, 'put');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -29,7 +29,7 @@ export function phiEvidenceCorrect(http: HttpClient, rootUrl: string, params: Ph
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PhiEvidenceMutationDto>;
+      return r as StrictHttpResponse<PhiEvidenceMutationResponse>;
     })
   );
 }

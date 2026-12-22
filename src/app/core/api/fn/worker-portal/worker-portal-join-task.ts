@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { JoinWorkerTaskRequestDto } from '../../models/join-worker-task-request-dto';
-import { WorkerJoinSessionDto } from '../../models/worker-join-session-dto';
+import { JoinWorkerTaskRequest } from '../../models/join-worker-task-request';
+import { WorkerJoinSessionResponse } from '../../models/worker-join-session-response';
 
 export interface WorkerPortalJoinTask$Params {
   id: string;
-      body: JoinWorkerTaskRequestDto
+      body: JoinWorkerTaskRequest
 }
 
-export function workerPortalJoinTask(http: HttpClient, rootUrl: string, params: WorkerPortalJoinTask$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerJoinSessionDto>> {
+export function workerPortalJoinTask(http: HttpClient, rootUrl: string, params: WorkerPortalJoinTask$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerJoinSessionResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalJoinTask.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function workerPortalJoinTask(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerJoinSessionDto>;
+      return r as StrictHttpResponse<WorkerJoinSessionResponse>;
     })
   );
 }

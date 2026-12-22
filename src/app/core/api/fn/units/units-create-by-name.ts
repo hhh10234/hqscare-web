@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateUnitByNameCommand } from '../../models/create-unit-by-name-command';
-import { CreateUnitResponseDto } from '../../models/create-unit-response-dto';
+import { CreateUnitByNameRequest } from '../../models/create-unit-by-name-request';
+import { CreateUnitResponse } from '../../models/create-unit-response';
 
 export interface UnitsCreateByName$Params {
-      body: CreateUnitByNameCommand
+      body: CreateUnitByNameRequest
 }
 
-export function unitsCreateByName(http: HttpClient, rootUrl: string, params: UnitsCreateByName$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateUnitResponseDto>> {
+export function unitsCreateByName(http: HttpClient, rootUrl: string, params: UnitsCreateByName$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateUnitResponse>> {
   const rb = new RequestBuilder(rootUrl, unitsCreateByName.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function unitsCreateByName(http: HttpClient, rootUrl: string, params: Uni
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateUnitResponseDto>;
+      return r as StrictHttpResponse<CreateUnitResponse>;
     })
   );
 }

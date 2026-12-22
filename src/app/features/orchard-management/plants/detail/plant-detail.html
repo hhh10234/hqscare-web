@@ -1,0 +1,918 @@
+<div class="mx-auto flex max-w-6xl flex-col gap-5 w-full">
+  <a pButton severity="secondary" [text]="true" class="self-start" [routerLink]="plantsRoute">
+    <i class="pi pi-arrow-left" aria-hidden="true"></i>
+    {{ 'Back to Orchard Plants' | translate }}
+  </a>
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+
+    @case ('invalidId') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-exclamation-circle text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Invalid plant ID' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color m-0">
+          {{ 'Enter a valid record ID.' | translate }}
+        </p>
+        <a pButton [routerLink]="plantsRoute">
+          {{ 'Back to Orchard Plants' | translate }}
+        </a>
+      </section>
+    }
+
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Orchard not found' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+
+    @case ('notFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-sun text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Plant record not found' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color m-0">
+          {{ 'The requested plant record does not exist or you do not manage it.' | translate }}
+        </p>
+        <a pButton [routerLink]="plantsRoute">
+          {{ 'Back to Orchard Plants' | translate }}
+        </a>
+      </section>
+    }
+
+    @case ('error') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ "Couldn't load plant details" | translate }}
+        </h1>
+        @if (detailError(); as err) {
+          <p class="text-sm text-muted-color m-0">
+            {{ err.messageKey | translate }}
+          </p>
+        }
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryLoad()"
+        />
+      </section>
+    }
+
+    @case ('ready') {
+      @if (detail(); as current) {
+        @let statusTag = lifecycleDisplay(current.lifecycleStatus);
+
+        <!-- Header -->
+        <header class="flex flex-wrap items-start justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs uppercase text-muted-color font-semibold">
+                {{ current.location.zoneName }} · {{ current.location.rowName }} · #{{
+                  current.location.positionCode
+                }}
+              </span>
+              <p-tag [severity]="statusTag.severity" [value]="statusTag.labelKey | translate" />
+            </div>
+
+            <h1 class="text-2xl font-bold text-color m-0">
+              {{ current.varietyName || ('Not available' | translate) }}
+            </h1>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              [outlined]="true"
+              icon="pi pi-history"
+              (click)="
+                openPositionOnMap(
+                  current.location.positionId,
+                  current.location.zoneId,
+                  current.location.rowId
+                )
+              "
+              data-testid="plant-replace-on-map-btn"
+            >
+              {{ 'Replace plant' | translate }}
+            </button>
+
+            @if (!isTerminalLocked() && !editMode()) {
+              <p-button
+                type="button"
+                icon="pi pi-pencil"
+                severity="secondary"
+                [outlined]="true"
+                [label]="'Edit information' | translate"
+                (onClick)="openEditPanel()"
+              />
+              <p-button
+                type="button"
+                icon="pi pi-exclamation-triangle"
+                severity="warn"
+                [label]="'Change status' | translate"
+                (onClick)="openStatusDialog()"
+              />
+            }
+          </div>
+        </header>
+
+        <!-- Banners -->
+        @if (actionSuccessKey(); as okKey) {
+          <p-message severity="success" size="small">
+            <span>{{ okKey | translate }}</span>
+          </p-message>
+        }
+
+        @if (actionErrorKey(); as errKey) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-col gap-2">
+              <span>{{ errKey | translate }}</span>
+              @if (conflictSource() !== null) {
+                <div class="flex flex-wrap gap-2">
+                  <p-button
+                    type="button"
+                    [label]="'Reload latest' | translate"
+                    icon="pi pi-refresh"
+                    severity="secondary"
+                    (onClick)="reloadLatestAfterConflict()"
+                  />
+                  <p-button
+                    type="button"
+                    [label]="'Keep draft' | translate"
+                    severity="secondary"
+                    [outlined]="true"
+                    (onClick)="dismissConflictBanner()"
+                  />
+                </div>
+              }
+            </div>
+          </p-message>
+        }
+
+        @if (isTerminalLocked()) {
+          <p-message severity="info" size="small">
+            <span>
+              {{
+                'This plant has a terminal status and can no longer be edited or transitioned. Open the position history to plant a replacement.'
+                  | translate
+              }}
+            </span>
+          </p-message>
+        }
+
+        <!-- Overview / Edit Information Card -->
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+        >
+          @if (editMode()) {
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Edit plant information' | translate }}
+            </h2>
+
+            @if (service.varieties().failed) {
+              <p-message severity="warn" size="small">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ 'Unable to load varieties.' | translate }}</span>
+                  <p-button
+                    type="button"
+                    [label]="'Retry' | translate"
+                    severity="secondary"
+                    [text]="true"
+                    (onClick)="onRetryVarieties()"
+                  />
+                </div>
+              </p-message>
+            }
+
+            @if (editErrorKey(); as eKey) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-col gap-1">
+                  <span>{{ eKey | translate }}</span>
+                  @for (unmapped of editUnmappedErrors(); track unmapped) {
+                    <span>{{ unmapped | translate }}</span>
+                  }
+                </div>
+              </p-message>
+            }
+
+            <form [formGroup]="editForm" (ngSubmit)="submitEdit()" class="flex flex-col gap-4">
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="flex flex-col gap-1">
+                  <span class="inline-block">
+                    <span
+                      id="plant-edit-variety-label"
+                      class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                    >
+                      {{ 'Variety' | translate }}
+                      <span
+                        aria-hidden="true"
+                        class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                        >*</span
+                      >
+                    </span>
+                  </span>
+                  <p-select
+                    inputId="plant-edit-variety"
+                    ariaLabelledBy="plant-edit-variety-label"
+                    formControlName="varietyId"
+                    [options]="editVarietyOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="label"
+                    [pt]="editVarietySelectPt"
+                    [loading]="service.varieties().loading"
+                    appendTo="body"
+                    [placeholder]="'Select variety' | translate"
+                    [showClear]="true"
+                    class="w-full"
+                  />
+                  @if (getEditFieldError('varietyId'); as vErr) {
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ vErr | translate }}
+                    </p-message>
+                  }
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="plant-edit-planting-date" [required]="true">
+                    {{ 'Planting date' | translate }}
+                  </app-form-label>
+                  <p-datepicker
+                    inputId="plant-edit-planting-date"
+                    formControlName="plantingDate"
+                    dateFormat="dd/mm/yy"
+                    [minDate]="dateBounds.min"
+                    [maxDate]="maxTodayDate()"
+                    [placeholder]="'Select planting date' | translate"
+                    [showClear]="true"
+                    [showIcon]="true"
+                    appendTo="body"
+                    class="w-full"
+                  />
+                  @if (getEditFieldError('plantingDate'); as dErr) {
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ dErr | translate }}
+                    </p-message>
+                  }
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <app-form-label for="plant-edit-notes">{{ 'Notes' | translate }}</app-form-label>
+                <textarea
+                  pTextarea
+                  id="plant-edit-notes"
+                  formControlName="notes"
+                  [rows]="3"
+                  [maxlength]="limits.notesMaxLength"
+                  [placeholder]="'Enter notes...' | translate"
+                  class="w-full"
+                ></textarea>
+                @if (getEditFieldError('notes'); as nErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ nErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div class="flex flex-wrap justify-end gap-2">
+                <p-button
+                  type="button"
+                  [label]="'Cancel' | translate"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="cancelEdit()"
+                />
+                <p-button
+                  type="submit"
+                  icon="pi pi-check"
+                  [label]="'Save changes' | translate"
+                  [loading]="service.saving()"
+                  [disabled]="service.saving()"
+                />
+              </div>
+            </form>
+          } @else {
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Plant overview' | translate }}
+            </h2>
+
+            <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 m-0">
+              <div class="flex flex-col gap-1">
+                <dt class="text-xs text-muted-color">{{ 'Location' | translate }}</dt>
+                <dd class="m-0 font-medium text-color">
+                  <button
+                    type="button"
+                    class="text-primary underline bg-transparent border-0 p-0 cursor-pointer font-medium"
+                    (click)="
+                      openPositionOnMap(
+                        current.location.positionId,
+                        current.location.zoneId,
+                        current.location.rowId
+                      )
+                    "
+                    data-testid="plant-location-history-btn"
+                  >
+                    {{ formatLocationSummary(current.location) }}
+                  </button>
+                </dd>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <dt class="text-xs text-muted-color">{{ 'Planting date' | translate }}</dt>
+                <dd class="m-0 font-medium text-color">{{ formatDate(current.plantingDate) }}</dd>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <dt class="text-xs text-muted-color">{{ 'Status effective date' | translate }}</dt>
+                <dd class="m-0 font-medium text-color">
+                  {{ formatDate(current.statusEffectiveDate) }}
+                </dd>
+              </div>
+
+              @if (current.statusReason) {
+                <div class="flex flex-col gap-1 sm:col-span-2">
+                  <dt class="text-xs text-muted-color">{{ 'Status reason' | translate }}</dt>
+                  <dd class="m-0 text-color">{{ current.statusReason }}</dd>
+                </div>
+              }
+
+              @if (current.replacesPlantId; as prevPlantId) {
+                <div class="flex flex-col gap-1">
+                  <dt class="text-xs text-muted-color">{{ 'Replaces plant' | translate }}</dt>
+                  <dd class="m-0">
+                    <a class="text-primary underline" [routerLink]="[plantsRoute, prevPlantId]">
+                      {{ 'View previous plant' | translate }}
+                    </a>
+                  </dd>
+                </div>
+              }
+
+              <div class="flex flex-col gap-1 sm:col-span-2 lg:col-span-3">
+                <dt class="text-xs text-muted-color">{{ 'Notes' | translate }}</dt>
+                <dd class="m-0 text-color">{{ current.notes || '—' }}</dd>
+              </div>
+            </dl>
+          }
+        </section>
+
+        <!-- History Tabs Card -->
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+        >
+          <div role="tablist" class="flex flex-wrap gap-2 border-b border-surface pb-3">
+            <p-button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'statusHistory'"
+              [severity]="activeTab() === 'statusHistory' ? 'primary' : 'secondary'"
+              [outlined]="activeTab() !== 'statusHistory'"
+              [label]="('Status history' | translate) + ' (' + current.statusHistory.length + ')'"
+              (onClick)="onTabChange('statusHistory')"
+            />
+            <p-button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'positionHistory'"
+              [severity]="activeTab() === 'positionHistory' ? 'primary' : 'secondary'"
+              [outlined]="activeTab() !== 'positionHistory'"
+              [label]="('Position history' | translate) + ' (' + current.positionHistoryCount + ')'"
+              (onClick)="onTabChange('positionHistory')"
+            />
+            <p-button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'linkedHistory'"
+              [severity]="activeTab() === 'linkedHistory' ? 'primary' : 'secondary'"
+              [outlined]="activeTab() !== 'linkedHistory'"
+              [label]="'Care, finding & inspection history' | translate"
+              (onClick)="onTabChange('linkedHistory')"
+            />
+          </div>
+
+          @switch (activeTab()) {
+            @case ('statusHistory') {
+              <app-table
+                [data]="statusHistoryRows()"
+                rowKey="historyIndex"
+                [columns]="[
+                  { kind: 'custom', key: 'status', name: ('Status' | translate) },
+                  {
+                    kind: 'custom',
+                    key: 'effectiveDate',
+                    name: ('Effective date' | translate),
+                    bodyClass: 'whitespace-nowrap',
+                  },
+                  { kind: 'custom', key: 'reason', name: ('Reason' | translate) },
+                ]"
+                [ariaLabel]="'Status history' | translate"
+                [emptyMessage]="'No status history entries recorded.' | translate"
+              >
+                <ng-template
+                  appTableCell="status"
+                  [appTableCellType]="statusHistoryRows()"
+                  let-entry
+                >
+                  @let entryBadge = lifecycleDisplay(entry.status);
+                  <p-tag
+                    [severity]="entryBadge.severity"
+                    [value]="entryBadge.labelKey | translate"
+                  />
+                </ng-template>
+                <ng-template
+                  appTableCell="effectiveDate"
+                  [appTableCellType]="statusHistoryRows()"
+                  let-entry
+                >
+                  {{ formatDate(entry.effectiveDate) }}
+                </ng-template>
+                <ng-template
+                  appTableCell="reason"
+                  [appTableCellType]="statusHistoryRows()"
+                  let-entry
+                >
+                  <app-table-text size="note" [value]="entry.reason || '—'" />
+                </ng-template>
+              </app-table>
+            }
+
+            @case ('positionHistory') {
+              <app-table
+                [data]="current.positionHistory"
+                rowKey="plantId"
+                [columns]="[
+                  {
+                    kind: 'data',
+                    field: 'varietyName',
+                    name: ('Variety' | translate),
+                    bodyClass: 'font-medium',
+                  },
+                  {
+                    kind: 'custom',
+                    key: 'plantingDate',
+                    name: ('Planting date' | translate),
+                    bodyClass: 'whitespace-nowrap',
+                  },
+                  { kind: 'custom', key: 'status', name: ('Status' | translate) },
+                  {
+                    kind: 'custom',
+                    key: 'effectiveDate',
+                    name: ('Status effective date' | translate),
+                    bodyClass: 'whitespace-nowrap',
+                  },
+                  { kind: 'custom', key: 'actions', name: ('Actions' | translate), align: 'end' },
+                ]"
+                [ariaLabel]="'Position history' | translate"
+                [emptyMessage]="'No other plants recorded at this position.' | translate"
+              >
+                <ng-template
+                  appTableCell="plantingDate"
+                  [appTableCellType]="current.positionHistory"
+                  let-posItem
+                >
+                  {{ formatDate(posItem.plantingDate) }}
+                </ng-template>
+                <ng-template
+                  appTableCell="status"
+                  [appTableCellType]="current.positionHistory"
+                  let-posItem
+                >
+                  @let posBadge = lifecycleDisplay(posItem.lifecycleStatus);
+                  <p-tag [severity]="posBadge.severity" [value]="posBadge.labelKey | translate" />
+                </ng-template>
+                <ng-template
+                  appTableCell="effectiveDate"
+                  [appTableCellType]="current.positionHistory"
+                  let-posItem
+                >
+                  {{ formatDate(posItem.statusEffectiveDate) }}
+                </ng-template>
+                <ng-template
+                  appTableCell="actions"
+                  [appTableCellType]="current.positionHistory"
+                  let-posItem
+                >
+                  <a
+                    pButton
+                    outlined
+                    [routerLink]="[plantsRoute, posItem.plantId]"
+                    [attr.aria-label]="'View details' | translate"
+                    [pTooltip]="'View details' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                  >
+                    <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
+                  </a>
+                </ng-template>
+              </app-table>
+            }
+
+            @case ('linkedHistory') {
+              <div class="flex flex-col gap-5">
+                @if (!current.linkedHistory.harvestHistoryAvailable) {
+                  <p-message severity="info" size="small">
+                    <span>
+                      {{
+                        'Plant-level harvest history is recorded at seasonal summary level and not listed per individual tree.'
+                          | translate
+                      }}
+                    </span>
+                  </p-message>
+                }
+
+                <!-- Linked Care & Corrective Tasks -->
+                <div class="flex flex-col gap-2">
+                  <h3 class="m-0 text-base font-semibold text-color">
+                    {{ 'Care & corrective tasks' | translate }} ({{ allLinkedTasks().length }})
+                  </h3>
+                  <app-table
+                    [data]="allLinkedTasks()"
+                    rowKey="id"
+                    [columns]="[
+                      { kind: 'custom', key: 'taskType', name: ('Task type' | translate) },
+                      {
+                        kind: 'custom',
+                        key: 'targetScope',
+                        name: ('Target scope' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                      {
+                        kind: 'custom',
+                        key: 'executionDate',
+                        name: ('Execution date' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                      { kind: 'custom', key: 'status', name: ('Status' | translate) },
+                      {
+                        kind: 'custom',
+                        key: 'actions',
+                        name: ('Actions' | translate),
+                        align: 'end',
+                      },
+                    ]"
+                    [ariaLabel]="'Care & corrective tasks' | translate"
+                    [emptyMessage]="'No care tasks linked to this plant.' | translate"
+                  >
+                    <ng-template
+                      appTableCell="taskType"
+                      [appTableCellType]="allLinkedTasks()"
+                      let-task
+                    >
+                      @let tType = taskTypeDisplay(task.taskType);
+                      <p-tag [severity]="tType.severity" [value]="tType.labelKey | translate" />
+                    </ng-template>
+                    <ng-template
+                      appTableCell="targetScope"
+                      [appTableCellType]="allLinkedTasks()"
+                      let-task
+                    >
+                      {{ taskTargetScopeLabelKey(task.targetScope) | translate }}
+                    </ng-template>
+                    <ng-template
+                      appTableCell="executionDate"
+                      [appTableCellType]="allLinkedTasks()"
+                      let-task
+                    >
+                      {{ formatDate(task.executionDate) }}
+                    </ng-template>
+                    <ng-template
+                      appTableCell="status"
+                      [appTableCellType]="allLinkedTasks()"
+                      let-task
+                    >
+                      @let tStatus = taskStatusDisplay(task.status);
+                      <p-tag [severity]="tStatus.severity" [value]="tStatus.labelKey | translate" />
+                    </ng-template>
+                    <ng-template
+                      appTableCell="actions"
+                      [appTableCellType]="allLinkedTasks()"
+                      let-task
+                    >
+                      <a
+                        pButton
+                        outlined
+                        [routerLink]="[careTasksRoute, task.id]"
+                        [attr.aria-label]="'View details' | translate"
+                        [pTooltip]="'View details' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
+                      >
+                        <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
+                      </a>
+                    </ng-template>
+                  </app-table>
+                </div>
+
+                <!-- Linked Findings -->
+                <div class="flex flex-col gap-2">
+                  <h3 class="m-0 text-base font-semibold text-color">
+                    {{ 'Plant findings' | translate }} ({{ current.linkedHistory.findingCount }})
+                  </h3>
+                  <app-table
+                    [data]="current.linkedHistory.findings"
+                    rowKey="id"
+                    [columns]="[
+                      {
+                        kind: 'custom',
+                        key: 'recordedDate',
+                        name: ('Recorded date' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                      { kind: 'custom', key: 'description', name: ('Description' | translate) },
+                      {
+                        kind: 'custom',
+                        key: 'status',
+                        name: ('Status' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                      {
+                        kind: 'custom',
+                        key: 'resolvedDate',
+                        name: ('Resolved date' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                    ]"
+                    [ariaLabel]="'Plant findings' | translate"
+                    [emptyMessage]="'No findings recorded for this plant.' | translate"
+                  >
+                    <ng-template
+                      appTableCell="recordedDate"
+                      [appTableCellType]="current.linkedHistory.findings"
+                      let-finding
+                    >
+                      {{ formatDate(finding.recordedDate) }}
+                    </ng-template>
+                    <ng-template
+                      appTableCell="description"
+                      [appTableCellType]="current.linkedHistory.findings"
+                      let-finding
+                    >
+                      <app-table-text size="note" [value]="finding.description" />
+                    </ng-template>
+                    <ng-template
+                      appTableCell="status"
+                      [appTableCellType]="current.linkedHistory.findings"
+                      let-finding
+                    >
+                      {{ findingStatusLabelKey(finding.status) | translate }}
+                    </ng-template>
+                    <ng-template
+                      appTableCell="resolvedDate"
+                      [appTableCellType]="current.linkedHistory.findings"
+                      let-finding
+                    >
+                      {{ formatDate(finding.resolvedDate) }}
+                    </ng-template>
+                  </app-table>
+                </div>
+
+                <!-- Linked Inspections -->
+                <div class="flex flex-col gap-2">
+                  <h3 class="m-0 text-base font-semibold text-color">
+                    {{ 'Inspections' | translate }} ({{ current.linkedHistory.inspectionCount }})
+                  </h3>
+                  <app-table
+                    [data]="current.linkedHistory.inspections"
+                    rowKey="id"
+                    [columns]="[
+                      {
+                        kind: 'custom',
+                        key: 'inspectionDate',
+                        name: ('Inspection date' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                      {
+                        kind: 'custom',
+                        key: 'outcome',
+                        name: ('Outcome' | translate),
+                        bodyClass: 'whitespace-nowrap',
+                      },
+                      { kind: 'custom', key: 'notes', name: ('Notes' | translate) },
+                    ]"
+                    [ariaLabel]="'Inspections' | translate"
+                    [emptyMessage]="'No inspections recorded for this plant.' | translate"
+                  >
+                    <ng-template
+                      appTableCell="inspectionDate"
+                      [appTableCellType]="current.linkedHistory.inspections"
+                      let-insp
+                    >
+                      {{ formatDate(insp.inspectionDate) }}
+                    </ng-template>
+                    <ng-template
+                      appTableCell="outcome"
+                      [appTableCellType]="current.linkedHistory.inspections"
+                      let-insp
+                    >
+                      {{ inspectionOutcomeLabelKey(insp.result) | translate }}
+                    </ng-template>
+                    <ng-template
+                      appTableCell="notes"
+                      [appTableCellType]="current.linkedHistory.inspections"
+                      let-insp
+                    >
+                      <app-table-text size="note" [value]="insp.notes || '—'" />
+                    </ng-template>
+                  </app-table>
+                </div>
+              </div>
+            }
+          }
+        </section>
+      }
+    }
+  }
+
+  <!-- Change Status Modal (UC-039) -->
+  <p-dialog
+    [visible]="statusDialogVisible()"
+    [appModalFocus]="statusDialogVisible()"
+    [focusOnShow]="false"
+    (visibleChange)="onStatusDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!service.saving()"
+    [header]="'Change plant status' | translate"
+    class="w-full max-w-md"
+  >
+    <form
+      [formGroup]="statusForm"
+      (ngSubmit)="submitStatusChange()"
+      class="app-dialog-form flex flex-col gap-4"
+    >
+      <div class="app-dialog-body flex flex-col gap-4 pt-1">
+        <div class="flex flex-col gap-1">
+          <span class="inline-block">
+            <span
+              id="plant-status-new-label"
+              class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+            >
+              {{ 'New status' | translate }}
+              <span
+                aria-hidden="true"
+                class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                >*</span
+              >
+            </span>
+          </span>
+          <p-select
+            inputId="plant-status-new"
+            ariaLabelledBy="plant-status-new-label"
+            formControlName="newStatus"
+            [options]="changeStatusOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'Choose a status' | translate"
+            [showClear]="true"
+            appendTo="body"
+            class="w-full"
+          />
+          @if (getStatusFieldError('newStatus'); as nErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ nErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="plant-status-effective-date" [required]="true">
+            {{ 'Effective date' | translate }}
+          </app-form-label>
+          <p-datepicker
+            inputId="plant-status-effective-date"
+            formControlName="effectiveDate"
+            dateFormat="dd/mm/yy"
+            [minDate]="minStatusEffectiveDate()"
+            [maxDate]="maxTodayDate()"
+            [placeholder]="'Select status effective date' | translate"
+            [showClear]="true"
+            [showIcon]="true"
+            appendTo="body"
+            class="w-full"
+          />
+          @if (getStatusFieldError('effectiveDate'); as dErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ dErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="plant-status-reason" [required]="true">
+            {{ 'Reason' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            id="plant-status-reason"
+            formControlName="reason"
+            [rows]="3"
+            [maxlength]="limits.reasonMaxLength"
+            [placeholder]="'Explain why this plant is dead or removed...' | translate"
+            class="w-full"
+          ></textarea>
+          @if (getStatusFieldError('reason'); as rErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ rErr | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          type="button"
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="service.saving()"
+          (onClick)="onStatusDialogVisibleChange(false)"
+        />
+        <p-button
+          type="submit"
+          severity="warn"
+          icon="pi pi-check"
+          [label]="'Confirm status change' | translate"
+          [loading]="service.saving()"
+          [disabled]="service.saving()"
+        />
+      </div>
+    </form>
+  </p-dialog>
+
+  <!-- 409 Open Tasks Confirmation Dialog -->
+  <app-plant-open-tasks-dialog
+    [visible]="openTasksDialogVisible()"
+    [saving]="service.saving()"
+    [confirmation]="openTasksConfirmation()"
+    mode="statusChange"
+    (confirm)="onOpenTasksConfirmed($event)"
+    (dismiss)="onOpenTasksCancelled()"
+  />
+
+  <!-- Unsaved Changes Guard Dialog -->
+  <p-dialog
+    [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    (visibleChange)="onDiscardVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [header]="'Leave this page?' | translate"
+    class="w-full max-w-md"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4 pt-1">
+        <p class="m-0 text-sm text-color">
+          {{ 'You have unsaved changes. Leaving now will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          type="button"
+          [label]="'Stay on page' | translate"
+          severity="secondary"
+          [outlined]="true"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          [label]="'Discard changes' | translate"
+          severity="danger"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</div>

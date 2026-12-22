@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AllocationBatchResultDto } from '../../models/allocation-batch-result-dto';
-import { ApplyAllocationBody } from '../../models/apply-allocation-body';
+import { AllocationBatchResultResponse } from '../../models/allocation-batch-result-response';
+import { ApplyAllocationRequest } from '../../models/apply-allocation-request';
 
 export interface AllocationsApply$Params {
   id: string;
-      body: ApplyAllocationBody
+      body: ApplyAllocationRequest
 }
 
-export function allocationsApply(http: HttpClient, rootUrl: string, params: AllocationsApply$Params, context?: HttpContext): Observable<StrictHttpResponse<AllocationBatchResultDto>> {
+export function allocationsApply(http: HttpClient, rootUrl: string, params: AllocationsApply$Params, context?: HttpContext): Observable<StrictHttpResponse<AllocationBatchResultResponse>> {
   const rb = new RequestBuilder(rootUrl, allocationsApply.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function allocationsApply(http: HttpClient, rootUrl: string, params: Allo
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AllocationBatchResultDto>;
+      return r as StrictHttpResponse<AllocationBatchResultResponse>;
     })
   );
 }

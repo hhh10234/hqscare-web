@@ -1,0 +1,240 @@
+<fieldset
+  [disabled]="saving()"
+  class="grid w-full min-w-0 max-w-full grid-cols-1 gap-3 wrap-anywhere"
+>
+  <legend class="mb-2 font-semibold">{{ 'Units' | translate }}</legend>
+  @if (!readOnly()) {
+    <button
+      pButton
+      type="button"
+      class="max-w-full justify-self-start whitespace-normal"
+      [outlined]="true"
+      [attr.aria-expanded]="pickerOpen()"
+      (click)="togglePicker()"
+    >
+      <i aria-hidden="true" [class]="pickerOpen() ? 'pi pi-times' : 'pi pi-plus'"></i>
+      {{ (pickerOpen() ? 'Close' : 'Add unit of measure') | translate }}
+    </button>
+    @if (pickerOpen()) {
+      <div class="grid min-w-0 grid-cols-1 gap-2">
+        <label [for]="prefix + 'search'">{{ 'Search by name' | translate }}</label>
+        <div class="flex flex-wrap gap-2">
+          <input
+            pInputText
+            type="search"
+            class="w-0 min-w-0 flex-1"
+            [id]="prefix + 'search'"
+            [formControl]="term"
+            (input)="clearResults()"
+            (keydown.enter)="$event.preventDefault(); search()"
+          />
+          @let action = (failed() ? 'Retry' : 'Search') | translate;
+          <button
+            pButton
+            type="button"
+            (click)="search()"
+            [pTooltip]="action"
+            tooltipEvent="both"
+            tooltipPosition="left"
+            [showDelay]="300"
+            [attr.aria-label]="action"
+          >
+            <i aria-hidden="true" [class]="failed() ? 'pi pi-refresh' : 'pi pi-search'"></i>
+          </button>
+        </div>
+        @if (loading()) {
+          <span role="status">{{ 'Loading…' | translate }}</span>
+        }
+        @if (failed()) {
+          <p-message severity="error" size="small">{{
+            'Could not load units.' | translate
+          }}</p-message>
+        }
+        @if (page(); as result) {
+          <ul class="grid max-h-52 min-w-0 grid-cols-1 gap-1 overflow-y-auto p-1">
+            @for (option of options(); track option.unit.id) {
+              <li>
+                <button
+                  pButton
+                  type="button"
+                  [outlined]="true"
+                  class="w-full min-w-0 max-w-full whitespace-normal"
+                  [disabled]="option.selected"
+                  (click)="edit({ kind: 'add', unit: option.unit })"
+                >
+                  <i aria-hidden="true" [class]="option.selected ? 'pi pi-check' : 'pi pi-plus'"></i
+                  ><span class="min-w-0 whitespace-normal wrap-anywhere">{{
+                    option.unit.name
+                  }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li>{{ 'No active units found.' | translate }}</li>
+            }
+          </ul>
+          <div class="flex flex-wrap items-center gap-2">
+            @if (result.metadata.totalPages > 1) {
+              <button
+                pButton
+                type="button"
+                [outlined]="true"
+                [disabled]="!result.metadata.hasPreviousPage"
+                (click)="search(result.metadata.pageNumber - 1)"
+              >
+                {{ 'Previous' | translate }}
+              </button>
+              <span>{{
+                pageLabel
+                  | translate
+                    : { page: result.metadata.pageNumber, total: result.metadata.totalPages }
+              }}</span
+              ><button
+                pButton
+                type="button"
+                [outlined]="true"
+                [disabled]="!result.metadata.hasNextPage"
+                (click)="search(result.metadata.pageNumber + 1)"
+              >
+                {{ 'Next' | translate }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+  }
+  @for (row of rows(); track row.unit.id) {
+    <fieldset
+      class="grid w-full min-w-0 max-w-full grid-cols-1 gap-2 rounded-lg border border-surface p-3"
+    >
+      <legend class="max-w-full px-1 font-semibold whitespace-normal wrap-anywhere">
+        {{ row.unit.name }}
+      </legend>
+      @if (row.unit.status === 'Inactive') {
+        <span>{{ 'Inactive' | translate }}</span>
+      }
+      @if (!row.editable) {
+        <dl
+          [attr.aria-describedby]="
+            row.invalidFactor
+              ? row.fieldId + '-error'
+              : row.missingBase
+                ? row.fieldId + '-base'
+                : null
+          "
+        >
+          <dt class="text-muted-color">{{ 'Unit type' | translate }}</dt>
+          <dd>{{ labels[row.role] | translate }}</dd>
+        </dl>
+      } @else {
+        <fieldset
+          class="min-w-0"
+          [attr.aria-invalid]="row.missingBase"
+          [attr.aria-describedby]="row.missingBase ? row.fieldId + '-base' : null"
+        >
+          <legend class="mb-1 text-muted-color">{{ 'Unit type' | translate }}</legend>
+          <div class="flex flex-wrap gap-2">
+            @for (role of roles; track role) {
+              <button
+                pButton
+                type="button"
+                class="max-w-full whitespace-normal"
+                [disabled]="locks().stock && stockRole(role)"
+                [class.p-button-outlined]="row.role !== role"
+                [attr.aria-pressed]="row.role === role"
+                (click)="edit({ kind: 'role', id: row.unit.id, role })"
+              >
+                {{ labels[role] | translate }}
+              </button>
+            }
+          </div>
+        </fieldset>
+      }
+      @if (row.stock) {
+        <strong>{{ 'Base unit' | translate }}</strong>
+      } @else if (row.missingBase) {
+        <p-message
+          severity="error"
+          variant="simple"
+          size="small"
+          class="mt-1 inline-block"
+          [id]="row.fieldId + '-base'"
+          >{{ 'Choose a stock unit first.' | translate }}</p-message
+        >
+      } @else if (row.purchase && row.editable && !row.needsBase) {
+        <label [for]="row.fieldId">{{ 'Conversion factor' | translate }}</label>
+        <input
+          #factor
+          pInputText
+          class="w-full min-w-0"
+          inputmode="decimal"
+          (blur)="touch(row.unit.id)"
+          [id]="row.fieldId"
+          [value]="row.factorText"
+          [invalid]="row.invalidFactor"
+          [attr.aria-invalid]="row.invalidFactor"
+          [attr.aria-describedby]="row.invalidFactor ? row.fieldId + '-error' : null"
+          (input)="edit({ kind: 'factor', id: row.unit.id, text: factor.value })"
+        />
+      }
+      @if (row.invalidFactor) {
+        <p-message
+          severity="error"
+          variant="simple"
+          size="small"
+          class="mt-1 inline-block"
+          [id]="row.fieldId + '-error'"
+          >{{
+            'Use a positive factor that saves exactly (up to 14 integer digits and 4 decimal places).'
+              | translate
+          }}</p-message
+        >
+      }
+      @if (base(); as stock) {
+        @if (
+          row.role !== 'pending' && row.factor !== null && (!row.stock || row.validStockFactor)
+        ) {
+          <p class="font-medium">
+            {{
+              equation | translate: { package: row.unit.name, factor: row.factor, unit: stock.name }
+            }}
+          </p>
+        }
+      }
+      @if (row.purchase && row.editable) {
+        <button
+          pButton
+          type="button"
+          class="min-w-0 max-w-full whitespace-normal"
+          [disabled]="locks().defaultPurchase"
+          [class.p-button-outlined]="!row.defaultPurchase"
+          [attr.aria-pressed]="row.defaultPurchase"
+          (click)="edit({ kind: 'default', id: row.unit.id })"
+        >
+          {{ 'Default purchase unit' | translate }}
+        </button>
+      } @else if (row.defaultPurchase) {
+        <span>{{ 'Default purchase unit' | translate }}</span>
+      }
+      @if (!readOnly()) {
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          class="justify-self-end"
+          [attr.aria-label]="'Remove unit' | translate"
+          [pTooltip]="'Remove unit' | translate"
+          tooltipEvent="both"
+          tooltipPosition="left"
+          [showDelay]="300"
+          [text]="true"
+          (click)="edit({ kind: 'remove', id: row.unit.id })"
+        >
+          <i class="pi pi-trash" aria-hidden="true"></i>
+        </button>
+      }
+    </fieldset>
+  } @empty {
+    <p class="text-muted-color">{{ 'No units linked.' | translate }}</p>
+  }
+</fieldset>

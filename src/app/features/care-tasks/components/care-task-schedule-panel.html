@@ -1,0 +1,542 @@
+<section
+  class="rounded-lg border border-surface bg-surface-0 p-5 dark:bg-surface-900"
+  aria-labelledby="care-task-schedule-heading"
+>
+  <h2 id="care-task-schedule-heading" class="m-0 mb-4 text-lg font-semibold text-color">
+    {{ 'Arrange care task' | translate }}
+  </h2>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
+    @if (banner(); as error) {
+      <p-message severity="error" size="small">
+        <div class="flex flex-col gap-1">
+          <span>{{ error.messageKey | translate }}</span>
+          @for (message of extraErrors(); track $index) {
+            <span>{{ message | translate }}</span>
+          }
+        </div>
+      </p-message>
+    }
+    @if (invalidResponse()) {
+      <p-message severity="warn" size="small">
+        {{
+          "Couldn't confirm the schedule status. Reload the care task before saving again."
+            | translate
+        }}
+      </p-message>
+    }
+    @if (reloadNeeded()) {
+      <p-button
+        type="button"
+        severity="secondary"
+        icon="pi pi-refresh"
+        [label]="'Reload latest' | translate"
+        [loading]="busy()"
+        [disabled]="busy()"
+        (onClick)="reloadLatest()"
+      />
+    }
+    @if (latestLoaded()) {
+      <p-message severity="info" size="small">
+        {{ 'Task reloaded. Review your entries and save again to confirm.' | translate }}
+      </p-message>
+    }
+
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div #dateGroup class="flex scroll-mt-20 flex-col gap-1">
+        @let executionDateError = errorFor('executionDate');
+        <app-form-label for="care-task-schedule-date" [required]="true">
+          {{ 'Execution date' | translate }}
+        </app-form-label>
+        <p-datepicker
+          inputId="care-task-schedule-date"
+          formControlName="executionDate"
+          dateFormat="dd/mm/yy"
+          [keepInvalid]="true"
+          (input)="captureCareDate($event, form.controls.executionDate)"
+          [defaultDate]="dateWindow().min"
+          [minDate]="dateWindow().min"
+          [maxDate]="dateWindow().max"
+          [placeholder]="'Select execution date' | translate"
+          [showClear]="true"
+          [showIcon]="true"
+          [invalid]="!!executionDateError"
+          [pt]="{
+            pcInputText: {
+              root: {
+                'aria-invalid': !!executionDateError,
+                'aria-describedby': executionDateError ? 'care-task-schedule-date-error' : null,
+              },
+            },
+          }"
+          appendTo="body"
+          class="w-full"
+          inputStyleClass="w-full"
+        />
+        @if (executionDateError) {
+          <p-message
+            id="care-task-schedule-date-error"
+            severity="error"
+            variant="simple"
+            size="small"
+          >
+            {{ executionDateError | translate }}
+          </p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        @let executionMethodError = errorFor('executionMethod');
+        <app-form-label
+          id="care-task-schedule-method-label"
+          for="care-task-schedule-method"
+          [required]="true"
+        >
+          {{ 'Execution method' | translate }}
+        </app-form-label>
+        <p-select
+          inputId="care-task-schedule-method"
+          ariaLabelledBy="care-task-schedule-method-label"
+          formControlName="executionMethod"
+          [options]="methodOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'Choose a value' | translate"
+          [showClear]="true"
+          [invalid]="!!executionMethodError"
+          [pt]="{
+            label: {
+              'aria-invalid': !!executionMethodError,
+              'aria-describedby': executionMethodError ? 'care-task-schedule-method-error' : null,
+            },
+          }"
+          appendTo="body"
+          class="w-full"
+        />
+        @if (executionMethodError) {
+          <p-message
+            id="care-task-schedule-method-error"
+            severity="error"
+            variant="simple"
+            size="small"
+          >
+            {{ executionMethodError | translate }}
+          </p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        @let targetScopeError = errorFor('targetScope');
+        <app-form-label
+          id="care-task-schedule-scope-label"
+          for="care-task-schedule-scope"
+          [required]="true"
+        >
+          {{ 'Target scope' | translate }}
+        </app-form-label>
+        <p-select
+          #scopeSelect
+          inputId="care-task-schedule-scope"
+          ariaLabelledBy="care-task-schedule-scope-label"
+          formControlName="targetScope"
+          [options]="scopeOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'Choose a value' | translate"
+          [showClear]="true"
+          [invalid]="!!targetScopeError"
+          [pt]="{
+            label: {
+              'aria-invalid': !!targetScopeError,
+              'aria-describedby': targetScopeError ? 'care-task-schedule-scope-error' : null,
+            },
+          }"
+          appendTo="body"
+          class="w-full"
+        />
+        @if (targetScopeError) {
+          <p-message
+            id="care-task-schedule-scope-error"
+            severity="error"
+            variant="simple"
+            size="small"
+          >
+            {{ targetScopeError | translate }}
+          </p-message>
+        }
+      </div>
+      <div
+        id="care-task-schedule-zone-fields"
+        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+        [attr.inert]="scope() ? null : ''"
+      >
+        <div class="-mx-1 min-h-0 overflow-hidden px-1">
+          <div class="flex flex-col gap-1">
+            @let targetZoneIdError = errorFor('targetZoneId');
+            <app-form-label
+              id="care-task-schedule-zone-label"
+              for="care-task-schedule-zone"
+              [required]="true"
+            >
+              {{ 'Zone' | translate }}
+            </app-form-label>
+            <p-select
+              #zoneSelect
+              inputId="care-task-schedule-zone"
+              ariaLabelledBy="care-task-schedule-zone-label"
+              formControlName="targetZoneId"
+              [options]="zoneOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [placeholder]="'Select a zone' | translate"
+              [showClear]="true"
+              [invalid]="!!targetZoneIdError"
+              [pt]="{
+                label: {
+                  'aria-invalid': !!targetZoneIdError,
+                  'aria-describedby': targetZoneIdError ? 'care-task-schedule-zone-error' : null,
+                },
+              }"
+              appendTo="body"
+              class="w-full"
+              [filter]="true"
+              [loading]="service.zones().loading"
+            />
+            @if (targetZoneIdError) {
+              <p-message
+                id="care-task-schedule-zone-error"
+                severity="error"
+                variant="simple"
+                size="small"
+              >
+                {{ targetZoneIdError | translate }}
+              </p-message>
+            }
+          </div>
+          @if (service.zones().failed) {
+            <div class="flex items-center gap-2">
+              <p-message severity="error" size="small">{{
+                'Unable to load orchard zones.' | translate
+              }}</p-message>
+              <p-button
+                type="button"
+                [label]="'Try again' | translate"
+                (onClick)="service.reloadZones()"
+              />
+            </div>
+          }
+        </div>
+      </div>
+      <div
+        id="care-task-schedule-row-fields"
+        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+        [attr.inert]="scope() === 'Row' && zone() ? null : ''"
+      >
+        <div class="-mx-1 min-h-0 overflow-hidden px-1">
+          <div class="flex flex-col gap-1">
+            @let targetRowIdError = errorFor('targetRowId');
+            <app-form-label
+              id="care-task-schedule-row-label"
+              for="care-task-schedule-row"
+              [required]="true"
+            >
+              {{ 'Row' | translate }}
+            </app-form-label>
+            <p-select
+              #rowSelect
+              inputId="care-task-schedule-row"
+              ariaLabelledBy="care-task-schedule-row-label"
+              formControlName="targetRowId"
+              [options]="rows()"
+              optionLabel="label"
+              optionValue="id"
+              [placeholder]="'Select a planting row' | translate"
+              [showClear]="true"
+              [invalid]="!!targetRowIdError"
+              [pt]="{
+                label: {
+                  'aria-invalid': !!targetRowIdError,
+                  'aria-describedby': targetRowIdError ? 'care-task-schedule-row-error' : null,
+                },
+              }"
+              appendTo="body"
+              class="w-full"
+              [filter]="true"
+              [loading]="lookupBusy()"
+              [emptyMessage]="'No planting rows found in the selected zone.' | translate"
+            />
+            @if (targetRowIdError) {
+              <p-message
+                id="care-task-schedule-row-error"
+                severity="error"
+                variant="simple"
+                size="small"
+              >
+                {{ targetRowIdError | translate }}
+              </p-message>
+            }
+          </div>
+          @if (lookupMore()) {
+            <div class="flex items-end">
+              <p-button
+                type="button"
+                severity="secondary"
+                [label]="'Load more rows' | translate"
+                [disabled]="lookupBusy() || busy()"
+                (onClick)="loadTargets()"
+              />
+            </div>
+          }
+        </div>
+      </div>
+      <div
+        id="care-task-schedule-plant-fields"
+        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none md:col-span-2"
+        [attr.inert]="(scope() === 'Plant' || scope() === 'SpecificPlants') && zone() ? null : ''"
+      >
+        <div class="-mx-1 min-h-0 overflow-hidden px-1">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="flex flex-col gap-1 md:col-span-2">
+              <app-form-label for="care-task-schedule-plant-search">
+                {{ 'Search active plants' | translate }}
+              </app-form-label>
+              <div class="flex flex-wrap gap-2">
+                <input
+                  #plantSearch
+                  pInputText
+                  id="care-task-schedule-plant-search"
+                  [attr.maxlength]="limits.plantSearchMaxLength"
+                  [placeholder]="'Search by variety, row, or position' | translate"
+                  [disabled]="busy()"
+                  (keydown.enter)="$event.preventDefault(); loadTargets(plantSearch.value)"
+                  class="min-w-0 flex-1"
+                />
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [label]="'Search' | translate"
+                  [loading]="lookupBusy()"
+                  [disabled]="busy() || lookupBusy()"
+                  (onClick)="loadTargets(plantSearch.value)"
+                />
+              </div>
+              @if (lookupMore()) {
+                <p-message severity="info" size="small">
+                  {{
+                    'Plant search results were truncated at the server limit. Narrow your zone, row, or search filter.'
+                      | translate
+                  }}
+                </p-message>
+              }
+            </div>
+
+            @if (scope() === 'Plant') {
+              <div class="flex flex-col gap-1">
+                @let targetPlantIdError = errorFor('targetPlantId');
+                <app-form-label
+                  id="care-task-schedule-plant-label"
+                  for="care-task-schedule-plant"
+                  [required]="true"
+                >
+                  {{ 'Single plant' | translate }}
+                </app-form-label>
+                <p-select
+                  #plantSelect
+                  inputId="care-task-schedule-plant"
+                  ariaLabelledBy="care-task-schedule-plant-label"
+                  formControlName="targetPlantId"
+                  [options]="plants()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [placeholder]="'Select an active plant' | translate"
+                  [showClear]="true"
+                  [invalid]="!!targetPlantIdError"
+                  [pt]="{
+                    label: {
+                      'aria-invalid': !!targetPlantIdError,
+                      'aria-describedby': targetPlantIdError
+                        ? 'care-task-schedule-plant-error'
+                        : null,
+                    },
+                  }"
+                  appendTo="body"
+                  class="w-full"
+                  [loading]="lookupBusy()"
+                  [emptyMessage]="'No matching active plants found.' | translate"
+                />
+                @if (targetPlantIdError) {
+                  <p-message
+                    id="care-task-schedule-plant-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ targetPlantIdError | translate }}
+                  </p-message>
+                }
+              </div>
+            } @else {
+              <div class="flex flex-col gap-1">
+                @let specificPlantIdsError = errorFor('specificPlantIds');
+                <app-form-label
+                  id="care-task-schedule-plants-label"
+                  for="care-task-schedule-plants"
+                  [required]="true"
+                >
+                  {{ 'Specific plants' | translate }}
+                </app-form-label>
+                <p-multiselect
+                  #plantsSelect
+                  inputId="care-task-schedule-plants"
+                  ariaLabelledBy="care-task-schedule-plants-label"
+                  formControlName="specificPlantIds"
+                  [options]="plants()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [placeholder]="'Select one or more active plants' | translate"
+                  [emptyMessage]="'No matching active plants found.' | translate"
+                  [loading]="lookupBusy()"
+                  [showToggleAll]="false"
+                  [showClear]="true"
+                  [invalid]="!!specificPlantIdsError"
+                  [pt]="specificPlantsPt(specificPlantIdsError)"
+                  appendTo="body"
+                  display="chip"
+                  (onClear)="form.controls.specificPlantIds.setValue([])"
+                  class="w-full"
+                />
+                @if (specificPlantIdsError) {
+                  <p-message
+                    id="care-task-schedule-plants-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ specificPlantIdsError | translate }}
+                  </p-message>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+      @if (lookupError(); as error) {
+        <div class="flex flex-wrap items-center gap-2 md:col-span-2">
+          <p-message severity="error" size="small">{{ error | translate }}</p-message>
+          <p-button
+            type="button"
+            severity="secondary"
+            [label]="'Try again' | translate"
+            [disabled]="busy() || lookupBusy()"
+            (onClick)="loadTargets()"
+          />
+        </div>
+      }
+      <div class="flex flex-col gap-1">
+        @let workInstructionsError = errorFor('workInstructions');
+        <app-form-label for="care-task-schedule-instructions">
+          {{ 'Work instructions' | translate }}
+        </app-form-label>
+        <textarea
+          pTextarea
+          id="care-task-schedule-instructions"
+          formControlName="workInstructions"
+          [rows]="3"
+          [maxlength]="limits.workInstructionsMaxLength"
+          [placeholder]="'Enter work instructions...' | translate"
+          [invalid]="!!workInstructionsError"
+          [attr.aria-invalid]="!!workInstructionsError"
+          [attr.aria-describedby]="
+            workInstructionsError ? 'care-task-schedule-instructions-error' : null
+          "
+          class="w-full"
+        ></textarea>
+        @if (workInstructionsError) {
+          <p-message
+            id="care-task-schedule-instructions-error"
+            severity="error"
+            variant="simple"
+            size="small"
+          >
+            {{ workInstructionsError | translate }}
+          </p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        @let notesError = errorFor('notes');
+        <app-form-label for="care-task-schedule-notes">
+          {{ 'Notes' | translate }}
+        </app-form-label>
+        <textarea
+          pTextarea
+          id="care-task-schedule-notes"
+          formControlName="notes"
+          [rows]="3"
+          [maxlength]="limits.notesMaxLength"
+          [placeholder]="'Enter notes...' | translate"
+          [invalid]="!!notesError"
+          [attr.aria-invalid]="!!notesError"
+          [attr.aria-describedby]="notesError ? 'care-task-schedule-notes-error' : null"
+          class="w-full"
+        ></textarea>
+        @if (notesError) {
+          <p-message
+            id="care-task-schedule-notes-error"
+            severity="error"
+            variant="simple"
+            size="small"
+          >
+            {{ notesError | translate }}
+          </p-message>
+        }
+      </div>
+    </div>
+
+    <label class="flex items-center gap-2 text-sm text-color">
+      <input
+        id="care-task-schedule-customize"
+        type="checkbox"
+        formControlName="customizeResources"
+      />
+      {{ 'Choose planned resources' | translate }}
+    </label>
+    <div
+      id="care-task-schedule-resource-fields"
+      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+      [attr.inert]="customizeResources() ? null : ''"
+    >
+      <div class="-mx-1 min-h-0 overflow-hidden px-1">
+        @if (customizeResources()) {
+          <app-care-task-planned-resources-editor
+            [resourcesArray]="resources"
+            [inventoryLookup]="service.inventoryItems()"
+            [serverErrors]="failure()?.resourceErrors ?? {}"
+            [submitted]="resourcesSubmitted()"
+            [highlightFieldErrors]="true"
+            [disabled]="busy()"
+            (retryInventory)="service.reloadInventoryItems()"
+            (changed)="onResourcesEdited()"
+          />
+        }
+        @if (resources.length === 0) {
+          <p class="m-0 text-sm text-muted-color">
+            {{ 'Saving with an empty list will reserve no inventory.' | translate }}
+          </p>
+        }
+      </div>
+    </div>
+    @if (!customizeResources()) {
+      <p class="m-0 text-sm text-muted-color">
+        {{ 'Uses the default resources from the care plan.' | translate }}
+      </p>
+    }
+
+    <div class="flex justify-end">
+      <p-button
+        type="submit"
+        icon="pi pi-check"
+        [label]="'Save schedule' | translate"
+        [loading]="busy() && !reloadNeeded()"
+        [disabled]="busy() || reloadNeeded() || service.saving() || !!dateWindow().blocked"
+      />
+    </div>
+  </form>
+</section>

@@ -1,0 +1,709 @@
+<main class="max-w-7xl mx-auto flex flex-col gap-5">
+  <header class="flex flex-col gap-2">
+    @if (orchardId()) {
+      <a [routerLink]="reportPath" [queryParams]="query()" class="text-primary hover:underline">{{
+        'Back to the compliance report' | translate
+      }}</a>
+    } @else {
+      <a [routerLink]="dashboardPath" class="text-primary hover:underline">{{
+        'Back to Overview' | translate
+      }}</a>
+    }
+    <h1 class="text-2xl font-bold m-0">
+      {{ (orchardId() ? 'Orchard VietGAP report' : 'VietGAP compliance report') | translate }}
+    </h1>
+    <p class="text-sm text-muted-color m-0">
+      {{
+        'Adoption and mandatory care completion are operational measures. Certification and internal audits have separate records.'
+          | translate
+      }}
+    </p>
+  </header>
+  <app-filter
+    [fields]="filterFields()"
+    [initialValues]="query()"
+    [syncInitialValues]="true"
+    [showSort]="false"
+    [showReset]="false"
+    applyLabelKey="Apply filter"
+    (filterApply)="applyFilters($event)"
+  />
+  @if (periodError(); as message) {
+    <p-message id="compliance-period-error" severity="error">{{ message | translate }}</p-message>
+  }
+  @if (!orchardId() && filterError()) {
+    <p-message severity="warn">{{ "Couldn't load filters." | translate }}</p-message>
+    <p-button
+      type="button"
+      [text]="true"
+      [label]="'Try again' | translate"
+      (onClick)="loadFilterOptions()"
+    />
+  }
+  @if (loading()) {
+    <p role="status">{{ 'Loading…' | translate }}</p>
+  } @else if (error(); as message) {
+    <p-message severity="error">{{ message | translate }}</p-message>
+    <p-button type="button" [text]="true" [label]="'Try again' | translate" (onClick)="load()" />
+  }
+
+  @if (report(); as result) {
+    <p class="m-0 text-sm text-muted-color">
+      {{ 'Reporting period' | translate }} · {{ displayDate(result.periodStart) }} –
+      {{ displayDate(result.periodEnd) }} · {{ 'As of' | translate }}
+      {{ displayDate(result.asOfDate) }}
+    </p>
+    <section class="flex flex-col gap-3">
+      <h2 class="text-base font-semibold text-color m-0">
+        {{ 'Compliance & risk overview' | translate }}
+      </h2>
+      <dl class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 m-0">
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">
+            {{ 'Cooperative mandatory care completion rate' | translate }}
+          </dt>
+          <dd class="text-xl font-bold m-0">
+            <ng-container
+              *ngTemplateOutlet="
+                occurrenceRate;
+                context: {
+                  complete: result.overview.occurrenceHistoryComplete,
+                  due: result.overview.dueMandatoryOccurrencesCount,
+                  verified: result.overview.verifiedMandatoryOccurrencesCount,
+                  exceptions: result.overview.approvedMandatoryOccurrenceExceptionsCount,
+                  rate: result.overview.overallMandatoryComplianceRatePercent,
+                }
+              "
+            />
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Active seasons' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.activeSeasonsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-red-300]="result.overview.overdueMandatoryItemsCount > 0"
+          [class.bg-red-50/70]="result.overview.overdueMandatoryItemsCount > 0"
+          [class.dark:bg-red-950/20]="result.overview.overdueMandatoryItemsCount > 0"
+          [class.border-surface]="result.overview.overdueMandatoryItemsCount === 0"
+          [class.bg-surface-50]="result.overview.overdueMandatoryItemsCount === 0"
+          [class.dark:bg-surface-800]="result.overview.overdueMandatoryItemsCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Overdue mandatory care' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.overdueMandatoryItemsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Upcoming mandatory care' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.upcomingMandatoryItemsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-amber-300]="result.overview.pendingExceptionsCount > 0"
+          [class.bg-amber-50/70]="result.overview.pendingExceptionsCount > 0"
+          [class.dark:bg-amber-950/20]="result.overview.pendingExceptionsCount > 0"
+          [class.border-surface]="result.overview.pendingExceptionsCount === 0"
+          [class.bg-surface-50]="result.overview.pendingExceptionsCount === 0"
+          [class.dark:bg-surface-800]="result.overview.pendingExceptionsCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Pending exceptions' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.pendingExceptionsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-red-300]="result.overview.phiWarningsCount > 0"
+          [class.bg-red-50/70]="result.overview.phiWarningsCount > 0"
+          [class.dark:bg-red-950/20]="result.overview.phiWarningsCount > 0"
+          [class.border-surface]="result.overview.phiWarningsCount === 0"
+          [class.bg-surface-50]="result.overview.phiWarningsCount === 0"
+          [class.dark:bg-surface-800]="result.overview.phiWarningsCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Active PHI warnings' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.phiWarningsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Approved exceptions' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.approvedExceptionsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-base font-semibold text-color m-0">
+        {{ 'Protocol readiness & adoption' | translate }}
+      </h2>
+      <dl class="grid grid-cols-2 gap-3 md:grid-cols-3 m-0">
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Published protocols' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.publishedProtocolsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-amber-300]="result.overview.pendingAcknowledgmentCount > 0"
+          [class.bg-amber-50/70]="result.overview.pendingAcknowledgmentCount > 0"
+          [class.dark:bg-amber-950/20]="result.overview.pendingAcknowledgmentCount > 0"
+          [class.border-surface]="result.overview.pendingAcknowledgmentCount === 0"
+          [class.bg-surface-50]="result.overview.pendingAcknowledgmentCount === 0"
+          [class.dark:bg-surface-800]="result.overview.pendingAcknowledgmentCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Pending acknowledgments' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.pendingAcknowledgmentCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Adopted orchards' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.overview.adoptedCount | number: '1.0-2' }}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <div>
+        <h2 class="text-xl font-semibold m-0">{{ 'Orchard compliance summaries' | translate }}</h2>
+        <p class="text-xs text-muted-color m-0 mt-0.5">
+          {{ 'Period occurrence compliance' | translate }}
+        </p>
+      </div>
+      <app-table
+        [data]="result.orchardSummaries"
+        [columns]="summaryColumns()"
+        rowKey="memberOrchardId"
+        [ariaLabel]="'Orchard compliance summaries' | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [locale]="tableLocale()"
+      >
+        <ng-template appTableCell="orchard" [appTableCellType]="result.orchardSummaries" let-item>
+          @if (orchardLink(item.memberOrchardId); as href) {
+            <a
+              [routerLink]="href"
+              [queryParams]="drillDownQuery()"
+              class="inline-block max-w-[min(30rem,72vw)] truncate align-middle text-primary hover:underline"
+              [pTooltip]="item.orchardName"
+              showOnEllipsis
+              [escape]="true"
+              appendTo="body"
+              tooltipEvent="both"
+              tooltipPosition="top"
+              [autoHide]="false"
+              tooltipStyleClass="whitespace-pre-wrap wrap-anywhere"
+              >{{ item.orchardName }}</a
+            >
+          } @else {
+            <app-table-text size="name" [value]="item.orchardName" />
+          }
+        </ng-template>
+        <ng-template appTableCell="owner" [appTableCellType]="result.orchardSummaries" let-item>
+          <app-table-text
+            size="name"
+            [value]="
+              displayName(item.ownerFullName, item.ownerUserId) ?? ('Name unavailable' | translate)
+            "
+          />
+        </ng-template>
+        <ng-template appTableCell="rate" [appTableCellType]="result.orchardSummaries" let-item>
+          <ng-container
+            *ngTemplateOutlet="
+              occurrenceRate;
+              context: {
+                complete: item.occurrenceHistoryComplete,
+                due: item.totalMandatoryItemsCount,
+                verified: item.completedMandatoryItemsCount,
+                exceptions: item.exceptionApprovedCount,
+                rate: item.complianceRatePercent,
+              }
+            "
+          />
+        </ng-template>
+      </app-table>
+    </section>
+  }
+  @if (orchard(); as result) {
+    <h2 class="text-xl font-semibold m-0">{{ result.orchardName }}</h2>
+    <p class="m-0 text-sm text-muted-color">
+      {{
+        displayName(result.ownerFullName, result.ownerUserId) ?? ('Name unavailable' | translate)
+      }}
+      · {{ 'Reporting period' | translate }} · {{ displayDate(result.periodStart) }} –
+      {{ displayDate(result.periodEnd) }} · {{ 'As of' | translate }}
+      {{ displayDate(result.asOfDate) }}
+    </p>
+    <section class="flex flex-col gap-3">
+      <h3 class="text-base font-semibold text-color m-0">
+        {{ 'Compliance & risk overview' | translate }}
+      </h3>
+      <dl class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 m-0">
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">
+            {{ 'Mandatory care completion rate' | translate }}
+          </dt>
+          <dd class="text-xl font-bold m-0">
+            <ng-container
+              *ngTemplateOutlet="
+                occurrenceRate;
+                context: {
+                  complete: result.summary.occurrenceHistoryComplete,
+                  due: result.summary.totalMandatoryItemsCount,
+                  verified: result.summary.completedMandatoryItemsCount,
+                  exceptions: result.summary.exceptionApprovedCount,
+                  rate: result.summary.complianceRatePercent,
+                }
+              "
+            />
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Mandatory care items' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.summary.totalMandatoryItemsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">
+            {{ 'Completed mandatory care items' | translate }}
+          </dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.summary.completedMandatoryItemsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-red-300]="result.summary.overdueMandatoryItemsCount > 0"
+          [class.bg-red-50/70]="result.summary.overdueMandatoryItemsCount > 0"
+          [class.dark:bg-red-950/20]="result.summary.overdueMandatoryItemsCount > 0"
+          [class.border-surface]="result.summary.overdueMandatoryItemsCount === 0"
+          [class.bg-surface-50]="result.summary.overdueMandatoryItemsCount === 0"
+          [class.dark:bg-surface-800]="result.summary.overdueMandatoryItemsCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Overdue mandatory care' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.summary.overdueMandatoryItemsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-red-300]="result.summary.phiWarningsCount > 0"
+          [class.bg-red-50/70]="result.summary.phiWarningsCount > 0"
+          [class.dark:bg-red-950/20]="result.summary.phiWarningsCount > 0"
+          [class.border-surface]="result.summary.phiWarningsCount === 0"
+          [class.bg-surface-50]="result.summary.phiWarningsCount === 0"
+          [class.dark:bg-surface-800]="result.summary.phiWarningsCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Active PHI warnings' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.summary.phiWarningsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div
+          class="rounded-md border p-3"
+          [class.border-amber-300]="result.summary.pendingExceptionsCount > 0"
+          [class.bg-amber-50/70]="result.summary.pendingExceptionsCount > 0"
+          [class.dark:bg-amber-950/20]="result.summary.pendingExceptionsCount > 0"
+          [class.border-surface]="result.summary.pendingExceptionsCount === 0"
+          [class.bg-surface-50]="result.summary.pendingExceptionsCount === 0"
+          [class.dark:bg-surface-800]="result.summary.pendingExceptionsCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Pending exceptions' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.summary.pendingExceptionsCount | number: '1.0-2' }}
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h3 class="text-base font-semibold text-color m-0">
+        {{ 'Protocol readiness & adoption' | translate }}
+      </h3>
+      <dl class="grid grid-cols-2 gap-3 m-0 max-w-2xl">
+        <div
+          class="rounded-md border p-3"
+          [class.border-amber-300]="result.summary.pendingAcknowledgmentCount > 0"
+          [class.bg-amber-50/70]="result.summary.pendingAcknowledgmentCount > 0"
+          [class.dark:bg-amber-950/20]="result.summary.pendingAcknowledgmentCount > 0"
+          [class.border-surface]="result.summary.pendingAcknowledgmentCount === 0"
+          [class.bg-surface-50]="result.summary.pendingAcknowledgmentCount === 0"
+          [class.dark:bg-surface-800]="result.summary.pendingAcknowledgmentCount === 0"
+        >
+          <dt class="text-sm text-muted-color">{{ 'Pending acknowledgments' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">
+            {{ result.summary.pendingAcknowledgmentCount | number: '1.0-2' }}
+          </dd>
+        </div>
+        <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+          <dt class="text-sm text-muted-color">{{ 'Adopted protocols' | translate }}</dt>
+          <dd class="text-xl font-bold m-0">{{ result.summary.adoptedCount | number: '1.0-2' }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <div>
+        <h2 class="text-xl font-semibold m-0">
+          {{ 'Mandatory occurrences due in the period' | translate }}
+        </h2>
+        <p class="text-xs text-muted-color m-0 mt-0.5">
+          {{ 'Within reporting period summary' | translate }}
+        </p>
+      </div>
+      <app-table
+        [data]="result.dueMandatoryOccurrences"
+        [columns]="occurrenceColumns()"
+        [rowKey]="occurrenceRowKey"
+        [ariaLabel]="'Mandatory occurrences due in the period' | translate"
+        [emptyMessage]="
+          (result.summary.occurrenceHistoryComplete
+            ? 'No occurrences due'
+            : 'Occurrence history is incomplete.'
+          ) | translate
+        "
+        [locale]="tableLocale()"
+      >
+        <ng-template
+          appTableCell="occurrence"
+          [appTableCellType]="result.dueMandatoryOccurrences"
+          let-item
+        >
+          #{{ item.occurrenceNumber }}
+        </ng-template>
+        <ng-template
+          appTableCell="plannedDate"
+          [appTableCellType]="result.dueMandatoryOccurrences"
+          let-item
+        >
+          {{ displayDate(item.expectedDate) }}
+        </ng-template>
+        <ng-template
+          appTableCell="dueDate"
+          [appTableCellType]="result.dueMandatoryOccurrences"
+          let-item
+        >
+          {{ displayDate(item.dueDate) }}
+        </ng-template>
+        <ng-template
+          appTableCell="status"
+          [appTableCellType]="result.dueMandatoryOccurrences"
+          let-item
+        >
+          @if (item.complianceStatus) {
+            <p-tag
+              [severity]="
+                item.complianceStatus === 'Verified' ||
+                item.complianceStatus === 'ExceptionApproved'
+                  ? 'success'
+                  : item.complianceStatus === 'ExceptionPending'
+                    ? 'warn'
+                    : 'secondary'
+              "
+              [value]="item.complianceStatus | translate"
+            />
+          } @else {
+            —
+          }
+        </ng-template>
+        <ng-template
+          appTableCell="verifiedAt"
+          [appTableCellType]="result.dueMandatoryOccurrences"
+          let-item
+        >
+          {{ (item.verifiedAt | date: 'dd/MM/yyyy HH:mm' : '+0700') ?? '—' }}
+        </ng-template>
+        <ng-template
+          appTableCell="traceability"
+          [appTableCellType]="result.dueMandatoryOccurrences"
+          let-item
+        >
+          @if (isTechnicalUuid(item.cropSeasonId)) {
+            <button
+              #evidenceTrigger
+              type="button"
+              class="text-primary hover:underline"
+              aria-haspopup="dialog"
+              (click)="openPhiEvidence(item.cropSeasonId, evidenceTrigger)"
+              [attr.aria-label]="'View crop season PHI evidence' | translate"
+              [pTooltip]="'View crop season PHI evidence' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
+            >
+              <span class="pi pi-file" aria-hidden="true"></span>
+            </button>
+          } @else {
+            —
+          }
+        </ng-template>
+      </app-table>
+    </section>
+  }
+  @if (report() || orchard()) {
+    <section class="flex flex-col gap-2">
+      <div>
+        <h2 class="text-xl font-semibold m-0">{{ 'Mandatory care obligations' | translate }}</h2>
+        <p class="text-xs text-muted-color m-0 mt-0.5">
+          {{ lookaheadSubtitleKey | translate: { days: query().lookaheadDays } }}
+        </p>
+      </div>
+      <app-table
+        [data]="careItems()"
+        [columns]="careColumns()"
+        rowKey="expectedCareId"
+        [ariaLabel]="'Mandatory care obligations' | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [locale]="tableLocale()"
+      >
+        <ng-template appTableCell="season" [appTableCellType]="careItems()" let-item>
+          <div class="flex flex-col items-start gap-1">
+            <app-table-text size="name" [value]="item.seasonName" />
+            <app-table-text size="name" [value]="item.stageName" />
+          </div>
+        </ng-template>
+        <ng-template appTableCell="action" [appTableCellType]="careItems()" let-item>
+          <div class="flex flex-col items-start gap-1">
+            <app-table-text size="name" [value]="careActionName(item.careType)" />
+            @if (item.vietGapCriterionCode) {
+              <app-table-text size="code" value="({{ item.vietGapCriterionCode }})" />
+            }
+          </div>
+        </ng-template>
+        <ng-template appTableCell="owner" [appTableCellType]="careItems()" let-item>
+          <app-table-text
+            size="name"
+            [value]="
+              displayName(item.assignedOwnerFullName, item.assignedOwnerUserId) ??
+              ('Name unavailable' | translate)
+            "
+          />
+        </ng-template>
+        <ng-template appTableCell="dueWindow" [appTableCellType]="careItems()" let-item>
+          {{ displayDate(item.dueWindowStart) }} – {{ displayDate(item.dueWindowEnd) }}
+        </ng-template>
+        <ng-template appTableCell="status" [appTableCellType]="careItems()" let-item>
+          @if (item.isOverdue) {
+            <p-tag severity="danger" [value]="'Overdue' | translate" />
+          } @else {
+            <p-tag severity="info" [value]="item.complianceStatus | translate" />
+          }
+        </ng-template>
+        <ng-template appTableCell="traceability" [appTableCellType]="careItems()" let-item>
+          @if (isTechnicalUuid(item.cropSeasonId)) {
+            <button
+              #evidenceTrigger
+              type="button"
+              class="text-primary hover:underline"
+              aria-haspopup="dialog"
+              (click)="openPhiEvidence(item.cropSeasonId, evidenceTrigger)"
+              [attr.aria-label]="'View crop season PHI evidence' | translate"
+              [pTooltip]="'View crop season PHI evidence' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
+            >
+              <span class="pi pi-file" aria-hidden="true"></span>
+            </button>
+          } @else {
+            —
+          }
+        </ng-template>
+      </app-table>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="text-xl font-semibold m-0">{{ 'Orchard adoptions' | translate }}</h2>
+      <app-table
+        [data]="adoptions()"
+        [columns]="adoptionColumns()"
+        rowKey="adoptionId"
+        [ariaLabel]="'Orchard adoptions' | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [locale]="tableLocale()"
+      >
+        <ng-template appTableCell="protocol" [appTableCellType]="adoptions()" let-item>
+          <div class="flex flex-col items-start gap-1">
+            <app-table-text size="name" [value]="item.protocolName" />
+            <span class="inline-flex items-baseline gap-1">
+              <app-table-text size="code" value="({{ item.protocolCode }})" />
+              <span>· v{{ item.versionNumber }}</span>
+            </span>
+          </div>
+        </ng-template>
+        <ng-template appTableCell="status" [appTableCellType]="adoptions()" let-item>
+          <p-tag
+            [severity]="
+              item.adoptionStatus === 'Adopted'
+                ? 'success'
+                : item.adoptionStatus === 'PendingAcknowledgment'
+                  ? 'warn'
+                  : 'secondary'
+            "
+            [value]="item.adoptionStatus | translate"
+          />
+        </ng-template>
+        <ng-template appTableCell="assignedDate" [appTableCellType]="adoptions()" let-item>
+          {{ (item.assignedAt | date: 'dd/MM/yyyy' : '+0700') ?? '—' }}
+        </ng-template>
+        <ng-template appTableCell="acknowledgedDate" [appTableCellType]="adoptions()" let-item>
+          {{ (item.acknowledgedAt | date: 'dd/MM/yyyy' : '+0700') ?? '—' }}
+        </ng-template>
+        <ng-template appTableCell="traceability" [appTableCellType]="adoptions()" let-item>
+          @if (isTechnicalUuid(item.firstAppliedCropSeasonId)) {
+            <button
+              #evidenceTrigger
+              type="button"
+              class="text-primary hover:underline"
+              aria-haspopup="dialog"
+              (click)="openPhiEvidence(item.firstAppliedCropSeasonId, evidenceTrigger)"
+              [attr.aria-label]="'View crop season PHI evidence' | translate"
+              [pTooltip]="'View crop season PHI evidence' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
+            >
+              <span class="pi pi-file" aria-hidden="true"></span>
+            </button>
+          } @else {
+            —
+          }
+        </ng-template>
+      </app-table>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="text-xl font-semibold m-0">{{ 'Protocol deviations' | translate }}</h2>
+      <app-table
+        [data]="deviations()"
+        [columns]="deviationColumns()"
+        rowKey="adjustmentId"
+        [ariaLabel]="'Protocol deviations' | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [locale]="tableLocale()"
+      >
+        <ng-template appTableCell="action" [appTableCellType]="deviations()" let-item>
+          <div class="flex flex-col items-start gap-1">
+            <app-table-text size="name" [value]="careActionName(item.careType)" />
+            <app-table-text size="name" [value]="item.seasonName" />
+          </div>
+        </ng-template>
+        <ng-template appTableCell="classification" [appTableCellType]="deviations()" let-item>
+          {{ item.deviationClassification | translate }}
+        </ng-template>
+        <ng-template appTableCell="status" [appTableCellType]="deviations()" let-item>
+          <p-tag
+            [severity]="
+              item.approvalStatus === 'PendingExceptionReview'
+                ? 'warn'
+                : item.approvalStatus === 'Rejected'
+                  ? 'danger'
+                  : 'success'
+            "
+            [value]="item.approvalStatus | translate"
+          />
+        </ng-template>
+        <ng-template appTableCell="originalRule" [appTableCellType]="deviations()" let-item>
+          <app-protocol-rule
+            [snapshot]="item.baselineRuleSnapshot"
+            [previous]="item.originalRule"
+          />
+        </ng-template>
+        <ng-template appTableCell="adjustedRule" [appTableCellType]="deviations()" let-item>
+          <app-table-text size="note" [value]="item.adjustedRule" />
+        </ng-template>
+        <ng-template appTableCell="reason" [appTableCellType]="deviations()" let-item>
+          <app-table-text size="note" [value]="item.reason" />
+        </ng-template>
+      </app-table>
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="text-xl font-semibold m-0">{{ 'Active PHI warnings' | translate }}</h2>
+      <app-table
+        [data]="phiWarnings()"
+        [columns]="phiColumns()"
+        rowKey="harvestRecordId"
+        [ariaLabel]="'Active PHI warnings' | translate"
+        [emptyMessage]="'No matching records.' | translate"
+        [locale]="tableLocale()"
+      >
+        <ng-template appTableCell="season" [appTableCellType]="phiWarnings()" let-item>
+          <div class="flex flex-col items-start gap-1">
+            <app-table-text size="name" [value]="item.seasonName" />
+            <app-table-text size="name" [value]="item.zoneName" />
+          </div>
+        </ng-template>
+        <ng-template appTableCell="harvestDate" [appTableCellType]="phiWarnings()" let-item>
+          {{ displayDate(item.harvestDate) }}
+        </ng-template>
+        <ng-template appTableCell="warning" [appTableCellType]="phiWarnings()" let-item>
+          <div class="max-w-[min(36rem,75vw)] whitespace-pre-line wrap-anywhere">
+            {{ localizePhiWarning(item.phiWarningDetails) }}
+          </div>
+        </ng-template>
+      </app-table>
+    </section>
+  }
+</main>
+
+<p-dialog
+  [visible]="!!phiEvidenceSeasonId()"
+  [appModalFocus]="!!phiEvidenceSeasonId()"
+  [appModalFocusRestore]="false"
+  (visibleChange)="!$event && closePhiEvidence()"
+  (onHide)="restorePhiEvidenceFocus()"
+  [modal]="true"
+  [focusOnShow]="false"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: '94vw', maxWidth: '68rem' }"
+  [header]="'PHI evidence' | translate"
+>
+  @if (phiEvidenceSeasonId(); as seasonId) {
+    <div>
+      <ng-container
+        appEmbeddedPhiEvidence
+        [embeddedModal]="true"
+        [seasonIdInput]="seasonId"
+        (closed)="closePhiEvidence()"
+      />
+    </div>
+  }
+</p-dialog>
+
+<ng-template
+  #occurrenceRate
+  let-complete="complete"
+  let-due="due"
+  let-verified="verified"
+  let-exceptions="exceptions"
+  let-rate="rate"
+>
+  @if (complete && due === 0) {
+    <span>{{ 'No mandatory care due in this period' | translate }}</span>
+  } @else if (complete && due > 0 && rate !== null && rate !== undefined) {
+    <span>{{ rate | number: '1.0-2' }}%</span>
+  } @else {
+    <span>{{ 'Rate unavailable' | translate }}</span>
+  }
+  @if (!complete) {
+    <small class="block font-normal">{{ 'Occurrence history is incomplete.' | translate }}</small>
+  }
+  @if (due > 0) {
+    <small class="block font-normal">{{ knownVerifiedKey | translate: { verified, due } }}</small>
+  }
+  @if (due > 0 || exceptions > 0) {
+    <small class="block font-normal">{{
+      approvedOccurrenceExceptionsKey | translate: { exceptions }
+    }}</small>
+  }
+</ng-template>

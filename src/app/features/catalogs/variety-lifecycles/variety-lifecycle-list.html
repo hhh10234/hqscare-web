@@ -1,0 +1,387 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ (isCooperative() ? 'Cooperative' : 'YOUR ORCHARD') | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Variety lifecycles — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'VietGAP protocols' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1 mb-0">
+        {{ 'View VietGAP protocols by variety and their version history.' | translate }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Variety Filter & Current-by-Variety Shortcut Card -->
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-3">
+      @for (context of filterContexts(); track context.key) {
+        <app-filter
+          [fields]="filterFields()"
+          [initialValues]="context.values"
+          [sortFields]="[]"
+          [showSort]="false"
+          [loading]="service.loading()"
+          (valuesChange)="onFilterValuesChange($event)"
+          (filterApply)="onFilterApply($event)"
+          (filterReset)="onFilterReset()"
+        >
+          @if (isCooperative()) {
+            <p-button
+              appFilterActions
+              type="button"
+              icon="pi pi-plus"
+              [label]="'Create lifecycle template' | translate"
+              (onClick)="openCreateModal()"
+            />
+          }
+        </app-filter>
+      }
+
+      @if (service.varieties().truncated) {
+        <small class="text-xs text-muted-color">
+          {{ 'Only the first 100 active varieties are listed.' | translate }}
+        </small>
+      }
+      @if (service.varieties().failed) {
+        <div class="flex flex-wrap items-center gap-2">
+          <p-message severity="warn" size="small">
+            {{ "Couldn't load varieties list." | translate }}
+          </p-message>
+          <p-button
+            type="button"
+            severity="secondary"
+            [text]="true"
+            [label]="'Try again' | translate"
+            (onClick)="onRetryVarieties()"
+          />
+        </div>
+      }
+      <div class="flex justify-end">
+        <span
+          class="inline-flex"
+          [pTooltip]="
+            !selectedVarietyDraft()
+              ? ('Select a variety first to open its current active protocol version' | translate)
+              : ''
+          "
+          tooltipPosition="top"
+        >
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            icon="pi pi-bolt"
+            [label]="'Open current version' | translate"
+            [disabled]="!selectedVarietyDraft() || shortcutLoading()"
+            [loading]="shortcutLoading()"
+            (onClick)="onOpenCurrentByVariety()"
+          />
+        </span>
+      </div>
+
+      @if (shortcutNotFoundVarietyId(); as missingVarietyId) {
+        <p-message severity="info" size="small" class="w-full">
+          <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+            <span>
+              {{ 'This variety does not have an active lifecycle template yet.' | translate }}
+            </span>
+            @if (isCooperative()) {
+              <p-button
+                type="button"
+                icon="pi pi-plus"
+                severity="secondary"
+                [outlined]="true"
+                [label]="'Create template for this variety' | translate"
+                (onClick)="openCreateModal(missingVarietyId)"
+              />
+            }
+          </div>
+        </p-message>
+      }
+
+      @if (shortcutError(); as err) {
+        <p-message severity="error" size="small" class="w-full">
+          {{ err.messageKey | translate }}
+        </p-message>
+      }
+    </div>
+  }
+
+  <!-- Content / Table Card -->
+  <section class="app-paginated-region min-w-0 flex flex-col gap-4">
+    @switch (viewState()) {
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+      @case ('listError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the lifecycle templates list" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{
+              service.loadError()?.messageKey ?? 'Check your connection and try again.' | translate
+            }}
+          </p>
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryLoad()"
+          />
+        </div>
+      }
+      @case ('table') {
+        <div class="app-paginated-region flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.items()"
+            [rowOffset]="service.pageIndex() * service.pageSize()"
+            [rowKey]="rowKeyFn"
+            [loading]="tableLoading()"
+            loadingMode="skeleton"
+            [emptyMessage]="emptyMessageKey() | translate"
+            cellPlaceholder="—"
+            [ariaLabel]="'Variety lifecycles' | translate"
+          >
+            <ng-template appTableCell="protocol" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col items-start gap-1.5 py-0.5">
+                <span class="font-semibold text-color"
+                  ><app-table-text size="name" value="{{ row.protocolName ?? '—' }}"
+                /></span>
+                <span class="text-xs text-muted-color">
+                  <app-table-text
+                    size="code"
+                    value="{{ row.protocolCode ?? '—' }} · {{ row.standardCode ?? '—' }}"
+                  />
+                </span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  @if (row.status) {
+                    <p-tag [severity]="row.status === 'Published' ? 'success' : 'secondary'"
+                      ><app-table-text size="tag" value="{{ row.status | translate }}"
+                    /></p-tag>
+                  }
+                  @if (row.scopeType) {
+                    <span
+                      class="inline-flex items-center rounded-md bg-surface-100 dark:bg-surface-800 px-2 py-0.5 text-xs text-color"
+                    >
+                      {{ row.scopeType | translate }}
+                    </span>
+                  }
+                  @if (
+                    isCooperative() &&
+                    row.totalAssignedOrchardCount !== null &&
+                    row.totalAssignedOrchardCount !== undefined
+                  ) {
+                    <p-tag severity="info"
+                      ><app-table-text
+                        size="tag"
+                        [value]="
+                          ('Adopted orchards' | translate) +
+                          ' ' +
+                          (row.adoptedOrchardCount ?? '—') +
+                          ' / ' +
+                          row.totalAssignedOrchardCount
+                        "
+                    /></p-tag>
+                  }
+                </div>
+              </div>
+            </ng-template>
+            <ng-template
+              appTableCell="varietyName"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span class="font-medium text-color"
+                ><app-table-text size="name" value="{{ row.varietyName ?? '—' }}"
+              /></span>
+            </ng-template>
+
+            <ng-template
+              appTableCell="fruitTypeName"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span><app-table-text size="name" value="{{ row.fruitTypeName ?? '—' }}" /></span>
+            </ng-template>
+
+            <ng-template
+              appTableCell="currentVersion"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <p-tag severity="info"
+                ><app-table-text size="tag" value="{{ 'v' + (row.currentVersion ?? 1) }}"
+              /></p-tag>
+            </ng-template>
+
+            <ng-template
+              appTableCell="effectiveDate"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span>{{ formatCalendarDate(row.effectiveDate) }}</span>
+            </ng-template>
+
+            <ng-template
+              appTableCell="stageCount"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span>{{ row.stageCount ?? 0 }}</span>
+            </ng-template>
+
+            <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex items-center justify-end">
+                @if (detailRoute(row.id)) {
+                  <p-button
+                    type="button"
+                    variant="outlined"
+                    icon="pi pi-eye"
+                    [ariaLabel]="'View details' | translate"
+                    [pTooltip]="'View details' | translate"
+                    tooltipPosition="top"
+                    (onClick)="openDetailModal(row.id)"
+                  />
+                }
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (service.items().length > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="service.totalCount()"
+              [listName]="'lifecycle templates' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Create Variety Lifecycle Modal -->
+  <p-dialog
+    [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '68rem' }"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{
+          'Create variety lifecycle template' | translate
+        }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseCreateModal()"
+        />
+      </div>
+    </ng-template>
+    @if (createModalOpen()) {
+      <app-variety-lifecycle-create
+        [prefillVarietyId]="createModalVarietyId()"
+        (created)="onLifecycleCreated()"
+        (cancelled)="closeCreateModal()"
+        (openExisting)="onOpenExistingFromCreate($event)"
+      />
+    }
+  </p-dialog>
+
+  <!-- Variety Lifecycle Detail Modal -->
+  <p-dialog
+    [visible]="detailLifecycleId() !== null"
+    [appModalFocus]="detailLifecycleId() !== null"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '72rem' }"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{ 'Variety Lifecycle Details' | translate }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseDetailModal()"
+        />
+      </div>
+    </ng-template>
+    @if (detailLifecycleId(); as detailId) {
+      <app-variety-lifecycle-detail
+        data-embedded-modal="true"
+        [embeddedModal]="true"
+        [lifecycleIdInput]="detailId"
+        (updated)="onDetailUpdated()"
+        (closed)="requestCloseDetailModal()"
+      />
+    }
+  </p-dialog>
+</div>

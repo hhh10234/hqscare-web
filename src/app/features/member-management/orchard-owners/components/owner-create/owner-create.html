@@ -1,0 +1,250 @@
+<section [class.app-dialog-shell]="embeddedModal()" aria-labelledby="owner-create-heading">
+  <form
+    [formGroup]="form"
+    [attr.inert]="discardVisible() ? '' : null"
+    (ngSubmit)="submit()"
+    class="app-dialog-form flex flex-col gap-6"
+    [attr.data-form-state]="formTick()"
+    novalidate
+  >
+    <div class="app-dialog-body flex flex-col gap-6">
+      <p id="owner-create-heading" class="m-0 max-w-2xl text-sm leading-relaxed text-muted-color">
+        {{
+          'The owner signs in with the username or email and must change the temporary password at the first sign-in.'
+            | translate
+        }}
+      </p>
+
+      <fieldset
+        class="m-0 min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+      >
+        <legend class="mx-3 px-2 font-semibold">
+          {{ 'Sign-in account' | translate }}
+        </legend>
+        <p class="mx-5 mt-1 text-sm text-muted-color">
+          {{ 'The username cannot be changed after the account is created.' | translate }}
+        </p>
+        <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="owner-username" required>{{
+              'Username' | translate
+            }}</app-form-label>
+            <input
+              pInputText
+              id="owner-username"
+              formControlName="username"
+              [placeholder]="'Enter username' | translate"
+              autocomplete="off"
+              maxlength="50"
+              [readonly]="saving()"
+              [invalid]="!!fieldError('username')"
+              [attr.aria-invalid]="!!fieldError('username')"
+              [attr.aria-describedby]="
+                fieldError('username') ? 'owner-username-error' : 'owner-username-hint'
+              "
+            />
+            @if (fieldError('username'); as message) {
+              <p-message id="owner-username-error" severity="error" variant="simple" size="small">{{
+                message | translate
+              }}</p-message>
+            } @else {
+              <small id="owner-username-hint" class="text-muted-color">{{
+                '3 to 50 characters: letters, digits, dots, hyphens or underscores.' | translate
+              }}</small>
+            }
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="owner-password" required>{{
+              'Temporary password' | translate
+            }}</app-form-label>
+            <p-password
+              inputId="owner-password"
+              formControlName="initialPassword"
+              [placeholder]="'Enter temporary password' | translate"
+              [feedback]="false"
+              [toggleMask]="true"
+              [fluid]="true"
+              autocomplete="new-password"
+              [invalid]="!!fieldError('initialPassword')"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    readonly: saving() ? '' : undefined,
+                    'aria-invalid': !!fieldError('initialPassword'),
+                    'aria-describedby': fieldError('initialPassword')
+                      ? 'owner-password-error'
+                      : undefined,
+                  },
+                },
+              }"
+            />
+            @if (fieldError('initialPassword'); as message) {
+              <p-message id="owner-password-error" severity="error" variant="simple" size="small">{{
+                message | translate
+              }}</p-message>
+            }
+            <ul
+              class="m-0 grid list-none gap-1 p-0 text-xs"
+              [attr.aria-label]="'Password requirements' | translate"
+            >
+              @for (rule of passwordRules(); track rule.key) {
+                <li
+                  class="flex items-center gap-2"
+                  [class.text-muted-color]="!rule.met"
+                  [class.text-primary]="rule.met"
+                >
+                  <i
+                    class="pi text-[10px]"
+                    [class.pi-check-circle]="rule.met"
+                    [class.pi-circle]="!rule.met"
+                    aria-hidden="true"
+                  ></i
+                  >{{ rule.label | translate }}
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset
+        class="m-0 min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+      >
+        <legend class="mx-3 px-2 font-semibold">
+          {{ 'Owner information' | translate }}
+        </legend>
+        <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
+          <div class="flex min-w-0 flex-col gap-2 sm:col-span-2">
+            <app-form-label for="owner-full-name" required>{{
+              'Full name' | translate
+            }}</app-form-label>
+            <input
+              pInputText
+              id="owner-full-name"
+              formControlName="fullName"
+              [placeholder]="'Enter full name' | translate"
+              maxlength="100"
+              autocomplete="off"
+              [readonly]="saving()"
+              [invalid]="!!fieldError('fullName')"
+              [attr.aria-invalid]="!!fieldError('fullName')"
+              [attr.aria-describedby]="fieldError('fullName') ? 'owner-full-name-error' : null"
+            />
+            @if (fieldError('fullName'); as message) {
+              <p-message
+                id="owner-full-name-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="owner-email" required>{{ 'Email' | translate }}</app-form-label>
+            <input
+              pInputText
+              id="owner-email"
+              type="email"
+              formControlName="email"
+              [placeholder]="'Enter email address' | translate"
+              maxlength="256"
+              autocomplete="off"
+              [readonly]="saving()"
+              [invalid]="!!fieldError('email')"
+              [attr.aria-invalid]="!!fieldError('email')"
+              [attr.aria-describedby]="fieldError('email') ? 'owner-email-error' : null"
+            />
+            @if (fieldError('email'); as message) {
+              <p-message id="owner-email-error" severity="error" variant="simple" size="small">{{
+                message | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="owner-phone" required>{{
+              'Phone number' | translate
+            }}</app-form-label>
+            <input
+              pInputText
+              id="owner-phone"
+              type="tel"
+              inputmode="tel"
+              formControlName="phoneNumber"
+              [placeholder]="'Enter phone number' | translate"
+              maxlength="20"
+              autocomplete="off"
+              [readonly]="saving()"
+              [invalid]="!!fieldError('phoneNumber')"
+              [attr.aria-invalid]="!!fieldError('phoneNumber')"
+              [attr.aria-describedby]="fieldError('phoneNumber') ? 'owner-phone-error' : null"
+            />
+            @if (fieldError('phoneNumber'); as message) {
+              <p-message id="owner-phone-error" severity="error" variant="simple" size="small">{{
+                message | translate
+              }}</p-message>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      <p-message severity="info">{{
+        'Create the account first, then select this owner when registering an orchard.' | translate
+      }}</p-message>
+    </div>
+
+    <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+      <p-button
+        type="button"
+        severity="secondary"
+        [text]="true"
+        [label]="'Cancel' | translate"
+        [disabled]="saving()"
+        (onClick)="onCancel()"
+      />
+      <p-button
+        #submitButton
+        type="submit"
+        icon="pi pi-plus"
+        [label]="'Create account' | translate"
+        [loading]="saving()"
+        [disabled]="saving()"
+      />
+    </div>
+  </form>
+  <p-dialog
+    [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    appendTo="body"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="!$event && resolveDiscard(false)"
+    (onHide)="restoreDiscardFocus()"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'Your draft is stored only on this page. Leaving will discard it.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</section>

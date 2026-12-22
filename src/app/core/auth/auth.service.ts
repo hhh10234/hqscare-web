@@ -7,11 +7,11 @@ import { Api } from '@api/api';
 import { authLogin } from '@api/fn/auth/auth-login';
 import { authLogout } from '@api/fn/auth/auth-logout';
 import { authRefreshToken } from '@api/fn/auth/auth-refresh-token';
-import { AuthResponseDto } from '@api/models/auth-response-dto';
-import { LoginCommand } from '@api/models/login-command';
+import { AuthResponse as AuthResponseDto } from '@api/models/auth-response';
+import { LoginRequest as LoginCommand } from '@api/models/login-request';
 import { extractProblemDetails, parseRetryAfterHeader } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -1327,7 +1327,6 @@ export class AuthService implements OnDestroy {
     if (status === 401) {
       let shouldBootstrap = false;
       let shouldShowExpiredToast = false;
-      let traceId: string | null = null;
       await this.tabSync.acquireSharedStateLock(() => {
         const currentSharedEpoch = this.tokenStorage.getSharedEpoch();
         if (reqEpoch === currentSharedEpoch && reqEpoch === this._currentEpoch) {
@@ -1344,7 +1343,6 @@ export class AuthService implements OnDestroy {
           this.navigateToLoginUnlessWorkerPortal();
           if (errorCode === 'Auth.InvalidRefreshToken') {
             shouldShowExpiredToast = true;
-            traceId = problem?.traceId ?? null;
           }
         } else if (this._currentEpoch === reqEpoch) {
           this.tokenStorage.clearAccessToken();
@@ -1359,14 +1357,8 @@ export class AuthService implements OnDestroy {
       if (shouldShowExpiredToast) {
         this.scheduleToast(
           () => {
-            let detail =
+            const detail =
               this.translate?.instant('Your session has expired. Please sign in again.') ?? '';
-            if (traceId) {
-              const suffix = this.translate?.instant(' (Trace ID: {{traceId}})', { traceId });
-              if (suffix) {
-                detail += suffix;
-              }
-            }
             this.messageService?.add({
               severity: 'warn',
               summary: this.translate?.instant('Session Expired') ?? '',
@@ -1385,7 +1377,6 @@ export class AuthService implements OnDestroy {
     if (status === 403) {
       let shouldBootstrap = false;
       let shouldShowLockedToast = false;
-      let traceId: string | null = null;
       await this.tabSync.acquireSharedStateLock(() => {
         const currentSharedEpoch = this.tokenStorage.getSharedEpoch();
         if (reqEpoch === currentSharedEpoch && reqEpoch === this._currentEpoch) {
@@ -1402,7 +1393,6 @@ export class AuthService implements OnDestroy {
           this.navigateToLoginUnlessWorkerPortal();
           if (errorCode === 'User.AccountLocked') {
             shouldShowLockedToast = true;
-            traceId = problem?.traceId ?? null;
           }
         } else if (this._currentEpoch === reqEpoch) {
           this.tokenStorage.clearAccessToken();
@@ -1418,16 +1408,10 @@ export class AuthService implements OnDestroy {
         this.scheduleToast(
           () => {
             const summary = this.translate?.instant('Account Locked') ?? '';
-            let detail =
+            const detail =
               this.translate?.instant(
                 'Your account has been locked. Please contact administrator.',
               ) ?? '';
-            if (traceId) {
-              const suffix = this.translate?.instant(' (Trace ID: {{traceId}})', { traceId });
-              if (suffix) {
-                detail += suffix;
-              }
-            }
             this.messageService?.add({
               severity: 'error',
               summary,
@@ -1667,7 +1651,7 @@ export class AuthService implements OnDestroy {
    * @param explicitLogout - True when triggered by an explicit local `logout()` without a target epoch.
    */
   private navigateToLoginUnlessWorkerPortal(explicitLogout = false): void {
-    const workerPath = ROUTES_REGISTRY.workerPortal.router;
+    const workerPath = ROUTE_LINKS.workerPortal.router;
     const routerUrl = typeof this.router.url === 'string' ? this.router.url : '';
     const routerPath = routerUrl.split(/[?#]/)[0];
     const browserPath = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -1680,11 +1664,11 @@ export class AuthService implements OnDestroy {
       return;
     }
     if (explicitLogout) {
-      void this.router.navigate([ROUTES_REGISTRY.login.router], {
+      void this.router.navigate([ROUTE_LINKS.login.router], {
         info: EXPLICIT_LOGOUT_NAVIGATION,
       });
       return;
     }
-    void this.router.navigate([ROUTES_REGISTRY.login.router]);
+    void this.router.navigate([ROUTE_LINKS.login.router]);
   }
 }

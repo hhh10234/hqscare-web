@@ -1,0 +1,462 @@
+<p-dialog
+  [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [appModalFocusRestore]="false"
+  [modal]="true"
+  [closeOnEscape]="false"
+  [dismissableMask]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [focusOnShow]="false"
+  [focusTrap]="true"
+  [closeAriaLabel]="'Close' | translate"
+  [pt]="{ root: { 'aria-describedby': 'inventory-item-form-description' } }"
+  [maskStyle]="dialogMaskStyle()"
+  maskStyleClass="p-2 top-[var(--inventory-dialog-viewport-top,0px)] h-[var(--inventory-dialog-viewport-height,100dvh)]"
+  styleClass="w-full max-w-lg max-h-[calc(var(--inventory-dialog-viewport-height,100dvh)_-_1rem)] [&_.p-dialog-header]:shrink-0 [&_.p-dialog-footer]:shrink-0"
+  contentStyleClass="min-h-0 overflow-y-auto overscroll-contain"
+  (onHide)="closed.emit()"
+>
+  <ng-template #header let-titleId="ariaLabelledBy">
+    <div class="flex flex-col gap-1">
+      <h2 [id]="titleId" class="text-lg font-bold m-0 text-color">
+        {{ (mode() === 'edit' ? 'Edit item' : 'Add item') | translate }}
+      </h2>
+      <p id="inventory-item-form-description" class="text-sm text-muted-color m-0">
+        {{ 'Belongs to the inventory of {{name}}.' | translate: { name: service.orchardName() } }}
+      </p>
+    </div>
+  </ng-template>
+
+  <form
+    #itemForm
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    novalidate
+    class="flex flex-col gap-4 py-2"
+  >
+    <!-- Banner for error summary -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message severity="error" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    <!-- Lookup load failed banner -->
+    @if (lookup.loadFailed()) {
+      <p-message severity="warn" class="w-full">
+        <div class="flex items-center justify-between gap-3 w-full">
+          <span>{{ "Couldn't load units or products." | translate }}</span>
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            size="small"
+            [text]="true"
+            severity="warn"
+            (onClick)="lookup.reload()"
+          />
+        </div>
+      </p-message>
+    }
+
+    <!-- 1. Item Type (Radio buttons in cards) -->
+    <div class="flex flex-col gap-2">
+      <app-form-label [required]="true">
+        {{ 'Item type' | translate }}
+      </app-form-label>
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Consumable Card -->
+        <label
+          for="itemTypeConsumable"
+          class="flex items-start gap-3 p-3 rounded-lg border transition-colors"
+          [class.border-primary]="formValue().itemType === 'ConsumableMaterial'"
+          [class.border-surface]="formValue().itemType !== 'ConsumableMaterial'"
+          [class.cursor-pointer]="mode() !== 'edit'"
+          [class.cursor-not-allowed]="mode() === 'edit'"
+          [class.opacity-60]="mode() === 'edit' && formValue().itemType !== 'ConsumableMaterial'"
+        >
+          <p-radiobutton
+            inputId="itemTypeConsumable"
+            formControlName="itemType"
+            value="ConsumableMaterial"
+            [invalid]="hasError('itemType')"
+          />
+          <div class="flex flex-col">
+            <span class="font-medium text-sm text-color">{{ 'Consumable' | translate }}</span>
+            <span class="text-xs text-muted-color">
+              {{ 'Fertilizers, pesticides… tracked by quantity' | translate }}
+            </span>
+          </div>
+        </label>
+
+        <!-- Tool Card -->
+        <label
+          for="itemTypeTool"
+          class="flex items-start gap-3 p-3 rounded-lg border transition-colors"
+          [class.border-primary]="formValue().itemType === 'ReusableTool'"
+          [class.border-surface]="formValue().itemType !== 'ReusableTool'"
+          [class.cursor-pointer]="mode() !== 'edit'"
+          [class.cursor-not-allowed]="mode() === 'edit'"
+          [class.opacity-60]="mode() === 'edit' && formValue().itemType !== 'ReusableTool'"
+        >
+          <p-radiobutton
+            inputId="itemTypeTool"
+            formControlName="itemType"
+            value="ReusableTool"
+            [invalid]="hasError('itemType')"
+          />
+          <div class="flex flex-col">
+            <span class="font-medium text-sm text-color">{{ 'Tool' | translate }}</span>
+            <span class="text-xs text-muted-color">
+              {{ 'Sprayers, shears… tracked by count' | translate }}
+            </span>
+          </div>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-between gap-2">
+        @if (hasError('itemType')) {
+          <p-message severity="error" size="small" variant="simple" id="itemType-error">
+            {{ getFieldError('itemType') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="itemType-help">
+            {{
+              (mode() === 'edit'
+                ? 'The item type cannot be changed after creation.'
+                : 'Choose once; it cannot be changed later.'
+              ) | translate
+            }}
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- 2. Linked shared product (Consumable only) -->
+    <div
+      id="inventory-consumable-product-fields"
+      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+      [attr.inert]="formValue().itemType === 'ConsumableMaterial' ? null : ''"
+    >
+      <div class="min-h-0 min-w-0 overflow-hidden">
+        <div class="flex flex-col gap-1">
+          <app-form-label id="inputProductId-label" for="inputProductId">
+            {{ 'Linked shared product' | translate }}
+          </app-form-label>
+          <p-select
+            #productPicker
+            inputId="inputProductId"
+            appendTo="body"
+            ariaLabelledBy="inputProductId-label"
+            formControlName="inputProductId"
+            [options]="productOptions()"
+            [readonly]="lookupPending() || service.saving()"
+            optionLabel="label"
+            optionValue="id"
+            optionDisabled="disabled"
+            [loading]="lookup.loading()"
+            [filter]="true"
+            filterBy="label"
+            [showClear]="!lookupPending() && !service.saving()"
+            [placeholder]="'Optional — leave empty for an orchard-only item' | translate"
+            [invalid]="hasError('inputProductId')"
+            [pt]="{
+              label: {
+                'aria-invalid': hasError('inputProductId') ? 'true' : null,
+                'aria-describedby': getDescribedBy('inputProductId'),
+              },
+            }"
+            (onChange)="onProductChange($event.value)"
+            class="w-full"
+          />
+          <div class="flex items-center justify-between gap-2 mt-1">
+            @if (hasError('inputProductId')) {
+              <p-message
+                severity="error"
+                size="small"
+                variant="simple"
+                id="inputProductId-error"
+                role="alert"
+              >
+                {{ getFieldError('inputProductId') | translate }}
+              </p-message>
+            } @else {
+              <small class="text-xs text-muted-color" id="inputProductId-help">
+                {{
+                  'Only products in use. Each product can be linked to one item of this orchard.'
+                    | translate
+                }}
+              </small>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Item Name -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="itemName" [required]="true">
+        {{ 'Item name' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="itemName"
+        type="text"
+        formControlName="itemName"
+        [placeholder]="'Enter item name' | translate"
+        class="w-full"
+        [invalid]="hasError('itemName')"
+        [attr.maxlength]="limits.itemName"
+        [attr.aria-invalid]="hasError('itemName') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('itemName')"
+        (input)="clearFieldError('itemName')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('itemName')) {
+          <p-message severity="error" size="small" variant="simple" id="itemName-error">
+            {{ getFieldError('itemName') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ formValue().itemName.length }}/{{ limits.itemName }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 4. Stock Unit -->
+    <div class="flex flex-col gap-1">
+      <app-form-label id="stockUnitId-label" for="stockUnitId" [required]="true">
+        {{ 'Stock unit' | translate }}
+      </app-form-label>
+      <p-select
+        inputId="stockUnitId"
+        ariaLabelledBy="stockUnitId-label"
+        formControlName="stockUnitId"
+        appendTo="body"
+        [options]="unitOptions()"
+        [readonly]="locked() || !!configuration() || lookupPending() || service.saving()"
+        optionLabel="label"
+        optionValue="id"
+        optionDisabled="disabled"
+        [loading]="lookup.loading()"
+        [filter]="true"
+        filterBy="label"
+        [placeholder]="'Choose a unit' | translate"
+        [showClear]="!locked() && !configuration() && !lookupPending() && !service.saving()"
+        [invalid]="hasError('stockUnitId')"
+        [pt]="{
+          listContainer: { class: 'overscroll-contain' },
+          label: {
+            'aria-invalid': hasError('stockUnitId') ? 'true' : null,
+            'aria-describedby': getDescribedBy('stockUnitId'),
+          },
+        }"
+        (onChange)="clearFieldError('stockUnitId')"
+        class="w-full"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('stockUnitId')) {
+          <p-message
+            severity="error"
+            size="small"
+            variant="simple"
+            id="stockUnitId-error"
+            role="alert"
+          >
+            {{ getFieldError('stockUnitId') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="stockUnitId-help">
+            {{ 'Only units in use. The unit cannot be changed after stock movements.' | translate }}
+            @if (mode() === 'edit' && (item()?.onHandQuantity ?? 0) > 0) {
+              <span>
+                {{
+                  'This item already has stock, so changing the unit will likely be rejected.'
+                    | translate
+                }}</span
+              >
+            }
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- 5. Consumable Row: Purchase package & Conversion factor -->
+    <div
+      id="inventory-consumable-package-fields"
+      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+      [attr.inert]="formValue().itemType === 'ConsumableMaterial' ? null : ''"
+    >
+      <div class="min-h-0 min-w-0 overflow-hidden">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <!-- Purchase Package -->
+          <div class="flex min-w-0 flex-col gap-1">
+            <app-form-label
+              id="purchasePackageUnitId-label"
+              for="purchasePackage"
+              [required]="!!configuration() && !locked()"
+            >
+              {{ 'Purchase package' | translate }}
+            </app-form-label>
+            <p-select
+              #packagePicker
+              appendTo="body"
+              inputId="purchasePackage"
+              ariaLabelledBy="purchasePackageUnitId-label"
+              formControlName="purchasePackageUnitId"
+              [options]="packageUnitOptions()"
+              [readonly]="locked() || lookupPending() || service.saving()"
+              optionLabel="label"
+              optionValue="id"
+              optionDisabled="disabled"
+              [loading]="lookup.loading()"
+              [filter]="true"
+              filterBy="label"
+              [showClear]="!locked() && !configuration() && !lookupPending() && !service.saving()"
+              [placeholder]="'Choose a unit' | translate"
+              [invalid]="hasError('purchasePackageUnitId')"
+              [pt]="{
+                label: {
+                  'aria-invalid': hasError('purchasePackageUnitId') ? 'true' : null,
+                  'aria-describedby': getDescribedBy('purchasePackageUnitId'),
+                },
+              }"
+              (onChange)="onPackageChange($event.value)"
+              class="w-full"
+            />
+            @if (hasError('purchasePackageUnitId')) {
+              <p-message
+                severity="error"
+                size="small"
+                variant="simple"
+                id="purchasePackageUnitId-error"
+                role="alert"
+              >
+                {{ getFieldError('purchasePackageUnitId') | translate }}
+              </p-message>
+            } @else {
+              <small class="text-xs text-muted-color" id="purchasePackageUnitId-help">
+                @if (packageDescription(); as description) {
+                  <span class="block">{{ description }}</span>
+                }
+                {{
+                  'Choose units explicitly. Packaging descriptions are not conversion factors.'
+                    | translate
+                }}
+              </small>
+            }
+          </div>
+
+          <!-- Conversion Factor -->
+          <div class="flex min-w-0 flex-col gap-1">
+            <app-form-label id="conversionFactor-label" for="conversionFactor">
+              {{ 'Conversion factor' | translate }}
+            </app-form-label>
+            <p-inputnumber
+              inputId="conversionFactor"
+              ariaLabelledBy="conversionFactor-label"
+              [ariaDescribedBy]="getDescribedBy('conversionFactor') ?? undefined"
+              formControlName="conversionFactor"
+              [readonly]="!!configuration() || lookupPending()"
+              mode="decimal"
+              [minFractionDigits]="0"
+              [maxFractionDigits]="4"
+              [min]="0"
+              [useGrouping]="false"
+              locale="vi"
+              [placeholder]="configuration() ? '' : '1'"
+              [invalid]="hasError('conversionFactor')"
+              [pt]="{
+                pcInputText: {
+                  root: { 'aria-invalid': hasError('conversionFactor') ? 'true' : null },
+                },
+              }"
+              (onInput)="clearFieldError('conversionFactor')"
+              fluid
+            />
+            <div class="flex items-center justify-between gap-2 mt-1">
+              @if (hasError('conversionFactor')) {
+                <p-message
+                  severity="error"
+                  size="small"
+                  variant="simple"
+                  id="conversionFactor-error"
+                >
+                  {{ getFieldError('conversionFactor') | translate }}
+                </p-message>
+              } @else {
+                <small class="text-xs text-muted-color" id="conversionFactor-help">
+                  @if (factorHint(); as hint) {
+                    {{ factorHintKey | translate: hint }}
+                  } @else if (configuration()) {
+                    {{ 'Choose a unit' | translate }}
+                  } @else {
+                    {{ 'Leave empty for 1.' | translate }}
+                  }
+                </small>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. Tool Info Message -->
+    <div
+      id="inventory-tool-fields"
+      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+      [attr.inert]="formValue().itemType === 'ReusableTool' ? null : ''"
+    >
+      <div class="min-h-0 min-w-0 overflow-hidden">
+        <p-message severity="info" class="w-full">
+          <div class="flex flex-col gap-1">
+            <span class="font-semibold">
+              {{ 'Tools are tracked by type and count only' | translate }}
+            </span>
+            <span>
+              {{
+                'They are not linked to the shared catalog, have no purchase package, and their conversion factor is always 1.'
+                  | translate
+              }}
+            </span>
+          </div>
+        </p-message>
+      </div>
+    </div>
+  </form>
+
+  <ng-template #footer>
+    <div class="flex flex-wrap items-center justify-end gap-2 w-full">
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        #submitButton
+        type="button"
+        [label]="'Save item' | translate"
+        [icon]="mode() === 'create' ? 'pi pi-plus' : 'pi pi-save'"
+        [loading]="service.saving()"
+        [disabled]="lookupPending()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>

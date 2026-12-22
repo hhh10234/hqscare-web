@@ -1,6 +1,6 @@
 <ng-template #navItem let-item>
   <a
-    [routerLink]="item.targetRoute"
+    [routerLink]="item.targetRoute || item.routerLink"
     [queryParams]="item.queryParams"
     [fragment]="item.fragment"
     [class]="getItemClass(item)"
@@ -31,44 +31,86 @@
   </a>
 </ng-template>
 
-<ng-template #accountFooter let-testid="testid" let-extraClass="extraClass">
+<ng-template #quickLinks let-items>
+  @if (items.length) {
+    <div
+      class="mx-[max(4px,calc(4px_+_var(--app-scrollbar-size)_-_(100cqi_-_100%)/2))] mb-[2px] flex flex-col gap-[2px]"
+    >
+      @for (item of items; track item.id) {
+        <ng-container *ngTemplateOutlet="navItem; context: { $implicit: item }"></ng-container>
+      }
+    </div>
+  }
+</ng-template>
+
+<ng-template #accountIdentity let-current="current">
+  <p-avatar
+    [label]="avatarLabel()"
+    [icon]="avatarIcon()"
+    size="large"
+    shape="square"
+    class="shrink-0"
+  />
+  <div class="min-w-0 flex-1">
+    <span
+      class="truncate font-medium text-base block"
+      [class.text-color]="!current"
+      [title]="displayName()"
+      >{{ displayName() }}</span
+    >
+    @if (displayRole()) {
+      <span class="truncate text-sm block" [class.text-muted-color]="!current">{{
+        displayRole()
+      }}</span>
+    }
+  </div>
+</ng-template>
+
+<ng-template #accountFooter let-testid="testid" let-extraClass="extraClass" let-links="links">
   <div
-    [class]="
-      'p-3 flex items-center justify-between gap-3 bg-surface-0 dark:bg-surface-900 ' +
-      (extraClass || '')
-    "
+    [class]="'bg-surface-0 dark:bg-surface-900 ' + (extraClass || '')"
     [attr.data-testid]="testid"
   >
-    <div class="flex items-center gap-3 min-w-0 flex-1">
-      <p-avatar
-        [label]="avatarLabel()"
-        [icon]="avatarIcon()"
-        size="large"
-        shape="square"
-        class="shrink-0"
-      />
-      <div class="min-w-0 flex-1">
-        <span class="truncate font-medium text-base text-color block" [title]="displayName()">{{
-          displayName()
-        }}</span>
-        @if (displayRole()) {
-          <span class="truncate text-sm text-muted-color block">{{ displayRole() }}</span>
-        }
+    @if (links.notifications; as notifications) {
+      <div class="px-3 pt-2">
+        <ng-container
+          *ngTemplateOutlet="navItem; context: { $implicit: notifications }"
+        ></ng-container>
       </div>
+    }
+    <div class="p-3 flex items-center justify-between gap-3">
+      @if (links.profile; as profile) {
+        <a
+          [routerLink]="profile.routerLink"
+          [class]="getItemClass(profile) + ' min-w-0 gap-3'"
+          [attr.aria-current]="isCurrentItem(profile) ? 'page' : null"
+          [attr.aria-label]="ownerProfileLinkLabel()"
+          [attr.data-route-id]="profile.id"
+          (click)="onItemClick($event, profile)"
+        >
+          <ng-container
+            *ngTemplateOutlet="accountIdentity; context: { current: isCurrentItem(profile) }"
+          ></ng-container>
+        </a>
+      } @else {
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <ng-container *ngTemplateOutlet="accountIdentity"></ng-container>
+        </div>
+      }
+      <button
+        pButton
+        type="button"
+        icon="pi pi-sign-out"
+        severity="danger"
+        [text]="true"
+        [rounded]="true"
+        [attr.aria-label]="logoutLabel()"
+        [pTooltip]="logoutLabel()"
+        tooltipPosition="left"
+        tooltipEvent="both"
+        (click)="onLogoutClick()"
+      ></button>
     </div>
-    <button
-      pButton
-      type="button"
-      icon="pi pi-sign-out"
-      severity="danger"
-      [text]="true"
-      [rounded]="true"
-      [attr.aria-label]="logoutLabel()"
-      [pTooltip]="logoutLabel()"
-      tooltipPosition="left"
-      tooltipEvent="both"
-      (click)="onLogoutClick()"
-    ></button>
   </div>
 </ng-template>
 
@@ -91,6 +133,9 @@
     [attr.aria-label]="desktopSidebarAriaLabel()"
     data-layout-nav="desktop"
   >
+    <ng-container
+      *ngTemplateOutlet="quickLinks; context: { $implicit: ownerQuickLinks() }"
+    ></ng-container>
     <p-panelmenu [model]="panelDesktopMenuItems()" [multiple]="true" [pt]="panelMenuPt()">
       <ng-template #item let-item>
         <ng-container *ngTemplateOutlet="navItem; context: { $implicit: item }"></ng-container>
@@ -105,6 +150,7 @@
         context: {
           testid: 'desktop-account-footer',
           extraClass: 'shrink-0 border-t border-surface',
+          links: ownerFooter(),
         }
       "
     ></ng-container>
@@ -115,6 +161,8 @@
 <p-drawer
   #drawerRef
   [visible]="effectiveDrawerVisible()"
+  [appModalFocus]="effectiveDrawerVisible()"
+  [appModalFocusRestore]="false"
   (visibleChange)="onDrawerVisibleChange($event)"
   [blockScroll]="true"
   (onShow)="onDrawerShow()"
@@ -136,6 +184,9 @@
     </div>
   </ng-template>
   <nav class="py-2" [attr.aria-label]="mobileDrawerAriaLabel()" data-layout-nav="mobile">
+    <ng-container
+      *ngTemplateOutlet="quickLinks; context: { $implicit: ownerQuickLinks() }"
+    ></ng-container>
     <p-panelmenu [model]="panelMobileMenuItems()" [multiple]="true" [pt]="panelMenuPt()">
       <ng-template #item let-item>
         <ng-container *ngTemplateOutlet="navItem; context: { $implicit: item }"></ng-container>
@@ -145,7 +196,10 @@
   <ng-template #footer>
     @if (isAuthenticated()) {
       <ng-container
-        *ngTemplateOutlet="accountFooter; context: { testid: 'mobile-account-footer' }"
+        *ngTemplateOutlet="
+          accountFooter;
+          context: { testid: 'mobile-account-footer', links: ownerFooter() }
+        "
       ></ng-container>
     }
   </ng-template>

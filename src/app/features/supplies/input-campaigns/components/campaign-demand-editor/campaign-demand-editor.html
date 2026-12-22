@@ -1,0 +1,249 @@
+<p-dialog
+  [visible]="true"
+  [appModalFocus]="true"
+  [focusOnShow]="false"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [blockScroll]="true"
+  styleClass="w-[calc(100vw-2rem)] max-w-2xl h-[min(42rem,calc(100dvh-2rem))] max-h-[calc(100dvh-2rem)]"
+  contentStyleClass="flex min-h-0 flex-1 flex-col overflow-y-auto"
+  [header]="'Manage my demand' | translate"
+  [closable]="state() !== 'saving'"
+  [closeOnEscape]="state() !== 'saving'"
+  (visibleChange)="requestClose()"
+>
+  <div class="flex min-w-0 flex-col gap-5">
+    <div class="rounded-xl border border-surface bg-surface-50 p-4 dark:bg-surface-800">
+      <h2 class="break-words text-lg font-semibold">{{ item().productName }}</h2>
+      <p class="mt-2 text-sm text-muted-color">
+        {{ item().unitName }} · {{ 'Estimated unit price (VND)' | translate }}:
+        {{ item().estimatedUnitPrice | number: '1.0-2' : language.currentLang() }}
+      </p>
+    </div>
+    @if (loading()) {
+      <p aria-live="polite">{{ 'Loading current state…' | translate }}</p>
+    }
+    @if (failure(); as error) {
+      @if (!error.modalPresented) {
+        <p-message severity="error">{{ error.key | translate }} </p-message>
+      }
+      @if (ready() && state() === 'idle') {
+        <p-button
+          [label]="'Compare latest state' | translate"
+          [disabled]="loading()"
+          (onClick)="compareLatest()"
+        />
+      }
+    }
+    @if (!ready() && !loading()) {
+      <p-button [label]="'Retry' | translate" (onClick)="loadInitial()" />
+    }
+    @if (orchard(); as ownerOrchard) {
+      <div class="rounded-xl border border-surface p-4">
+        <p class="text-sm text-muted-color">{{ 'Your orchard' | translate }}</p>
+        <p class="mt-1 break-words font-medium">
+          {{ ownerOrchard.orchardName }}
+        </p>
+      </div>
+    }
+    @if (ready() && !eligible()) {
+      @if (campaign(); as round) {
+        @if (round.registrationStartDate) {
+          <p>{{ 'Registration start date' | translate }}: {{ round.registrationStartDate }}</p>
+        }
+      }
+      <p-message severity="warn">{{
+        'Registration is unavailable. Check the server deadline, round status and orchard status.'
+          | translate
+      }}</p-message>
+    }
+    @if (state() === 'saved-awaiting-refresh') {
+      <p-message severity="success">{{
+        'Your change was saved. Reload the latest state before continuing.' | translate
+      }}</p-message
+      ><p-button
+        [label]="'Reload latest state' | translate"
+        [disabled]="loading()"
+        (onClick)="refreshAfterSave()"
+      />
+    }
+    @if (state() === 'synchronized') {
+      <p-message severity="success">{{ 'Your demand is up to date.' | translate }}</p-message>
+    }
+    @if (state() === 'conflict' || state() === 'outcome-unknown') {
+      <p-message severity="warn">{{
+        (state() === 'conflict'
+          ? 'The server state changed. Your draft and original version have been kept. Compare before sending again.'
+          : 'The result is unknown. Check the latest demand before deciding whether to submit again.'
+        ) | translate
+      }}</p-message
+      ><p-button
+        [label]="'Compare latest state' | translate"
+        [disabled]="loading()"
+        (onClick)="compareLatest()"
+      />
+    }
+    @if (latestLoaded()) {
+      <div class="rounded-lg border border-primary p-4">
+        <h3 class="font-semibold">{{ 'Latest server demand' | translate }}</h3>
+        @if (latest(); as current) {
+          <p>
+            {{ current.requestedQuantity | number: '1.0-4' : language.currentLang() }}
+            {{ item().unitName }}
+          </p>
+        } @else {
+          <p>{{ 'There is no active demand for this item and orchard.' | translate }}</p>
+        }
+        <p class="my-3 text-sm">
+          {{
+            'Review the current state and your draft. Continuing does not send a request.'
+              | translate
+          }}
+        </p>
+        <p-button
+          [label]="'Use this state and review my draft' | translate"
+          [disabled]="!eligible()"
+          (onClick)="acceptLatest()"
+        />
+      </div>
+    }
+    @if (ready()) {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="flex min-w-0 flex-col gap-5">
+        @if (snapshot(); as demand) {
+          <div class="rounded-xl border border-surface p-4 text-sm">
+            <p>
+              {{ 'Current requested quantity' | translate }}:
+              {{ demand.requestedQuantity | number: '1.0-4' : language.currentLang() }}
+              {{ item().unitName }}
+            </p>
+            <p class="mt-2 font-medium">
+              {{ 'Allocated quantity' | translate }}:
+              @if (demand.allocatedQuantity !== null) {
+                {{ demand.allocatedQuantity | number: '1.0-4' : language.currentLang() }}
+                {{ item().unitName }}
+              } @else {
+                <span class="font-normal text-muted-color">{{ 'Not allocated' | translate }}</span>
+              }
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <p-button
+              type="button"
+              severity="secondary"
+              [outlined]="!editing() || withdrawing()"
+              [label]="'Change quantity' | translate"
+              [disabled]="blocked()"
+              (onClick)="chooseAction(false)"
+            /><p-button
+              type="button"
+              severity="danger"
+              [outlined]="!editing() || !withdrawing()"
+              [label]="'Withdraw demand' | translate"
+              [disabled]="blocked()"
+              (onClick)="chooseAction(true)"
+            />
+          </div>
+        }
+        @if (!withdrawing() && (!snapshot() || editing())) {
+          <div class="flex flex-col gap-2">
+            <label for="demand-quantity">{{ 'Requested quantity' | translate }} *</label
+            ><input
+              id="demand-quantity"
+              class="w-full"
+              pInputText
+              inputmode="decimal"
+              formControlName="quantity"
+              [placeholder]="'0'"
+              [readOnly]="blocked()"
+            />
+            <p class="text-sm text-muted-color">
+              {{
+                (inputLocale === 'vi'
+                  ? 'Use a comma for decimals, without grouping separators.'
+                  : 'Use a dot for decimals, without grouping separators.'
+                ) | translate
+              }}
+            </p>
+            @if (quantityError(); as error) {
+              <p-message severity="error" variant="simple" size="small">{{
+                error | translate
+              }}</p-message>
+            }
+          </div>
+        }
+        @if (snapshot() && editing()) {
+          <div class="flex flex-col gap-2">
+            <label for="demand-reason"
+              >{{
+                (withdrawing() ? 'Reason for withdrawal' : 'Reason for this change') | translate
+              }}
+              *</label
+            ><textarea
+              id="demand-reason"
+              class="w-full resize-none"
+              pTextarea
+              formControlName="reason"
+              rows="3"
+              maxlength="500"
+              [placeholder]="'Enter reason...' | translate"
+              [readOnly]="blocked()"
+            ></textarea>
+            @if (failure()?.fields?.['reason']; as error) {
+              <p-message severity="error" variant="simple" size="small">{{
+                error | translate
+              }}</p-message>
+            }
+          </div>
+        }
+      </form>
+    }
+    @if (closeConfirm()) {
+      <p-message severity="warn">{{
+        'Discard this draft and close the editor?' | translate
+      }}</p-message>
+      <div class="flex gap-3">
+        <p-button
+          severity="secondary"
+          [label]="'Keep editing' | translate"
+          (onClick)="closeConfirm.set(false)"
+        /><p-button
+          severity="danger"
+          [label]="'Discard and close' | translate"
+          (onClick)="close()"
+        />
+      </div>
+    }
+  </div>
+  <ng-template #footer>
+    @if (ready()) {
+      <div class="flex w-full flex-wrap justify-end gap-3 border-t border-surface pt-4">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Close' | translate"
+          [disabled]="state() === 'saving'"
+          (onClick)="requestClose()"
+        />
+        @if (!snapshot() || editing()) {
+          <p-button
+            type="button"
+            [icon]="!snapshot() && !withdrawing() ? 'pi pi-plus' : undefined"
+            (onClick)="submit()"
+            [severity]="withdrawing() ? 'danger' : 'primary'"
+            [label]="
+              (withdrawing()
+                ? 'Confirm withdrawal'
+                : snapshot()
+                  ? 'Save demand change'
+                  : 'Register demand'
+              ) | translate
+            "
+            [disabled]="blocked()"
+            [loading]="state() === 'saving'"
+          />
+        }
+      </div>
+    }
+  </ng-template>
+</p-dialog>

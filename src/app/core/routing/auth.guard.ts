@@ -7,7 +7,7 @@ import {
 } from '@core/http/constants/http-error.constants';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { ROUTES_REGISTRY } from './constants/routes.constants';
+import { ROUTE_LINKS } from './constants/routes.constants';
 import { sanitizeReturnUrl } from './utils/return-url.util';
 import { hasRole } from './utils/role.util';
 
@@ -38,7 +38,7 @@ export const authGuard: CanActivateFn = async (route, state): Promise<boolean | 
     if (
       typeof authService.mustChangePassword === 'function' &&
       authService.mustChangePassword() &&
-      targetPath !== ROUTES_REGISTRY.profile.router
+      targetPath !== ROUTE_LINKS.profile.router
     ) {
       const summary =
         translateService?.instant(PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY) ||
@@ -47,7 +47,7 @@ export const authGuard: CanActivateFn = async (route, state): Promise<boolean | 
         translateService?.instant(PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY) ||
         PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY;
       messageService?.add({ severity: 'warn', summary, detail });
-      return router.createUrlTree([ROUTES_REGISTRY.profile.router]);
+      return router.createUrlTree([ROUTE_LINKS.profile.router]);
     }
 
     return true;
@@ -56,7 +56,7 @@ export const authGuard: CanActivateFn = async (route, state): Promise<boolean | 
   // Anonymous user: redirect to login route with sanitized returnUrl
   const safeReturn = sanitizeReturnUrl(state.url);
   return router.createUrlTree(
-    [ROUTES_REGISTRY.login.router],
+    [ROUTE_LINKS.login.router],
     safeReturn ? { queryParams: { returnUrl: safeReturn } } : undefined,
   );
 };

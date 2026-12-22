@@ -1,0 +1,743 @@
+<section
+  class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-5"
+>
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-color m-0">
+        {{ 'Seasonal care plan overview & adjustments' | translate }}
+      </h2>
+      <p class="text-xs text-muted-color m-0 mt-1">
+        {{
+          'Inspect scheduled expected actions, overdue flags, and rule adjustments across the season.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    @if (carePlan(); as plan) {
+      <div class="flex flex-wrap items-center gap-2">
+        @if (plan.appliedLifecycleVersion !== undefined) {
+          <p-tag severity="info" [value]="'v' + plan.appliedLifecycleVersion" />
+        }
+        @if (plan.activeStage; as active) {
+          <p-tag severity="success" [value]="active.stageName ?? ''" />
+        }
+      </div>
+    }
+  </div>
+
+  @if (carePlan(); as plan) {
+    @if (
+      plan.appliedLifecycleVersion !== undefined &&
+      season().baselineLifecycleVersion !== undefined &&
+      plan.appliedLifecycleVersion !== season().baselineLifecycleVersion
+    ) {
+      <p-message severity="info" size="small" class="w-full">
+        {{
+          versionMismatchKey
+            | translate
+              : {
+                  appliedVersion: plan.appliedLifecycleVersion,
+                  latestVersion: season().baselineLifecycleVersion,
+                }
+        }}
+      </p-message>
+    }
+  }
+
+  <!-- Care Plan Overview -->
+  @switch (carePlanState()) {
+    @case ('loading') {
+      <div class="flex flex-col gap-2 py-2">
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </div>
+    }
+
+    @case ('readLimitExceeded') {
+      <p-message severity="warn" size="small" class="w-full">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div class="flex flex-col gap-1">
+            <span>
+              {{
+                carePlanError()?.messageKey ??
+                  'Seasonal care plan read limit reached. Please wait a moment before refreshing.'
+                  | translate
+              }}
+            </span>
+          </div>
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetryCarePlan()"
+          />
+        </div>
+      </p-message>
+    }
+
+    @case ('noCarePlan') {
+      <p-message severity="info" size="small" class="w-full">
+        {{
+          carePlanError()?.messageKey ??
+            'No seasonal care plan has been applied to this crop season yet.' | translate
+        }}
+      </p-message>
+    }
+
+    @case ('error') {
+      <p-message severity="error" size="small" class="w-full">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div class="flex flex-col gap-1">
+            <span>
+              {{
+                carePlanError()?.messageKey ?? "Couldn't load the seasonal care plan." | translate
+              }}
+            </span>
+          </div>
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetryCarePlan()"
+          />
+        </div>
+      </p-message>
+    }
+
+    @case ('loaded') {
+      @if (carePlan(); as plan) {
+        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 rounded-lg border border-surface p-4">
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-color">{{
+              'Applied lifecycle version' | translate
+            }}</span>
+            <span class="font-semibold text-color">
+              @if (plan.appliedLifecycleVersion !== undefined) {
+                v{{ plan.appliedLifecycleVersion }}
+              } @else {
+                —
+              }
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-color">{{ 'Created date' | translate }}</span>
+            <span class="font-semibold text-color">
+              {{ formatCalendarDate(plan.createdDate) }}
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-color">{{ 'Active seasonal stage' | translate }}</span>
+            <span class="font-semibold text-color">
+              {{ plan.activeStage?.stageName ?? ('No active stage' | translate) }}
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span class="text-xs text-muted-color">{{ 'Expected review date' | translate }}</span>
+            <span class="font-semibold text-color">
+              {{ formatCalendarDate(plan.activeStage?.expectedReviewDate) }}
+            </span>
+          </div>
+        </div>
+
+        @if ((plan.expectedCares ?? []).length === 0) {
+          <p class="text-sm text-muted-color m-0">
+            {{ 'No expected care actions are scheduled in the active stage.' | translate }}
+          </p>
+        } @else {
+          <ul class="list-none m-0 p-0 flex flex-col gap-2">
+            @for (
+              item of plan.expectedCares ?? [];
+              track item.expectedCareId ?? item.careActionId ?? $index
+            ) {
+              @let recurring = isRecurringAction(item);
+              <li
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface px-4 py-3 text-sm"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-color">{{
+                    (actionLabelKey(item.actionName) | translate) ??
+                      (item.actionName?.trim() || '—')
+                  }}</span>
+                  <p-tag
+                    severity="secondary"
+                    [value]="(recurring ? 'Recurring' : 'One-time') | translate"
+                  />
+                  @if (item.enforcementLevel) {
+                    <p-tag
+                      [severity]="item.enforcementLevel === 'Mandatory' ? 'warn' : 'secondary'"
+                      [value]="item.enforcementLevel | translate"
+                    />
+                  }
+                  @if (item.complianceStatus) {
+                    <p-tag
+                      [severity]="item.complianceStatus === 'ExceptionPending' ? 'warn' : 'info'"
+                      [value]="item.complianceStatus | translate"
+                    />
+                  }
+                  @if (item.isOverdue) {
+                    <p-tag severity="danger" [value]="'Overdue' | translate" />
+                  }
+                  @if (item.pendingCareTaskId) {
+                    <p-tag severity="warn" [value]="'Awaiting scheduling' | translate" />
+                  }
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                  <span class="text-xs text-muted-color">
+                    {{ 'Expected date' | translate }}:
+                    <strong class="text-color">{{ formatCalendarDate(item.expectedDate) }}</strong>
+                  </span>
+                  @if (
+                    recurring &&
+                    item.cycleIntervalDays !== null &&
+                    item.cycleIntervalDays !== undefined
+                  ) {
+                    <span class="text-xs text-muted-color">
+                      {{ 'Cycle interval' | translate }}:
+                      <strong class="text-color">
+                        {{ item.cycleIntervalDays }} {{ 'days' | translate }}
+                      </strong>
+                    </span>
+                  }
+                  @if (item.dueWindowStart || item.dueWindowEnd) {
+                    <span
+                      >{{ 'Due window' | translate }}
+                      <strong
+                        >{{ formatCalendarDate(item.dueWindowStart) }} –
+                        {{ formatCalendarDate(item.dueWindowEnd) }}</strong
+                      ></span
+                    >
+                  }
+                  @if (item.assignedOwnerUserId) {
+                    <span
+                      >{{ 'Assigned owner' | translate }}
+                      <strong>{{
+                        assignedOwnerName(item.assignedOwnerUserId, ownerProfile()) ??
+                          ('Owner name unavailable' | translate)
+                      }}</strong></span
+                    >
+                  }
+                  @if (item.pendingCareTaskId; as pendingCareTaskId) {
+                    <a
+                      pButton
+                      severity="secondary"
+                      [outlined]="true"
+                      [routerLink]="[careTasksRoute, pendingCareTaskId]"
+                    >
+                      {{ 'Open care task' | translate }}
+                    </a>
+                  }
+                  @if (canAdjustCarePlan() && item.careActionId) {
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [outlined]="true"
+                      icon="pi pi-sliders-h"
+                      [disabled]="item.complianceStatus === 'ExceptionPending'"
+                      [label]="'Adjust rule' | translate"
+                      (onClick)="openAdjustDialog(item)"
+                    />
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  }
+
+  <!-- Adjustment History (Cursor Pagination) -->
+  <div class="border-t border-surface pt-4 flex flex-col gap-3">
+    <div class="flex items-center justify-between gap-2">
+      <h3 class="text-base font-semibold text-color m-0 flex items-center gap-2">
+        <i class="pi pi-history text-muted-color" aria-hidden="true"></i>
+        {{ 'Adjustment history' | translate }}
+      </h3>
+    </div>
+
+    @if (adjustmentsLoading()) {
+      <div class="flex flex-col gap-2">
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1rem" />
+        }
+      </div>
+    } @else if (adjustmentsError(); as histErr) {
+      <p-message severity="error" size="small" class="w-full">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div class="flex flex-col gap-1">
+            <span>{{ histErr.messageKey | translate }}</span>
+          </div>
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetryAdjustments()"
+          />
+        </div>
+      </p-message>
+    } @else if (adjustments().length === 0) {
+      <p class="text-sm text-muted-color m-0">
+        {{ 'No care plan adjustments recorded yet.' | translate }}
+      </p>
+    } @else {
+      <ul class="list-none m-0 p-0 flex flex-col gap-3">
+        @for (adj of adjustments(); track adj.adjustmentId ?? $index) {
+          @let statusBadge = adjustmentStatusTag(adj.status);
+          <li class="rounded-lg border border-surface p-3 flex flex-col gap-2 text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-color">
+                  @let name = resolveActionName(adj.careActionId);
+                  {{ (actionLabelKey(name) | translate) ?? name }}
+                </span>
+                @if (adj.approvalStatus) {
+                  <p-tag
+                    [severity]="
+                      adj.approvalStatus === 'PendingExceptionReview'
+                        ? 'warn'
+                        : adj.approvalStatus === 'Rejected'
+                          ? 'danger'
+                          : 'success'
+                    "
+                    [value]="adj.approvalStatus | translate"
+                  />
+                } @else {
+                  <p-tag
+                    [severity]="statusBadge.severity"
+                    [value]="statusBadge.labelKey | translate"
+                  />
+                }
+                @if (adj.deviationClassification) {
+                  <p-tag severity="info" [value]="adj.deviationClassification | translate" />
+                }
+              </div>
+              <span class="text-xs text-muted-color">
+                @if (
+                  adj.approvalStatus === 'PendingExceptionReview' ||
+                  adj.approvalStatus === 'Rejected'
+                ) {
+                  {{ 'Requested on' | translate }}:
+                  <strong class="text-color">{{
+                    (adj.createdAt | date: 'dd/MM/yyyy HH:mm' : '+0700') ?? '—'
+                  }}</strong>
+                } @else {
+                  {{ 'Effective date' | translate }}:
+                  <strong class="text-color">{{ formatCalendarDate(adj.effectiveDate) }}</strong>
+                }
+              </span>
+            </div>
+
+            <div class="grid gap-2 sm:grid-cols-2 text-xs text-muted-color">
+              <div>
+                {{ 'Original rule' | translate }}:
+                <span class="text-color">{{ adj.originalRule ?? '—' }}</span>
+              </div>
+              <div>
+                {{ 'Adjusted rule' | translate }}:
+                <span class="text-color font-medium">{{ adj.adjustedRule ?? '—' }}</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4 text-xs text-muted-color">
+              @if (adj.newCycleIntervalDays !== null && adj.newCycleIntervalDays !== undefined) {
+                <span>
+                  {{ 'New cycle interval' | translate }}:
+                  <strong class="text-color">
+                    {{ adj.newCycleIntervalDays }} {{ 'days' | translate }}
+                  </strong>
+                </span>
+              }
+              @if (adj.newOneTimeDate) {
+                <span>
+                  {{ 'New expected date' | translate }}:
+                  <strong class="text-color">{{ formatCalendarDate(adj.newOneTimeDate) }}</strong>
+                </span>
+              }
+              @if (adj.approvalStatus !== 'PendingExceptionReview' && adj.appliedExpectedDate) {
+                <span>
+                  {{ 'Applied expected date' | translate }}:
+                  <strong class="text-color">{{
+                    formatCalendarDate(adj.appliedExpectedDate)
+                  }}</strong>
+                </span>
+              }
+              @if (adj.approvalStatus !== 'PendingExceptionReview' && adj.appliedAt) {
+                <span>
+                  {{ 'Applied at' | translate }}:
+                  <strong class="text-color">{{
+                    adj.appliedAt | date: 'dd/MM/yyyy HH:mm:ss' : '+0700'
+                  }}</strong>
+                </span>
+              }
+            </div>
+
+            @if (adj.phiDecision?.canSubmit === false) {
+              <p-message severity="warn">{{
+                'PHI prevents submitting this adjustment.' | translate
+              }}</p-message>
+            }
+            @for (reason of adj.phiDecision?.reasonCodes ?? []; track reason) {
+              <p-message severity="warn">{{ reason | translate }}</p-message>
+            }
+            @if (adj.approvalStatus === 'PendingExceptionReview') {
+              <p class="m-0">
+                {{
+                  'The original schedule stays in place pending cooperative approval.' | translate
+                }}
+              </p>
+            }
+            @if (adj.reviewedAt || adj.reviewerCredentialRef || adj.reviewDecisionNote) {
+              <div class="grid gap-2 sm:grid-cols-3">
+                <div>
+                  {{ 'Reviewed on' | translate }}
+                  <strong>{{ (adj.reviewedAt | date: 'dd/MM/yyyy HH:mm') ?? '—' }}</strong>
+                </div>
+                <div>
+                  {{ 'Reviewer credential reference' | translate }}
+                  <strong>{{ adj.reviewerCredentialRef ?? '—' }}</strong>
+                </div>
+                <div>
+                  {{ 'Review decision note' | translate }}
+                  <strong>{{ adj.reviewDecisionNote ?? '—' }}</strong>
+                </div>
+              </div>
+            }
+            @if (adj.reason) {
+              <p class="text-xs text-color m-0">
+                <span class="text-muted-color">{{ 'Reason' | translate }}:</span>
+                {{ adj.reason }}
+              </p>
+            }
+          </li>
+        }
+      </ul>
+
+      @if (adjustmentsHasMore()) {
+        <div class="flex justify-center pt-1">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Load more adjustments' | translate"
+            [loading]="adjustmentsLoadingMore()"
+            [disabled]="adjustmentsLoadingMore()"
+            (onClick)="onLoadMoreAdjustments()"
+          />
+        </div>
+      }
+    }
+  </div>
+</section>
+
+<!-- 3-Mode Adjust Care Plan Dialog (UC-049) -->
+<p-dialog
+  [visible]="adjustDialogVisible()"
+  [appModalFocus]="adjustDialogVisible()"
+  [focusOnShow]="false"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [closable]="!adjustSubmitting()"
+  [closeOnEscape]="!adjustSubmitting()"
+  [header]="'Adjust seasonal care plan rule' | translate"
+  class="w-full max-w-2xl"
+  (visibleChange)="onAdjustDialogVisibleChange($event)"
+>
+  @if (adjustTarget(); as target) {
+    <form
+      [formGroup]="adjustForm"
+      (ngSubmit)="submitAdjustment()"
+      novalidate
+      class="app-dialog-form flex flex-col gap-4"
+    >
+      <div class="app-dialog-body flex flex-col gap-4 py-2">
+        <div
+          class="rounded-lg border border-surface p-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+        >
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-color">{{
+              (actionLabelKey(target.actionName) | translate) ?? (target.actionName || '—')
+            }}</span>
+            <p-tag
+              severity="secondary"
+              [value]="(target.isRecurring ? 'Recurring' : 'One-time') | translate"
+            />
+          </div>
+          <span class="text-xs text-muted-color">
+            {{ 'Current expected date' | translate }}:
+            <strong class="text-color">{{ formatCalendarDate(target.expectedDate) }}</strong>
+          </span>
+        </div>
+
+        @if (adjustmentRecovery(); as err) {
+          <p-message severity="error" size="small" class="w-full">
+            <div class="flex flex-col gap-2 w-full">
+              @for (line of adjustBannerErrors(); track $index) {
+                <span>{{ line | translate }}</span>
+              }
+              @if (err.kind === 'conflict' && !conflictDismissed()) {
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <p-button
+                    type="button"
+                    severity="danger"
+                    icon="pi pi-refresh"
+                    [label]="'Reload latest crop season' | translate"
+                    (onClick)="reloadAfterConflict()"
+                  />
+                  <p-button
+                    type="button"
+                    severity="secondary"
+                    [outlined]="true"
+                    [label]="'Keep draft' | translate"
+                    (onClick)="dismissConflictBanner()"
+                  />
+                </div>
+              }
+            </div>
+          </p-message>
+        }
+
+        <!-- Adjustment Mode -->
+        <div class="flex flex-col gap-1">
+          <span id="adjust-mode-label" class="text-sm font-medium text-color">
+            {{ 'Adjustment mode' | translate }}
+          </span>
+          <p-selectbutton
+            ariaLabelledBy="adjust-mode-label"
+            formControlName="mode"
+            [options]="adjustModeOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [allowEmpty]="false"
+            [fluid]="true"
+          />
+        </div>
+
+        <div class="grid gap-4">
+          <!-- Mode-specific Parameter -->
+          <div
+            id="adjust-cycle-fields"
+            class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+            [attr.inert]="selectedMode() === 'recurringInterval' ? null : ''"
+          >
+            <div class="-mx-1 min-h-0 overflow-hidden px-1">
+              <div class="flex flex-col gap-1">
+                <app-form-label for="adjust-cycle-interval" [required]="true">
+                  {{ 'New cycle interval (days)' | translate }}
+                </app-form-label>
+                <p-inputnumber
+                  inputId="adjust-cycle-interval"
+                  formControlName="newCycleIntervalDays"
+                  [min]="1"
+                  [useGrouping]="false"
+                  [fluid]="true"
+                  [placeholder]="'e.g. 7' | translate"
+                  [invalid]="hasAdjustFieldError('newCycleIntervalDays')"
+                  [ariaDescribedBy]="
+                    describedByWhenActive(
+                      hasAdjustFieldError('newCycleIntervalDays'),
+                      'adjust-cycle-interval-error'
+                    ) ?? undefined
+                  "
+                  [pt]="{
+                    pcInputText: {
+                      root: {
+                        'aria-invalid': hasAdjustFieldError('newCycleIntervalDays') ? 'true' : null,
+                      },
+                    },
+                  }"
+                  (onInput)="onScheduleInputChanged('newCycleIntervalDays')"
+                />
+                @if (getAdjustFieldError('newCycleIntervalDays'); as cycleErr) {
+                  <p-message
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    id="adjust-cycle-interval-error"
+                  >
+                    {{ cycleErr | translate }}
+                  </p-message>
+                }
+              </div>
+            </div>
+          </div>
+          <div
+            id="adjust-onetime-fields"
+            class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+            [attr.inert]="selectedMode() === 'oneTimeDate' ? null : ''"
+          >
+            <div class="-mx-1 min-h-0 overflow-hidden px-1">
+              <div class="flex flex-col gap-1">
+                <app-form-label for="adjust-onetime-date" [required]="true">
+                  {{ 'New expected date' | translate }}
+                </app-form-label>
+                <p-datepicker
+                  #adjustOneTimeDate
+                  inputId="adjust-onetime-date"
+                  formControlName="newOneTimeDate"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="seasonMinDate()"
+                  [maxDate]="seasonMaxDate()"
+                  [placeholder]="'Select new expected date' | translate"
+                  [showClear]="true"
+                  [showIcon]="true"
+                  [fluid]="true"
+                  appendTo="body"
+                  [invalid]="hasAdjustFieldError('newOneTimeDate')"
+                  [pt]="{
+                    pcInputText: {
+                      root: {
+                        'aria-invalid': hasAdjustFieldError('newOneTimeDate') ? 'true' : null,
+                        'aria-describedby': describedByWhenActive(
+                          hasAdjustFieldError('newOneTimeDate'),
+                          'adjust-onetime-date-error'
+                        ),
+                      },
+                    },
+                  }"
+                  (onSelect)="onScheduleInputChanged('newOneTimeDate')"
+                  (onInput)="onScheduleInputChanged('newOneTimeDate')"
+                  (onClearClick)="onScheduleInputChanged('newOneTimeDate')"
+                />
+                @if (getAdjustFieldError('newOneTimeDate'); as oneErr) {
+                  <p-message
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    id="adjust-onetime-date-error"
+                  >
+                    {{ oneErr | translate }}
+                  </p-message>
+                }
+              </div>
+            </div>
+          </div>
+          @if (selectedMode() === 'instructionsOnly') {
+            <div
+              class="flex flex-col justify-center rounded-lg border border-surface p-3 text-xs text-muted-color"
+            >
+              {{
+                'Instructions-only adjustment updates the care instructions without changing schedule dates or cycle intervals.'
+                  | translate
+              }}
+            </div>
+          }
+        </div>
+
+        <!-- Adjusted Rule -->
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <app-form-label for="adjust-rule" [required]="true">
+                {{ 'Adjusted rule' | translate }}
+              </app-form-label>
+              @if (autoFilledRule()) {
+                <p-tag severity="secondary" [value]="'Auto-filled from adjustment' | translate" />
+              }
+            </div>
+            @if (selectedMode() !== 'instructionsOnly') {
+              <p-button
+                type="button"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                icon="pi pi-sparkles"
+                [label]="'Fill summary from adjustment' | translate"
+                (onClick)="fillAdjustedRuleSummary(true)"
+              />
+            }
+          </div>
+          <textarea
+            id="adjust-rule"
+            pTextarea
+            formControlName="adjustedRule"
+            rows="3"
+            [maxlength]="limits.adjustedRuleMaxLength"
+            [fluid]="true"
+            [placeholder]="'Enter adjusted rule...' | translate"
+            [invalid]="hasAdjustFieldError('adjustedRule')"
+            [attr.aria-invalid]="hasAdjustFieldError('adjustedRule') ? 'true' : null"
+            [attr.aria-describedby]="
+              describedByWhenActive(hasAdjustFieldError('adjustedRule'), 'adjust-rule-error')
+            "
+            (input)="onAdjustedRuleManualInput()"
+          ></textarea>
+          @if (getAdjustFieldError('adjustedRule'); as ruleErr) {
+            <p-message severity="error" variant="simple" size="small" id="adjust-rule-error">
+              {{ ruleErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div
+          class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-3 text-xs flex flex-col gap-1"
+        >
+          <strong class="text-color">{{ 'Adjustment tolerance & PHI policy' | translate }}</strong>
+          <p class="m-0 text-muted-color">
+            {{
+              'Adjusting within the protocol tolerance is auto-approved. Exceeding tolerance creates an exception request for the cooperative while keeping the original schedule until approved. Shortening PHI below safety clearance is blocked.'
+                | translate
+            }}
+          </p>
+        </div>
+
+        <!-- Adjustment Reason -->
+        <div class="flex flex-col gap-1">
+          <app-form-label for="adjust-reason" [required]="true">
+            {{ 'Reason' | translate }}
+          </app-form-label>
+          <textarea
+            id="adjust-reason"
+            pTextarea
+            formControlName="reason"
+            rows="3"
+            [maxlength]="limits.adjustmentReasonMaxLength"
+            [fluid]="true"
+            [placeholder]="'Enter reason...' | translate"
+            [invalid]="hasAdjustFieldError('reason')"
+            [attr.aria-invalid]="hasAdjustFieldError('reason') ? 'true' : null"
+            [attr.aria-describedby]="
+              describedByWhenActive(hasAdjustFieldError('reason'), 'adjust-reason-error')
+            "
+            (input)="clearAdjustFieldError('reason')"
+          ></textarea>
+          @if (getAdjustFieldError('reason'); as reasonErr) {
+            <p-message severity="error" variant="simple" size="small" id="adjust-reason-error">
+              {{ reasonErr | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="adjustSubmitting()"
+          (onClick)="closeAdjustDialog()"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Save adjustment' | translate"
+          [loading]="adjustSubmitting()"
+          [disabled]="adjustSubmitting()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

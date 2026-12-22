@@ -18,10 +18,7 @@ import { ProblemDetails } from '@api/models/problem-details';
 import { AuthService } from '@core/auth/auth.service';
 import { AttemptCancelledError, SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
-import {
-  TRACE_ID_SUFFIX_TEMPLATE,
-  UNKNOWN_ERROR_MESSAGE,
-} from '@core/http/constants/http-error.constants';
+import { UNKNOWN_ERROR_MESSAGE } from '@core/http/constants/http-error.constants';
 import {
   HandledHttpError,
   isProblemDetails,
@@ -29,10 +26,10 @@ import {
   translateValidationErrorMessage,
   ValidationErrors,
 } from '@core/http/utils/http-error.util';
-import { HttpTimeoutError } from '@core/utils/async-timeout.util';
+import { resolveValidationControl } from '@core/http/utils/form-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { isDictionaryObject, isNonEmptyDictionary } from '@core/i18n/utils/dictionary.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { sanitizeReturnUrl } from '@core/routing/utils/return-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
@@ -53,7 +50,7 @@ export interface LoginFormGroup {
 export interface FormErrorDescriptor {
   type: 'problem' | 'unknown';
   problem?: ProblemDetails | null;
-  unmappedErrors?: { field?: string; code?: string; message?: string }[];
+  unmappedError?: FieldValidationErrorDescriptor;
 }
 
 export interface FieldValidationErrorDescriptor {
@@ -106,21 +103,19 @@ export class Login implements OnInit {
 
   protected readonly isSubmitting = signal(false);
   protected readonly cooldownSeconds = signal(0);
-  protected readonly formTraceId = signal<string | null>(null);
   protected readonly rawError = signal<FormErrorDescriptor | null>(null);
   protected readonly rawIdentifierError = signal<FieldValidationErrorDescriptor | null>(null);
   protected readonly rawPasswordError = signal<FieldValidationErrorDescriptor | null>(null);
   protected readonly validationErrors = signal<ProblemDetails['validationErrors'] | null>(null);
-  protected readonly isCopied = signal(false);
 
   private cooldownTimer: ReturnType<typeof setInterval> | null = null;
-  private copyTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  private draftRevision = 0;
   private pendingFocusRenderRef: AfterRenderRef | null = null;
   private isDestroyed = false;
   private readonly langChangeTrigger = signal(0);
   private readonly formStatusTrigger = signal(0);
 
-  protected readonly forgotPasswordRoute = ROUTES_REGISTRY.forgotPassword.router;
+  protected readonly forgotPasswordRoute = ROUTE_LINKS.forgotPassword.router;
 
   private static loginMountCounter = 0;
   private loginLeaseId = '';
@@ -156,28 +151,43 @@ export class Login implements OnInit {
 
   /**
    * Computed ARIA described-by attribute for the identifier input.
-   * Tracks form status trigger, valid state, and errors to return a space-separated
-   * list of error element IDs currently rendered in the DOM, or null when clean.
+   * Gives precedence to the required message when both errors are present.
    *
-   * @returns {string | null} Space-separated error IDs, or null if untouched/pristine or valid.
+   * @returns {string | null} ID of the visible message, or null when no message is shown.
    */
   protected readonly identifierDescribedBy = computed(() => {
     this.formStatusTrigger();
-    const isTouchedOrDirty =
-      this.loginForm.controls.identifier.touched || this.loginForm.controls.identifier.dirty;
-    const isInvalid = this.loginForm.controls.identifier.invalid;
-    if (!isInvalid || !isTouchedOrDirty) {
-      return null;
-    }
-    const ids: string[] = [];
-    if (this.loginForm.controls.identifier.errors?.['required']) {
-      ids.push('identifier-required-error');
-    }
-    if (this.loginForm.controls.identifier.errors?.['server']) {
-      ids.push('identifier-server-error');
-    }
-    return ids.length > 0 ? ids.join(' ') : null;
+    return this.visibleErrorId('identifier');
   });
+
+  protected readonly passwordDescribedBy = computed(() => {
+    this.formStatusTrigger();
+    return this.visibleErrorId('password');
+  });
+
+  protected readonly identifierServerMessage = computed(() => {
+    this.formStatusTrigger();
+    const message: unknown = this.loginForm.controls.identifier.getError('server');
+    return typeof message === 'string' ? message : null;
+  });
+
+  protected readonly passwordServerMessage = computed(() => {
+    this.formStatusTrigger();
+    const message: unknown = this.loginForm.controls.password.getError('server');
+    return typeof message === 'string' ? message : null;
+  });
+
+  /**
+   * Resolves the single rendered error of an interacted-with login control.
+   * @param field - The identifier or password control.
+   * @returns {string | null} ID of the required or server message, when visible.
+   */
+  private visibleErrorId(field: keyof LoginFormGroup): string | null {
+    const control = this.loginForm.controls[field];
+    if (!control.invalid || (!control.touched && !control.dirty)) return null;
+    if (control.hasError('required')) return field + '-required-error';
+    return control.hasError('server') ? field + '-server-error' : null;
+  }
 
   /**
    * PassThrough configuration for p-password component.
@@ -187,22 +197,7 @@ export class Login implements OnInit {
    * @returns PassThrough configuration object for p-password.
    */
   protected readonly passwordPt = computed(() => {
-    this.formStatusTrigger();
-    const isTouched = this.loginForm.controls.password.touched;
-    const isDirty = this.loginForm.controls.password.dirty;
-    const isTouchedOrDirty = isTouched || isDirty;
-    const isInvalid = this.loginForm.controls.password.invalid;
-    const hasError = isInvalid && isTouchedOrDirty;
-
-    const passwordErrorIds: string[] = [];
-    if (hasError && this.loginForm.controls.password.errors?.['required']) {
-      passwordErrorIds.push('password-required-error');
-    }
-    if (hasError && this.loginForm.controls.password.errors?.['server']) {
-      passwordErrorIds.push('password-server-error');
-    }
-    const describedBy = passwordErrorIds.length > 0 ? passwordErrorIds.join(' ') : null;
-
+    const describedBy = this.passwordDescribedBy();
     const showLabel = this.showPasswordLabel();
     const hideLabel = this.hidePasswordLabel();
 
@@ -213,7 +208,7 @@ export class Login implements OnInit {
       pcInputText: {
         root: {
           'aria-describedby': describedBy,
-          'aria-invalid': hasError ? 'true' : 'false',
+          'aria-invalid': describedBy ? 'true' : 'false',
           'aria-required': 'true',
         },
       },
@@ -291,16 +286,6 @@ export class Login implements OnInit {
       this.cooldownTimer = null;
     }
     this.cooldownSeconds.set(0);
-  }
-
-  /**
-   * Clears the active copy feedback timeout if one is pending.
-   */
-  private clearCopyTimeout(): void {
-    if (this.copyTimeoutId !== null) {
-      clearTimeout(this.copyTimeoutId);
-      this.copyTimeoutId = null;
-    }
   }
 
   /**
@@ -402,7 +387,7 @@ export class Login implements OnInit {
           return;
         }
         const currentUrl = this.router.url.split('?')[0];
-        if (currentUrl !== ROUTES_REGISTRY.login.router) {
+        if (currentUrl !== ROUTE_LINKS.login.router) {
           return;
         }
 
@@ -428,39 +413,6 @@ export class Login implements OnInit {
    */
   protected onPasswordBlur(): void {
     this.formStatusTrigger.update((n) => n + 1);
-  }
-
-  /**
-   * Copies the active trace ID to the user's clipboard and manages temporary visual feedback.
-   * Safely handles missing clipboard API, rejections, trace ID changes, and component destruction.
-   *
-   * @returns {Promise<void>} A promise resolving when copy handling completes.
-   */
-  protected async copyTraceId(): Promise<void> {
-    const traceId = this.formTraceId();
-    if (!traceId) {
-      return;
-    }
-
-    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-      return;
-    }
-
-    try {
-      await navigator.clipboard.writeText(traceId);
-      if (this.isDestroyed || this.formTraceId() !== traceId) {
-        return;
-      }
-      this.clearCopyTimeout();
-      this.isCopied.set(true);
-      this.copyTimeoutId = setTimeout(() => {
-        if (!this.isDestroyed) {
-          this.isCopied.set(false);
-        }
-      }, 2000);
-    } catch {
-      // Silently ignore clipboard write errors without setting isCopied to true
-    }
   }
 
   /**
@@ -525,23 +477,11 @@ export class Login implements OnInit {
       return this.translate?.instant(UNKNOWN_ERROR_MESSAGE) ?? UNKNOWN_ERROR_MESSAGE;
     }
 
-    if (err.unmappedErrors && err.unmappedErrors.length > 0) {
-      const msgs = err.unmappedErrors.map((vErr) =>
-        translateValidationErrorMessage(vErr, this.translate),
-      );
-      let msg = msgs.join('. ');
-      if (err.problem?.traceId) {
-        const traceSuffix = this.translate?.instant(TRACE_ID_SUFFIX_TEMPLATE, {
-          traceId: err.problem.traceId,
-        });
-        if (traceSuffix) {
-          msg += traceSuffix;
-        }
-      }
-      return msg;
+    if (err.unmappedError) {
+      return translateValidationErrorMessage(err.unmappedError, this.translate);
     }
 
-    return resolveErrorMessage(err.problem ?? null, null, this.translate);
+    return resolveErrorMessage(err.problem ?? null, err.problem?.status, this.translate);
   });
 
   constructor() {
@@ -565,7 +505,6 @@ export class Login implements OnInit {
       this.noticeSub?.unsubscribe();
       this.pendingFocusRenderRef?.destroy();
       this.pendingFocusRenderRef = null;
-      this.clearCopyTimeout();
       this.clearCooldown();
     });
 
@@ -589,6 +528,8 @@ export class Login implements OnInit {
     this.loginForm.controls.identifier.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
+        this.draftRevision++;
+        this.rawError.set(null);
         if (this.rawIdentifierError()) {
           this.rawIdentifierError.set(null);
         }
@@ -597,42 +538,44 @@ export class Login implements OnInit {
     this.loginForm.controls.password.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
+        this.draftRevision++;
+        this.rawError.set(null);
         if (this.rawPasswordError()) {
           this.rawPasswordError.set(null);
         }
       });
 
     effect(() => {
-      this.formTraceId();
-      this.clearCopyTimeout();
-      this.isCopied.set(false);
+      this.syncServerErrors();
     });
+  }
 
-    effect(() => {
-      const userMsg = this.identifierServerError();
-      if (userMsg) {
-        this.loginForm.controls.identifier.setErrors({ server: userMsg });
-        this.loginForm.controls.identifier.markAsTouched();
-      } else if (this.loginForm.controls.identifier.hasError('server')) {
-        const errors = { ...this.loginForm.controls.identifier.errors };
-        delete errors['server'];
-        this.loginForm.controls.identifier.setErrors(
-          Object.keys(errors).length > 0 ? errors : null,
-        );
-      }
-    });
+  /**
+   * Projects the current translated server messages onto the reactive form.
+   * Preserves local validation when the dictionary changes or a field is edited.
+   */
+  private syncServerErrors(): void {
+    const { identifier, password } = this.loginForm.controls;
+    this.setServerError(identifier, this.identifierServerError());
+    this.setServerError(password, this.passwordServerError());
+  }
 
-    effect(() => {
-      const passMsg = this.passwordServerError();
-      if (passMsg) {
-        this.loginForm.controls.password.setErrors({ server: passMsg });
-        this.loginForm.controls.password.markAsTouched();
-      } else if (this.loginForm.controls.password.hasError('server')) {
-        const errors = { ...this.loginForm.controls.password.errors };
-        delete errors['server'];
-        this.loginForm.controls.password.setErrors(Object.keys(errors).length > 0 ? errors : null);
+  /**
+   * Updates only the server error entry and reveals a mapped field message.
+   * @param control - The editable login field.
+   * @param message - The safe translated message, or null when cleared.
+   */
+  private setServerError(control: FormControl<string>, message: string | null): void {
+    if (message) {
+      if (control.getError('server') !== message) {
+        control.setErrors({ ...control.errors, server: message });
       }
-    });
+      control.markAsTouched();
+    } else if (control.hasError('server')) {
+      const errors = { ...control.errors };
+      delete errors['server'];
+      control.setErrors(Object.keys(errors).length ? errors : null);
+    }
   }
 
   /**
@@ -661,7 +604,7 @@ export class Login implements OnInit {
     this.rawIdentifierError.set(null);
     this.rawPasswordError.set(null);
     this.validationErrors.set(null);
-    this.formTraceId.set(null);
+    const revision = this.draftRevision;
 
     const identifier = this.loginForm.controls.identifier.value.trim();
     const password = this.loginForm.controls.password.value;
@@ -669,48 +612,16 @@ export class Login implements OnInit {
     try {
       const session = await this.authService.login({ identifier, password });
       if (session.mustChangePassword) {
-        await this.router.navigateByUrl(ROUTES_REGISTRY.profile.router);
+        await this.router.navigateByUrl(ROUTE_LINKS.profile.router);
         return;
       }
       const rawReturnUrl: unknown = this.route.snapshot.queryParams['returnUrl'];
       const returnUrlStr = typeof rawReturnUrl === 'string' ? rawReturnUrl : null;
-      const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTES_REGISTRY.home.router;
+      const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTE_LINKS.overview.router;
       await this.router.navigateByUrl(target);
     } catch (err: unknown) {
-      if (err instanceof ValidationErrors) {
-        this.validationErrors.set(err.validationErrors);
-        this.formTraceId.set(err.traceId ?? null);
-        const unmappedErrors: FieldValidationErrorDescriptor[] = [];
-        const isReady = this.isSettlementReady();
-
-        for (const vErr of err.validationErrors) {
-          const field = vErr.field?.toLowerCase();
-          const msg = isReady ? translateValidationErrorMessage(vErr, this.translate) : null;
-          if (field === 'identifier' || field === 'username') {
-            this.rawIdentifierError.set(vErr);
-            if (msg) {
-              this.loginForm.controls.identifier.setErrors({ server: msg });
-              this.loginForm.controls.identifier.markAsTouched();
-            }
-          } else if (field === 'password') {
-            this.rawPasswordError.set(vErr);
-            if (msg) {
-              this.loginForm.controls.password.setErrors({ server: msg });
-              this.loginForm.controls.password.markAsTouched();
-            }
-          } else {
-            unmappedErrors.push(vErr);
-          }
-        }
-
-        if (unmappedErrors.length > 0) {
-          this.rawError.set({
-            type: 'problem',
-            problem: { traceId: err.traceId, errorCode: err.errorCode, detail: err.detail },
-            unmappedErrors,
-          });
-        }
-      } else if (err instanceof HandledHttpError) {
+      if (this.isDestroyed) return;
+      if (err instanceof HandledHttpError) {
         // Error already toasted globally (rate limit 429, 403 lockouts, 5xx, network error).
         // Form does not display duplicate banner.
         if (typeof err.retryAfter === 'number') {
@@ -720,24 +631,60 @@ export class Login implements OnInit {
             this.clearCooldown();
           }
         }
+        return;
+      }
+      if (
+        revision !== this.draftRevision ||
+        err instanceof SessionDiscardedError ||
+        err instanceof AttemptCancelledError
+      )
+        return;
+      if (err instanceof ValidationErrors) {
+        this.applyValidationErrors(err);
       } else if (isProblemDetails(err)) {
-        // Form-level business error (e.g. 401 User.InvalidCredentials or 400 without validationErrors)
-        this.formTraceId.set(err.traceId ?? null);
-        this.rawError.set({
-          type: 'problem',
-          problem: err,
-        });
-      } else if (err instanceof SessionDiscardedError) {
-        // Session discarded due to epoch mismatch or revocation: suppress side effects (no-op)
-      } else if (err instanceof AttemptCancelledError) {
-        // Submission attempt cancelled by newer attempt: no-op
-      } else if (err instanceof HttpTimeoutError) {
-        this.rawError.set({ type: 'unknown' });
+        if (
+          err.status === 400 &&
+          (err.validationErrors?.length || Object.keys(err.errors ?? {}).length)
+        ) {
+          this.applyValidationErrors(err);
+        } else {
+          this.rawError.set({ type: 'problem', problem: err });
+        }
       } else {
         this.rawError.set({ type: 'unknown' });
       }
     } finally {
-      this.isSubmitting.set(false);
+      if (!this.isDestroyed) this.isSubmitting.set(false);
     }
+  }
+
+  /**
+   * Shows validation at editable login fields and reports the rest in the login message.
+   * @param error - Structured validation response with diagnostic metadata.
+   */
+  private applyValidationErrors(error: ProblemDetails): void {
+    const entries = error.validationErrors ?? [];
+    this.validationErrors.set(entries);
+    const { identifier, password } = this.loginForm.controls;
+    const structuredFields = new Set(entries.map((item) => item.field));
+    const dictionaryOnly = Object.keys(error.errors ?? {})
+      .filter((field) => !structuredFields.has(field))
+      .map((field) => ({ field }));
+    let unmappedError: FieldValidationErrorDescriptor | undefined;
+    for (const item of [...entries, ...dictionaryOnly]) {
+      const path = item.field === 'username' ? 'identifier' : (item.field ?? '');
+      const control = resolveValidationControl(this.loginForm, path);
+      if (control === identifier) {
+        this.rawIdentifierError.update((current) => current ?? item);
+      } else if (control === password) {
+        this.rawPasswordError.update((current) => current ?? item);
+      } else {
+        unmappedError ??= item;
+      }
+    }
+    if (unmappedError) {
+      this.rawError.set({ type: 'problem', problem: error, unmappedError });
+    }
+    this.syncServerErrors();
   }
 }

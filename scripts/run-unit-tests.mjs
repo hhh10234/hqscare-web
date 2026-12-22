@@ -10,15 +10,15 @@ const NG_CLI_REL_PATH = 'node_modules/@angular/cli/bin/ng.js';
 
 export const BROWSER_SPECS = Object.freeze([
   'src/app/layout/sidebar/sidebar-truncation.browser.spec.ts',
-  'src/app/features/orchard/workspace/orchard-map-workspace.spec.ts',
-  'src/app/features/orchard/map-editor/map-editor.spec.ts',
-  'src/app/features/orchard/map-editor/planting-row-line.controller.spec.ts',
-  'src/app/features/orchard/workspace/presenters/boundary-panel.presenter.spec.ts',
-  'src/app/features/orchard/workspace/presenters/zone-panel.presenter.spec.ts',
-  'src/app/features/orchard/workspace/presenters/row-panel.presenter.spec.ts',
-  'src/app/features/orchard/workspace/workspace-transition.gate.spec.ts',
-  'src/app/features/orchard/utils/orchard-geo.util.spec.ts',
-  'src/app/features/orchard/workspace/geometry-error-format.pipe.spec.ts',
+  'src/app/features/orchard-management/orchard-map/orchard-map-workspace.spec.ts',
+  'src/app/features/orchard-management/orchard-map/components/map-editor.spec.ts',
+  'src/app/features/orchard-management/orchard-map/components/planting-row-line.controller.spec.ts',
+  'src/app/features/orchard-management/orchard-map/presenters/boundary-panel.presenter.spec.ts',
+  'src/app/features/orchard-management/orchard-map/presenters/zone-panel.presenter.spec.ts',
+  'src/app/features/orchard-management/orchard-map/presenters/row-panel.presenter.spec.ts',
+  'src/app/features/orchard-management/orchard-map/workspace-transition.gate.spec.ts',
+  'src/app/features/orchard-management/orchard-map/utils/orchard-geo.util.spec.ts',
+  'src/app/features/orchard-management/orchard-map/geometry-error-format.pipe.spec.ts',
 ]);
 
 const CHROME_CANDIDATES_BY_PLATFORM = Object.freeze({

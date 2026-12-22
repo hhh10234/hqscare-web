@@ -17,7 +17,7 @@ import { refreshInterceptor } from '@core/http/refresh.interceptor';
 import { isProblemDetails } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import {
   MissingTranslationHandler,
@@ -191,7 +191,7 @@ describe('Password Recovery Integration Suite', () => {
 
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -217,7 +217,7 @@ describe('Password Recovery Integration Suite', () => {
       harness.detectChanges();
 
       // Navigated to Reset Password in real router outlet
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
       expect(service.recoveryEmail()).toBe(email);
       expect(service.remainingCooldownSeconds()).toBeGreaterThan(0);
       const rawReset = harness.routeDebugElement?.componentInstance;
@@ -262,7 +262,7 @@ describe('Password Recovery Integration Suite', () => {
       harness.detectChanges();
 
       // Step 3: Navigates to real Login in router outlet, real Login component consumes success ticket
-      expect(router.url).toBe(ROUTES_REGISTRY.login.router);
+      expect(router.url).toBe(ROUTE_LINKS.login.router);
       const rawLogin = harness.routeDebugElement?.componentInstance;
       if (!(rawLogin instanceof Login)) {
         expect.fail('Expected route component to be Login');
@@ -282,7 +282,7 @@ describe('Password Recovery Integration Suite', () => {
       );
 
       // Verify one-time consumption: Second mount does not present duplicate toast
-      await harness.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await harness.navigateByUrl(ROUTE_LINKS.login.router);
       await flushAsync();
       expect(messageService.add).toHaveBeenCalledTimes(1);
     });
@@ -295,13 +295,13 @@ describe('Password Recovery Integration Suite', () => {
       service.registerPageLease('lease-test-pending', 1, 'reset');
 
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
 
       const changeEmailLink = harness.routeNativeElement?.querySelector('#reset-change-email-link');
       if (!(changeEmailLink instanceof HTMLAnchorElement)) {
@@ -343,7 +343,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
 
       const confirmReqs = httpTesting.match(`${apiBase}/api/auth/password-reset/confirm`);
       expect(confirmReqs).toHaveLength(1);
@@ -364,7 +364,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.forgotPassword.router);
     });
 
     it('inhibits Change email navigation during pending resend mutation, prevents duplicate dispatch, and permits navigation when settled 202', async () => {
@@ -379,13 +379,13 @@ describe('Password Recovery Integration Suite', () => {
       expect(service.isPendingMutation()).toBe(false);
 
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
 
       const changeEmailLink = harness.routeNativeElement?.querySelector('#reset-change-email-link');
       if (!(changeEmailLink instanceof HTMLAnchorElement)) {
@@ -422,7 +422,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
       const resendReqs = httpTesting.match(`${apiBase}/api/auth/password-reset/request`);
       expect(resendReqs).toHaveLength(1);
 
@@ -440,7 +440,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.forgotPassword.router);
     });
 
     it('cleans context and unregisters lease when exiting recovery flow', async () => {
@@ -820,7 +820,7 @@ describe('Password Recovery Integration Suite', () => {
     it('Forgot Password component mounts with real service, dispatches request, and transitions to Reset Password on 202', async () => {
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -839,14 +839,14 @@ describe('Password Recovery Integration Suite', () => {
       harness.detectChanges();
 
       expect(service.recoveryEmail()).toBe('boundary@example.com');
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
     });
 
     it('Reset Password component mounts with real service context, validates 400 validation error with { server: true } marker and reactive ARIA error message', async () => {
       service.recoveryEmail.set('boundary@example.com');
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -890,7 +890,7 @@ describe('Password Recovery Integration Suite', () => {
     it('Boundary 1: handles checking same epoch on mounted Reset: clears secrets and raw errors, asserts pristine and untouched, preserves email/exact deadlines/Q5 latch, and tests both Q5 false and true subcases', async () => {
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -911,7 +911,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
       const rawReset = harness.routeDebugElement?.componentInstance;
       if (!(rawReset instanceof ResetPassword)) {
         expect.fail('Expected route component to be ResetPassword');
@@ -1111,7 +1111,7 @@ describe('Password Recovery Integration Suite', () => {
       service.confirmCooldownDeadline.set(0);
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1220,7 +1220,7 @@ describe('Password Recovery Integration Suite', () => {
         expect(service.requiresNewCode()).toBe(false);
         expect(service.consumeSuccessNotice()).toBeNull();
         expect(messageService.add).not.toHaveBeenCalled();
-        expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+        expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
 
         // Lock released on settlement
         expect(service.isPendingMutation()).toBe(false);
@@ -1302,7 +1302,7 @@ describe('Password Recovery Integration Suite', () => {
 
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1395,7 +1395,7 @@ describe('Password Recovery Integration Suite', () => {
         harness.detectChanges();
 
         // Stale 200 MUST NOT navigate or create success notice!
-        expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+        expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
         expect(service.consumeSuccessNotice()).toBeNull();
         expect(service.recoveryEmail()).toBe('lock-stale-200@example.com');
         expect(service.cooldownDeadline()).toBe(beforeCooldown);
@@ -1438,7 +1438,7 @@ describe('Password Recovery Integration Suite', () => {
       service.confirmCooldownDeadline.set(0);
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1505,7 +1505,7 @@ describe('Password Recovery Integration Suite', () => {
       service.confirmCooldownDeadline.set(0);
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1565,7 +1565,7 @@ describe('Password Recovery Integration Suite', () => {
       service.confirmCooldownDeadline.set(0);
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1593,7 +1593,7 @@ describe('Password Recovery Integration Suite', () => {
         expect(messageService.add).not.toHaveBeenCalled();
 
         // Unmount ResetPassword component by navigating to another route before language settles
-        await harness.navigateByUrl(ROUTES_REGISTRY.forgotPassword.router);
+        await harness.navigateByUrl(ROUTE_LINKS.forgotPassword.router);
         await flushAsync();
         harness.detectChanges();
 
@@ -1625,12 +1625,12 @@ describe('Password Recovery Integration Suite', () => {
       expect(service.recoveryEmail()).toBeNull();
 
       const harness = await RouterTestingHarness.create();
-      await harness.navigateByUrl(ROUTES_REGISTRY.resetPassword.router);
+      await harness.navigateByUrl(ROUTE_LINKS.resetPassword.router);
       await flushAsync();
       harness.detectChanges();
 
       // Settle router to Forgot Password
-      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.forgotPassword.router);
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(ForgotPassword);
 
       // Email input empty in routed DOM
@@ -1652,11 +1652,11 @@ describe('Password Recovery Integration Suite', () => {
 
       // Second fresh in-memory reload fixture
       const harness2 = await RouterTestingHarness.create();
-      await harness2.navigateByUrl(ROUTES_REGISTRY.resetPassword.router);
+      await harness2.navigateByUrl(ROUTE_LINKS.resetPassword.router);
       await flushAsync();
       harness2.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.forgotPassword.router);
       expect(harness2.routeDebugElement?.componentInstance).toBeInstanceOf(ForgotPassword);
       const emailInput2 = harness2.routeNativeElement?.querySelector('#forgot-email');
       expect(emailInput2).toBeInstanceOf(HTMLInputElement);
@@ -1672,7 +1672,7 @@ describe('Password Recovery Integration Suite', () => {
       service.clearContext();
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -1697,7 +1697,7 @@ describe('Password Recovery Integration Suite', () => {
       harness.detectChanges();
 
       // 2. Verified routed transition to Reset Password
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
       const resetComp = harness.routeDebugElement?.componentInstance;
       expect(resetComp).toBeInstanceOf(ResetPassword);
       if (!(resetComp instanceof ResetPassword)) {
@@ -1722,7 +1722,7 @@ describe('Password Recovery Integration Suite', () => {
         harness.detectChanges();
 
         // Routed to real Login
-        expect(router.url).toBe(ROUTES_REGISTRY.login.router);
+        expect(router.url).toBe(ROUTE_LINKS.login.router);
         const rawLogin = harness.routeDebugElement?.componentInstance;
         expect(rawLogin).toBeInstanceOf(Login);
 
@@ -1750,7 +1750,7 @@ describe('Password Recovery Integration Suite', () => {
         );
 
         // Revisit Login: ticket already consumed, 0 additional toasts emitted
-        await harness.navigateByUrl(ROUTES_REGISTRY.login.router);
+        await harness.navigateByUrl(ROUTE_LINKS.login.router);
         await flushAsync();
         expect(messageService.add).toHaveBeenCalledTimes(1);
       } finally {
@@ -1771,7 +1771,7 @@ describe('Password Recovery Integration Suite', () => {
       service.recoveryEmail.set('user-inval@example.com');
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1791,7 +1791,7 @@ describe('Password Recovery Integration Suite', () => {
         await flushAsync();
         harness.detectChanges();
 
-        expect(router.url).toBe(ROUTES_REGISTRY.login.router);
+        expect(router.url).toBe(ROUTE_LINKS.login.router);
         expect(service.consumeSuccessNotice()).toBeNull();
         expect(messageService.add).not.toHaveBeenCalled();
 
@@ -1831,7 +1831,7 @@ describe('Password Recovery Integration Suite', () => {
       service.recoveryEmail.set('user-ttl@example.com');
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1850,7 +1850,7 @@ describe('Password Recovery Integration Suite', () => {
         await flushAsync();
         harness.detectChanges();
 
-        expect(router.url).toBe(ROUTES_REGISTRY.login.router);
+        expect(router.url).toBe(ROUTE_LINKS.login.router);
 
         // Advance clock past NOTICE_TICKET_TTL_MS (5000ms)
         const dateSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10000);
@@ -1880,7 +1880,7 @@ describe('Password Recovery Integration Suite', () => {
       service.recoveryEmail.set('user-unmount@example.com');
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 
@@ -1899,10 +1899,10 @@ describe('Password Recovery Integration Suite', () => {
         await flushAsync();
         harness.detectChanges();
 
-        expect(router.url).toBe(ROUTES_REGISTRY.login.router);
+        expect(router.url).toBe(ROUTE_LINKS.login.router);
 
         // Unmount / navigate away to Forgot Password before language settles
-        await harness.navigateByUrl(ROUTES_REGISTRY.forgotPassword.router);
+        await harness.navigateByUrl(ROUTE_LINKS.forgotPassword.router);
         await flushAsync();
         harness.detectChanges();
 
@@ -1934,7 +1934,7 @@ describe('Password Recovery Integration Suite', () => {
 
       // 2. Context created via Forgot DOM -> 202
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
       const emailInput =
@@ -1956,7 +1956,7 @@ describe('Password Recovery Integration Suite', () => {
       harness.detectChanges();
 
       // Verify routed to ResetPassword
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
       expect(service.recoveryEmail()).toBe('epoch-inval@example.com');
 
       const instance = harness.routeDebugElement?.componentInstance;
@@ -1982,7 +1982,7 @@ describe('Password Recovery Integration Suite', () => {
         await flushAsync();
         harness.detectChanges();
 
-        expect(router.url).toBe(ROUTES_REGISTRY.login.router);
+        expect(router.url).toBe(ROUTE_LINKS.login.router);
         expect(service.consumeSuccessNotice()).toBeNull();
         expect(messageService.add).not.toHaveBeenCalled();
 
@@ -2027,7 +2027,7 @@ describe('Password Recovery Integration Suite', () => {
 
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -2050,7 +2050,7 @@ describe('Password Recovery Integration Suite', () => {
         expect.objectContaining({ severity: 'error' }),
       );
       expect(harness.routeNativeElement?.querySelector('p-message[severity="error"]')).toBeNull();
-      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.forgotPassword.router);
       expect(forgotComp['form'].controls.email.value).toBe('user500@example.com');
       expect(service.recoveryEmail()).toBeNull();
 
@@ -2073,7 +2073,7 @@ describe('Password Recovery Integration Suite', () => {
 
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -2093,7 +2093,7 @@ describe('Password Recovery Integration Suite', () => {
         expect.objectContaining({ severity: 'error' }),
       );
       expect(harness.routeNativeElement?.querySelector('p-message[severity="error"]')).toBeNull();
-      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.forgotPassword.router);
       expect(forgotComp['form'].controls.email.value).toBe('user0@example.com');
       expect(service.recoveryEmail()).toBeNull();
 
@@ -2116,7 +2116,7 @@ describe('Password Recovery Integration Suite', () => {
 
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -2131,7 +2131,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
 
       // Verify Vietnamese initial whole-page text
       const pageTextVi = harness.routeNativeElement?.textContent ?? '';
@@ -2207,7 +2207,7 @@ describe('Password Recovery Integration Suite', () => {
 
       const harness = await RouterTestingHarness.create();
       const forgotComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.forgotPassword.router,
+        ROUTE_LINKS.forgotPassword.router,
         ForgotPassword,
       );
 
@@ -2229,7 +2229,7 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
       harness.detectChanges();
 
-      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      expect(router.url).toBe(ROUTE_LINKS.resetPassword.router);
 
       // Verify fresh English initial whole-page text
       const pageTextEn = harness.routeNativeElement?.textContent ?? '';
@@ -2268,7 +2268,7 @@ describe('Password Recovery Integration Suite', () => {
       service.recoveryEmail.set('user401-boundary@example.com');
       const harness = await RouterTestingHarness.create();
       const resetComp = await harness.navigateByUrl(
-        ROUTES_REGISTRY.resetPassword.router,
+        ROUTE_LINKS.resetPassword.router,
         ResetPassword,
       );
 

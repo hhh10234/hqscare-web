@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateVarietyLifecycleCommand } from '../../models/create-variety-lifecycle-command';
-import { CreateVarietyLifecycleResponseDto } from '../../models/create-variety-lifecycle-response-dto';
+import { CreateVarietyLifecycleRequest } from '../../models/create-variety-lifecycle-request';
+import { CreateVarietyLifecycleResponse } from '../../models/create-variety-lifecycle-response';
 
 export interface VarietyLifecyclesCreate$Params {
-      body: CreateVarietyLifecycleCommand
+      body: CreateVarietyLifecycleRequest
 }
 
-export function varietyLifecyclesCreate(http: HttpClient, rootUrl: string, params: VarietyLifecyclesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateVarietyLifecycleResponseDto>> {
+export function varietyLifecyclesCreate(http: HttpClient, rootUrl: string, params: VarietyLifecyclesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateVarietyLifecycleResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesCreate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function varietyLifecyclesCreate(http: HttpClient, rootUrl: string, param
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateVarietyLifecycleResponseDto>;
+      return r as StrictHttpResponse<CreateVarietyLifecycleResponse>;
     })
   );
 }

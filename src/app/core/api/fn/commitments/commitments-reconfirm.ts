@@ -7,16 +7,16 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CommitmentMutationDto } from '../../models/commitment-mutation-dto';
-import { ReconfirmCommitmentBody } from '../../models/reconfirm-commitment-body';
+import { CommitmentMutationResponse } from '../../models/commitment-mutation-response';
+import { ReconfirmCommitmentRequest } from '../../models/reconfirm-commitment-request';
 
 export interface CommitmentsReconfirm$Params {
   orchardId: string;
   id: string;
-      body: ReconfirmCommitmentBody
+      body: ReconfirmCommitmentRequest
 }
 
-export function commitmentsReconfirm(http: HttpClient, rootUrl: string, params: CommitmentsReconfirm$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentMutationDto>> {
+export function commitmentsReconfirm(http: HttpClient, rootUrl: string, params: CommitmentsReconfirm$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, commitmentsReconfirm.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function commitmentsReconfirm(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CommitmentMutationDto>;
+      return r as StrictHttpResponse<CommitmentMutationResponse>;
     })
   );
 }

@@ -1,8 +1,8 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideApiConfiguration } from '@api/api-configuration';
-import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { bearerInterceptor } from '@core/http/bearer.interceptor';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { refreshInterceptor } from '@core/http/refresh.interceptor';
@@ -28,6 +28,22 @@ function getRootElement<T>(fixture: ComponentFixture<T>): HTMLElement {
     throw new Error('Expected HTMLElement root element.');
   }
   return el;
+}
+
+/**
+ * Locates a native button using its rendered label within the specified region.
+ * @param root - Region containing the button.
+ * @param label - Rendered button label.
+ * @returns {HTMLButtonElement} The matching native button.
+ */
+function getButton(root: HTMLElement, label: string): HTMLButtonElement {
+  const button = Array.from(root.querySelectorAll('button')).find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  if (!button) {
+    throw new Error(`Expected button with label "${label}".`);
+  }
+  return button;
 }
 
 class MockResizeObserver {
@@ -91,6 +107,241 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
     createObjectUrlSpy.mockRestore();
     revokeObjectUrlSpy.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  /**
+   * Mounts the portal with controllable snapshots of a task already joined by the worker.
+   * @param status - Initial task status from the server.
+   * @returns {Promise<{fixture: ComponentFixture<WorkerPortalShell>, detail: WorkerPortalFacadeService['taskDetail']}>} The rendered shell and its task detail source.
+   */
+  async function mountTask(
+    status: NonNullable<ReturnType<WorkerPortalFacadeService['taskDetail']>>['status'],
+  ) {
+    const facade = TestBed.inject(WorkerPortalFacadeService);
+    const session = TestBed.inject(WorkerPortalSessionService);
+    vi.spyOn(facade, 'initializeFromWindow').mockResolvedValue(undefined);
+    const now = Date.now();
+    session.setWorkerTaskPrincipal(
+      {
+        scheme: 'WorkerTask',
+        accessToken: 'worker-task-jwt',
+        expiresAtMs: now + 28_800_000,
+        taskId,
+        workerId: 'w-1',
+        participantId: 'p-1',
+      },
+      now,
+    );
+    const detail = facade.taskDetail;
+    detail.set({
+      id: taskId,
+      executionDate: '2026-11-27',
+      rowVersion: 'rv-1',
+      status,
+      target: {
+        scope: 'Zone',
+        zoneName: 'Zone Alpha',
+        rowName: null,
+        plantCode: null,
+        targetZoneId: 'z-1',
+        targetRowId: null,
+        targetPlantId: null,
+      },
+      taskType: 'RoutineCare',
+      notes: null,
+      reworkReason: null,
+      startedAt: status === 'Scheduled' ? null : '2026-11-27T07:00:00Z',
+      workInstructions: 'Prune lower branches',
+    });
+    const fixture = TestBed.createComponent(WorkerPortalShell);
+    await fixture.whenStable();
+    return { fixture, detail };
+  }
+
+  it('recognizes the owner start after returning to the browser and retries a failed GET', async () => {
+    const { fixture, detail } = await mountTask('Scheduled');
+    const root = getRootElement(fixture);
+    const summary = root.querySelector('app-worker-task-workspace section');
+    if (!(summary instanceof HTMLElement)) {
+      throw new Error('Expected a task summary.');
+    }
+    expect(summary.textContent).toContain(
+      'You have joined the task. Waiting for the orchard owner to start it.',
+    );
+    expect(summary.textContent).not.toContain('Update progress');
+    expect(summary.textContent).not.toContain('Report completion');
+    expect(summary.querySelectorAll('button')).toHaveLength(0);
+    const taskUrl = environment.apiBaseUrl + '/api/worker-portal/tasks/' + taskId;
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    const returning = httpTesting.expectOne(taskUrl);
+    expect(returning.request.method).toBe('GET');
+    returning.flush(
+      { status: 503, traceId: 'worker-read-503' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await fixture.whenStable();
+    expect(summary.textContent).toContain(
+      'The service is temporarily unavailable. Please try again shortly.',
+    );
+    expect(summary.outerHTML).not.toContain('worker-read-503');
+    getButton(summary, 'Retry').click();
+    const retry = httpTesting.expectOne(taskUrl);
+    expect(retry.request.method).toBe('GET');
+    retry.flush({
+      ...detail(),
+      status: 'InProgress',
+      rowVersion: 'rv-2',
+      startedAt: '2026-11-27T07:00:00Z',
+    });
+    await fixture.whenStable();
+    expect(summary.textContent).not.toContain('worker-read-503');
+    expect(summary.querySelector('.pi-refresh')).toBeNull();
+    httpTesting.expectNone((request) => request.method !== 'GET');
+    const progress = getButton(summary, 'Update progress');
+    const instructions = Array.from(summary.querySelectorAll('p')).find(
+      (paragraph) => paragraph.textContent?.trim() === 'Prune lower branches',
+    );
+    expect(instructions?.compareDocumentPosition(progress)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    getButton(summary, 'Report completion');
+    progress.click();
+    await fixture.whenStable();
+    expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
+      'Progress & issues',
+    );
+    const note = root.querySelector('#wp-progress-note');
+    expect(note).toBeInstanceOf(HTMLTextAreaElement);
+    expect(note?.getAttribute('rows')).toBe('3');
+    expect(note?.classList.contains('min-h-24')).toBe(true);
+    expect(document.activeElement?.contains(note)).toBe(true);
+  });
+
+  it('keeps a receipt without further reads after the worker session closes', async () => {
+    const { fixture } = await mountTask('InProgress');
+    const facade = TestBed.inject(WorkerPortalFacadeService);
+    const root = getRootElement(fixture);
+    getButton(root, 'Report completion').click();
+    await fixture.whenStable();
+    expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
+      'Complete task',
+    );
+    const panel = root.querySelector('app-worker-completion-panel');
+    if (!(panel instanceof HTMLElement)) {
+      throw new Error('Expected the completion panel.');
+    }
+    expect(document.activeElement?.contains(panel)).toBe(true);
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'proof.jpg', { type: 'image/jpeg' });
+    const upload = facade.addAndUploadPhotos([file]);
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/worker-portal/tasks/${taskId}/photos`)
+      .flush({
+        id: 'att-1',
+        taskId,
+        fileName: 'proof.jpg',
+        contentType: 'image/jpeg',
+        fileSize: 3,
+        width: 640,
+        height: 480,
+        downloadUrl: '/api/worker-portal/tasks/1/photos/att-1',
+        uploadedAt: '2026-11-27T08:00:00Z',
+      });
+    await upload;
+    facade.taskRowVersion.set('rv-1');
+    await fixture.whenStable();
+    const submitButton = getButton(panel, 'Submit completion report');
+    expect(submitButton.disabled).toBe(false);
+    submitButton.click();
+    const taskUrl = environment.apiBaseUrl + '/api/worker-portal/tasks/' + taskId;
+    const complete = httpTesting.expectOne(taskUrl + '/complete');
+    expect(complete.request.method).toBe('POST');
+    complete.flush({ id: taskId, status: 'Completed', rowVersion: 'rv-2' });
+    await fixture.whenStable();
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await fixture.whenStable();
+    expect(root.querySelector('section[role="status"] h1')?.textContent).toContain(
+      'Completion report submitted. Waiting for the orchard owner to review it.',
+    );
+    expect(root.querySelector('app-worker-task-workspace')).toBeNull();
+    expect(facade.session.taskPrincipal()).toBeNull();
+    expect(revokeObjectUrlSpy).toHaveBeenCalled();
+    httpTesting.expectNone((request) => request.method === 'GET');
+  });
+
+  it('keeps a rework form and gives verified and cancelled tasks distinct completion feedback', async () => {
+    const { fixture, detail } = await mountTask('InProgress');
+    const root = getRootElement(fixture);
+    detail.update(
+      (current) => current && { ...current, reworkReason: 'Replace the blurred photo.' },
+    );
+    getButton(root, 'Report completion').click();
+    await fixture.whenStable();
+    const panel = root.querySelector('app-worker-completion-panel');
+    if (!(panel instanceof HTMLElement)) {
+      throw new Error('Expected the completion panel.');
+    }
+    expect(panel.textContent).toContain('Rework requested: Replace the blurred photo.');
+    getButton(panel, 'Select completion photos');
+    expect(panel.textContent).not.toContain('View completion report');
+
+    detail.update((current) => current && { ...current, status: 'Verified', reworkReason: null });
+    await fixture.whenStable();
+    expect(panel.textContent).toContain('The orchard owner has approved the completion report.');
+    getButton(panel, 'View completion report');
+    expect(panel.textContent).not.toContain('Submit completion report');
+    expect(panel.textContent).not.toContain('Waiting for the orchard owner to review it.');
+
+    detail.update((current) => current && { ...current, status: 'Cancelled' });
+    await fixture.whenStable();
+    expect(panel.textContent).toContain('This task has been cancelled.');
+    expect(panel.textContent).not.toContain('View completion report');
+    expect(panel.textContent).not.toContain('Submit completion report');
+    expect(panel.textContent).not.toContain(
+      'The orchard owner has approved the completion report.',
+    );
+  });
+
+  it('explains access before joining and copies the admission receipt during explicit rejoin', async () => {
+    const facade = TestBed.inject(WorkerPortalFacadeService);
+    const session = TestBed.inject(WorkerPortalSessionService);
+    vi.spyOn(facade, 'initializeFromWindow').mockResolvedValue(undefined);
+    vi.spyOn(session, 'phase').mockReturnValue('join');
+    const explicitRejoin = signal(false);
+    vi.spyOn(facade, 'requiresExplicitRejoin').mockImplementation(explicitRejoin);
+    const receipt = signal<string | null>(null);
+    vi.spyOn(facade, 'admissionReceiptId').mockImplementation(receipt);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    try {
+      const fixture = TestBed.createComponent(WorkerPortalShell);
+      await fixture.whenStable();
+      const root = getRootElement(fixture);
+      expect(root.textContent).toContain('You can see task details once you have joined the task.');
+      expect(root.querySelector('app-worker-task-workspace')).toBeNull();
+      getButton(root, 'Join the task');
+
+      explicitRejoin.set(true);
+      receipt.set('receipt-for-rejoin');
+      await fixture.whenStable();
+      getButton(root, 'Submit rejoin request');
+      getButton(root, 'Copy admission receipt').click();
+      await fixture.whenStable();
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('receipt-for-rejoin');
+      expect(root.querySelector('[role="status"]')?.textContent).toContain(
+        'Admission receipt copied.',
+      );
+    } finally {
+      if (clipboardDescriptor) {
+        Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
+    }
   });
 
   it('enforces data minimization, 48px touch density & zero horizontal overflow at 375px/1280px, and clean blob URL revocation', async () => {
@@ -189,26 +440,30 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
     const curCompReq = httpTesting.expectOne(
       `${environment.apiBaseUrl}/api/worker-portal/tasks/${taskId}/current-completion`,
     );
-    curCompReq.flush(
-      { status: 404, errorCode: API_ERROR_CODES.WorkerPortal_CompletionRecordNotFound },
-      { status: 404, statusText: 'Not Found' },
-    );
+    curCompReq.flush(null, {
+      status: 200,
+      statusText: 'OK',
+      headers: { 'X-History-RowVersion': 'hrv-1' },
+    });
 
     const historyReq = httpTesting.expectOne(
       (r) =>
         r.url === `${environment.apiBaseUrl}/api/worker-portal/tasks/${taskId}/completion-history`,
     );
-    historyReq.flush({
-      items: [],
-      metadata: {
-        pageNumber: 1,
-        pageSize: 12,
-        totalCount: 0,
-        totalPages: 0,
-        hasNextPage: false,
-        hasPreviousPage: false,
+    historyReq.flush(
+      {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
       },
-    });
+      { headers: { 'X-History-RowVersion': 'hrv-1' } },
+    );
 
     await loadPromise;
 

@@ -84,7 +84,7 @@
             "runnerConfig": "vitest.config.mjs",
             "setupFiles": ["src/test-setup.ts"],
             "coverageInclude": [
-              "src/app/features/input-coordination/**/*.ts",
+              "src/app/features/supplies/input-campaigns/**/*.ts",
               "src/app/core/http/error.interceptor.ts"
             ],
             "coverageExclude": ["**/*.spec.ts"],

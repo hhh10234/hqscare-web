@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CropSeasonStatus } from '../../models/crop-season-status';
-import { OrchardProtocolComplianceDetailDto } from '../../models/orchard-protocol-compliance-detail-dto';
+import { OrchardProtocolComplianceDetailResponse } from '../../models/orchard-protocol-compliance-detail-response';
 
 export interface ReportsGetOrchardProtocolComplianceDetail$Params {
   orchardId: string;
@@ -18,7 +18,7 @@ export interface ReportsGetOrchardProtocolComplianceDetail$Params {
   periodEnd?: string;
 }
 
-export function reportsGetOrchardProtocolComplianceDetail(http: HttpClient, rootUrl: string, params: ReportsGetOrchardProtocolComplianceDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardProtocolComplianceDetailDto>> {
+export function reportsGetOrchardProtocolComplianceDetail(http: HttpClient, rootUrl: string, params: ReportsGetOrchardProtocolComplianceDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardProtocolComplianceDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, reportsGetOrchardProtocolComplianceDetail.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -33,7 +33,7 @@ export function reportsGetOrchardProtocolComplianceDetail(http: HttpClient, root
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OrchardProtocolComplianceDetailDto>;
+      return r as StrictHttpResponse<OrchardProtocolComplianceDetailResponse>;
     })
   );
 }

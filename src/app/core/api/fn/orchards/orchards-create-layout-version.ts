@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateOrchardLayoutVersionRequest } from '../../models/create-orchard-layout-version-request';
-import { OrchardLayoutVersionSummaryDto } from '../../models/orchard-layout-version-summary-dto';
+import { OrchardLayoutVersionSummaryResponse } from '../../models/orchard-layout-version-summary-response';
 
 export interface OrchardsCreateLayoutVersion$Params {
   orchardId: string;
       body: CreateOrchardLayoutVersionRequest
 }
 
-export function orchardsCreateLayoutVersion(http: HttpClient, rootUrl: string, params: OrchardsCreateLayoutVersion$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardLayoutVersionSummaryDto>> {
+export function orchardsCreateLayoutVersion(http: HttpClient, rootUrl: string, params: OrchardsCreateLayoutVersion$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardLayoutVersionSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsCreateLayoutVersion.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function orchardsCreateLayoutVersion(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OrchardLayoutVersionSummaryDto>;
+      return r as StrictHttpResponse<OrchardLayoutVersionSummaryResponse>;
     })
   );
 }

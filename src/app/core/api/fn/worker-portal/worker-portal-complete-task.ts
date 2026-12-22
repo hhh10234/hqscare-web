@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CompleteWorkerTaskRequestDto } from '../../models/complete-worker-task-request-dto';
-import { WorkerCompleteTaskResponseDto } from '../../models/worker-complete-task-response-dto';
+import { CompleteWorkerTaskRequest } from '../../models/complete-worker-task-request';
+import { WorkerCompleteTaskResponse } from '../../models/worker-complete-task-response';
 
 export interface WorkerPortalCompleteTask$Params {
   id: string;
-      body: CompleteWorkerTaskRequestDto
+      body: CompleteWorkerTaskRequest
 }
 
-export function workerPortalCompleteTask(http: HttpClient, rootUrl: string, params: WorkerPortalCompleteTask$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerCompleteTaskResponseDto>> {
+export function workerPortalCompleteTask(http: HttpClient, rootUrl: string, params: WorkerPortalCompleteTask$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerCompleteTaskResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalCompleteTask.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function workerPortalCompleteTask(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerCompleteTaskResponseDto>;
+      return r as StrictHttpResponse<WorkerCompleteTaskResponse>;
     })
   );
 }

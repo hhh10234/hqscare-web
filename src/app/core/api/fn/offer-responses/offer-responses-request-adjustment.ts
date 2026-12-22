@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { AdjustmentRequestBody } from '../../models/adjustment-request-body';
-import { CommitmentAdjustmentResultDto } from '../../models/commitment-adjustment-result-dto';
+import { CommitmentAdjustmentResultResponse } from '../../models/commitment-adjustment-result-response';
 
 export interface OfferResponsesRequestAdjustment$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface OfferResponsesRequestAdjustment$Params {
       body: AdjustmentRequestBody
 }
 
-export function offerResponsesRequestAdjustment(http: HttpClient, rootUrl: string, params: OfferResponsesRequestAdjustment$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentAdjustmentResultDto>> {
+export function offerResponsesRequestAdjustment(http: HttpClient, rootUrl: string, params: OfferResponsesRequestAdjustment$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentAdjustmentResultResponse>> {
   const rb = new RequestBuilder(rootUrl, offerResponsesRequestAdjustment.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function offerResponsesRequestAdjustment(http: HttpClient, rootUrl: strin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CommitmentAdjustmentResultDto>;
+      return r as StrictHttpResponse<CommitmentAdjustmentResultResponse>;
     })
   );
 }

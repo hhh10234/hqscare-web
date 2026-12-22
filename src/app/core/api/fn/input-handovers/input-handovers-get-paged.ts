@@ -8,34 +8,24 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfInputHandoverDto } from '../../models/paginated-list-of-input-handover-dto';
+import { PaginatedListOfInputHandoverResponse } from '../../models/paginated-list-of-input-handover-response';
 
 export interface InputHandoversGetPaged$Params {
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
+  campaignId?: string;
+  targetOrchardId?: string;
+  handoverStatus?: HandoverStatus;
 }
 
-export function inputHandoversGetPaged(http: HttpClient, rootUrl: string, params?: InputHandoversGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputHandoverDto>> {
+export function inputHandoversGetPaged(http: HttpClient, rootUrl: string, params?: InputHandoversGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputHandoverResponse>> {
   const rb = new RequestBuilder(rootUrl, inputHandoversGetPaged.PATH, 'get');
   if (params) {
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
+    rb.query('campaignId', params.campaignId, {});
+    rb.query('targetOrchardId', params.targetOrchardId, {});
+    rb.query('handoverStatus', params.handoverStatus, {});
   }
 
   return http.request(
@@ -43,7 +33,7 @@ export function inputHandoversGetPaged(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfInputHandoverDto>;
+      return r as StrictHttpResponse<PaginatedListOfInputHandoverResponse>;
     })
   );
 }

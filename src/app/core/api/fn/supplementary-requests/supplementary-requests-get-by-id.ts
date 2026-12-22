@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SupplementaryRequestDetailDto } from '../../models/supplementary-request-detail-dto';
+import { SupplementaryRequestDetailResponse } from '../../models/supplementary-request-detail-response';
 
 export interface SupplementaryRequestsGetById$Params {
   id: string;
 }
 
-export function supplementaryRequestsGetById(http: HttpClient, rootUrl: string, params: SupplementaryRequestsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplementaryRequestDetailDto>> {
+export function supplementaryRequestsGetById(http: HttpClient, rootUrl: string, params: SupplementaryRequestsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplementaryRequestDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, supplementaryRequestsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function supplementaryRequestsGetById(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SupplementaryRequestDetailDto>;
+      return r as StrictHttpResponse<SupplementaryRequestDetailResponse>;
     })
   );
 }

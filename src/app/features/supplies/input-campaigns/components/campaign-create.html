@@ -1,0 +1,722 @@
+@if (sessionValid()) {
+  <section [class.app-dialog-shell]="embeddedModal()">
+    <form
+      [formGroup]="form"
+      (ngSubmit)="prepareReview()"
+      class="app-dialog-form flex flex-col gap-6"
+    >
+      <div #campaignBody class="app-dialog-body flex flex-col gap-6">
+        <p class="m-0 text-sm text-muted-color">
+          {{
+            (draft() ? 'Review the round and its materials before saving changes.' :
+              'Prepare the details, choose materials, then review your draft before creating it.')
+              | translate
+          }}
+        </p>
+        @if (state() === 'outcome-unknown') {
+          <p-message severity="warn">{{
+            (draft() ? 'Reload the round before trying again.' :
+              'The result is unknown. Check existing rounds before considering another creation. A matching name does not prove this request succeeded.')
+              | translate
+          }}</p-message
+          ><a
+            pButton
+            [routerLink]="registry.inputCampaigns.router"
+            [queryParams]="{ SearchTerm: form.controls.campaignName.value }"
+            >{{ 'Check purchase rounds' | translate }}</a
+          >
+        }
+        @if (state() === 'saved-awaiting-refresh') {
+          <p-message severity="success">{{
+            'The draft was created, but its latest details could not be loaded. Open it again; do not create it again.'
+              | translate
+          }}</p-message>
+          @if (createdUrl(); as href) {
+            <a pButton [routerLink]="href">{{ 'Open created round' | translate }}</a>
+          }
+        }
+        @if (draftError(); as error) {
+          <p-message severity="error" size="small">{{ error | translate }}</p-message>
+        }
+        @if (failure()?.modalPresented ? null : failure(); as error) {
+          <p-message severity="error" size="small">{{ error.key | translate }} </p-message>
+        }
+        <fieldset
+          [disabled]="locked()"
+          class="min-w-0 rounded-xl border border-surface bg-surface-0 p-5 sm:p-6 dark:bg-surface-900"
+        >
+          <legend class="px-2 font-semibold">{{ 'Round information' | translate }}</legend>
+          <div class="grid gap-5 md:grid-cols-2">
+            <div class="flex min-w-0 flex-col gap-2">
+              @let campaignNameError = textError('campaignName');
+              <app-form-label for="round-name" required>{{
+                'Round name' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="round-name"
+                formControlName="campaignName"
+                aria-required="true"
+                [invalid]="!!campaignNameError"
+                [attr.aria-invalid]="campaignNameError ? true : null"
+                [attr.aria-describedby]="campaignNameError ? 'round-name-error' : null"
+                [placeholder]="'Enter round name' | translate"
+              />
+              @if (campaignNameError) {
+                <p-message
+                  id="round-name-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ campaignNameError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let modeError = failure()?.fields?.['mode'];
+              <app-form-label id="round-type-label" required>{{
+                'Round type' | translate
+              }}</app-form-label>
+              <p-select
+                inputId="round-type"
+                ariaLabelledBy="round-type-label"
+                [required]="true"
+                [invalid]="!!modeError"
+                [pt]="{
+                  label: {
+                    'aria-invalid': modeError ? true : null,
+                    'aria-describedby': modeError ? 'round-type-error' : null,
+                  },
+                }"
+                [options]="[
+                  { value: 'DemandCollection', label: (modes.DemandCollection | translate) },
+                  {
+                    value: 'QuantityLimitedOffer',
+                    label: (modes.QuantityLimitedOffer | translate),
+                  },
+                ]"
+                optionLabel="label"
+                optionValue="value"
+                #modeSelect
+                [formControl]="modeControl"
+                [placeholder]="'Choose a round type' | translate"
+                appendTo="body"
+                class="w-full"
+              />
+              @if (modeError) {
+                <p-message
+                  id="round-type-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ modeError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let registrationStartDateError = dateErrorKey('registrationStartDate');
+              <app-form-label for="round-start" required>{{
+                'Registration start date' | translate
+              }}</app-form-label>
+              <p-datepicker
+                fluid
+                inputId="round-start"
+                formControlName="registrationStartDate"
+                [minDate]="today()"
+                [maxDate]="latestStart()"
+                (onShow)="refreshCalendar()"
+                dateFormat="dd/mm/yy"
+                [placeholder]="'Select registration start date' | translate"
+                [showClear]="true"
+                [showIcon]="true"
+                appendTo="body"
+                [required]="true"
+                [invalid]="!!registrationStartDateError"
+                [pt]="{
+                  pcInputText: {
+                    root: {
+                      'aria-invalid': registrationStartDateError ? true : null,
+                      'aria-describedby': registrationStartDateError ? 'round-start-error' : null,
+                    },
+                  },
+                }"
+                class="w-full"
+              />
+              @if (registrationStartDateError) {
+                <p-message
+                  id="round-start-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ registrationStartDateError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let registrationDeadlineError = dateErrorKey('registrationDeadline');
+              <app-form-label for="round-deadline" required>{{
+                'Registration deadline' | translate
+              }}</app-form-label>
+              <p-datepicker
+                fluid
+                inputId="round-deadline"
+                formControlName="registrationDeadline"
+                [minDate]="earliestDeadline()"
+                (onShow)="refreshCalendar()"
+                dateFormat="dd/mm/yy"
+                [placeholder]="'Select registration deadline' | translate"
+                [showClear]="true"
+                [showIcon]="true"
+                appendTo="body"
+                [required]="true"
+                [invalid]="!!registrationDeadlineError"
+                [pt]="{
+                  pcInputText: {
+                    root: {
+                      'aria-invalid': registrationDeadlineError ? true : null,
+                      'aria-describedby': registrationDeadlineError ? 'round-deadline-error' : null,
+                    },
+                  },
+                }"
+                class="w-full"
+              />
+              @if (registrationDeadlineError) {
+                <p-message
+                  id="round-deadline-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ registrationDeadlineError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let expectedDeliveryDateError = dateErrorKey('expectedDeliveryDate');
+              <app-form-label for="round-expected-delivery">{{
+                'Expected delivery date' | translate
+              }}</app-form-label>
+              <p-datepicker
+                fluid
+                inputId="round-expected-delivery"
+                formControlName="expectedDeliveryDate"
+                [minDate]="earliestDelivery()"
+                (onShow)="refreshCalendar()"
+                dateFormat="dd/mm/yy"
+                [placeholder]="'Select expected delivery date' | translate"
+                [showClear]="true"
+                [showIcon]="true"
+                appendTo="body"
+                [required]="false"
+                [invalid]="!!expectedDeliveryDateError"
+                [pt]="{
+                  pcInputText: {
+                    root: {
+                      'aria-invalid': expectedDeliveryDateError ? true : null,
+                      'aria-describedby': expectedDeliveryDateError
+                        ? 'round-expected-delivery-error'
+                        : null,
+                    },
+                  },
+                }"
+                class="w-full"
+              />
+              @if (expectedDeliveryDateError) {
+                <p-message
+                  id="round-expected-delivery-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ expectedDeliveryDateError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let supplierArrangementError = textError('supplierArrangement');
+              <app-form-label for="round-supplier" required>{{
+                'Supplier arrangement' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="round-supplier"
+                formControlName="supplierArrangement"
+                aria-required="true"
+                [invalid]="!!supplierArrangementError"
+                [attr.aria-invalid]="supplierArrangementError ? true : null"
+                [attr.aria-describedby]="supplierArrangementError ? 'round-supplier-error' : null"
+                [placeholder]="'Enter supplier arrangement' | translate"
+              />
+              @if (supplierArrangementError) {
+                <p-message
+                  id="round-supplier-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ supplierArrangementError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let deliveryWindowNoteError = textError('deliveryWindowNote');
+              <app-form-label for="round-delivery">{{
+                'Delivery window note' | translate
+              }}</app-form-label>
+              <textarea
+                pTextarea
+                id="round-delivery"
+                formControlName="deliveryWindowNote"
+                maxlength="500"
+                rows="3"
+                [invalid]="!!deliveryWindowNoteError"
+                [attr.aria-invalid]="deliveryWindowNoteError ? true : null"
+                [attr.aria-describedby]="deliveryWindowNoteError ? 'round-delivery-error' : null"
+                [placeholder]="'Enter delivery window note...' | translate"
+              ></textarea>
+              @if (deliveryWindowNoteError) {
+                <p-message
+                  id="round-delivery-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ deliveryWindowNoteError | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex min-w-0 flex-col gap-2">
+              @let notesError = textError('notes');
+              <app-form-label for="round-notes">{{ 'Notes' | translate }}</app-form-label>
+              <textarea
+                pTextarea
+                id="round-notes"
+                formControlName="notes"
+                maxlength="1000"
+                rows="3"
+                [invalid]="!!notesError"
+                [attr.aria-invalid]="notesError ? true : null"
+                [attr.aria-describedby]="notesError ? 'round-notes-error' : null"
+                [placeholder]="'Enter notes...' | translate"
+              ></textarea>
+              @if (notesError) {
+                <p-message
+                  id="round-notes-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                  >{{ notesError | translate }}</p-message
+                >
+              }
+            </div>
+          </div>
+        </fieldset>
+        <div class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900">
+          <div class="border-b border-surface p-5">
+            <h2 class="font-semibold">{{ 'Materials in this round' | translate }}</h2>
+            <p class="mt-1 text-sm text-muted-color">
+              {{
+                'Choose units explicitly. Packaging descriptions are not conversion factors.'
+                  | translate
+              }}
+            </p>
+          </div>
+          <div class="divide-y divide-surface">
+            @for (row of rows(); track row.key; let index = $index) {
+              <fieldset [disabled]="locked()" class="m-0 min-w-0 border-0 px-5 pb-5 pt-2">
+                <legend class="pt-5 text-sm font-semibold">
+                  {{ 'Material {{number}}' | translate: {number: index + 1} }}
+                </legend>
+                <div
+                  class="grid gap-4"
+                  [class.md:grid-cols-3]="mode() === 'DemandCollection'"
+                  [class.md:grid-cols-2]="mode() === 'QuantityLimitedOffer'"
+                  [class.xl:grid-cols-4]="mode() === 'QuantityLimitedOffer'"
+                >
+                  <div class="flex min-w-0 flex-col gap-2">
+                    @let productError = rowError(row.key, 'product');
+                    <app-form-label
+                      [id]="row.key + '-product-label'"
+                      [for]="row.key + '-product'"
+                      required
+                      >{{ 'Input product' | translate }}</app-form-label
+                    >
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      outlined
+                      class="min-w-0 justify-start text-left aria-invalid:border-[var(--app-danger-text)]"
+                      aria-haspopup="dialog"
+                      [id]="row.key + '-product'"
+                      [attr.aria-labelledby]="
+                        row.key + '-product-label ' + row.key + '-product-value'
+                      "
+                      [attr.aria-invalid]="productError ? true : null"
+                      [attr.aria-describedby]="productError ? row.key + '-product-error' : null"
+                      (click)="openPicker(row.key, 'product')"
+                    >
+                      <span
+                        class="min-w-0 [overflow-wrap:anywhere]"
+                        [id]="row.key + '-product-value'"
+                      >
+                        {{ row.product?.productName ?? ('Choose an input product' | translate) }}
+                      </span>
+                    </button>
+                    @if (productError) {
+                      <p-message
+                        [id]="row.key + '-product-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        class="mt-1 inline-block"
+                        >{{
+                          productError.key | translate: { number: productError.number }
+                        }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex min-w-0 flex-col gap-2">
+                    @let unitError = rowError(row.key, 'unit');
+                    <app-form-label
+                      [id]="row.key + '-unit-label'"
+                      [for]="row.key + '-unit'"
+                      required
+                      >{{ 'Unit' | translate }}</app-form-label
+                    >
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      outlined
+                      class="min-w-0 justify-start text-left aria-invalid:border-[var(--app-danger-text)]"
+                      aria-haspopup="dialog"
+                      [disabled]="row.product?.status !== 'Active'"
+                      [id]="row.key + '-unit'"
+                      [attr.aria-labelledby]="row.key + '-unit-label ' + row.key + '-unit-value'"
+                      [attr.aria-invalid]="unitError ? true : null"
+                      [attr.aria-describedby]="unitError ? row.key + '-unit-error' : null"
+                      (click)="openPicker(row.key, 'unit')"
+                    >
+                      <span class="min-w-0 [overflow-wrap:anywhere]" [id]="row.key + '-unit-value'">
+                        {{ row.unit?.name ?? ('Choose a unit' | translate) }}
+                      </span>
+                    </button>
+                    @if (unitError) {
+                      <p-message
+                        [id]="row.key + '-unit-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        class="mt-1 inline-block"
+                        >{{ unitError.key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex min-w-0 flex-col gap-2">
+                    @let priceError = rowError(row.key, 'price');
+                    <app-form-label [for]="row.key + '-price'" required>{{
+                      'Estimated unit price (VND)' | translate
+                    }}</app-form-label>
+                    <input
+                      pInputText
+                      inputmode="decimal"
+                      aria-required="true"
+                      [id]="row.key + '-price'"
+                      [value]="row.price"
+                      placeholder="0"
+                      [invalid]="!!priceError"
+                      [attr.aria-invalid]="priceError ? true : null"
+                      [attr.aria-describedby]="priceError ? row.key + '-price-error' : null"
+                      (blur)="touchRowField(row.key, 'price')"
+                      (input)="editNumber(row.key, 'price', $event)"
+                    />
+                    @if (priceError) {
+                      <p-message
+                        [id]="row.key + '-price-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        class="mt-1 inline-block"
+                        >{{ priceError.key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div
+                    [id]="row.key + '-offered-fields'"
+                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none min-w-0"
+                    [attr.inert]="mode() === 'QuantityLimitedOffer' ? null : ''"
+                  >
+                    <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                      <div class="flex min-w-0 flex-col gap-2">
+                        @let offeredError = rowError(row.key, 'offered');
+                        <app-form-label [for]="row.key + '-offered'" required>{{
+                          'Offered quantity' | translate
+                        }}</app-form-label>
+                        <input
+                          pInputText
+                          inputmode="decimal"
+                          [attr.aria-required]="mode() === 'QuantityLimitedOffer' ? true : null"
+                          [id]="row.key + '-offered'"
+                          [value]="row.offered"
+                          placeholder="0"
+                          [invalid]="!!offeredError"
+                          [attr.aria-invalid]="offeredError ? true : null"
+                          [attr.aria-describedby]="offeredError ? row.key + '-offered-error' : null"
+                          (blur)="touchRowField(row.key, 'offered')"
+                          (input)="editNumber(row.key, 'offered', $event)"
+                        />
+                        @if (offeredError) {
+                          <p-message
+                            [id]="row.key + '-offered-error'"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                            >{{ offeredError.key | translate }}</p-message
+                          >
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="mt-4 flex justify-end">
+                  <p-button
+                    type="button"
+                    severity="danger"
+                    [text]="true"
+                    icon="pi pi-trash"
+                    [label]="'Remove material' | translate"
+                    [disabled]="locked()"
+                    (onClick)="removeRow(row.key)"
+                  />
+                </div>
+              </fieldset>
+            }
+          </div>
+          @if (!rows().length) {
+            <p id="campaign-materials-required" class="px-5 pt-4 text-muted-color">
+              {{ 'Add at least one material to continue.' | translate }}
+            </p>
+          }
+          <div class="border-t border-surface p-5">
+            <button
+              pButton
+              type="button"
+              outlined
+              [disabled]="locked() || rows().length >= 100"
+              [attr.aria-describedby]="rows().length ? null : 'campaign-materials-required'"
+              [attr.data-campaign-empty]="rows().length ? null : ''"
+              (click)="addRow(true)"
+            >
+              <i class="pi pi-plus" aria-hidden="true"></i>
+              <span class="p-button-label">{{ 'Add material' | translate }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="(draft() ? 'Close' : 'Cancel') | translate"
+          [disabled]="draft() ? saving() : locked()"
+          (onClick)="onCancelClick()"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-arrow-right"
+          [label]="'Review draft' | translate"
+          [disabled]="locked()"
+        />
+      </div>
+    </form>
+    @if (review(); as snapshot) {
+      <p-dialog
+        [visible]="true"
+        [appModalFocus]="true"
+        [focusOnShow]="false"
+        [modal]="true"
+        [header]="(draft() ? 'Review draft' : 'Review before creating') | translate"
+        [closable]="!locked()"
+        [closeOnEscape]="!locked()"
+        (keydown.escape)="saving() && $event.stopPropagation()"
+        [draggable]="false"
+        [resizable]="false"
+        styleClass="w-[calc(100vw-2rem)] max-w-4xl"
+        (visibleChange)="closeReview()"
+      >
+        <div class="app-dialog-shell">
+          <div class="app-dialog-body">
+            <dl class="grid gap-3 md:grid-cols-2">
+              <div>
+                <dt class="text-muted-color">{{ 'Round name' | translate }}</dt>
+                <dd class="font-medium">{{ snapshot.body.campaignName }}</dd>
+              </div>
+              <div>
+                <dt class="text-muted-color">{{ 'Registration start date' | translate }}</dt>
+                <dd>
+                  {{
+                    snapshot.body.registrationStartDate + 'T00:00:00+07:00'
+                      | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-muted-color">{{ 'Expected delivery date' | translate }}</dt>
+                <dd>
+                  @if (snapshot.body.expectedDeliveryDate; as day) {
+                    {{
+                      day + 'T00:00:00+07:00'
+                        | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                    }}
+                  } @else {
+                    {{ 'No information available.' | translate }}
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt class="text-muted-color">{{ 'Registration deadline' | translate }}</dt>
+                <dd>
+                  {{
+                    snapshot.body.registrationDeadline + 'T00:00:00+07:00'
+                      | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-muted-color">{{ 'Round type' | translate }}</dt>
+                <dd>{{ modes[snapshot.body.mode] | translate }}</dd>
+              </div>
+              <div>
+                <dt class="text-muted-color">{{ 'Supplier arrangement' | translate }}</dt>
+                <dd>{{ snapshot.body.supplierArrangement }}</dd>
+              </div>
+            </dl>
+            <h3 class="mb-3 mt-6 font-semibold">{{ 'Materials in this round' | translate }}</h3>
+            <ul class="mb-5 flex flex-col gap-3">
+              @for (item of snapshot.body.items; track item.inputProductId; let index = $index) {
+                <li class="rounded-lg border border-surface p-3">
+                  <p class="break-words font-medium">{{ rows()[index]?.product?.productName }}</p>
+                  <dl class="mt-2 grid gap-2 sm:grid-cols-3">
+                    <div>
+                      <dt class="text-sm text-muted-color">{{ 'Unit' | translate }}</dt>
+                      <dd>{{ rows()[index]?.unit?.name }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-sm text-muted-color">
+                        {{ 'Estimated unit price (VND)' | translate }}
+                      </dt>
+                      <dd>
+                        {{ item.estimatedUnitPrice | number: '1.0-4' : language.currentLang() }}
+                      </dd>
+                    </div>
+                    @if (snapshot.body.mode === 'QuantityLimitedOffer') {
+                      <div>
+                        <dt class="text-sm text-muted-color">
+                          {{ 'Offered quantity' | translate }}
+                        </dt>
+                        <dd>
+                          {{ item.offeredQuantity | number: '1.0-4' : language.currentLang() }}
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                </li>
+              }
+            </ul>
+            @if (snapshot.body.deliveryWindowNote; as note) {
+              <p class="mb-3 whitespace-pre-wrap">
+                {{ 'Delivery window note' | translate }}: {{ note }}
+              </p>
+            }
+            @if (snapshot.body.notes; as notes) {
+              <p class="mb-0 whitespace-pre-wrap">{{ 'Notes' | translate }}: {{ notes }}</p>
+            }
+          </div>
+          <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+            <p-button
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Back to editing' | translate"
+              [disabled]="locked()"
+              (onClick)="closeReview()"
+            />
+            <p-button
+              type="button"
+              icon="pi pi-plus"
+              [label]="(draft() ? 'Save' : 'Create draft') | translate"
+              [loading]="state() === 'saving'"
+              [disabled]="locked()"
+              (onClick)="submit()"
+            />
+          </div>
+        </div>
+      </p-dialog>
+    }
+    @if (picker(); as target) {
+      <app-coordination-reference-picker
+        [kind]="target.kind"
+        [product]="pickerRow()?.product ?? null"
+        [excludedProducts]="excludedProducts()"
+        [owner]="ownsPicker"
+        (selected)="selectReference($event)"
+        (closed)="closePicker()"
+      />
+    }
+    <p-dialog
+      [visible]="confirmMode() !== null"
+      [appModalFocus]="confirmMode() !== null"
+      [focusOnShow]="false"
+      [modal]="true"
+      [header]="'Discard offered quantities?' | translate"
+      (visibleChange)="confirmMode.set(null)"
+      ><div class="app-dialog-shell">
+        <div class="app-dialog-body">
+          <p class="m-0">
+            {{
+              'Changing to demand collection clears the offered quantities in this draft.'
+                | translate
+            }}
+          </p>
+        </div>
+        <div class="app-dialog-footer flex justify-end gap-3">
+          <p-button
+            severity="secondary"
+            [label]="'Cancel' | translate"
+            (onClick)="confirmMode.set(null)"
+          /><p-button [label]="'Confirm change' | translate" (onClick)="acceptMode()" />
+        </div></div
+    ></p-dialog>
+    <p-dialog
+      [visible]="discardVisible()"
+      [appModalFocus]="discardVisible()"
+      [focusOnShow]="false"
+      [modal]="true"
+      [header]="'Discard unsaved changes?' | translate"
+      (visibleChange)="discard(false)"
+      ><div class="app-dialog-shell">
+        <div class="app-dialog-body">
+          <p class="m-0">
+            {{ 'Your draft is stored only on this page. Leaving will discard it.' | translate }}
+          </p>
+        </div>
+        <div class="app-dialog-footer flex justify-end gap-3">
+          <p-button
+            severity="secondary"
+            [label]="'Stay on page' | translate"
+            (onClick)="discard(false)"
+          /><p-button
+            severity="danger"
+            [label]="'Discard and leave' | translate"
+            (onClick)="discard(true)"
+          />
+        </div></div
+    ></p-dialog>
+  </section>
+}

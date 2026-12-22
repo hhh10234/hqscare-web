@@ -1,0 +1,321 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 #pageHeading tabindex="-1" class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Orchard inventory — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Orchard inventory' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{ 'Consumables and tools of your orchard. Stock quantities are read-only.' | translate }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Filter Card -->
+  @if (service.orchardState() === 'ready') {
+    <app-filter
+      [fields]="filterFields"
+      [initialValues]="filterInitialValues()"
+      [initialSort]="filterInitialSort()"
+      [sortFields]="sortFields"
+      [loading]="service.loading()"
+      (filterApply)="onFilterApply($event)"
+      (filterReset)="onFilterReset()"
+    >
+      <button
+        appFilterActions
+        #addItemButton
+        pButton
+        type="button"
+        (click)="openCreate(addItemButton)"
+      >
+        <span pButtonIcon class="pi pi-plus" aria-hidden="true"></span>
+        <span pButtonLabel>{{ 'Add item' | translate }}</span>
+      </button>
+    </app-filter>
+  }
+
+  <!-- Content / Table Card -->
+  <section class="app-paginated-region min-w-0 flex flex-col gap-4">
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1rem" />
+          }
+        </div>
+      }
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+      @case ('inventoryError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the inventory" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Check your connection and try again.' | translate }}
+          </p>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryLoad()"
+          />
+        </div>
+      }
+      @default {
+        <div class="app-paginated-region flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.items()"
+            [rowOffset]="service.pageIndex() * service.pageSize()"
+            rowKey="id"
+            [loading]="service.loading()"
+            [loadingMode]="service.items().length === 0 ? 'skeleton' : 'overlay'"
+            [emptyMessage]="
+              (isFilterActive() ? 'No items match the filters' : 'No items yet') | translate
+            "
+            cellPlaceholder="—"
+            [ariaLabel]="'Orchard inventory table' | translate"
+          >
+            <!-- Item custom column template -->
+            <ng-template appTableCell="item" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col">
+                <span class="font-semibold text-color"
+                  ><app-table-text size="name" value="{{ row.itemName }}"
+                /></span>
+                @if (row.itemType === 'ReusableTool') {
+                  <span class="text-xs text-muted-color">
+                    {{ 'Tool · not linked to the catalog' | translate }}
+                  </span>
+                } @else if (row.inputProductName) {
+                  <span class="text-xs text-muted-color">
+                    <app-table-text
+                      size="name"
+                      value="{{ 'Linked: {{name}}' | translate: { name: row.inputProductName } }}"
+                    />
+                  </span>
+                } @else {
+                  <span class="text-xs text-muted-color">
+                    {{ 'Orchard-only item' | translate }}
+                  </span>
+                }
+                @if (row.onHandQuantity < 0) {
+                  <p-tag
+                    severity="danger"
+                    [value]="'Negative stock' | translate"
+                    class="mt-1 self-start"
+                  />
+                }
+              </div>
+            </ng-template>
+
+            <!-- Type custom column template -->
+            <ng-template appTableCell="type" [appTableCellType]="service.items()" let-row="row">
+              <span>
+                {{ (row.itemType === 'ConsumableMaterial' ? 'Consumable' : 'Tool') | translate }}
+              </span>
+            </ng-template>
+
+            <!-- Available custom column template -->
+            <ng-template
+              appTableCell="availableQuantity"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <div class="flex flex-col items-end gap-1">
+                <span class="font-bold">
+                  {{ row.availableQuantity | number: '1.0-4' : 'vi' }}
+                </span>
+                @if (row.availableQuantity < 0) {
+                  <p-tag severity="danger" [value]="'Shortage' | translate" />
+                }
+              </div>
+            </ng-template>
+
+            <!-- Cost custom column template -->
+            <ng-template
+              appTableCell="weightedAverageCost"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              @if (row.weightedAverageCost === null) {
+                <span class="text-muted-color">{{ 'Not available' | translate }}</span>
+              } @else {
+                <span>
+                  {{
+                    amountPattern
+                      | translate: { amount: (row.weightedAverageCost | number: '1.0-0' : 'vi') }
+                  }}
+                </span>
+              }
+            </ng-template>
+
+            <!-- Status custom column template -->
+            <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
+              <p-tag
+                [severity]="row.status === 'Active' ? 'success' : 'secondary'"
+                [value]="(row.status === 'Active' ? 'In use' : 'Retired') | translate"
+              />
+            </ng-template>
+
+            <!-- Actions custom column template -->
+            <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex items-center justify-end gap-1">
+                <p-button
+                  icon="pi pi-eye"
+                  variant="outlined"
+                  [rounded]="true"
+                  [ariaLabel]="'View details' | translate"
+                  [pTooltip]="'View details' | translate"
+                  tooltipPosition="top"
+                  appendTo="body"
+                  (onClick)="openDetail(row)"
+                />
+                @if (row.status === 'Active') {
+                  <p-button
+                    icon="pi pi-pencil"
+                    variant="outlined"
+                    [rounded]="true"
+                    [ariaLabel]="'Edit' | translate"
+                    [pTooltip]="'Edit' | translate"
+                    tooltipPosition="top"
+                    appendTo="body"
+                    (onClick)="openEdit(row, $event.currentTarget)"
+                  />
+                }
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (service.totalCount() > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="service.totalCount()"
+              [listName]="'items' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Inventory Item Form Dialog -->
+  <app-inventory-item-form
+    class="contents"
+    [(visible)]="formVisible"
+    [mode]="formMode()"
+    [item]="formItem()"
+    [escapeBlocked]="conflictVisible()"
+    (closed)="restoreFormFocus()"
+    (saved)="onFormSaved()"
+    (conflictDetected)="onFormConflict($event)"
+    (itemGone)="onItemGone()"
+  />
+
+  <!-- Inventory Item Detail Drawer -->
+  <app-inventory-item-detail
+    class="contents"
+    [(visible)]="detailVisible"
+    [itemId]="detailId()"
+    [focusFallback]="pageHeading"
+    [escapeBlocked]="formVisible() || conflictVisible()"
+    (editRequested)="openEdit($event, null)"
+    (conflictDetected)="onDetailConflict($event)"
+    (itemGone)="onItemGone()"
+  />
+
+  <!-- Conflict Dialog -->
+  <p-dialog
+    [header]="'Couldn\'t save because of a conflict' | translate"
+    [modal]="true"
+    [(visible)]="conflictVisible"
+    [appModalFocus]="conflictVisible()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="conflict()?.source !== 'form' || !formVisible()"
+    (onHide)="restoreConflictFocus()"
+    [draggable]="false"
+    [resizable]="false"
+    styleClass="w-full max-w-lg"
+  >
+    <div class="flex flex-col gap-3">
+      <p class="text-sm text-color m-0">
+        {{
+          'The item was just changed by someone else. Your draft is still on this screen; nothing was overwritten.'
+            | translate
+        }}
+      </p>
+
+      @if (conflict()?.source === 'form') {
+        <div>
+          <p-tag severity="success" [value]="'Draft kept' | translate" />
+        </div>
+      }
+    </div>
+
+    <ng-template #footer>
+      <div class="flex items-center justify-end gap-2 w-full">
+        @if (conflict()?.source === 'form') {
+          <p-button
+            [label]="'Reload latest data' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="reloadLatest()"
+          />
+          <p-button [label]="'Keep viewing draft' | translate" (onClick)="keepDraft()" />
+        } @else {
+          <p-button [label]="'Close' | translate" (onClick)="keepDraft()" />
+        }
+      </div>
+    </ng-template>
+  </p-dialog>
+</div>

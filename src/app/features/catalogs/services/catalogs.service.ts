@@ -3,16 +3,27 @@ import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
-  FruitTypeDto,
-  VarietyDto,
-  UnitDto,
-  PaginatedListOfFruitTypeDto,
-  PaginatedListOfVarietyDto,
-  PaginatedListOfUnitDto,
-  CreateFruitTypeResponseDto,
-  CreateVarietyResponseDto,
-  CreateUnitResponseDto,
+  CropCatalogVarietyPageResponse,
+  PaginatedListOfCropCatalogFruitTypeResponse,
+  PaginatedListOfUnitNameOptionResponse,
+  FruitTypeResponse as FruitTypeDto,
+  VarietyResponse as VarietyDto,
+  UnitResponse as UnitDto,
+  PaginatedListOfFruitTypeResponse as PaginatedListOfFruitTypeDto,
+  PaginatedListOfVarietyResponse as PaginatedListOfVarietyDto,
+  PaginatedListOfUnitResponse as PaginatedListOfUnitDto,
+  CreateFruitTypeResponse as CreateFruitTypeResponseDto,
+  CreateVarietyResponse as CreateVarietyResponseDto,
+  CreateUnitResponse as CreateUnitResponseDto,
 } from '@api/models';
+import {
+  cropCatalogGetFruitTypes,
+  CropCatalogGetFruitTypes$Params,
+} from '@api/fn/crop-catalog/crop-catalog-get-fruit-types';
+import {
+  cropCatalogGetVarieties,
+  CropCatalogGetVarieties$Params,
+} from '@api/fn/crop-catalog/crop-catalog-get-varieties';
 import {
   fruitTypesGetPaged,
   FruitTypesGetPaged$Params,
@@ -35,6 +46,10 @@ import {
   varietiesUpdateStatus,
   VarietiesUpdateStatus$Params,
 } from '@api/fn/varieties/varieties-update-status';
+import {
+  unitsGetNameOptions,
+  UnitsGetNameOptions$Params,
+} from '@api/fn/units/units-get-name-options';
 import { unitsGetPaged, UnitsGetPaged$Params } from '@api/fn/units/units-get-paged';
 import { unitsGetById, UnitsGetById$Params } from '@api/fn/units/units-get-by-id';
 import { unitsCreate, UnitsCreate$Params } from '@api/fn/units/units-create';
@@ -45,6 +60,37 @@ import { unitsUpdateStatus, UnitsUpdateStatus$Params } from '@api/fn/units/units
 @Injectable({ providedIn: 'root' })
 export class CatalogsService {
   private readonly api = inject(Api);
+
+  /**
+   * Retrieves one numbered page of crop types with the server's variety counts.
+   * @param params - Generated parent catalog query parameters.
+   * @returns {Promise<PaginatedListOfCropCatalogFruitTypeResponse>} The requested parent page.
+   */
+  cropCatalogGetFruitTypes(
+    params: CropCatalogGetFruitTypes$Params,
+  ): Promise<PaginatedListOfCropCatalogFruitTypeResponse> {
+    return this.api.invoke(
+      cropCatalogGetFruitTypes,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
+  }
+
+  /**
+   * Retrieves one batch of varieties for a single crop type.
+   * @param params - Generated group query, including the optional opaque continuation.
+   * @returns {Promise<CropCatalogVarietyPageResponse>} The group batch with continuation metadata.
+   */
+  cropCatalogGetVarieties(
+    params: CropCatalogGetVarieties$Params,
+  ): Promise<CropCatalogVarietyPageResponse> {
+    return this.api.invoke(
+      cropCatalogGetVarieties,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
+  }
+
   /**
    * Executes the generated fruitTypesGetPaged operation with feature-owned business errors.
    * @param params - Generated operation parameters.
@@ -165,6 +211,21 @@ export class CatalogsService {
       new HttpContext().set(FEATURE_FORM_ERRORS, true),
     );
   }
+  /**
+   * Retrieves a page of units filtered by name and status.
+   * @param params - Pagination and optional search criteria.
+   * @returns {Promise<PaginatedListOfUnitNameOptionResponse>} Unit names and page metadata.
+   */
+  unitsGetNameOptions(
+    params: UnitsGetNameOptions$Params,
+  ): Promise<PaginatedListOfUnitNameOptionResponse> {
+    return this.api.invoke(
+      unitsGetNameOptions,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
+  }
+
   /**
    * Executes the generated unitsGetPaged operation with feature-owned business errors.
    * @param params - Generated operation parameters.

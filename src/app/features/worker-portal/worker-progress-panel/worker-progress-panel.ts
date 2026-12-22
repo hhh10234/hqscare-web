@@ -1,3 +1,4 @@
+import { injectWorkerPageNavigation } from '../utils/worker-page-query.util';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -56,13 +57,13 @@ interface IssueFlagSelectOption {
   templateUrl: './worker-progress-panel.html',
 })
 export class WorkerProgressPanel {
+  private readonly navigatePage = injectWorkerPageNavigation();
   protected readonly facade = inject(WorkerPortalFacadeService);
   private readonly translate = inject(TranslateService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly defaultPageSize = WORKER_PORTAL_DEFAULT_PAGE_SIZE;
   protected readonly noteMaxLength = WORKER_PORTAL_NOTE_MAX_LENGTH;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly noteValue = signal<string>('');
   protected readonly issueFlagValue = signal<WorkerIssueFlagValue>('None');
@@ -199,6 +200,8 @@ export class WorkerProgressPanel {
    * @returns {Promise<void>}
    */
   protected async onProgressPageChange(event: PageChangeEvent): Promise<void> {
-    await this.facade.loadProgressUpdatesPage(event.pageIndex + 1);
+    if (!this.navigatePage('Progress', event)) {
+      await this.facade.loadProgressUpdatesPage(event.pageIndex + 1);
+    }
   }
 }

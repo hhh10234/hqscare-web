@@ -1,0 +1,625 @@
+<div class="app-dialog-shell">
+  @switch (service.orchardState()) {
+    @case ('idle') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+    @case ('loading') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'Orchard not found' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('error') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryContext()"
+        />
+      </section>
+    }
+    @case ('ready') {
+      <form
+        [formGroup]="form"
+        (ngSubmit)="submit()"
+        novalidate
+        [attr.data-form-state]="formTick()"
+        class="app-dialog-form flex flex-col gap-6"
+      >
+        <div class="app-dialog-body flex flex-col gap-6">
+          @if (
+            failure()?.kind === 'activeAlreadyExists' || failure()?.uncertain ? failure() : null;
+            as err
+          ) {
+            <p-message severity="error" size="small" class="w-full">
+              <div class="flex flex-col gap-2 w-full">
+                @for (line of bannerErrors(); track $index) {
+                  <span>{{ line | translate }}</span>
+                }
+                @if (err.kind === 'activeAlreadyExists') {
+                  <div>
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [outlined]="true"
+                      icon="pi pi-external-link"
+                      [label]="'Open active version' | translate"
+                      [loading]="openingExisting()"
+                      (onClick)="openExistingActiveVersion()"
+                    />
+                  </div>
+                }
+              </div>
+            </p-message>
+          }
+
+          <!-- Protocol Metadata -->
+          <fieldset
+            class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+          >
+            <legend class="-ml-2 px-2 text-lg font-semibold text-color">
+              {{ 'Protocol metadata' | translate }}
+            </legend>
+
+            @if (lookupFailed()) {
+              <div class="flex flex-wrap items-center gap-2">
+                <p-message severity="error" size="small">{{
+                  "Couldn't load the product and orchard catalogs." | translate
+                }}</p-message>
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [text]="true"
+                  [label]="'Try again' | translate"
+                  (onClick)="loadProtocolLookups()"
+                />
+              </div>
+            }
+
+            <div class="grid gap-4 md:grid-cols-2 items-start">
+              <!-- Variety -->
+              <div class="flex flex-col gap-1">
+                <app-form-label
+                  id="create-varietyId-label"
+                  for="create-varietyId"
+                  [required]="true"
+                >
+                  {{ 'Variety' | translate }}
+                </app-form-label>
+                <p-select
+                  inputId="create-varietyId"
+                  ariaLabelledBy="create-varietyId-label"
+                  formControlName="varietyId"
+                  [options]="varietyOptions()"
+                  optionValue="id"
+                  optionLabel="label"
+                  appendTo="body"
+                  [filter]="true"
+                  filterBy="label"
+                  [showClear]="true"
+                  [loading]="service.varieties().loading"
+                  [placeholder]="'Select a variety' | translate"
+                  [fluid]="true"
+                  class="w-full"
+                  [invalid]="hasRootError('varietyId')"
+                  [pt]="{
+                    label: {
+                      'aria-invalid': hasRootError('varietyId') ? 'true' : null,
+                      'aria-describedby': getRootDescribedBy('varietyId', 'create-varietyId-error'),
+                    },
+                  }"
+                  (onChange)="onRootFieldEdited('varietyId')"
+                />
+                @if (getRootError('varietyId'); as varietyErr) {
+                  <p-message
+                    id="create-varietyId-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ varietyErr | translate }}
+                  </p-message>
+                }
+                @if (service.varieties().truncated) {
+                  <small class="text-xs text-muted-color">
+                    {{ 'Only the first 100 active varieties are listed.' | translate }}
+                  </small>
+                }
+                @if (service.varieties().failed) {
+                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <p-message severity="warn" size="small">
+                      {{ "Couldn't load varieties list." | translate }}
+                    </p-message>
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [text]="true"
+                      [label]="'Try again' | translate"
+                      (onClick)="onRetryVarieties()"
+                    />
+                  </div>
+                }
+              </div>
+
+              <!-- Effective Date -->
+              <div class="flex flex-col gap-1">
+                <app-form-label for="create-effectiveDate" [required]="true">
+                  {{ 'Effective date' | translate }}
+                </app-form-label>
+                <p-datepicker
+                  inputId="create-effectiveDate"
+                  formControlName="effectiveDate"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="earliestEffectiveDate()"
+                  [maxDate]="latestEffectiveDate"
+                  [keepInvalid]="true"
+                  appendTo="body"
+                  [placeholder]="'Select effective date' | translate"
+                  [showClear]="true"
+                  [showIcon]="true"
+                  [fluid]="true"
+                  [invalid]="hasRootError('effectiveDate')"
+                  [pt]="{
+                    pcInputText: {
+                      root: {
+                        'aria-invalid': hasRootError('effectiveDate') ? 'true' : null,
+                        'aria-describedby': getRootDescribedBy(
+                          'effectiveDate',
+                          'create-effectiveDate-error'
+                        ),
+                      },
+                    },
+                  }"
+                  (onShow)="refreshEffectiveDateBounds()"
+                  (input)="onEffectiveDateInput($event)"
+                  (onSelect)="onEffectiveDateSelection()"
+                  (onClear)="onEffectiveDateSelection()"
+                />
+                @if (getRootError('effectiveDate'); as dateErr) {
+                  <p-message
+                    id="create-effectiveDate-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ dateErr | translate }}
+                  </p-message>
+                }
+              </div>
+            </div>
+
+            <div formGroupName="metadata" class="flex flex-col gap-4">
+              <div class="flex flex-col gap-1">
+                <p class="m-0 flex flex-wrap items-center gap-x-3 text-sm text-muted-color">
+                  <span>
+                    {{ 'Applicable standard' | translate }}:
+                    <a
+                      href="https://tieuchuan.vsqi.gov.vn/tieuchuan/view?sohieu=TCVN+11892-1%3A2026"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-primary underline underline-offset-2"
+                      >{{ standardCode }}</a
+                    >
+                  </span>
+                  <a
+                    href="https://hpap.vn/tai-lieu/trong-trot/tieu-chuan-quoc-gia-tcvn-11892-12026-thuc-hanh-nong-nghiep-tot-vietgap-106.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex min-h-11 items-center text-primary underline underline-offset-2"
+                    >{{ 'Read the standard text' | translate }}</a
+                  >
+                </p>
+                @for (field of ['standardCode', 'standardVersion']; track field) {
+                  @if (failure()?.rootFieldErrors?.[field]; as error) {
+                    <p-message severity="error" variant="simple" size="small">{{
+                      error | translate
+                    }}</p-message>
+                  }
+                }
+              </div>
+              <div class="grid gap-4 md:grid-cols-2 items-start">
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="create-protocol-code" [required]="true">{{
+                    'Protocol code' | translate
+                  }}</app-form-label>
+                  <input
+                    pInputText
+                    id="create-protocol-code"
+                    class="w-full"
+                    formControlName="protocolCode"
+                    [placeholder]="'e.g. VIETGAP-CAM-2026' | translate"
+                    [invalid]="!!protocolCodeError()"
+                    (input)="onRootFieldEdited('protocolCode')"
+                  />
+                  @if (protocolCodeError(); as error) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      error | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="create-protocol-name" [required]="true">{{
+                    'Protocol name' | translate
+                  }}</app-form-label>
+                  <input
+                    pInputText
+                    id="create-protocol-name"
+                    class="w-full"
+                    formControlName="protocolName"
+                    [placeholder]="'Enter protocol name' | translate"
+                    [invalid]="!!protocolNameError()"
+                    (input)="onRootFieldEdited('protocolName')"
+                  />
+                  @if (protocolNameError(); as error) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      error | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="create-technical-reference">{{
+                    'Technical reference with section or page' | translate
+                  }}</app-form-label>
+                  <input
+                    pInputText
+                    id="create-technical-reference"
+                    class="w-full"
+                    formControlName="technicalReference"
+                    aria-describedby="create-technical-reference-help"
+                    [placeholder]="'Example: Cultivation guide, section 2, page 12' | translate"
+                  />
+                  <small id="create-technical-reference-help" class="text-muted-color">
+                    {{
+                      'Enter the title of the technical document for this crop or variety used to define the stages, with the section or page.'
+                        | translate
+                    }}
+                  </small>
+                  @if (failure()?.rootFieldErrors?.['technicalReference']; as error) {
+                    <p-message severity="error" variant="simple" size="small">{{
+                      error | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex min-w-0 flex-col gap-4">
+                  <div class="flex flex-col gap-1">
+                    <app-form-label id="create-scope-type-label" for="create-scope-type">
+                      {{ 'Orchard scope' | translate }}
+                    </app-form-label>
+                    <p-select
+                      #orchardScopePicker
+                      inputId="create-scope-type"
+                      ariaLabelledBy="create-scope-type-label"
+                      formControlName="scopeType"
+                      appendTo="body"
+                      [options]="[
+                        { value: 'AllVarietyOrchards', label: ('AllVarietyOrchards' | translate) },
+                        { value: 'DesignatedOrchards', label: ('DesignatedOrchards' | translate) },
+                      ]"
+                      optionValue="value"
+                      optionLabel="label"
+                      [placeholder]="'Select orchard scope' | translate"
+                      [fluid]="true"
+                    />
+                  </div>
+                  <div
+                    id="create-designated-orchards-fields"
+                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                    [attr.inert]="scopeType() === 'DesignatedOrchards' ? null : ''"
+                  >
+                    <div class="min-h-0 min-w-0 overflow-hidden">
+                      @let orchardError = orchardSelectionError();
+                      @let orchardPickerPt =
+                        {
+                          root: { class: 'min-w-0' },
+                          hiddenInput: {
+                            'aria-required': 'true',
+                            'aria-invalid': orchardError ? 'true' : null,
+                            'aria-describedby': orchardError ? 'create-orchards-error' : null,
+                          },
+                        };
+                      <div class="flex flex-col gap-1">
+                        <app-form-label
+                          id="create-designated-orchards-label"
+                          for="create-designated-orchards"
+                          [required]="true"
+                        >
+                          {{ 'DesignatedOrchards' | translate }}
+                        </app-form-label>
+                        <p-multiselect
+                          #orchardPicker
+                          inputId="create-designated-orchards"
+                          ariaLabelledBy="create-designated-orchards-label"
+                          formControlName="designatedOrchardIds"
+                          appendTo="body"
+                          [options]="scopeOrchards()"
+                          optionValue="id"
+                          optionLabel="orchardName"
+                          [placeholder]="'Select one or more member orchards' | translate"
+                          [emptyMessage]="'No member orchards are available to select.' | translate"
+                          [filter]="false"
+                          [showToggleAll]="false"
+                          [showClear]="true"
+                          [invalid]="!!orchardError"
+                          [pt]="orchardPickerPt"
+                          [fluid]="true"
+                          (onChange)="onRootFieldEdited('designatedOrchardIds')"
+                          (onClear)="
+                            form.controls.metadata.controls.designatedOrchardIds.setValue([]);
+                            onRootFieldEdited('designatedOrchardIds')
+                          "
+                        />
+                        @if (orchardError) {
+                          <p-message
+                            id="create-orchards-error"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                          >
+                            {{ orchardError | translate }}
+                          </p-message>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              @let changeSummaryError = failure()?.rootFieldErrors?.['changeSummary'];
+              <div class="flex flex-col gap-1">
+                <app-form-label for="create-change-summary">{{
+                  'Change summary' | translate
+                }}</app-form-label>
+                <textarea
+                  pTextarea
+                  id="create-change-summary"
+                  rows="3"
+                  class="w-full"
+                  formControlName="changeSummary"
+                  [placeholder]="'Enter change summary' | translate"
+                  [invalid]="!!changeSummaryError"
+                  [attr.aria-invalid]="changeSummaryError ? 'true' : null"
+                  [attr.aria-describedby]="
+                    changeSummaryError ? 'create-change-summary-error' : null
+                  "
+                  (input)="onRootFieldEdited('changeSummary')"
+                ></textarea>
+                @if (changeSummaryError) {
+                  <p-message
+                    id="create-change-summary-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ changeSummaryError | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div
+                class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-4 flex flex-col gap-3"
+              >
+                <h3 class="text-sm font-semibold text-color m-0">
+                  {{ 'Save mode & approval' | translate }}
+                </h3>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p-checkbox
+                      inputId="create-publish-immediately"
+                      [binary]="true"
+                      formControlName="publishImmediately"
+                    />
+                    <app-form-label
+                      for="create-publish-immediately"
+                      class="[&_label]:cursor-pointer"
+                    >
+                      {{ 'Publish immediately' | translate }}
+                    </app-form-label>
+                  </div>
+                  <div
+                    id="create-approval-fields"
+                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                    [attr.inert]="publishImmediately() ? null : ''"
+                  >
+                    <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                      <div class="grid items-start gap-4 pt-3 pb-1 md:grid-cols-2">
+                        <div class="flex flex-col gap-1">
+                          @let titleError = approvalFieldError('approverTechnicalTitle');
+                          <app-form-label
+                            for="create-approver-title"
+                            [required]="publishImmediately()"
+                          >
+                            {{ 'Approver technical title' | translate }}
+                          </app-form-label>
+                          <input
+                            pInputText
+                            id="create-approver-title"
+                            class="w-full"
+                            formControlName="approverTechnicalTitle"
+                            [placeholder]="'Enter approver technical title' | translate"
+                            [invalid]="!!titleError"
+                            [attr.aria-invalid]="titleError ? 'true' : null"
+                            [attr.aria-describedby]="
+                              titleError ? 'create-approver-title-error' : null
+                            "
+                            [attr.aria-required]="publishImmediately() ? 'true' : null"
+                            (input)="onRootFieldEdited('approverTechnicalTitle')"
+                          />
+                          @if (titleError) {
+                            <p-message
+                              id="create-approver-title-error"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                              >{{ titleError | translate }}</p-message
+                            >
+                          }
+                        </div>
+                        <div class="flex flex-col gap-1">
+                          @let credentialError = approvalFieldError('approverCredentialRef');
+                          <app-form-label
+                            for="create-approver-credential"
+                            [required]="publishImmediately()"
+                          >
+                            {{ 'Approver credential reference' | translate }}
+                          </app-form-label>
+                          <input
+                            pInputText
+                            id="create-approver-credential"
+                            class="w-full"
+                            formControlName="approverCredentialRef"
+                            [placeholder]="'Enter credential reference' | translate"
+                            [invalid]="!!credentialError"
+                            [attr.aria-invalid]="credentialError ? 'true' : null"
+                            [attr.aria-describedby]="
+                              credentialError ? 'create-approver-credential-error' : null
+                            "
+                            [attr.aria-required]="publishImmediately() ? 'true' : null"
+                            (input)="onRootFieldEdited('approverCredentialRef')"
+                          />
+                          @if (credentialError) {
+                            <p-message
+                              id="create-approver-credential-error"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                              >{{ credentialError | translate }}</p-message
+                            >
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                @if (approvalSubmitted() && form.controls.metadata.hasError('missingApproval')) {
+                  <p-message severity="error" size="small">{{
+                    'Publication requires a technical title and credential reference.' | translate
+                  }}</p-message>
+                }
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- Structure Error Banner -->
+          @if (treeStructureError(); as structErr) {
+            <p-message severity="error" size="small" class="w-full">
+              {{ structErr | translate }}
+            </p-message>
+          }
+
+          <!-- 3-Level Tree Editor -->
+          <app-variety-lifecycle-tree-editor
+            [automaticStageOrder]="true"
+            [products]="products()"
+            [stagesArray]="stages"
+            [nodeErrors]="nodeErrors()"
+            [submitted]="submitted()"
+            [disabled]="saving()"
+            [createUid]="nextUid"
+            (treeMutated)="onTreeMutated()"
+            (nodeFieldEdited)="onNodeFieldEdited($event)"
+          />
+        </div>
+
+        <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-3">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="saving()"
+            (onClick)="requestCancel()"
+          />
+          <p-button
+            type="submit"
+            icon="pi pi-plus"
+            [label]="'Create lifecycle template' | translate"
+            [loading]="saving()"
+            [disabled]="saving()"
+          />
+        </div>
+      </form>
+    }
+  }
+
+  <p-dialog
+    [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="resolveDiscard(false)"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{
+            'Your lifecycle template draft has unsaved changes. Leaving will discard them.'
+              | translate
+          }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</div>

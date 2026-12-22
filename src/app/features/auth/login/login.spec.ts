@@ -15,7 +15,7 @@ import {
 } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
@@ -160,7 +160,7 @@ describe('Login', () => {
     expect(authServiceMock.login).not.toHaveBeenCalled();
   });
 
-  it('should call authService.login and navigate to /home when login succeeds without returnUrl', async () => {
+  it('should call authService.login and navigate to /overview when login succeeds without returnUrl', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
@@ -176,14 +176,14 @@ describe('Login', () => {
       identifier: 'validuser',
       password: 'password123',
     });
-    expect(navigateSpy).toHaveBeenCalledWith('/home');
+    expect(navigateSpy).toHaveBeenCalledWith('/overview');
     expect(component['isSubmitting']()).toBe(false);
     expect(component['errorMessage']()).toBeNull();
   });
 
   it('should send a user with a temporary password to the profile page instead of returnUrl', async () => {
     const route = TestBed.inject(ActivatedRoute);
-    route.snapshot.queryParams = { returnUrl: '/member-orchards' };
+    route.snapshot.queryParams = { returnUrl: '/member-management/member-orchards' };
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
@@ -198,25 +198,31 @@ describe('Login', () => {
     expect(component['isSubmitting']()).toBe(false);
   });
 
-  it('should redirect to safe returnUrl including query parameters upon successful login', async () => {
-    const route = TestBed.inject(ActivatedRoute);
-    route.snapshot.queryParams = { returnUrl: '/account/profile?tab=security' };
+  it.each([
+    '/crop-seasons/11111111-1111-4111-8111-111111111111/phi-evidence?type=one&type=two#history',
+    '/orchard/crop-seasons/11111111-1111-4111-8111-111111111111/phi-evidence?type=one&type=two#history',
+  ])(
+    'should forward a safe returnUrl with repeated query values and fragment after login (%s)',
+    async (returnUrl) => {
+      const route = TestBed.inject(ActivatedRoute);
+      route.snapshot.queryParams = { returnUrl };
 
-    const fixture = await createAndInitComponent();
-    const component = fixture.componentInstance;
-    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      const fixture = await createAndInitComponent();
+      const component = fixture.componentInstance;
+      const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
+      authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
 
-    component['loginForm'].controls.identifier.setValue('validuser');
-    component['loginForm'].controls.password.setValue('password123');
+      component['loginForm'].controls.identifier.setValue('validuser');
+      component['loginForm'].controls.password.setValue('password123');
 
-    await component['onSubmit']();
+      await component['onSubmit']();
 
-    expect(navigateSpy).toHaveBeenCalledWith('/account/profile?tab=security');
-  });
+      expect(navigateSpy).toHaveBeenCalledWith(returnUrl);
+    },
+  );
 
-  it('should sanitize returnUrl to /home when returnUrl is external or invalid', async () => {
+  it('should sanitize returnUrl to /overview when returnUrl is external or invalid', async () => {
     const route = TestBed.inject(ActivatedRoute);
     route.snapshot.queryParams = { returnUrl: '//evil.com' };
 
@@ -231,7 +237,7 @@ describe('Login', () => {
 
     await component['onSubmit']();
 
-    expect(navigateSpy).toHaveBeenCalledWith('/home');
+    expect(navigateSpy).toHaveBeenCalledWith('/overview');
   });
 
   it('should display error message on ProblemDetails User.InvalidCredentials', async () => {
@@ -290,6 +296,9 @@ describe('Login', () => {
     await component['onSubmit']();
 
     expect(component['loginForm'].controls.identifier.hasError('server')).toBe(true);
+    expect(component['loginForm'].controls.identifier.getError('server')).toBe(
+      'Dữ liệu đầu vào không hợp lệ',
+    );
     expect(component['validationErrors']()).toEqual([
       { field: 'identifier', message: 'Tên đăng nhập đã tồn tại' },
     ]);
@@ -343,7 +352,7 @@ describe('Login', () => {
     expect(authServiceMock.login).not.toHaveBeenCalled();
   });
 
-  it('should record formTraceId and render login-trace-id in DOM for ValidationErrors', async () => {
+  it('keeps trace and raw server text out of login DOM for ValidationErrors', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
 
@@ -359,13 +368,11 @@ describe('Login', () => {
     await component['onSubmit']();
     fixture.detectChanges();
 
-    expect(component['formTraceId']()).toBe('trace-login-val-mapped');
-    const traceEl = fixture.nativeElement.querySelector('#login-trace-id');
-    expect(traceEl).not.toBeNull();
-    expect(traceEl.textContent).toContain('trace-login-val-mapped');
+    expect(fixture.nativeElement.outerHTML).not.toContain('trace-login-val-mapped');
+    expect(fixture.nativeElement.querySelector('#login-trace-copy-btn')).toBeNull();
   });
 
-  it('should record formTraceId and render login-trace-id in DOM for ProblemDetails', async () => {
+  it('keeps trace and raw server text out of login DOM for ProblemDetails', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
 
@@ -380,10 +387,8 @@ describe('Login', () => {
     await component['onSubmit']();
     fixture.detectChanges();
 
-    expect(component['formTraceId']()).toBe('trace-login-prob-401');
-    const traceEl = fixture.nativeElement.querySelector('#login-trace-id');
-    expect(traceEl).not.toBeNull();
-    expect(traceEl.textContent).toContain('trace-login-prob-401');
+    expect(fixture.nativeElement.outerHTML).not.toContain('trace-login-prob-401');
+    expect(fixture.nativeElement.querySelector('#login-trace-copy-btn')).toBeNull();
   });
 
   it('should dynamically re-translate cold login error when delayed dictionary flushes', async () => {
@@ -696,11 +701,11 @@ describe('Login', () => {
     await component['onSubmit']();
 
     expect(component['errorMessage']()).toBe('Tên đăng nhập hoặc mật khẩu không chính xác');
-    expect(component['formTraceId']()).toBeNull();
+    expect(fixture.nativeElement.querySelector('#login-trace-id')).toBeNull();
     expect(component['isSubmitting']()).toBe(false);
   });
 
-  it('should receive real createSafeProblemFallback output without traceId in catch and safely reset submitting with formTraceId null', async () => {
+  it('should receive real createSafeProblemFallback output without traceId in catch and safely reset submitting with no trace UI', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
 
@@ -715,7 +720,7 @@ describe('Login', () => {
 
     await component['onSubmit']();
 
-    expect(component['formTraceId']()).toBeNull();
+    expect(fixture.nativeElement.querySelector('#login-trace-id')).toBeNull();
     expect(component['isSubmitting']()).toBe(false);
     expect(component['errorMessage']()).not.toBeNull();
   });
@@ -796,7 +801,7 @@ describe('Login', () => {
       if (forgotLink instanceof HTMLAnchorElement) {
         expect(
           forgotLink.getAttribute('href') ?? forgotLink.getAttribute('ng-reflect-router-link'),
-        ).toBe(ROUTES_REGISTRY.forgotPassword.router);
+        ).toBe(ROUTE_LINKS.forgotPassword.router);
       }
     });
 
@@ -807,7 +812,7 @@ describe('Login', () => {
      */
     const getValidTicket = (): SuccessNoticeTicket => ({
       ticketId: 'test-ticket-1',
-      targetRoute: ROUTES_REGISTRY.login.router,
+      targetRoute: ROUTE_LINKS.login.router,
       createdAt: Date.now(),
       originEpoch: 1,
       summaryKey: 'Password Reset Successful',
@@ -817,7 +822,7 @@ describe('Login', () => {
 
     it('should consume ticket and display success toast once language dictionary settles on canonical login route', async () => {
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       const addSpy = vi.spyOn(messageService, 'add');
       await createAndInitComponent();
@@ -833,7 +838,7 @@ describe('Login', () => {
 
     it('should invalidate ticket and not display toast if session transitions from anonymous to checking', async () => {
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       TestBed.inject(LanguageService).init();
       const fixture = TestBed.createComponent(Login);
@@ -860,7 +865,7 @@ describe('Login', () => {
         createdAt: Date.now() - 6000,
       };
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(expiredTicket);
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       const addSpy = vi.spyOn(messageService, 'add');
       await createAndInitComponent();
@@ -871,7 +876,7 @@ describe('Login', () => {
     it('should not display toast if currentEpoch does not match ticket originEpoch', async () => {
       authServiceMock.currentEpoch = 2;
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       const addSpy = vi.spyOn(messageService, 'add');
       await createAndInitComponent();
@@ -919,6 +924,7 @@ describe('Login', () => {
     'User.Identifier.TooShort',
     'User.Identifier.TooLong',
     'User.Identifier.InvalidFormat',
+    'Common.InvalidInputType',
   ])('maps backend identifier validation code %s to the identifier control', async (code) => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
@@ -929,7 +935,151 @@ describe('Login', () => {
     await component.onSubmit();
     await fixture.whenStable();
     expect(component['loginForm'].controls.identifier.hasError('server')).toBe(true);
-    expect(component['formTraceId']()).toBe('identifier-trace');
+    expect(fixture.nativeElement.querySelector('#login-trace-id')).toBeNull();
     expect(component['loginForm'].controls.password.hasError('server')).toBe(false);
+  });
+
+  it('renders one safe login message for mixed field and fieldless validation', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    component['loginForm'].setValue({ identifier: 'member', password: 'example-password' });
+    authServiceMock.login.mockRejectedValue(
+      new ValidationErrors(
+        [
+          { field: 'identifier', code: 'Common.InvalidInputType' },
+          { field: '', code: 'Unknown.Code', message: 'raw-server-sentinel' },
+        ],
+        { traceId: 'trace-login-sentinel' },
+      ),
+    );
+    await component.onSubmit();
+    await fixture.whenStable();
+    expect(component['loginForm'].controls.identifier.hasError('server')).toBe(true);
+    expect(
+      fixture.nativeElement.querySelectorAll('main > p-message[severity="error"]'),
+    ).toHaveLength(1);
+    expect(fixture.nativeElement.outerHTML).not.toMatch(
+      /trace-login-sentinel|raw-server-sentinel|Unknown.Code/,
+    );
+    component['loginForm'].controls.identifier.setValue('edited');
+    await fixture.whenStable();
+    expect(component['loginForm'].controls.identifier.hasError('server')).toBe(false);
+  });
+
+  it('maps dictionary-only fields to a safe fallback and prefers the structured code for the same field', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    const addToast = vi.spyOn(messageService, 'add');
+    const { identifier, password } = component['loginForm'].controls;
+    component['loginForm'].setValue({ identifier: 'member', password: 'example-password' });
+    authServiceMock.login.mockRejectedValue(
+      new ValidationErrors([{ field: 'password', code: 'Common.InvalidInputType' }], {
+        errors: {
+          identifier: ['raw-identifier-sentinel'],
+          password: ['raw-password-sentinel'],
+        },
+        traceId: 'trace-dictionary-sentinel',
+      }),
+    );
+
+    await component.onSubmit();
+    await fixture.whenStable();
+
+    const compiled = fixture.nativeElement;
+    expect(identifier.getError('server')).toBe('Dữ liệu đầu vào không hợp lệ');
+    expect(password.getError('server')).toBe('Invalid input type.');
+    expect(compiled.querySelector('#login-identifier')?.getAttribute('aria-describedby')).toBe(
+      'identifier-server-error',
+    );
+    expect(compiled.querySelector('#login-password')?.getAttribute('aria-describedby')).toBe(
+      'password-server-error',
+    );
+    expect(compiled.querySelector('#login-error-banner')).toBeNull();
+    expect(compiled.outerHTML).not.toMatch(
+      /raw-identifier-sentinel|raw-password-sentinel|trace-dictionary-sentinel|Common\.InvalidInputType/,
+    );
+    expect(addToast).not.toHaveBeenCalled();
+
+    identifier.setValue('updated-member');
+    await fixture.whenStable();
+    expect(identifier.hasError('server')).toBe(false);
+    expect(compiled.querySelector('#identifier-server-error')).toBeNull();
+    expect(
+      compiled.querySelector('#login-identifier')?.getAttribute('aria-describedby'),
+    ).toBeNull();
+    expect(compiled.querySelector('#password-server-error')?.textContent).toContain(
+      'Invalid input type.',
+    );
+  });
+
+  it('reports unknown dictionary paths once as a safe login banner', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    const addToast = vi.spyOn(messageService, 'add');
+    component['loginForm'].setValue({ identifier: 'member', password: 'example-password' });
+    authServiceMock.login.mockRejectedValue({
+      status: 400,
+      errors: {
+        identifier: ['raw-sentinel'],
+        'identifier[0]': ['raw-index-sentinel'],
+        missing: ['raw-missing-sentinel'],
+      },
+      traceId: 'trace-dictionary-sentinel',
+    });
+
+    await component.onSubmit();
+    await fixture.whenStable();
+
+    const compiled = fixture.nativeElement;
+    expect(compiled.querySelector('#identifier-server-error')?.textContent.trim()).toBe(
+      'Dữ liệu đầu vào không hợp lệ',
+    );
+    expect(compiled.querySelectorAll('main > p-message')).toHaveLength(1);
+    expect(compiled.querySelector('#login-error-banner')?.textContent.trim()).toBe(
+      'Dữ liệu đầu vào không hợp lệ',
+    );
+    expect(compiled.querySelector('#password-server-error')).toBeNull();
+    expect(compiled.outerHTML).not.toMatch(
+      /raw-(sentinel|index-sentinel|missing-sentinel)|trace-dictionary-sentinel/,
+    );
+    expect(addToast).not.toHaveBeenCalled();
+  });
+
+  it('discards validation from a pending login after an edit and preserves local required validation', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    let rejectLogin: ((reason: ValidationErrors) => void) | undefined;
+    authServiceMock.login.mockReturnValueOnce(
+      new Promise<never>((_, reject) => {
+        rejectLogin = reject;
+      }),
+    );
+    component['loginForm'].setValue({ identifier: 'member', password: 'example-password' });
+    const pendingSubmit = component.onSubmit();
+    expect(authServiceMock.login).toHaveBeenCalledTimes(1);
+    const { identifier, password } = component['loginForm'].controls;
+    identifier.setValue('');
+    identifier.markAsTouched();
+    if (!rejectLogin) throw new Error('Expected a pending login response');
+    rejectLogin(
+      new ValidationErrors([
+        { field: 'identifier', code: 'Common.InvalidInputType' },
+        { field: 'password', code: 'Common.InvalidInputType' },
+        { field: '', code: 'Unknown.Code' },
+      ]),
+    );
+    await pendingSubmit;
+    await fixture.whenStable();
+
+    const compiled = fixture.nativeElement;
+    expect(identifier.hasError('required')).toBe(true);
+    expect(identifier.hasError('server')).toBe(false);
+    expect(password.hasError('server')).toBe(false);
+    expect(compiled.querySelector('#login-error-banner')).toBeNull();
+    expect(compiled.querySelector('#login-identifier')?.getAttribute('aria-describedby')).toBe(
+      'identifier-required-error',
+    );
+    expect(compiled.querySelector('#identifier-required-error')).not.toBeNull();
+    expect(component['isSubmitting']()).toBe(false);
   });
 });

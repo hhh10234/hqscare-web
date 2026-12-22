@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SeasonProductionSummaryDto } from '../../models/season-production-summary-dto';
+import { SeasonProductionSummaryResponse } from '../../models/season-production-summary-response';
 
 export interface CropSeasonsGetPublishedSeasonProductionSummary$Params {
   cropSeasonId: string;
 }
 
-export function cropSeasonsGetPublishedSeasonProductionSummary(http: HttpClient, rootUrl: string, params: CropSeasonsGetPublishedSeasonProductionSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonProductionSummaryDto>> {
+export function cropSeasonsGetPublishedSeasonProductionSummary(http: HttpClient, rootUrl: string, params: CropSeasonsGetPublishedSeasonProductionSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<SeasonProductionSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsGetPublishedSeasonProductionSummary.PATH, 'get');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -24,7 +24,7 @@ export function cropSeasonsGetPublishedSeasonProductionSummary(http: HttpClient,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SeasonProductionSummaryDto>;
+      return r as StrictHttpResponse<SeasonProductionSummaryResponse>;
     })
   );
 }

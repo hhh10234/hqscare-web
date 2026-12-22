@@ -1,0 +1,121 @@
+<p-dialog
+  [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  (visibleChange)="onVisibleChange($event)"
+  [modal]="true"
+  [draggable]="false"
+  [closable]="!saving()"
+  [style]="{ width: '92vw', maxWidth: '42rem' }"
+  [header]="
+    (mode() === 'replace'
+      ? 'Open tasks affecting replaced plant'
+      : 'Open tasks affecting this plant'
+    ) | translate
+  "
+  class="w-full max-w-2xl"
+>
+  @if (confirmation(); as conf) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4 pt-1">
+        <p-message severity="warn" size="small">
+          @if (mode() === 'replace') {
+            <span
+              [textContent]="
+                'There are {{count}} open care tasks referencing the current active plant. Confirming will proceed with replacing this plant at its position.'
+                  | translate: { count: conf.openTaskCount }
+              "
+            ></span>
+          } @else {
+            <span
+              [textContent]="
+                'There are {{count}} open care tasks targeting this plant. Confirm whether you still want to mark this plant as dead or removed.'
+                  | translate: { count: conf.openTaskCount }
+              "
+            ></span>
+          }
+        </p-message>
+
+        @if (conf.openTasks.length > 0) {
+          <app-table
+            [data]="conf.openTasks"
+            rowKey="id"
+            [columns]="[
+              { kind: 'custom', key: 'taskType', name: ('Task type' | translate) },
+              {
+                kind: 'custom',
+                key: 'targetScope',
+                name: ('Target scope' | translate),
+                bodyClass: 'whitespace-nowrap',
+              },
+              {
+                kind: 'custom',
+                key: 'executionDate',
+                name: ('Execution date' | translate),
+                bodyClass: 'whitespace-nowrap',
+              },
+              { kind: 'custom', key: 'status', name: ('Status' | translate) },
+              { kind: 'custom', key: 'actions', name: ('Actions' | translate), align: 'end' },
+            ]"
+            [ariaLabel]="
+              (mode() === 'replace'
+                ? 'Open tasks affecting replaced plant'
+                : 'Open tasks affecting this plant'
+              ) | translate
+            "
+          >
+            <ng-template appTableCell="taskType" [appTableCellType]="conf.openTasks" let-task>
+              @let typeInfo = taskTypeDisplay(task.taskType);
+              <p-tag [severity]="typeInfo.severity" [value]="typeInfo.labelKey | translate" />
+            </ng-template>
+            <ng-template appTableCell="targetScope" [appTableCellType]="conf.openTasks" let-task>
+              {{ targetScopeLabelKey(task.targetScope) | translate }}
+            </ng-template>
+            <ng-template appTableCell="executionDate" [appTableCellType]="conf.openTasks" let-task>
+              {{ formatDate(task.executionDate) }}
+            </ng-template>
+            <ng-template appTableCell="status" [appTableCellType]="conf.openTasks" let-task>
+              @let statusInfo = taskStatusDisplay(task.status);
+              <p-tag [severity]="statusInfo.severity" [value]="statusInfo.labelKey | translate" />
+            </ng-template>
+            <ng-template appTableCell="actions" [appTableCellType]="conf.openTasks" let-task>
+              <a
+                pButton
+                outlined
+                [routerLink]="[careTasksBaseRoute, task.id]"
+                [attr.aria-label]="'View details' | translate"
+                [pTooltip]="'View details' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
+              >
+                <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
+              </a>
+            </ng-template>
+          </app-table>
+        }
+      </div>
+
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        <p-button
+          type="button"
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="saving()"
+          (onClick)="onCancelClick()"
+        />
+        <p-button
+          type="button"
+          [label]="
+            (mode() === 'replace' ? 'Confirm plant replacement' : 'Confirm status change')
+              | translate
+          "
+          severity="warn"
+          [loading]="saving()"
+          [disabled]="saving() || !conf.openTasksVersion"
+          (onClick)="onConfirmClick()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>

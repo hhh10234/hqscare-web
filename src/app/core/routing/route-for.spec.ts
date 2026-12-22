@@ -177,6 +177,31 @@ describe('routeFor', () => {
     );
   });
 
+  it('should use an exact empty route when mounting a registry page as a branch index', () => {
+    const item = {
+      path: 'catalogs',
+      title: 'Catalogs',
+      protected: true,
+      child: { list: { path: 'list' } },
+    };
+    const index = routeFor(item, { index: true, loadComponent: dummyLoader });
+    expect(index.path).toBe('');
+    expect(index.pathMatch).toBe('full');
+    expect(index.data?.['routeItem']).toBe(item);
+    expect(index.canActivate).toEqual([authGuard]);
+  });
+
+  it('should reject a prejoined route path', () => {
+    expect(() =>
+      routeFor(
+        { path: 'one/two', title: 'Two', protected: false },
+        {
+          loadComponent: dummyLoader,
+        },
+      ),
+    ).toThrowError(/single segment/);
+  });
+
   it('should not leak forbidden options via spread or override', () => {
     const validItem: RouterItemModel = {
       path: 'demo',

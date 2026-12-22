@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OutputCommitmentDetailDto } from '../../models/output-commitment-detail-dto';
+import { OutputCommitmentDetailResponse } from '../../models/output-commitment-detail-response';
 
 export interface CommitmentsGetById$Params {
   orchardId: string;
   id: string;
 }
 
-export function commitmentsGetById(http: HttpClient, rootUrl: string, params: CommitmentsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputCommitmentDetailDto>> {
+export function commitmentsGetById(http: HttpClient, rootUrl: string, params: CommitmentsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputCommitmentDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, commitmentsGetById.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -26,7 +26,7 @@ export function commitmentsGetById(http: HttpClient, rootUrl: string, params: Co
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OutputCommitmentDetailDto>;
+      return r as StrictHttpResponse<OutputCommitmentDetailResponse>;
     })
   );
 }

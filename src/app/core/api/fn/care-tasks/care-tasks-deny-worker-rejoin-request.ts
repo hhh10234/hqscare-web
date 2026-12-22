@@ -7,16 +7,16 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { DenyWorkerRejoinRequestDto } from '../../models/deny-worker-rejoin-request-dto';
-import { WorkerRejoinDecisionResponseDto } from '../../models/worker-rejoin-decision-response-dto';
+import { DenyWorkerRejoinRequest } from '../../models/deny-worker-rejoin-request';
+import { WorkerRejoinDecisionResponse } from '../../models/worker-rejoin-decision-response';
 
 export interface CareTasksDenyWorkerRejoinRequest$Params {
   id: string;
   requestId: string;
-      body: DenyWorkerRejoinRequestDto
+      body: DenyWorkerRejoinRequest
 }
 
-export function careTasksDenyWorkerRejoinRequest(http: HttpClient, rootUrl: string, params: CareTasksDenyWorkerRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinDecisionResponseDto>> {
+export function careTasksDenyWorkerRejoinRequest(http: HttpClient, rootUrl: string, params: CareTasksDenyWorkerRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinDecisionResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksDenyWorkerRejoinRequest.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -29,7 +29,7 @@ export function careTasksDenyWorkerRejoinRequest(http: HttpClient, rootUrl: stri
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerRejoinDecisionResponseDto>;
+      return r as StrictHttpResponse<WorkerRejoinDecisionResponse>;
     })
   );
 }

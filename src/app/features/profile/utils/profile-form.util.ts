@@ -5,7 +5,7 @@ import {
   ValidationErrors,
   ValidatorFn,
 } from '@angular/forms';
-import { UpdateProfileCommand } from '@api/models';
+import { UpdateProfileRequest as UpdateProfileCommand } from '@api/models';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { passwordPolicyValidator } from '@core/auth/utils/password-policy.util';
 import { trimmedField } from '@shared/utils/trimmed-field.util';
@@ -18,6 +18,7 @@ export const PROFILE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Business error codes that belong to a specific profile form field. */
 export const PROFILE_FIELD_ERRORS: Readonly<Record<string, string>> = {
+  [API_ERROR_CODES.User_InvalidEmailVerificationCode]: 'code',
   [API_ERROR_CODES.User_PhoneNumberAlreadyExists]: 'phoneNumber',
   [API_ERROR_CODES.User_EmailAlreadyExists]: 'email',
   [API_ERROR_CODES.User_InvalidEmailChangeCode]: 'code',

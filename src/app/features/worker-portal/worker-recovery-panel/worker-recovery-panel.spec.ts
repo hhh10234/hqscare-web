@@ -80,8 +80,15 @@ describe('WorkerRecoveryPanel', () => {
 
     cooldownSig.set(12);
     fixture.detectChanges();
-    const checkBtn = root.querySelector('button');
+    const buttons = Array.from(root.querySelectorAll('button'));
+    const checkBtn = buttons.find((button) => button.textContent?.trim() === 'Retry in 12s');
+    expect(checkBtn).toBeDefined();
     expect(checkBtn?.disabled).toBe(true);
+    const copyBtn = buttons.find(
+      (button) => button.textContent?.trim() === 'Copy admission receipt',
+    );
+    expect(copyBtn).toBeDefined();
+    expect(copyBtn?.disabled).toBe(false);
 
     cooldownSig.set(0);
     commitUnknownSig.set({

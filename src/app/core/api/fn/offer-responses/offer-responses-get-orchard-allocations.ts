@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { OfferResponseStatus } from '../../models/offer-response-status';
-import { OrchardAllocationDto } from '../../models/orchard-allocation-dto';
+import { OrchardAllocationResponse } from '../../models/orchard-allocation-response';
 
 export interface OfferResponsesGetOrchardAllocations$Params {
   orchardId: string;
   responseStatus?: OfferResponseStatus;
 }
 
-export function offerResponsesGetOrchardAllocations(http: HttpClient, rootUrl: string, params: OfferResponsesGetOrchardAllocations$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<OrchardAllocationDto>>> {
+export function offerResponsesGetOrchardAllocations(http: HttpClient, rootUrl: string, params: OfferResponsesGetOrchardAllocations$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<OrchardAllocationResponse>>> {
   const rb = new RequestBuilder(rootUrl, offerResponsesGetOrchardAllocations.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function offerResponsesGetOrchardAllocations(http: HttpClient, rootUrl: s
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<OrchardAllocationDto>>;
+      return r as StrictHttpResponse<Array<OrchardAllocationResponse>>;
     })
   );
 }

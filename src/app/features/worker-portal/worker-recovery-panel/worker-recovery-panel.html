@@ -7,6 +7,12 @@
         </h1>
         <p class="text-sm text-muted-color">
           {{
+            'After approval, check the completion history for the reason for rework before submitting a new report.'
+              | translate
+          }}
+        </p>
+        <p class="text-sm text-muted-color">
+          {{
             'Your rejoin request is awaiting confirmation. Keep this tab open and status will refresh automatically every 5 seconds.'
               | translate
           }}
@@ -15,13 +21,26 @@
       <p-tag [value]="statusLabelKey() | translate" [severity]="statusSeverity()" />
     </div>
 
-    <div class="rounded-lg border border-surface bg-surface-ground p-3 text-xs space-y-1">
-      <p class="font-mono break-all">
+    <div class="space-y-2 rounded-lg border border-surface bg-surface-ground p-3">
+      <p class="break-all font-mono text-xs">
         {{ receiptKey | translate: { receipt: recovery.admissionReceiptId } }}
       </p>
-      <p class="font-mono break-all text-muted-color">
+      <p class="break-all font-mono text-xs text-muted-color">
         {{ requestIdKey | translate: { requestId: recovery.requestId } }}
       </p>
+      <p-button
+        [label]="'Copy admission receipt' | translate"
+        icon="pi pi-copy"
+        severity="secondary"
+        variant="outlined"
+        styleClass="w-full sm:w-auto control-worker"
+        (onClick)="onCopyAdmissionReceipt(recovery.admissionReceiptId)"
+      />
+      <div role="status" class="text-sm text-muted-color">
+        @if (receiptCopyMessage(); as message) {
+          {{ message | translate }}
+        }
+      </div>
     </div>
 
     @if (facade.recoveryPollingPausedReason() === 'offline') {
@@ -40,16 +59,10 @@
     @if (facade.recoveryCommitUnknown(); as ambiguous) {
       <p-message severity="warn" size="small">
         {{ ambiguous.messageKey | translate }}
-        @if (ambiguous.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
-        }
       </p-message>
     } @else if (facade.recoveryError(); as err) {
       <p-message severity="error" size="small">
         {{ err.messageKey | translate }}
-        @if (err.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
-        }
       </p-message>
     }
 

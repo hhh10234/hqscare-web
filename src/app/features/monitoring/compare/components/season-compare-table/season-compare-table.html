@@ -1,0 +1,177 @@
+<div
+  class="rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden"
+>
+  <div
+    class="p-4 border-b border-surface-200 dark:border-surface-700 flex items-center justify-between"
+  >
+    <div>
+      <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
+        {{ 'Detailed Comparison Matrix' | translate }}
+      </h3>
+      <span class="text-xs text-surface-500">
+        {{ 'Comprehensive side-by-side operational, yield, and financial indicators' | translate }}
+      </span>
+    </div>
+  </div>
+
+  @if (seasons().length === 0) {
+    <div class="py-12 text-center text-sm text-surface-500">
+      {{ 'Select seasons to inspect detailed comparative metrics.' | translate }}
+    </div>
+  } @else {
+    <app-table
+      class="text-xs"
+      [columns]="columns()"
+      [data]="metricRows()"
+      rowKey="id"
+      [rowClass]="metricRowClass"
+      [sectionLabel]="sectionLabel"
+      [headerTemplate]="matrixHeader"
+      [ariaLabel]="'Detailed Comparison Matrix' | translate"
+    >
+      <ng-template #matrixHeader let-key>
+        @if (seasonsById().get(key); as season) {
+          <div class="flex items-center gap-2 mb-1">
+            <span
+              class="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono text-white flex-shrink-0"
+              [style.backgroundColor]="getSeasonColor(season.cropSeasonId)"
+            >
+              {{ getSeasonBadge(season.cropSeasonId) }}
+            </span>
+            <span class="font-bold text-sm whitespace-nowrap">{{ season.seasonName }}</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-surface-500 font-normal">
+              {{ season.variety || ('Unknown Variety' | translate) }}
+            </span>
+            @if (season.status === 'Active' || season.status === 'active') {
+              <p-tag
+                [value]="'Provisional' | translate"
+                severity="warn"
+                [style]="{ fontSize: '9px', padding: '1px 4px', lineHeight: '1' }"
+                class="data-provisional-tag"
+              />
+            }
+          </div>
+        } @else {
+          {{ 'Metric / Season' | translate }}
+        }
+      </ng-template>
+      <ng-template appTableCell="metric" [appTableCellType]="metricRows()" let-row>
+        @if (row.gradeId) {
+          <span class="inline-flex items-baseline gap-1 pl-2">
+            <span aria-hidden="true">&bull;</span>
+            <app-table-text size="name" [value]="row.label" />
+          </span>
+        } @else {
+          {{ row.label | translate }}
+        }
+      </ng-template>
+      <ng-template appTableCell="season" [appTableCellType]="metricRows()" let-row let-col="col">
+        @if (col.kind === 'custom') {
+          @if (seasonsById().get(col.key); as season) {
+            @switch (row.id) {
+              @case ('status') {
+                <span class="font-medium text-surface-900 dark:text-surface-0"
+                  ><span class="inline-flex items-center gap-1.5">
+                    {{ season.status }}
+                    @if (season.status === 'Active' || season.status === 'active') {
+                      <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
+                        ({{ 'In Progress' | translate }})
+                      </span>
+                    }
+                  </span></span
+                >
+              }
+              @case ('timeline') {
+                <span class="font-mono text-surface-800 dark:text-surface-200"
+                  >{{ season.startDate || '—' }} &rarr;
+                  {{ season.endDate || ('Present' | translate) }}</span
+                >
+              }
+              @case ('yield') {
+                <span class="font-bold text-surface-900 dark:text-surface-0">{{
+                  formatKg(season.yieldMetrics.totalActualYieldKg)
+                }}</span>
+              }
+              @case ('revenue') {
+                <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{
+                  formatVnd(season.financialMetrics.totalRecordedRevenue)
+                }}</span>
+              }
+              @case ('labor') {
+                <span class="text-surface-800 dark:text-surface-200">{{
+                  formatVnd(season.financialMetrics.totalRecordedLaborCost)
+                }}</span>
+              }
+              @case ('consumable') {
+                <span class="text-surface-800 dark:text-surface-200">{{
+                  formatVnd(season.financialMetrics.totalVerifiedConsumableCost)
+                }}</span>
+              }
+              @case ('expenses') {
+                <span class="text-surface-800 dark:text-surface-200">{{
+                  formatVnd(season.financialMetrics.totalDirectExpenses)
+                }}</span>
+              }
+              @case ('cost') {
+                <span class="font-bold text-amber-700 dark:text-amber-400">{{
+                  formatVnd(season.financialMetrics.estimatedOperationalCost)
+                }}</span>
+              }
+              @case ('margin') {
+                <span
+                  class="font-bold text-sm"
+                  [class.text-emerald-600]="(season.financialMetrics.estimatedMargin || 0) >= 0"
+                  [class.dark:text-emerald-400]="
+                    (season.financialMetrics.estimatedMargin || 0) >= 0
+                  "
+                  [class.text-rose-600]="(season.financialMetrics.estimatedMargin || 0) < 0"
+                  [class.dark:text-rose-400]="(season.financialMetrics.estimatedMargin || 0) < 0"
+                >
+                  {{ formatVnd(season.financialMetrics.estimatedMargin) }}</span
+                >
+              }
+              @case ('attribution') {
+                @if (
+                  season.financialMetrics.hasInconsistentAttribution ||
+                  season.financialMetrics.costAttributionStatus === 'Inconsistent'
+                ) {
+                  <p-tag severity="danger" [style]="{ fontSize: '10px' }"
+                    ><app-table-text size="tag" value="{{ 'Inconsistent' | translate }}"
+                  /></p-tag>
+                } @else {
+                  <p-tag severity="success" [style]="{ fontSize: '10px' }"
+                    ><app-table-text size="tag" value="{{ 'Consistent' | translate }}"
+                  /></p-tag>
+                }
+              }
+              @case ('unrecorded') {
+                <span class="text-surface-800 dark:text-surface-200">
+                  @if (season.financialMetrics.unrecordedLaborTasksCount) {
+                    <span class="text-amber-600 font-medium">
+                      {{ season.financialMetrics.unrecordedLaborTasksCount }}
+                      {{ 'tasks missing cost' | translate }}
+                    </span>
+                  } @else {
+                    <span class="text-surface-400">0</span>
+                  }
+                </span>
+              }
+              @default {
+                @if (row.gradeId; as gradeId) {
+                  @if (getGradeData(season, gradeId); as g) {
+                    <span>{{ g.kg }}</span>
+                    <span class="text-surface-400 text-[10px] ml-1">({{ g.pct }})</span>
+                  } @else {
+                    <span class="text-surface-400">—</span>
+                  }
+                }
+              }
+            }
+          }
+        }
+      </ng-template>
+    </app-table>
+  }
+</div>

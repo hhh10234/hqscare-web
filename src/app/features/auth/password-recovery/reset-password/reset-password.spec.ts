@@ -13,7 +13,7 @@ import { refreshInterceptor } from '@core/http/refresh.interceptor';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import {
   MissingTranslationHandler,
@@ -183,7 +183,7 @@ describe('ResetPassword', () => {
       const newFixture = TestBed.createComponent(ResetPassword);
       newFixture.detectChanges();
 
-      expect(router.navigate).toHaveBeenCalledWith([ROUTES_REGISTRY.forgotPassword.router]);
+      expect(router.navigate).toHaveBeenCalledWith([ROUTE_LINKS.forgotPassword.router]);
       newFixture.destroy();
     });
 
@@ -482,43 +482,68 @@ describe('ResetPassword', () => {
       expect(fixture.nativeElement.querySelector('#reset-password-server-error')).not.toBeNull();
     });
 
-    it('should clear old form banner while preserving field descriptors during resend initiation', async () => {
-      component['form'].controls.code.setValue('123456');
-      component['form'].controls.newPassword.setValue('Password123!');
-      component['form'].controls.confirmPassword.setValue('Password123!');
+    it('should clear old form error state while preserving field feedback during a failed resend', async () => {
+      const root = getRoot(fixture);
+      const messages = vi.spyOn(TestBed.inject(MessageService), 'add');
+      const { code, newPassword, confirmPassword } = component['form'].controls;
+      code.setValue('123456');
+      newPassword.setValue('Password123!');
+      confirmPassword.setValue('Password123!');
+      passwordRecoveryServiceMock.confirmPasswordReset.mockResolvedValueOnce({
+        status: 'handled-error',
+        error: new ValidationErrors(
+          [
+            { field: 'Code', code: 'Auth.PasswordResetCode.InvalidFormat' },
+            { field: '', code: 'Common.ValidationFailed', message: 'raw-confirm-message' },
+          ],
+          { traceId: 'old-trace-id' },
+        ),
+      });
 
-      component['rawFormError'].set({
-        status: 400,
-        title: 'Bad Request',
-        traceId: 'old-trace-id',
-      });
-      component['formErrorKind'].set('400');
-      component['rawCodeError'].set({
-        field: 'Code',
-        code: 'Auth.PasswordResetCode.InvalidFormat',
-      });
-      component['form'].controls.code.setErrors({ server: true });
+      await component.onSubmit();
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector('p-message[severity="error"]')).not.toBeNull();
+      expect(component['rawFormError']()).toEqual(
+        expect.objectContaining({ traceId: 'old-trace-id' }),
+      );
+      expect(component['formErrorKind']()).toBe('400');
+      expect(messages).toHaveBeenCalledExactlyOnceWith({
+        severity: 'error',
+        summary: 'Submitted data is invalid.',
+      });
+      expect(root.querySelector('main > p-message[severity="error"]')).toBeNull();
+      expect(root.outerHTML).not.toMatch(/old-trace-id|raw-confirm-message/);
 
       passwordRecoveryServiceMock.requestPasswordReset.mockResolvedValueOnce({
         status: 'handled-error',
         error: new HandledHttpError({ status: 500 }),
       });
 
-      await component.onResend();
+      const resend = component.onResend();
       fixture.detectChanges();
 
-      // Old form banner was cleared upon resend start and not revived by 500 HandledHttpError
       expect(component['rawFormError']()).toBeNull();
       expect(component['formErrorKind']()).toBeNull();
-      expect(component['rawCodeError']()).not.toBeNull();
-      expect(component['form'].controls.code.errors?.['server']).toBe(true);
+      expect(root.querySelector('#reset-code-server-error')?.textContent?.trim()).toBe(
+        'Password reset code format is invalid.',
+      );
+      expect(root.querySelector('#reset-code')?.getAttribute('aria-describedby')).toBe(
+        'reset-code-server-error',
+      );
+
+      await resend;
+      fixture.detectChanges();
+
+      expect(component['rawFormError']()).toBeNull();
+      expect(component['formErrorKind']()).toBeNull();
+      expect(component['rawCodeError']()?.code).toBe('Auth.PasswordResetCode.InvalidFormat');
+      expect(code.errors?.['server']).toBe(true);
+      expect(root.querySelector('main > p-message[severity="error"]')).toBeNull();
+      expect(messages).toHaveBeenCalledTimes(1);
     });
 
-    it('should update mapped field error and preserve unmapped field error on resend 400 ValidationErrors', async () => {
-      component['form'].controls.code.setValue('123456');
+    it('should update mapped field error and preserve an untouched field error on resend 400 ValidationErrors', async () => {
+      component['form'].controls.code.setValue('123');
       component['form'].controls.newPassword.setValue('Password123!');
       component['form'].controls.confirmPassword.setValue('Password123!');
 
@@ -530,7 +555,10 @@ describe('ResetPassword', () => {
         field: 'NewPassword',
         code: 'User.NewPassword.TooShort',
       });
-      component['form'].controls.code.setErrors({ server: true });
+      component['form'].controls.code.setErrors({
+        ...component['form'].controls.code.errors,
+        server: true,
+      });
       component['form'].controls.newPassword.setErrors({ server: true });
 
       passwordRecoveryServiceMock.requestPasswordReset.mockResolvedValueOnce({
@@ -552,9 +580,12 @@ describe('ResetPassword', () => {
 
       // Mapped field Code is updated
       expect(component['rawCodeError']()?.code).toBe('Auth.PasswordResetCode.Expired');
-      // Unmapped field NewPassword from previous confirm failure is preserved!
+      // The previous NewPassword error is outside this response.
       expect(component['rawNewPasswordError']()?.code).toBe('User.NewPassword.TooShort');
-      expect(component['form'].controls.code.errors?.['server']).toBe(true);
+      expect(component['form'].controls.code.errors).toEqual({
+        pattern: expect.any(Object),
+        server: true,
+      });
       expect(component['form'].controls.newPassword.errors?.['server']).toBe(true);
     });
 
@@ -799,7 +830,7 @@ describe('ResetPassword', () => {
         },
         expect.any(String),
       );
-      expect(router.navigate).toHaveBeenCalledWith([ROUTES_REGISTRY.login.router]);
+      expect(router.navigate).toHaveBeenCalledWith([ROUTE_LINKS.login.router]);
     });
 
     it('should map field validation errors to code and newPassword FormControls', async () => {
@@ -1047,7 +1078,7 @@ describe('ResetPassword', () => {
       if (link instanceof HTMLAnchorElement) {
         expect(link.tabIndex).toBe(0);
         expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-          ROUTES_REGISTRY.login.router,
+          ROUTE_LINKS.login.router,
         );
       }
     });
@@ -1057,7 +1088,7 @@ describe('ResetPassword', () => {
       expect(link instanceof HTMLAnchorElement).toBe(true);
       if (link instanceof HTMLAnchorElement) {
         expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-          ROUTES_REGISTRY.forgotPassword.router,
+          ROUTE_LINKS.forgotPassword.router,
         );
       }
     });
@@ -1104,7 +1135,7 @@ describe('ResetPassword', () => {
         expect(link.classList.contains('opacity-50')).toBe(false);
         expect(link.classList.contains('cursor-pointer')).toBe(true);
         expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-          ROUTES_REGISTRY.forgotPassword.router,
+          ROUTE_LINKS.forgotPassword.router,
         );
       }
     });
@@ -1430,11 +1461,9 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
       expect(codeErrorEl?.textContent?.trim()).toBe('Submitted data is invalid.');
       expect(passErrorEl?.textContent?.trim()).toBe('Submitted data is invalid.');
 
-      const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-      expect(formBannerEl).not.toBeNull();
-      expect(formBannerEl?.textContent?.trim()).toContain(
-        'An error occurred. Please try again. (Trace ID: test-trace-r17)',
-      );
+      expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+      expect(component['formServerError']()).toContain('An error occurred. Please try again.');
+      expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
       const codeInput = fixture.nativeElement.querySelector('#reset-code');
       expect(codeInput?.getAttribute('aria-invalid')).toBe('true');
@@ -1487,10 +1516,9 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
     expect(codeErrorEl?.textContent?.trim()).toBe('Submitted data is invalid.');
     expect(passErrorEl?.textContent?.trim()).toBe('Submitted data is invalid.');
 
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'An error occurred. Please try again. (Trace ID: test-trace-r17)',
-    );
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+    expect(component['formServerError']()).toContain('An error occurred. Please try again.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     const codeInput = fixture.nativeElement.querySelector('#reset-code');
     expect(codeInput?.getAttribute('aria-invalid')).toBe('true');
@@ -1542,11 +1570,9 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
       expect(codeErrorEl?.textContent?.trim()).toBe('Submitted data is invalid.');
       expect(passErrorEl?.textContent?.trim()).toBe('Submitted data is invalid.');
 
-      const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-      expect(formBannerEl).toBeInstanceOf(HTMLElement);
-      expect(formBannerEl?.textContent?.trim()).toContain(
-        'An error occurred. Please try again. (Trace ID: test-trace-r17)',
-      );
+      expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+      expect(component['formServerError']()).toContain('An error occurred. Please try again.');
+      expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
     } finally {
       languageService.lastSettlement.set({
         status: 'target-success',
@@ -1556,13 +1582,12 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
     }
   });
 
-  it('renders form-only 400 message banner with traceId without field-level errors and keeps submit button enabled when code and passwords are valid', async () => {
+  it('renders form-only 400 fallback with diagnostic metadata kept internal without field-level errors and keeps submit button enabled when code and passwords are valid', async () => {
     await establishResetFormOnly400('form-only-trace-r17');
 
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Invalid request. (Trace ID: form-only-trace-r17)',
-    );
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+    expect(component['formServerError']()).toContain('Invalid request.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('form-only-trace-r17');
     expect(fixture.nativeElement.querySelector('#reset-code-server-error')).toBeNull();
     expect(fixture.nativeElement.querySelector('#reset-password-server-error')).toBeNull();
 
@@ -1589,13 +1614,12 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
 
     const codeErrorEl = fixture.nativeElement.querySelector('#reset-code-server-error');
     const passErrorEl = fixture.nativeElement.querySelector('#reset-password-server-error');
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
 
     expect(codeErrorEl?.textContent?.trim()).toBe('Định dạng mã đặt lại mật khẩu không hợp lệ.');
     expect(passErrorEl?.textContent?.trim()).toBe('Mật khẩu mới quá ngắn.');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: reset-dyn-trace)',
-    );
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('reset-dyn-trace');
 
     // Switch to en
     translate.resetLang('en');
@@ -1605,9 +1629,8 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
 
     expect(codeErrorEl?.textContent?.trim()).toBe('Password reset code format is invalid.');
     expect(passErrorEl?.textContent?.trim()).toBe('New password is too short.');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Invalid request. (Trace ID: reset-dyn-trace)',
-    );
+    expect(component['formServerError']()).toContain('Invalid request.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('reset-dyn-trace');
 
     // Switch back to vi
     languageService.setLanguage('vi');
@@ -1615,9 +1638,8 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
 
     expect(codeErrorEl?.textContent?.trim()).toBe('Định dạng mã đặt lại mật khẩu không hợp lệ.');
     expect(passErrorEl?.textContent?.trim()).toBe('Mật khẩu mới quá ngắn.');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: reset-dyn-trace)',
-    );
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('reset-dyn-trace');
   });
 
   it('transitions server errors to clean client errors and null on field edits via native input events', async () => {
@@ -1727,7 +1749,7 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
     expect(translateInstantSpy).toHaveBeenCalledWith('Password reset code format is invalid.');
     expect(translateInstantSpy).toHaveBeenCalledWith('New password is too short.');
     expect(translateInstantSpy).toHaveBeenCalledWith('Invalid request.');
-    expect(translateInstantSpy).toHaveBeenCalledWith(' (Trace ID: {{traceId}})', {
+    expect(translateInstantSpy).not.toHaveBeenCalledWith(' (Trace ID: {{traceId}})', {
       traceId: 'test-trace-r17',
     });
 
@@ -1736,10 +1758,9 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
     expect(codeErrorEl?.textContent?.trim()).toBe('Định dạng mã đặt lại mật khẩu không hợp lệ.');
     expect(passErrorEl?.textContent?.trim()).toBe('Mật khẩu mới quá ngắn.');
 
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: test-trace-r17)',
-    );
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     const codeInput = fixture.nativeElement.querySelector('#reset-code');
     expect(codeInput?.getAttribute('aria-invalid')).toBe('true');
@@ -1765,7 +1786,7 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
   });
 
   // 4. Target en {} state
-  it('State 4 (target en {}): renders standardized English strings with {} catalog and interpolated traceId in DOM', async () => {
+  it('State 4 (target en {}): renders standardized English strings with {} catalog and diagnostic metadata excluded from DOM', async () => {
     translate.resetLang('en');
     languageService.setLanguage('en');
     httpTesting.expectOne('/i18n/en.json').flush(enCatalog);
@@ -1782,7 +1803,7 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
     expect(translateInstantSpy).toHaveBeenCalledWith('Password reset code format is invalid.');
     expect(translateInstantSpy).toHaveBeenCalledWith('New password is too short.');
     expect(translateInstantSpy).toHaveBeenCalledWith('Invalid request.');
-    expect(translateInstantSpy).toHaveBeenCalledWith(' (Trace ID: {{traceId}})', {
+    expect(translateInstantSpy).not.toHaveBeenCalledWith(' (Trace ID: {{traceId}})', {
       traceId: 'test-trace-r17',
     });
 
@@ -1791,10 +1812,9 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
     expect(codeErrorEl?.textContent?.trim()).toBe('Password reset code format is invalid.');
     expect(passErrorEl?.textContent?.trim()).toBe('New password is too short.');
 
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Invalid request. (Trace ID: test-trace-r17)',
-    );
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+    expect(component['formServerError']()).toContain('Invalid request.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     const codeInput = fixture.nativeElement.querySelector('#reset-code');
     expect(codeInput?.getAttribute('aria-invalid')).toBe('true');
@@ -1868,13 +1888,12 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
 
     const codeErrorEl = fixture.nativeElement.querySelector('#reset-code-server-error');
     const passErrorEl = fixture.nativeElement.querySelector('#reset-password-server-error');
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
 
     expect(codeErrorEl?.textContent?.trim()).toBe('Định dạng mã đặt lại mật khẩu không hợp lệ.');
     expect(passErrorEl?.textContent?.trim()).toBe('Mật khẩu mới quá ngắn.');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: test-trace-r17)',
-    );
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     // Switch to en without resubmission
     translate.resetLang('en');
@@ -1884,9 +1903,8 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
 
     expect(codeErrorEl?.textContent?.trim()).toBe('Password reset code format is invalid.');
     expect(passErrorEl?.textContent?.trim()).toBe('New password is too short.');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Invalid request. (Trace ID: test-trace-r17)',
-    );
+    expect(component['formServerError']()).toContain('Invalid request.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     // Switch back to vi without resubmission
     translate.resetLang('vi');
@@ -1896,9 +1914,8 @@ describe('ResetPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix (
 
     expect(codeErrorEl?.textContent?.trim()).toBe('Định dạng mã đặt lại mật khẩu không hợp lệ.');
     expect(passErrorEl?.textContent?.trim()).toBe('Mật khẩu mới quá ngắn.');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: test-trace-r17)',
-    );
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     // Raw descriptor instances were untouched across transitions (identity preserved)
     expect(component['rawCodeError']()).toBe(rawCodeDescriptor);
@@ -2381,7 +2398,14 @@ describe('ResetPassword - Real HTTP Resend Matrix (§R17.3 - real component + se
       {
         title: 'Bad Request',
         status: 400,
-        validationErrors: [{ field: 'Code', code: 'Auth.PasswordResetCode.Expired' }],
+        traceId: 'mapped-resend-trace',
+        validationErrors: [
+          {
+            field: 'Code',
+            code: 'Auth.PasswordResetCode.Expired',
+            message: 'raw-resend-message',
+          },
+        ],
       },
       { status: 400, statusText: 'Bad Request' },
     );
@@ -2392,9 +2416,23 @@ describe('ResetPassword - Real HTTP Resend Matrix (§R17.3 - real component + se
     expect(realComponent['rawNewPasswordError']()?.code).toBe('User.NewPassword.TooShort');
     expect(realComponent['form'].controls.code.errors?.['server']).toBe(true);
     expect(realComponent['form'].controls.newPassword.errors?.['server']).toBe(true);
+    const root = getRoot(realFixture);
+    expect(root.querySelector('#reset-code-server-error')?.textContent?.trim()).toBe(
+      'Submitted data is invalid.',
+    );
+    expect(root.querySelector('#reset-password-server-error')?.textContent?.trim()).toBe(
+      'New password is too short.',
+    );
+    expect(root.querySelector('#reset-code')?.getAttribute('aria-describedby')).toBe(
+      'reset-code-server-error',
+    );
+    expect(root.outerHTML).not.toMatch(
+      /mapped-resend-trace|raw-resend-message|Auth\.PasswordResetCode\.Expired/,
+    );
+    expect(realMessageService.add).not.toHaveBeenCalled();
   });
 
-  it('confirm 400 -> resend 400 unmapped routes to safe form banner with traceId and disabled submit button', async () => {
+  it('confirm 400 -> resend 400 unmapped uses one safe toast with metadata kept internal and disabled submit button', async () => {
     realComponent['form'].controls.code.setValue('123456');
     realComponent['form'].controls.newPassword.setValue('Password123!');
     realComponent['form'].controls.confirmPassword.setValue('Password123!');
@@ -2436,9 +2474,15 @@ describe('ResetPassword - Real HTTP Resend Matrix (§R17.3 - real component + se
       }),
     );
 
-    const formBannerEl = realFixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl).not.toBeNull();
-    expect(formBannerEl?.textContent?.trim()).toContain('unmapped-resend-trace-r17');
+    expect(
+      realFixture.nativeElement.querySelector('main > p-message[severity="error"]'),
+    ).toBeNull();
+    expect(realMessageService.add).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ severity: 'error' }),
+    );
+    expect(JSON.stringify(vi.mocked(realMessageService.add).mock.calls)).not.toContain(
+      'unmapped-resend-trace-r17',
+    );
 
     expect(realComponent['form'].invalid).toBe(true);
     expect(realComponent['isSubmitDisabled']()).toBe(true);

@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-dto';
-import { WorkerProgressUpdateItemDto } from '@api/models/worker-progress-update-item-dto';
-import { WorkerResourceItemDto } from '@api/models/worker-resource-item-dto';
-import { WorkerTargetPlantItemDto } from '@api/models/worker-target-plant-item-dto';
-import { WorkerTaskDetailDto } from '@api/models/worker-task-detail-dto';
+import { WorkerCompletionHistoryItemResponse as WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-response';
+import { WorkerProgressUpdateItemResponse as WorkerProgressUpdateItemDto } from '@api/models/worker-progress-update-item-response';
+import { WorkerResourceItemResponse as WorkerResourceItemDto } from '@api/models/worker-resource-item-response';
+import { WorkerTargetPlantItemResponse as WorkerTargetPlantItemDto } from '@api/models/worker-target-plant-item-response';
+import { WorkerTaskDetailResponse as WorkerTaskDetailDto } from '@api/models/worker-task-detail-response';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,8 +79,10 @@ describe('WorkerTaskWorkspace', () => {
   });
 
   it('maps OpenAPI Corrective taskType to WorkerPortal.TaskType.CorrectiveCare instead of RoutineCare fallback', async () => {
-    const taskDetailSig = signal<WorkerTaskDetailDto | null>(makeTaskDetail('Corrective'));
-    const refreshSpy = vi.fn().mockResolvedValue(undefined);
+    const task = makeTaskDetail('Corrective');
+    const taskDetailSig = signal<WorkerTaskDetailDto | null>(task);
+    const retryTaskRead = vi.fn().mockResolvedValue(undefined);
+    const taskError = signal<WorkerPortalParsedError | null>(null);
 
     await TestBed.configureTestingModule({
       imports: [WorkerTaskWorkspace],
@@ -94,9 +96,14 @@ describe('WorkerTaskWorkspace', () => {
         {
           provide: WorkerPortalFacadeService,
           useValue: {
+            session: {
+              sessionGeneration: signal(1),
+              taskPrincipal: signal({ taskId: task.id }),
+            },
             taskDetail: taskDetailSig,
             taskLoading: signal(false),
-            taskError: signal<WorkerPortalParsedError | null>(null),
+            taskError,
+            canRetryWorkspaceRead: (error: WorkerPortalParsedError) => error.kind === 'unavailable',
             resources: signal<WorkerResourceItemDto[]>([]),
             resourcesMeta: signal({ pageNumber: 1, pageSize: 12, totalCount: 0, totalPages: 0 }),
             resourcesLoading: signal(false),
@@ -127,7 +134,7 @@ describe('WorkerTaskWorkspace', () => {
             historyLoading: signal(false),
             historyError: signal<WorkerPortalParsedError | null>(null),
             selectedHistoryDetail: signal<WorkerHistoryDetailView | null>(null),
-            refreshTaskDetail: refreshSpy,
+            retryTaskRead,
             loadResourcesPage: vi.fn().mockResolvedValue(undefined),
             loadTargetPlantsPage: vi.fn().mockResolvedValue(undefined),
             loadProgressUpdatesPage: vi.fn().mockResolvedValue(undefined),
@@ -161,5 +168,24 @@ describe('WorkerTaskWorkspace', () => {
     expect(root.querySelector('h1')?.textContent?.trim()).toBe(
       'WorkerPortal.TaskType.AbnormalFindingFix',
     );
+    const summary = root.querySelector('section');
+    expect(summary?.querySelector('.pi-refresh')).toBeNull();
+    taskDetailSig.set(null);
+    taskError.set({
+      kind: 'unavailable',
+      messageKey: 'Task is temporarily unavailable.',
+      traceId: 'task-read-trace',
+      retryAfterSeconds: null,
+      fieldErrors: {},
+      status: 503,
+    });
+    await fixture.whenStable();
+    expect(summary?.textContent).not.toContain('task-read-trace');
+    const retry = Array.from(summary?.querySelectorAll('button') ?? []).find(
+      (button) => button.textContent?.trim() === 'Retry',
+    );
+    expect(retry).toBeDefined();
+    retry?.click();
+    expect(retryTaskRead).toHaveBeenCalledTimes(1);
   });
 });

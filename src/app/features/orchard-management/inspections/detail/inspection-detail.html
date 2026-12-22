@@ -1,0 +1,398 @@
+<div
+  [class]="
+    embeddedModal() && viewState() === 'ready'
+      ? 'app-dialog-shell'
+      : 'flex flex-col gap-5 w-full max-w-4xl'
+  "
+>
+  <div
+    [class]="
+      embeddedModal() && viewState() === 'ready'
+        ? 'app-dialog-body flex flex-col gap-5'
+        : 'flex flex-col gap-5'
+    "
+  >
+    @if (!embeddedModal()) {
+      <!-- Breadcrumb & Header -->
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-col gap-1">
+          <a
+            [routerLink]="registry.orchardInspections.router"
+            class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline no-underline"
+          >
+            <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>
+            <span>{{ 'Back to field inspections' | translate }}</span>
+          </a>
+          <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-2xl font-bold m-0 text-color">
+              {{ 'Inspection Details' | translate }}
+            </h1>
+            @if (viewState() === 'ready') {
+              <p-tag
+                [severity]="outcomeDisplay().severity"
+                [value]="outcomeDisplay().labelKey | translate"
+              />
+            }
+          </div>
+        </div>
+      </header>
+    } @else if (viewState() === 'ready') {
+      <div class="flex flex-wrap items-center gap-2">
+        <p-tag
+          [severity]="outcomeDisplay().severity"
+          [value]="outcomeDisplay().labelKey | translate"
+        />
+      </div>
+    }
+
+    @switch (viewState()) {
+      @case ('loading') {
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+        >
+          <p-skeleton width="45%" height="1.5rem" />
+          <p-skeleton width="100%" height="2.5rem" />
+          <p-skeleton width="100%" height="2.5rem" />
+        </section>
+      }
+
+      @case ('invalidId') {
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-exclamation-triangle text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Inspection identifier is invalid.' | translate }}
+          </div>
+          @if (embeddedModal()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [label]="'Close' | translate"
+              (onClick)="closed.emit()"
+            />
+          } @else {
+            <a pButton severity="secondary" [routerLink]="registry.orchardInspections.router">
+              {{ 'Back to field inspections' | translate }}
+            </a>
+          }
+        </section>
+      }
+
+      @case ('orchardNotFound') {
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">{{ 'Orchard not found' | translate }}</div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </section>
+      }
+
+      @case ('notFound') {
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-search text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Inspection was not found.' | translate }}
+          </div>
+          @if (embeddedModal()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [label]="'Close' | translate"
+              (onClick)="closed.emit()"
+            />
+          } @else {
+            <a pButton severity="secondary" [routerLink]="registry.orchardInspections.router">
+              {{ 'Back to field inspections' | translate }}
+            </a>
+          }
+        </section>
+      }
+
+      @case ('error') {
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load inspection details" | translate }}
+          </div>
+          @if (loadError(); as err) {
+            <p class="text-sm text-muted-color max-w-lg m-0">{{ err.messageKey | translate }}</p>
+          }
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetry()"
+          />
+        </section>
+      }
+
+      @case ('ready') {
+        @if (detail(); as d) {
+          @if (isAbnormalityFound() && !hideReportFindingCta()) {
+            <section
+              class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex flex-wrap items-center justify-between gap-3"
+            >
+              <div class="flex items-start gap-3">
+                <i
+                  class="pi pi-exclamation-triangle text-xl text-primary mt-0.5"
+                  aria-hidden="true"
+                ></i>
+                <div class="flex flex-col gap-1">
+                  <span class="font-semibold text-color">
+                    {{ 'Abnormality detected during this inspection' | translate }}
+                  </span>
+                  <span class="text-sm text-muted-color">
+                    {{
+                      'Open an abnormal finding record prefilled with this inspection target and reference.'
+                        | translate
+                    }}
+                  </span>
+                </div>
+              </div>
+
+              <button #reportTrigger pButton type="button" (click)="openFindingModal()">
+                <i class="pi pi-plus" aria-hidden="true"></i>
+                {{ 'Report abnormal finding' | translate }}
+              </button>
+            </section>
+          }
+
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Inspection summary' | translate }}
+            </h2>
+            @if (stale()) {
+              <p-button icon="pi pi-refresh" [label]="'Reload latest data' | translate"
+                (onClick)="onRetry()" />
+            } @else if (canCorrect()) {
+              <p-button icon="pi pi-pencil" [outlined]="true" [disabled]="service.saving()"
+                [label]="'Correct field inspection' | translate" (onClick)="editInspection()" />
+            }
+
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div class="flex flex-col gap-1">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ 'Inspection date' | translate }}
+                </span>
+                <span class="text-base font-medium text-color">
+                  {{ formatDate(d.inspectionDate) }}
+                </span>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ 'Recorded at' | translate }}
+                </span>
+                <span class="text-sm text-color">
+                  {{ d.createdAt ? (d.createdAt | date: 'dd/MM/yyyy HH:mm' : '+0700') : '—' }}
+                </span>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ 'Scope' | translate }}
+                </span>
+                <span class="text-sm font-medium text-color">{{
+                  scopeLabelKey() | translate
+                }}</span>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ 'Target' | translate }}
+                </span>
+                <span class="text-sm font-medium text-color">{{ targetHierarchy() }}</span>
+              </div>
+
+              @if (d.plannedCareActionId) {
+                <div class="flex flex-col gap-1 md:col-span-2">
+                  <span class="text-xs uppercase text-muted-color font-semibold">
+                    {{ 'Planned care action' | translate }}
+                  </span>
+                  <span class="text-sm font-mono text-color">{{ d.plannedCareActionId }}</span>
+                </div>
+              }
+
+              <div class="flex flex-col gap-1 md:col-span-2">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ 'Notes' | translate }}
+                </span>
+                <p class="m-0 text-sm text-color whitespace-pre-line">
+                  {{ d.notes || '—' }}
+                </p>
+              </div>
+            </div>
+          </section>
+          @if (historyOwner() && d.id === inspectionId() && d.memberOrchardId &&
+              d.memberOrchardId === service.orchardId()) {
+            <section class="mt-3 min-w-0 rounded-lg border border-surface p-3 text-sm wrap-anywhere">
+              <h3 class="m-0 text-base font-semibold">{{ 'Recent corrections' | translate }}</h3>
+              @if (d.recentCorrections == null) {
+                <p class="mt-2 mb-0 text-muted-color">{{ 'Correction history is unavailable.' | translate }}</p>
+              } @else {
+                <ol class="m-0 list-none p-0">
+                  @for (entry of d.recentCorrections.slice(0, 20); track entry.id) {
+                    <li class="mt-3 border-t border-surface pt-3">
+                      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <strong class="min-w-0">{{ entry.changedByName?.trim() || ('Name unavailable' | translate) }}</strong>
+                        <time class="text-muted-color" [attr.datetime]="entry.changedAt">{{ entry.changedAt | date }}</time>
+                      </div>
+                      <p class="mt-1 mb-0 whitespace-pre-wrap">{{ entry.reason }}</p>
+                    </li>
+                  } @empty {
+                    <li class="mt-2 text-muted-color">{{ 'No corrections recorded.' | translate }}</li>
+                  }
+                </ol>
+              }
+            </section>
+          }
+        }
+      }
+    }
+  </div>
+
+  @if (embeddedModal() && viewState() === 'ready') {
+    <div class="app-dialog-footer flex justify-end">
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Close' | translate"
+        (onClick)="closed.emit()"
+      />
+    </div>
+  }
+</div>
+
+@if (detail(); as d) {
+  <p-dialog [visible]="discardOpen()" [appModalFocus]="discardOpen()" [focusOnShow]="false"
+    [modal]="true" [draggable]="false" [resizable]="false" appendTo="body"
+    (visibleChange)="!$event && settleDiscard(false)"
+    [header]="'Discard unsaved changes?' | translate">
+    <div class="flex flex-wrap justify-end gap-3">
+      <p-button severity="secondary" [label]="'Stay on page' | translate" (onClick)="settleDiscard(false)" />
+      <p-button severity="danger" [label]="'Discard and leave' | translate" (onClick)="settleDiscard(true)" />
+    </div>
+  </p-dialog>
+  <p-dialog
+    [visible]="editing()"
+    [appModalFocus]="editing()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    appendTo="body"
+    [style]="{ width: '94vw', maxWidth: '36rem' }"
+    [header]="(confirming() ? 'Confirm inspection correction' : 'Correct field inspection') | translate"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4" [formGroup]="correction">
+        <p class="m-0 break-words">{{ targetHierarchy() }} · {{ formatDate(d.inspectionDate) }}</p>
+        <fieldset #correctionFields class="m-0 p-0 border-0 min-w-0 flex flex-col gap-3"
+          [disabled]="confirming() || stale() || service.saving()">
+          @if (d.hasFindings === false) {
+            <label class="flex flex-col gap-1">
+              {{ 'Inspection date' | translate }}
+              <input type="date" formControlName="inspectionDate"
+                class="w-full min-w-0 border border-surface rounded-md p-2 bg-transparent text-color" />
+            </label>
+            @if (errors()['inspectionDate']; as error) {
+              <p-message severity="error" variant="simple" size="small">{{ error | translate }}</p-message>
+            }
+            <label class="flex flex-col gap-1">
+              {{ 'Result' | translate }}
+              <select formControlName="result"
+                class="w-full border border-surface rounded-md p-2 bg-surface-0 dark:bg-surface-900 text-color">
+                @for (option of outcomes; track option.value) {
+                  <option [value]="option.value">{{ option.labelKey | translate }}</option>
+                }
+              </select>
+            </label>
+            @if (errors()['result']; as error) {
+              <p-message severity="error" variant="simple" size="small">{{ error | translate }}</p-message>
+            }
+          } @else {
+            <p-message severity="info">{{ 'Only notes can be corrected on this inspection.' | translate }}</p-message>
+          }
+          <label class="flex flex-col gap-1">
+            {{ 'Notes' | translate }}
+            <textarea pTextarea rows="4" class="w-full" formControlName="notes"></textarea>
+          </label>
+          @if (errors()['notes']; as error) {
+            <p-message severity="error" variant="simple" size="small">{{ error | translate }}</p-message>
+          }
+          <label class="flex flex-col gap-1">
+            {{ 'Correction reason' | translate }} *
+            <textarea pTextarea rows="3" class="w-full" formControlName="reason" required></textarea>
+          </label>
+          @if (errors()['reason']; as error) {
+            <p-message severity="error" variant="simple" size="small">{{ error | translate }}</p-message>
+          }
+        </fieldset>
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        <p-button severity="secondary" [outlined]="true" [disabled]="service.saving()"
+          [label]="(confirming() ? 'Back' : 'Cancel') | translate"
+          (onClick)="confirming() ? confirming.set(false) : closeCorrection()" />
+        @if (stale()) {
+          <p-button icon="pi pi-refresh" [label]="'Reload latest data' | translate" (onClick)="closeCorrection(true)" />
+        } @else {
+          <p-button [loading]="service.saving()" [disabled]="!canCorrect() || service.saving()"
+            [label]="(confirming() ? 'Confirm' : 'Save') | translate" (onClick)="saveCorrection()" />
+        }
+      </div>
+    </div>
+  </p-dialog>
+}
+
+@if (!embeddedModal()) {
+  <p-dialog
+    [visible]="findingPrefill() !== null"
+    [appModalFocus]="findingPrefill() !== null"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '52rem' }"
+    (onHide)="restoreReportFocus()"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{ 'Report Finding' | translate }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseFindingModal()"
+        />
+      </div>
+    </ng-template>
+    @if (findingPrefill(); as prefill) {
+      <app-finding-create
+        [embeddedModal]="true"
+        [prefillParams]="prefill"
+        (completed)="closeFindingModal()"
+        (cancelled)="closeFindingModal()"
+      />
+    }
+  </p-dialog>
+}

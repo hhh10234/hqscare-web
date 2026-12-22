@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CoordinationResourceDto } from '../../models/coordination-resource-dto';
+import { CoordinationResourceResponse } from '../../models/coordination-resource-response';
 import { CreateCampaignInput } from '../../models/create-campaign-input';
 
 export interface InputCampaignsCreate$Params {
       body: CreateCampaignInput
 }
 
-export function inputCampaignsCreate(http: HttpClient, rootUrl: string, params: InputCampaignsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationResourceDto>> {
+export function inputCampaignsCreate(http: HttpClient, rootUrl: string, params: InputCampaignsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationResourceResponse>> {
   const rb = new RequestBuilder(rootUrl, inputCampaignsCreate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function inputCampaignsCreate(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CoordinationResourceDto>;
+      return r as StrictHttpResponse<CoordinationResourceResponse>;
     })
   );
 }

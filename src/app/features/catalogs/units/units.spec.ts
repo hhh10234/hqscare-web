@@ -2,21 +2,32 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '@core/auth/auth.service';
-import { UnitDto, PaginatedListOfUnitDto } from '@api/models';
+import { LanguageService } from '@core/i18n/language.service';
+import { provideTranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
+import { Subject } from 'rxjs';
+import { SettlementState } from '@core/i18n/models/language.model';
+import {
+  UnitResponse as UnitDto,
+  UnitNameOptionResponse,
+  PaginatedListOfUnitNameOptionResponse,
+} from '@api/models';
 import { CatalogsService } from '../services/catalogs.service';
 import { Units } from './units';
 
 class UnitsHarness extends Units {
   readonly testing = {
     rows: this.rows,
+    filterFields: this.filterFields,
     metadata: this.metadata,
     form: this.form,
-    search: this.search,
     status: this.status,
+    captureFilterDraft: this.captureFilterDraft.bind(this),
+    clearFilterStatus: this.clearFilterStatus.bind(this),
+    resetFilters: this.resetFilters.bind(this),
     latest: this.latest,
     selected: this.selected,
     error: this.error,
-    notice: this.notice,
     versionReady: this.versionReady,
     saving: this.saving,
     visible: this.visible,
@@ -50,16 +61,16 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const row = {
+const option = {
   id: '11111111-1111-4111-8111-111111111111',
-  code: 'KG',
   name: 'Kilogram',
   description: null,
   status: 'Active',
   rowVersion: 'AAAAAAAAAAE=',
-} satisfies UnitDto;
+} satisfies UnitNameOptionResponse;
+const row = { ...option, code: 'KG' } satisfies UnitDto;
 const page = {
-  items: [row],
+  items: [option],
   metadata: {
     pageNumber: 1,
     pageSize: 25,
@@ -68,12 +79,12 @@ const page = {
     hasPreviousPage: false,
     hasNextPage: false,
   },
-} satisfies PaginatedListOfUnitDto;
+} satisfies PaginatedListOfUnitNameOptionResponse;
 
 describe('Units page behavior', () => {
   const role = signal<string | null>('CooperativeRepresentative');
   const service = {
-    unitsGetPaged: vi.fn(),
+    unitsGetNameOptions: vi.fn(),
     unitsGetById: vi.fn(),
     unitsCreate: vi.fn(),
     unitsCreateByName: vi.fn(),
@@ -83,7 +94,7 @@ describe('Units page behavior', () => {
   beforeEach(() => {
     role.set('CooperativeRepresentative');
     vi.resetAllMocks();
-    service.unitsGetPaged.mockResolvedValue(page);
+    service.unitsGetNameOptions.mockResolvedValue(page);
     service.unitsGetById.mockResolvedValue(row);
     service.unitsCreate.mockResolvedValue({ id: row.id });
     service.unitsCreateByName.mockResolvedValue({ id: row.id });
@@ -92,7 +103,10 @@ describe('Units page behavior', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: CatalogsService, useValue: service },
-        { provide: AuthService, useValue: { role, sessionState: signal('authenticated') } },
+        {
+          provide: AuthService,
+          useValue: { role, sessionState: signal('authenticated'), sessionEpoch: signal(1) },
+        },
       ],
     });
   });
@@ -146,7 +160,7 @@ describe('Units page behavior', () => {
     expect(unit.visible()).toBe(false);
     await unit.open(row.id, true);
     await unit.save();
-    await unit.statusDialog(row);
+    await unit.statusDialog(option.id);
     expect(service.unitsCreateByName).not.toHaveBeenCalled();
     expect(service.unitsCreate).not.toHaveBeenCalled();
     expect(service.unitsUpdate).not.toHaveBeenCalled();
@@ -155,38 +169,81 @@ describe('Units page behavior', () => {
   it('ignores old list responses, resets filtering to page one and maps paginator indices', async () => {
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
     await unit.load();
+    expect(unit.rows()).toEqual([option]);
+    expect(unit.filterFields[0]).toMatchObject({
+      labelKey: 'Search by name',
+      placeholderKey: 'Search by name',
+      maxLength: 100,
+    });
     unit.paginate({ pageIndex: 2, pageSize: 50, first: 100 });
-    expect(service.unitsGetPaged).toHaveBeenLastCalledWith({ PageNumber: 3, PageSize: 50 });
-    const old = deferred<PaginatedListOfUnitDto>();
-    const recent = deferred<PaginatedListOfUnitDto>();
-    service.unitsGetPaged.mockReturnValueOnce(old.promise).mockReturnValueOnce(recent.promise);
-    unit.search.setValue('old');
-    unit.filter();
-    unit.search.setValue('new');
-    unit.filter();
-    expect(service.unitsGetPaged).toHaveBeenLastCalledWith({
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 1, PageSize: 50 });
+    unit.paginate({ pageIndex: 2, pageSize: 50, first: 100 });
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 3, PageSize: 50 });
+    const old = deferred<PaginatedListOfUnitNameOptionResponse>();
+    const recent = deferred<PaginatedListOfUnitNameOptionResponse>();
+    service.unitsGetNameOptions.mockReturnValueOnce(old.promise).mockReturnValueOnce(recent.promise);
+    unit.filter({ values: { searchTerm: 'old' }, sort: null });
+    unit.filter({ values: { searchTerm: 'new' }, sort: null });
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
       PageNumber: 1,
       PageSize: 50,
       SearchTerm: 'new',
     });
-    recent.resolve({ ...page, items: [{ ...row, name: 'New result' }] });
+    recent.resolve({ ...page, items: [{ ...option, name: 'New result' }] });
     await recent.promise;
-    old.resolve({ ...page, items: [{ ...row, name: 'Old result' }] });
+    old.resolve({ ...page, items: [{ ...option, name: 'Old result' }] });
     await old.promise;
     expect(unit.rows()[0]?.name).toBe('New result');
   });
+  it('applies a catalog status on search, clears it explicitly and resets the default page', () => {
+    const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
+    unit.paginate({ pageIndex: 0, pageSize: 50, first: 0 });
+    const calls = service.unitsGetNameOptions.mock.calls.length;
+    unit.status.setValue('Active');
+    const values = { searchTerm: ' kg ' };
+    unit.captureFilterDraft({ values, valid: true, dirty: true, sort: null });
+    expect(service.unitsGetNameOptions).toHaveBeenCalledTimes(calls);
+    unit.filter({ values, sort: null });
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
+      PageNumber: 1,
+      PageSize: 50,
+      SearchTerm: 'kg',
+      Status: 'Active',
+    });
+    unit.clearFilterStatus();
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
+      PageNumber: 1,
+      PageSize: 50,
+      SearchTerm: 'kg',
+    });
+    unit.resetFilters();
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 1, PageSize: 25 });
+  });
   it('accepts empty PUT responses and distinguishes saved data from a failed follow-up read', async () => {
+    const settlements = new Subject<SettlementState>();
+    const toast = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideTranslateService(),
+        { provide: MessageService, useValue: { add: toast } },
+        { provide: LanguageService, useValue: { waitForSettlement: () => settlements } },
+      ],
+    });
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
     await unit.open(row.id, true);
     service.unitsGetById.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
     await unit.save();
-    expect(unit.notice()).toBe('Changes saved.');
+    expect(toast).not.toHaveBeenCalled();
+    settlements.next({ status: 'target-success', lang: 'en', requestId: 1 });
+    expect(toast).toHaveBeenCalledExactlyOnceWith({
+      severity: 'success',
+      summary: 'Changes saved.',
+    });
     expect(unit.versionReady()).toBe(false);
     expect(unit.error()?.key).toBe('Requested resource not found.');
     service.unitsGetById.mockResolvedValue(row);
     await unit.retryDetail();
     expect(unit.versionReady()).toBe(true);
-    expect(service.unitsUpdate).toHaveBeenCalledTimes(1);
     expect(service.unitsUpdate).toHaveBeenCalledTimes(1);
   });
   it('creates by name without a code field, avoids duplicate pending submits, and maps Unit.NameAlreadyExists inline', async () => {
@@ -220,7 +277,8 @@ describe('Units page behavior', () => {
   });
   it('uses false for deactivation and does not retry a stale status write', async () => {
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
-    await unit.statusDialog(row);
+    await unit.statusDialog(option.id);
+    expect(service.unitsGetById).toHaveBeenCalledWith({ id: option.id });
     service.unitsUpdateStatus.mockRejectedValue(
       new HttpErrorResponse({ status: 409, error: { errorCode: 'Common.ConcurrencyConflict' } }),
     );

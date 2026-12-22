@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CareTaskActionResponseDto } from '../../models/care-task-action-response-dto';
-import { StartCareTaskRequestDto } from '../../models/start-care-task-request-dto';
+import { CareTaskActionResponse } from '../../models/care-task-action-response';
+import { StartCareTaskRequest } from '../../models/start-care-task-request';
 
 export interface CareTasksStart$Params {
   id: string;
-      body: StartCareTaskRequestDto
+      body: StartCareTaskRequest
 }
 
-export function careTasksStart(http: HttpClient, rootUrl: string, params: CareTasksStart$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskActionResponseDto>> {
+export function careTasksStart(http: HttpClient, rootUrl: string, params: CareTasksStart$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskActionResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksStart.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksStart(http: HttpClient, rootUrl: string, params: CareTa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CareTaskActionResponseDto>;
+      return r as StrictHttpResponse<CareTaskActionResponse>;
     })
   );
 }

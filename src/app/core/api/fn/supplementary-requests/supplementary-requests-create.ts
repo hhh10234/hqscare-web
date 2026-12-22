@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateSupplementaryRequestsBody } from '../../models/create-supplementary-requests-body';
-import { SupplementaryBatchResultDto } from '../../models/supplementary-batch-result-dto';
+import { SupplementaryBatchResultResponse } from '../../models/supplementary-batch-result-response';
 
 export interface SupplementaryRequestsCreate$Params {
   id: string;
@@ -16,7 +16,7 @@ export interface SupplementaryRequestsCreate$Params {
       body: CreateSupplementaryRequestsBody
 }
 
-export function supplementaryRequestsCreate(http: HttpClient, rootUrl: string, params: SupplementaryRequestsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplementaryBatchResultDto>> {
+export function supplementaryRequestsCreate(http: HttpClient, rootUrl: string, params: SupplementaryRequestsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplementaryBatchResultResponse>> {
   const rb = new RequestBuilder(rootUrl, supplementaryRequestsCreate.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -29,7 +29,7 @@ export function supplementaryRequestsCreate(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SupplementaryBatchResultDto>;
+      return r as StrictHttpResponse<SupplementaryBatchResultResponse>;
     })
   );
 }

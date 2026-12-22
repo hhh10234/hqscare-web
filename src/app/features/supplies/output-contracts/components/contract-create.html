@@ -1,0 +1,764 @@
+<section [class.app-dialog-shell]="embeddedModal()" aria-labelledby="contract-create-heading">
+  <form
+    [formGroup]="form"
+    (ngSubmit)="save()"
+    [attr.data-form-state]="formTick()"
+    class="app-dialog-form flex flex-col gap-6"
+    novalidate
+  >
+    <div class="app-dialog-body flex flex-col gap-6">
+      <p
+        id="contract-create-heading"
+        class="m-0 max-w-2xl text-sm leading-relaxed text-muted-color"
+      >
+        {{
+          'Enter the buyer agreement exactly as signed. Commercial terms stay visible to the cooperative only.'
+            | translate
+        }}
+      </p>
+
+      @if (lookupsFailed()) {
+        <div class="flex flex-wrap items-center gap-3">
+          <p-message severity="warn" size="small">{{
+            'Catalogs could not be loaded. Item pickers may be empty.' | translate
+          }}</p-message>
+          <p-button
+            [label]="'Retry' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            (onClick)="loadLookups()"
+          />
+        </div>
+      }
+      <fieldset
+        class="min-w-0 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900 sm:p-6"
+        aria-labelledby="contract-terms-heading"
+      >
+        <legend id="contract-terms-heading" class="mb-4 font-semibold">
+          {{ 'Contract terms' | translate }}
+        </legend>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label for="contract-code">{{ 'Contract code' | translate }} *</label>
+            <input
+              pInputText
+              id="contract-code"
+              formControlName="contractCode"
+              [placeholder]="'Enter contract code' | translate"
+              [invalid]="
+                (form.controls.contractCode.touched && form.controls.contractCode.invalid) ||
+                !!serverError(form.controls.contractCode)
+              "
+              maxlength="50"
+              autocomplete="off"
+              [attr.aria-describedby]="
+                serverError(form.controls.contractCode) ? 'contract-code-server-error' : null
+              "
+              [attr.aria-invalid]="
+                (form.controls.contractCode.touched && form.controls.contractCode.invalid) ||
+                !!serverError(form.controls.contractCode)
+              "
+            />
+            @if (form.controls.contractCode.touched && form.controls.contractCode.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a contract code of at most 50 characters.' | translate
+              }}</p-message>
+            }
+            @if (serverError(form.controls.contractCode); as key) {
+              <p-message
+                [id]="'contract-code-server-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="buyer-name">{{ 'Buyer' | translate }} *</label>
+            <input
+              pInputText
+              id="buyer-name"
+              formControlName="buyerName"
+              [placeholder]="'Enter buyer name' | translate"
+              [invalid]="
+                (form.controls.buyerName.touched && form.controls.buyerName.invalid) ||
+                !!serverError(form.controls.buyerName)
+              "
+              maxlength="200"
+              autocomplete="organization"
+              [attr.aria-describedby]="
+                serverError(form.controls.buyerName) ? 'buyer-name-server-error' : null
+              "
+              [attr.aria-invalid]="
+                (form.controls.buyerName.touched && form.controls.buyerName.invalid) ||
+                !!serverError(form.controls.buyerName)
+              "
+            />
+            @if (form.controls.buyerName.touched && form.controls.buyerName.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter the buyer name (at most 200 characters).' | translate
+              }}</p-message>
+            }
+            @if (serverError(form.controls.buyerName); as key) {
+              <p-message
+                [id]="'buyer-name-server-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="signing-date">{{ 'Signing date' | translate }} *</label>
+            <p-datepicker
+              inputId="signing-date"
+              formControlName="signingDate"
+              dateFormat="dd/mm/yy"
+              [appendTo]="embeddedModal() ? 'body' : null"
+              [placeholder]="'Select signing date' | translate"
+              [showClear]="true"
+              [showIcon]="true"
+              [invalid]="
+                (form.controls.signingDate.touched && form.controls.signingDate.invalid) ||
+                !!serverError(form.controls.signingDate)
+              "
+              class="w-full"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid':
+                      (form.controls.signingDate.touched && form.controls.signingDate.invalid) ||
+                      !!serverError(form.controls.signingDate),
+                    'aria-describedby': serverError(form.controls.signingDate)
+                      ? 'signing-date-server-error'
+                      : undefined,
+                  },
+                },
+              }"
+            />
+            @if (form.controls.signingDate.touched && form.controls.signingDate.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Choose the signing date.' | translate
+              }}</p-message>
+            }
+            @if (serverError(form.controls.signingDate); as key) {
+              <p-message
+                [id]="'signing-date-server-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="expiry-date">{{ 'Expiry date' | translate }} *</label>
+            <p-datepicker
+              inputId="expiry-date"
+              formControlName="expiryDate"
+              dateFormat="dd/mm/yy"
+              [appendTo]="embeddedModal() ? 'body' : null"
+              [placeholder]="'Select expiry date' | translate"
+              [showClear]="true"
+              [showIcon]="true"
+              [minDate]="form.controls.signingDate.value"
+              [invalid]="
+                (form.controls.expiryDate.touched &&
+                  (form.controls.expiryDate.invalid || form.hasError('expiryBeforeSigning'))) ||
+                !!serverError(form.controls.expiryDate)
+              "
+              class="w-full"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid':
+                      (form.controls.expiryDate.touched && form.controls.expiryDate.invalid) ||
+                      !!serverError(form.controls.expiryDate),
+                    'aria-describedby': serverError(form.controls.expiryDate)
+                      ? 'expiry-date-server-error'
+                      : undefined,
+                  },
+                },
+              }"
+            />
+            @if (form.controls.expiryDate.touched && form.controls.expiryDate.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Choose the expiry date.' | translate
+              }}</p-message>
+            }
+            @if (form.controls.expiryDate.touched && form.hasError('expiryBeforeSigning')) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'The expiry date cannot be before the signing date.' | translate
+              }}</p-message>
+            }
+            @if (serverError(form.controls.expiryDate); as key) {
+              <p-message
+                [id]="'expiry-date-server-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex flex-col gap-2 md:col-span-2">
+            <label for="contract-notes">{{ 'Notes' | translate }}</label>
+            <textarea
+              pTextarea
+              id="contract-notes"
+              formControlName="notes"
+              [placeholder]="'Enter notes...' | translate"
+              rows="3"
+              maxlength="1000"
+              [invalid]="!!serverError(form.controls.notes)"
+              [attr.aria-describedby]="
+                serverError(form.controls.notes) ? 'contract-notes-server-error' : null
+              "
+              [attr.aria-invalid]="
+                (form.controls.notes.touched && form.controls.notes.invalid) ||
+                !!serverError(form.controls.notes)
+              "
+            ></textarea>
+            @if (serverError(form.controls.notes); as key) {
+              <p-message
+                [id]="'contract-notes-server-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      <section
+        class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+        aria-labelledby="contract-items-heading"
+      >
+        <header
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-surface px-5 py-4 sm:px-6"
+        >
+          <div>
+            <h2 id="contract-items-heading" class="font-semibold">
+              {{ 'Contract items' | translate }}
+            </h2>
+            <p class="m-0 text-sm text-muted-color">
+              {{
+                'One row per product, quality standard and deadline. The same variety may appear on several rows.'
+                  | translate
+              }}
+            </p>
+          </div>
+          <p-button
+            icon="pi pi-plus"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Add item row' | translate"
+            (onClick)="addItem()"
+          />
+        </header>
+        <ol class="m-0 flex list-none flex-col gap-0 p-0" formArrayName="items">
+          @for (item of form.controls.items.controls; track item; let i = $index) {
+            @let itemKey = itemKeys.get(item);
+            <li
+              class="relative border-b border-surface p-5 last:border-b-0 sm:p-6"
+              [formGroupName]="i"
+            >
+              <fieldset class="min-w-0">
+                <legend class="mb-4 pe-12 text-sm font-semibold text-muted-color">
+                  {{ 'Item {{index}}' | translate: { index: i + 1 } }}
+                </legend>
+                <div class="absolute end-5 top-4 sm:end-6">
+                  <p-button
+                    icon="pi pi-trash"
+                    severity="danger"
+                    [text]="true"
+                    size="small"
+                    [ariaLabel]="'Remove item' | translate"
+                    [disabled]="form.controls.items.length === 1"
+                    (onClick)="removeItem(i)"
+                  />
+                </div>
+                <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  <div class="min-w-0">
+                    <div class="flex flex-col gap-2">
+                      <label [for]="'fruit-' + itemKey">{{ 'Fruit type' | translate }} *</label>
+                      <p-select
+                        #fruitSelect
+                        [inputId]="'fruit-' + itemKey"
+                        formControlName="fruitTypeId"
+                        [options]="activeFruitTypes()"
+                        optionLabel="label"
+                        optionValue="id"
+                        [appendTo]="embeddedModal() ? 'body' : null"
+                        [filter]="true"
+                        [placeholder]="'Choose a fruit type' | translate"
+                        [showClear]="true"
+                        [invalid]="
+                          (item.controls.fruitTypeId.touched &&
+                            item.controls.fruitTypeId.invalid) ||
+                          !!serverError(item.controls.fruitTypeId)
+                        "
+                        class="w-full"
+                        [pt]="{
+                          label: {
+                            'aria-invalid':
+                              (item.controls.fruitTypeId.touched &&
+                                item.controls.fruitTypeId.invalid) ||
+                              !!serverError(item.controls.fruitTypeId),
+                            'aria-describedby': serverError(item.controls.fruitTypeId)
+                              ? 'fruit-' + itemKey + '-server-error'
+                              : undefined,
+                          },
+                        }"
+                      />
+                      @if (item.controls.fruitTypeId.touched && item.controls.fruitTypeId.invalid) {
+                        <p-message severity="error" variant="simple" size="small" role="alert">{{
+                          'Choose a fruit type.' | translate
+                        }}</p-message>
+                      }
+                      @if (serverError(item.controls.fruitTypeId); as key) {
+                        <p-message
+                          [id]="'fruit-' + itemKey + '-server-error'"
+                          severity="error"
+                          variant="simple"
+                          size="small"
+                          >{{ key | translate }}</p-message
+                        >
+                      }
+                    </div>
+                    <div
+                      [id]="'contract-variety-fields-' + itemKey"
+                      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                      [attr.inert]="item.controls.fruitTypeId.value ? null : ''"
+                    >
+                      <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                        <div class="pt-4 pb-1">
+                          <div class="flex flex-col gap-2">
+                            <label [for]="'variety-' + itemKey">{{ 'Variety' | translate }}</label>
+                            <p-select
+                              #varietySelect
+                              [inputId]="'variety-' + itemKey"
+                              formControlName="varietyId"
+                              [options]="varietiesFor(item)"
+                              optionLabel="label"
+                              optionValue="id"
+                              [appendTo]="embeddedModal() ? 'body' : null"
+                              [showClear]="true"
+                              [placeholder]="'Any variety' | translate"
+                              class="w-full"
+                              [invalid]="!!serverError(item.controls.varietyId)"
+                              [pt]="{
+                                label: {
+                                  'aria-invalid':
+                                    (item.controls.varietyId.touched &&
+                                      item.controls.varietyId.invalid) ||
+                                    !!serverError(item.controls.varietyId),
+                                  'aria-describedby': serverError(item.controls.varietyId)
+                                    ? 'variety-' + itemKey + '-server-error'
+                                    : undefined,
+                                },
+                              }"
+                            />
+                            @if (serverError(item.controls.varietyId); as key) {
+                              <p-message
+                                [id]="'variety-' + itemKey + '-server-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                >{{ key | translate }}</p-message
+                              >
+                            }
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    <label [for]="'unit-' + itemKey">{{ 'Unit' | translate }} *</label>
+                    <p-select
+                      [inputId]="'unit-' + itemKey"
+                      formControlName="unitId"
+                      [options]="activeUnits()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [appendTo]="embeddedModal() ? 'body' : null"
+                      [placeholder]="'Choose a unit' | translate"
+                      [showClear]="true"
+                      [invalid]="
+                        (item.controls.unitId.touched && item.controls.unitId.invalid) ||
+                        !!serverError(item.controls.unitId)
+                      "
+                      class="w-full"
+                      [pt]="{
+                        label: {
+                          'aria-invalid':
+                            (item.controls.unitId.touched && item.controls.unitId.invalid) ||
+                            !!serverError(item.controls.unitId),
+                          'aria-describedby': serverError(item.controls.unitId)
+                            ? 'unit-' + itemKey + '-server-error'
+                            : undefined,
+                        },
+                      }"
+                    />
+                    @if (item.controls.unitId.touched && item.controls.unitId.invalid) {
+                      <p-message severity="error" variant="simple" size="small" role="alert">{{
+                        'Choose a unit.' | translate
+                      }}</p-message>
+                    }
+                    @if (serverError(item.controls.unitId); as key) {
+                      <p-message
+                        [id]="'unit-' + itemKey + '-server-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    <label [for]="'grade-' + itemKey">{{ 'Grade' | translate }}</label>
+                    <input
+                      pInputText
+                      [id]="'grade-' + itemKey"
+                      formControlName="grade"
+                      [placeholder]="'Optional' | translate"
+                      maxlength="100"
+                      [invalid]="!!serverError(item.controls.grade)"
+                      [attr.aria-describedby]="
+                        serverError(item.controls.grade)
+                          ? 'grade-' + itemKey + '-server-error'
+                          : null
+                      "
+                      [attr.aria-invalid]="
+                        (item.controls.grade.touched && item.controls.grade.invalid) ||
+                        !!serverError(item.controls.grade)
+                      "
+                      [attr.list]="'grade-options-' + itemKey"
+                    />
+                    <datalist [id]="'grade-options-' + itemKey">
+                      @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
+                        <option [value]="name"></option>
+                      }
+                    </datalist>
+                    @if (serverError(item.controls.grade); as key) {
+                      <p-message
+                        [id]="'grade-' + itemKey + '-server-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    <label [for]="'qty-' + itemKey">{{ 'Required quantity' | translate }} *</label>
+                    <input
+                      pInputText
+                      [id]="'qty-' + itemKey"
+                      formControlName="requiredQuantity"
+                      [placeholder]="'0'"
+                      [invalid]="
+                        (item.controls.requiredQuantity.touched &&
+                          item.controls.requiredQuantity.invalid) ||
+                        !!serverError(item.controls.requiredQuantity)
+                      "
+                      inputmode="decimal"
+                      [attr.aria-describedby]="
+                        serverError(item.controls.requiredQuantity)
+                          ? 'qty-' + itemKey + '-server-error'
+                          : null
+                      "
+                      [attr.aria-invalid]="
+                        (item.controls.requiredQuantity.touched &&
+                          item.controls.requiredQuantity.invalid) ||
+                        !!serverError(item.controls.requiredQuantity)
+                      "
+                    />
+                    @if (
+                      item.controls.requiredQuantity.touched &&
+                      item.controls.requiredQuantity.invalid
+                    ) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        'Enter a positive quantity with at most four decimal places.' | translate
+                      }}</p-message>
+                    }
+                    @if (serverError(item.controls.requiredQuantity); as key) {
+                      <p-message
+                        [id]="'qty-' + itemKey + '-server-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    <label [for]="'price-' + itemKey"
+                      >{{ 'Agreed unit price (VND)' | translate }} *</label
+                    >
+                    <input
+                      pInputText
+                      [id]="'price-' + itemKey"
+                      formControlName="agreedUnitPrice"
+                      [placeholder]="'0'"
+                      [invalid]="
+                        (item.controls.agreedUnitPrice.touched &&
+                          item.controls.agreedUnitPrice.invalid) ||
+                        !!serverError(item.controls.agreedUnitPrice)
+                      "
+                      inputmode="decimal"
+                      [attr.aria-describedby]="
+                        serverError(item.controls.agreedUnitPrice)
+                          ? 'price-' + itemKey + '-server-error'
+                          : null
+                      "
+                      [attr.aria-invalid]="
+                        (item.controls.agreedUnitPrice.touched &&
+                          item.controls.agreedUnitPrice.invalid) ||
+                        !!serverError(item.controls.agreedUnitPrice)
+                      "
+                    />
+                    @if (
+                      item.controls.agreedUnitPrice.touched && item.controls.agreedUnitPrice.invalid
+                    ) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        'Enter a nonnegative VND price with at most two decimal places.' | translate
+                      }}</p-message>
+                    }
+                    @if (serverError(item.controls.agreedUnitPrice); as key) {
+                      <p-message
+                        [id]="'price-' + itemKey + '-server-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    <label [for]="'deadline-' + itemKey"
+                      >{{ 'Delivery deadline' | translate }} *</label
+                    >
+                    <p-datepicker
+                      [inputId]="'deadline-' + itemKey"
+                      formControlName="deliveryDeadline"
+                      dateFormat="dd/mm/yy"
+                      [appendTo]="embeddedModal() ? 'body' : null"
+                      [minDate]="today"
+                      [placeholder]="'Select delivery deadline' | translate"
+                      [showClear]="true"
+                      [showIcon]="true"
+                      [invalid]="
+                        (item.controls.deliveryDeadline.touched &&
+                          item.controls.deliveryDeadline.invalid) ||
+                        !!serverError(item.controls.deliveryDeadline)
+                      "
+                      class="w-full"
+                      [pt]="{
+                        pcInputText: {
+                          root: {
+                            'aria-invalid':
+                              (item.controls.deliveryDeadline.touched &&
+                                item.controls.deliveryDeadline.invalid) ||
+                              !!serverError(item.controls.deliveryDeadline),
+                            'aria-describedby': serverError(item.controls.deliveryDeadline)
+                              ? 'deadline-' + itemKey + '-server-error'
+                              : undefined,
+                          },
+                        },
+                      }"
+                    />
+                    @if (
+                      item.controls.deliveryDeadline.touched &&
+                      item.controls.deliveryDeadline.invalid
+                    ) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        'Choose a delivery deadline from today onward.' | translate
+                      }}</p-message>
+                    }
+                    @if (serverError(item.controls.deliveryDeadline); as key) {
+                      <p-message
+                        [id]="'deadline-' + itemKey + '-server-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                  <div class="flex flex-col gap-2 md:col-span-2 xl:col-span-4">
+                    <label [for]="'criteria-' + itemKey"
+                      >{{ 'Quality criteria' | translate }} *</label
+                    >
+                    <textarea
+                      pTextarea
+                      [id]="'criteria-' + itemKey"
+                      formControlName="qualityCriteria"
+                      [placeholder]="'Enter quality criteria...' | translate"
+                      [invalid]="
+                        (item.controls.qualityCriteria.touched &&
+                          item.controls.qualityCriteria.invalid) ||
+                        !!serverError(item.controls.qualityCriteria)
+                      "
+                      rows="2"
+                      maxlength="1000"
+                      [attr.aria-describedby]="
+                        serverError(item.controls.qualityCriteria)
+                          ? 'criteria-' + itemKey + '-server-error'
+                          : null
+                      "
+                      [attr.aria-invalid]="
+                        (item.controls.qualityCriteria.touched &&
+                          item.controls.qualityCriteria.invalid) ||
+                        !!serverError(item.controls.qualityCriteria)
+                      "
+                    ></textarea>
+                    @if (
+                      item.controls.qualityCriteria.touched && item.controls.qualityCriteria.invalid
+                    ) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        'Describe the quality criteria (at most 1000 characters).' | translate
+                      }}</p-message>
+                    }
+                    @if (serverError(item.controls.qualityCriteria); as key) {
+                      <p-message
+                        [id]="'criteria-' + itemKey + '-server-error'"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ key | translate }}</p-message
+                      >
+                    }
+                  </div>
+                </div>
+              </fieldset>
+            </li>
+          }
+        </ol>
+      </section>
+
+      <section
+        class="rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900 sm:p-6"
+        aria-labelledby="contract-docs-heading"
+      >
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="contract-docs-heading" class="font-semibold">
+              {{ 'Commercial documents' | translate }}
+            </h2>
+            <p class="m-0 text-sm text-muted-color">
+              {{ 'PDF, JPEG, PNG, DOCX or XLSX, up to 10 MB each. Optional.' | translate }}
+            </p>
+          </div>
+          <label
+            class="p-button p-button-outlined p-button-secondary cursor-pointer"
+            [class.p-disabled]="uploading()"
+            for="contract-docs-input"
+            ><i class="pi pi-upload mr-2" aria-hidden="true"></i
+            >{{ (uploading() ? 'Uploading…' : 'Attach documents') | translate }}</label
+          >
+          <input
+            id="contract-docs-input"
+            class="sr-only"
+            type="file"
+            multiple
+            [accept]="accept"
+            [disabled]="uploading()"
+            (change)="upload($event)"
+          />
+        </div>
+        @if (uploadError(); as key) {
+          <p-message severity="error" size="small">{{ key | translate }}</p-message>
+        }
+        @if (documents().length) {
+          <ul class="m-0 mt-3 flex list-none flex-col gap-2 p-0">
+            @for (doc of documents(); track doc.id) {
+              <li
+                class="flex items-center justify-between gap-3 rounded-lg border border-surface px-4 py-2"
+              >
+                <span class="flex min-w-0 items-center gap-3"
+                  ><i class="pi pi-paperclip text-muted-color" aria-hidden="true"></i
+                  ><span class="truncate">{{ doc.originalFileName }}</span
+                  ><span class="shrink-0 text-xs text-muted-color">{{
+                    fileSize(doc.fileSize)
+                  }}</span></span
+                >
+                <p-button
+                  icon="pi pi-times"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  [ariaLabel]="'Remove document' | translate"
+                  (onClick)="removeDocument(doc.id)"
+                />
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="m-0 mt-3 text-sm text-muted-color">
+            {{ 'No documents attached.' | translate }}
+          </p>
+        }
+      </section>
+
+      @if (!embeddedModal() ? error() : null; as failure) {
+        <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
+      }
+    </div>
+
+    <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Cancel' | translate"
+        [disabled]="saving() || uploading()"
+        (onClick)="requestCancel()"
+      />
+      <p-button
+        type="submit"
+        icon="pi pi-plus"
+        [label]="'Create contract' | translate"
+        [loading]="saving()"
+        [disabled]="uploading()"
+      />
+    </div>
+  </form>
+
+  <p-dialog
+    [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="resolveDiscard(false)"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'Your contract draft has unsaved changes. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</section>

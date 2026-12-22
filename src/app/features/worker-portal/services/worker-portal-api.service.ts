@@ -22,24 +22,24 @@ import { workerPortalGetTaskDetail } from '@api/fn/worker-portal/worker-portal-g
 import { workerPortalJoinTask } from '@api/fn/worker-portal/worker-portal-join-task';
 import { workerPortalRedeemRejoinRequest } from '@api/fn/worker-portal/worker-portal-redeem-rejoin-request';
 import { workerPortalUploadPhoto } from '@api/fn/worker-portal/worker-portal-upload-photo';
-import { CompleteWorkerTaskRequestDto } from '@api/models/complete-worker-task-request-dto';
-import { CreateWorkerProgressUpdateRequestDto } from '@api/models/create-worker-progress-update-request-dto';
-import { PaginatedListOfWorkerProgressUpdateItemDto } from '@api/models/paginated-list-of-worker-progress-update-item-dto';
-import { PaginatedListOfWorkerResourceItemDto } from '@api/models/paginated-list-of-worker-resource-item-dto';
-import { PaginatedListOfWorkerTargetPlantItemDto } from '@api/models/paginated-list-of-worker-target-plant-item-dto';
-import { WorkerAttachmentDto } from '@api/models/worker-attachment-dto';
-import { WorkerBootstrapResponseDto } from '@api/models/worker-bootstrap-response-dto';
-import { WorkerCompleteTaskResponseDto } from '@api/models/worker-complete-task-response-dto';
-import { WorkerCurrentCompletionDto } from '@api/models/worker-current-completion-dto';
-import { WorkerJoinSessionDto } from '@api/models/worker-join-session-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-history-item-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-photo-item-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-text-chunk-dto';
+import { CompleteWorkerTaskRequest as CompleteWorkerTaskRequestDto } from '@api/models/complete-worker-task-request';
+import { CreateWorkerProgressUpdateRequest as CreateWorkerProgressUpdateRequestDto } from '@api/models/create-worker-progress-update-request';
+import { PaginatedListOfWorkerProgressUpdateItemResponse as PaginatedListOfWorkerProgressUpdateItemDto } from '@api/models/paginated-list-of-worker-progress-update-item-response';
+import { PaginatedListOfWorkerResourceItemResponse as PaginatedListOfWorkerResourceItemDto } from '@api/models/paginated-list-of-worker-resource-item-response';
+import { PaginatedListOfWorkerTargetPlantItemResponse as PaginatedListOfWorkerTargetPlantItemDto } from '@api/models/paginated-list-of-worker-target-plant-item-response';
+import { WorkerAttachmentResponse as WorkerAttachmentDto } from '@api/models/worker-attachment-response';
+import { WorkerBootstrapResponse as WorkerBootstrapResponseDto } from '@api/models/worker-bootstrap-response';
+import { WorkerCompleteTaskResponse as WorkerCompleteTaskResponseDto } from '@api/models/worker-complete-task-response';
+import { WorkerCurrentCompletionResponse as WorkerCurrentCompletionDto } from '@api/models/worker-current-completion-response';
+import { WorkerJoinSessionResponse as WorkerJoinSessionDto } from '@api/models/worker-join-session-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionHistoryItemResponse as WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-history-item-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemResponse as WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-photo-item-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionTextChunkResponse as WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-text-chunk-response';
 import { WorkerPortalPaginationMetadata } from '@api/models/worker-portal-pagination-metadata';
-import { WorkerProgressUpdateResponseDto } from '@api/models/worker-progress-update-response-dto';
-import { WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-dto';
-import { WorkerRejoinStatusResponseDto } from '@api/models/worker-rejoin-status-response-dto';
-import { WorkerTaskDetailDto } from '@api/models/worker-task-detail-dto';
+import { WorkerProgressUpdateResponse as WorkerProgressUpdateResponseDto } from '@api/models/worker-progress-update-response';
+import { WorkerRecoveryReceiptResponse as WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-response';
+import { WorkerRejoinStatusResponse as WorkerRejoinStatusResponseDto } from '@api/models/worker-rejoin-status-response';
+import { WorkerTaskDetailResponse as WorkerTaskDetailDto } from '@api/models/worker-task-detail-response';
 import {
   WORKER_PORTAL_BEARER_TOKEN,
   WORKER_PORTAL_REQUIRED_SCHEME,
@@ -402,7 +402,13 @@ export class WorkerPortalApiService {
       this.api.invoke$Response(workerPortalCompleteTask, { id: taskId, body: payload }, context),
     );
     const raw: unknown = response.body;
-    if (!isWorkerCompleteTaskResponseDto(raw)) {
+    if (
+      response.status !== 200 ||
+      !isWorkerCompleteTaskResponseDto(raw) ||
+      raw.id !== taskId ||
+      raw.status !== 'Completed' ||
+      !raw.rowVersion.trim()
+    ) {
       throw new WorkerProjectionSafetyError('Complete task response failed validation.');
     }
     return {
@@ -416,11 +422,11 @@ export class WorkerPortalApiService {
    * Loads the current completion summary (`UC-062`) via `invoke$Response` to capture `X-History-RowVersion`.
    *
    * @param {string} taskId - Care task UUID.
-   * @returns {Promise<WorkerPortalHeaderResult<WorkerCurrentCompletionDto>>} Current completion DTO and `X-History-RowVersion`.
+   * @returns {Promise<WorkerPortalHeaderResult<WorkerCurrentCompletionDto | null>>} Current completion DTO and `X-History-RowVersion`.
    */
   async getCurrentCompletion(
     taskId: string,
-  ): Promise<WorkerPortalHeaderResult<WorkerCurrentCompletionDto>> {
+  ): Promise<WorkerPortalHeaderResult<WorkerCurrentCompletionDto | null>> {
     const context = this.buildAuthenticatedContext('WorkerTask');
     const response = await this.api.invoke$Response(
       workerPortalGetCurrentCompletion,
@@ -428,7 +434,10 @@ export class WorkerPortalApiService {
       context,
     );
     const raw: unknown = response.body;
-    if (!isWorkerCurrentCompletionDto(raw)) {
+    if (
+      response.status !== 200 ||
+      (raw !== null && (!isWorkerCurrentCompletionDto(raw) || !this.validCompletion(raw)))
+    ) {
       throw new WorkerProjectionSafetyError('Current completion payload failed Int64/type check.');
     }
     return {
@@ -454,6 +463,7 @@ export class WorkerPortalApiService {
     historyRowVersion?: string,
   ): Promise<WorkerPortalHeaderResult<WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto>> {
     this.assertSafePositiveInt64(pageNumber, 'pageNumber');
+    this.requireVersion(historyRowVersion);
     const context = this.buildAuthenticatedContext('WorkerTask');
     const response = await this.api.invoke$Response(
       workerPortalGetCurrentCompletionPhotos,
@@ -465,17 +475,21 @@ export class WorkerPortalApiService {
       },
       context,
     );
-    this.assertPaginationMetadataSafe(response.body.metadata);
+    this.assertHistoryPage(response.status, response.body, pageNumber);
     for (const item of response.body.items) {
-      if (!isSafeWorkerCompletionPhotoItem(item)) {
+      if (
+        !isSafeWorkerCompletionPhotoItem(item) ||
+        !isSafeNonNegativeInt64(item.fileSize) ||
+        typeof item.downloadUrl !== 'string' ||
+        !this.validTimestamp(item.uploadedAt)
+      ) {
         throw new WorkerProjectionSafetyError('Current completion photo Int64 ordinal overflow.');
       }
     }
     return {
       body: response.body,
       taskRowVersion: null,
-      historyRowVersion:
-        this.resolveHistoryRowVersion(response.headers) ?? historyRowVersion ?? null,
+      historyRowVersion: this.resolveHistoryRowVersion(response.headers, historyRowVersion),
     };
   }
 
@@ -497,6 +511,7 @@ export class WorkerPortalApiService {
     historyRowVersion?: string,
   ): Promise<WorkerPortalHeaderResult<WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto>> {
     this.assertSafePositiveInt64(pageNumber, 'pageNumber');
+    this.requireVersion(historyRowVersion);
     const context = this.buildAuthenticatedContext('WorkerTask');
     const response = await this.api.invoke$Response(
       workerPortalGetCurrentCompletionTextChunks,
@@ -509,7 +524,7 @@ export class WorkerPortalApiService {
       },
       context,
     );
-    this.assertPaginationMetadataSafe(response.body.metadata);
+    this.assertHistoryPage(response.status, response.body, pageNumber);
     for (const item of response.body.items) {
       if (!isSafeWorkerCompletionTextChunk(item)) {
         throw new WorkerProjectionSafetyError(
@@ -520,8 +535,7 @@ export class WorkerPortalApiService {
     return {
       body: response.body,
       taskRowVersion: null,
-      historyRowVersion:
-        this.resolveHistoryRowVersion(response.headers) ?? historyRowVersion ?? null,
+      historyRowVersion: this.resolveHistoryRowVersion(response.headers, historyRowVersion),
     };
   }
 
@@ -541,6 +555,7 @@ export class WorkerPortalApiService {
     historyRowVersion?: string,
   ): Promise<WorkerPortalHeaderResult<WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto>> {
     this.assertSafePositiveInt64(pageNumber, 'pageNumber');
+    if (pageNumber > 1) this.requireVersion(historyRowVersion);
     const context = this.buildAuthenticatedContext('WorkerTask');
     const response = await this.api.invoke$Response(
       workerPortalGetCompletionHistory,
@@ -552,17 +567,20 @@ export class WorkerPortalApiService {
       },
       context,
     );
-    this.assertPaginationMetadataSafe(response.body.metadata);
+    this.assertHistoryPage(response.status, response.body, pageNumber);
     for (const item of response.body.items) {
-      if (!isSafeWorkerCompletionHistoryItem(item)) {
+      if (
+        !isSafeWorkerCompletionHistoryItem(item) ||
+        !this.validCompletion(item) ||
+        (item.reworkRequestedAt !== null && !this.validTimestamp(item.reworkRequestedAt))
+      ) {
         throw new WorkerProjectionSafetyError('Completion history item Int64 field overflow.');
       }
     }
     return {
       body: response.body,
       taskRowVersion: null,
-      historyRowVersion:
-        this.resolveHistoryRowVersion(response.headers) ?? historyRowVersion ?? null,
+      historyRowVersion: this.resolveHistoryRowVersion(response.headers, historyRowVersion),
     };
   }
 
@@ -570,7 +588,7 @@ export class WorkerPortalApiService {
    * Loads paginated photos for a specific historical completion ordinal (`UC-062`).
    *
    * @param {string} taskId - Care task UUID.
-   * @param {number} historyOrdinal - Safe positive Int64 ordinal (`>= 1`).
+   * @param {number} historyOrdinal - Safe zero-based Int64 ordinal (`>= 0`).
    * @param {number} pageNumber - Safe positive Int64 page number (`>= 1`).
    * @param {number} pageSize - Page size.
    * @param {string | undefined} historyRowVersion - Snapshot continuity token.
@@ -583,8 +601,11 @@ export class WorkerPortalApiService {
     pageSize: number,
     historyRowVersion?: string,
   ): Promise<WorkerPortalHeaderResult<WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto>> {
-    this.assertSafePositiveInt64(historyOrdinal, 'historyOrdinal');
+    if (!isSafeNonNegativeInt64(historyOrdinal)) {
+      throw new WorkerProjectionSafetyError('Invalid historyOrdinal.');
+    }
     this.assertSafePositiveInt64(pageNumber, 'pageNumber');
+    this.requireVersion(historyRowVersion);
     const context = this.buildAuthenticatedContext('WorkerTask');
     const response = await this.api.invoke$Response(
       workerPortalGetHistoryCompletionPhotos,
@@ -597,17 +618,21 @@ export class WorkerPortalApiService {
       },
       context,
     );
-    this.assertPaginationMetadataSafe(response.body.metadata);
+    this.assertHistoryPage(response.status, response.body, pageNumber);
     for (const item of response.body.items) {
-      if (!isSafeWorkerCompletionPhotoItem(item)) {
+      if (
+        !isSafeWorkerCompletionPhotoItem(item) ||
+        !isSafeNonNegativeInt64(item.fileSize) ||
+        typeof item.downloadUrl !== 'string' ||
+        !this.validTimestamp(item.uploadedAt)
+      ) {
         throw new WorkerProjectionSafetyError('History completion photo Int64 ordinal overflow.');
       }
     }
     return {
       body: response.body,
       taskRowVersion: null,
-      historyRowVersion:
-        this.resolveHistoryRowVersion(response.headers) ?? historyRowVersion ?? null,
+      historyRowVersion: this.resolveHistoryRowVersion(response.headers, historyRowVersion),
     };
   }
 
@@ -615,7 +640,7 @@ export class WorkerPortalApiService {
    * Loads paginated text chunks (`completionNotes` / `reworkReason`) for a historical ordinal (`UC-062`).
    *
    * @param {string} taskId - Care task UUID.
-   * @param {number} historyOrdinal - Safe positive Int64 ordinal (`>= 1`).
+   * @param {number} historyOrdinal - Safe zero-based Int64 ordinal (`>= 0`).
    * @param {'completionNotes' | 'reworkReason'} field - Text field selector.
    * @param {number} pageNumber - Safe positive Int64 page number (`>= 1`).
    * @param {number} pageSize - Chunk page size.
@@ -630,8 +655,11 @@ export class WorkerPortalApiService {
     pageSize: number,
     historyRowVersion?: string,
   ): Promise<WorkerPortalHeaderResult<WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto>> {
-    this.assertSafePositiveInt64(historyOrdinal, 'historyOrdinal');
+    if (!isSafeNonNegativeInt64(historyOrdinal)) {
+      throw new WorkerProjectionSafetyError('Invalid historyOrdinal.');
+    }
     this.assertSafePositiveInt64(pageNumber, 'pageNumber');
+    this.requireVersion(historyRowVersion);
     const context = this.buildAuthenticatedContext('WorkerTask');
     const response = await this.api.invoke$Response(
       workerPortalGetHistoryCompletionTextChunks,
@@ -645,7 +673,7 @@ export class WorkerPortalApiService {
       },
       context,
     );
-    this.assertPaginationMetadataSafe(response.body.metadata);
+    this.assertHistoryPage(response.status, response.body, pageNumber);
     for (const item of response.body.items) {
       if (!isSafeWorkerCompletionTextChunk(item)) {
         throw new WorkerProjectionSafetyError('History text chunk Int64 ordinal overflow.');
@@ -654,8 +682,7 @@ export class WorkerPortalApiService {
     return {
       body: response.body,
       taskRowVersion: null,
-      historyRowVersion:
-        this.resolveHistoryRowVersion(response.headers) ?? historyRowVersion ?? null,
+      historyRowVersion: this.resolveHistoryRowVersion(response.headers, historyRowVersion),
     };
   }
 
@@ -719,17 +746,81 @@ export class WorkerPortalApiService {
     return bodyVal.length > 0 ? bodyVal : null;
   }
 
-  /**
-   * Extracts `X-History-RowVersion` response header used as continuity token across `UC-062`.
-   *
-   * @param {HttpHeaders} headers - Response headers from `invoke$Response`.
-   * @returns {string | null} Snapshot rowVersion header string, or `null` if absent.
+  /** Rejects inconsistent pages.
+   * @param status - HTTP status.
+   * @param body - Generated response.
+   * @param pageNumber - Requested page.
    */
-  private resolveHistoryRowVersion(headers: HttpHeaders): string | null {
-    const value = headers.get('X-History-RowVersion')?.trim();
-    return value && value.length > 0 ? value : null;
+  private assertHistoryPage(
+    status: number,
+    body:
+      | WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto
+      | WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto
+      | WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto,
+    pageNumber: number,
+  ): void {
+    if (status !== 200 || !Array.isArray(body?.items))
+      throw new WorkerProjectionSafetyError('Invalid history page.');
+    this.assertPaginationMetadataSafe(body.metadata);
+    const { metadata, items } = body;
+    if (
+      metadata.pageNumber !== pageNumber ||
+      typeof metadata.hasNextPage !== 'boolean' ||
+      typeof metadata.hasPreviousPage !== 'boolean' ||
+      metadata.totalPages !== Math.ceil(metadata.totalCount / metadata.pageSize) ||
+      metadata.hasNextPage !== pageNumber < metadata.totalPages ||
+      metadata.hasPreviousPage !== pageNumber > 1 ||
+      items.length !==
+        Math.max(
+          0,
+          Math.min(metadata.pageSize, metadata.totalCount - (pageNumber - 1) * metadata.pageSize),
+        )
+    )
+      throw new WorkerProjectionSafetyError('Inconsistent history metadata.');
   }
-
+  /** Checks the calendar date and timestamp before rendering.
+   * @param value - Candidate API date-time.
+   * @returns {boolean} Whether the timestamp is valid.
+   */
+  private validTimestamp(value: unknown): boolean {
+    return (
+      typeof value === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T/.test(value) &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value.slice(0, 10)).toISOString().slice(0, 10) === value.slice(0, 10)
+    );
+  }
+  /** Checks nullable fields and descriptor consistency after the numeric guards.
+   * @param item - Guarded completion.
+   * @returns {boolean} Whether completion fields are consistent.
+   */
+  private validCompletion(item: WorkerCurrentCompletionDto): boolean {
+    return (
+      this.validTimestamp(item.completedAt) &&
+      (item.completedByWorkerId === null || typeof item.completedByWorkerId === 'string') &&
+      [item.completionNotes, item.reworkReason].every((d) => !d.isNull || d.chunkCount === 0)
+    );
+  }
+  /** Rejects missing or ambiguous snapshot identifiers.
+   * @param value - Opaque continuity token.
+   */
+  private requireVersion(value: string | null | undefined): asserts value is string {
+    if (!value || /[\s,]/.test(value))
+      throw new WorkerProjectionSafetyError('Invalid history version.');
+  }
+  /** Requires a unique response version matching the requested snapshot.
+   * @param headers - Response headers.
+   * @param expected - Requested continuity token.
+   * @returns {string} Validated version.
+   */
+  private resolveHistoryRowVersion(headers: HttpHeaders, expected?: string): string {
+    const values = headers.getAll('X-History-RowVersion');
+    const value = values?.length === 1 ? values[0].trim() : null;
+    this.requireVersion(value);
+    if (expected !== undefined && expected !== value)
+      throw new WorkerProjectionSafetyError('History version changed.');
+    return value;
+  }
   /**
    * Asserts that a numeric Int64 identifier/pageNumber is a safe positive integer (`>= 1`).
    *

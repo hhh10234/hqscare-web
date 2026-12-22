@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AdjustCarePlanRequestDto } from '../../models/adjust-care-plan-request-dto';
-import { AdjustCarePlanResponseDto } from '../../models/adjust-care-plan-response-dto';
+import { AdjustCarePlanRequest } from '../../models/adjust-care-plan-request';
+import { AdjustCarePlanResponse } from '../../models/adjust-care-plan-response';
 
 export interface CropSeasonsAdjustCarePlan$Params {
   id: string;
-      body: AdjustCarePlanRequestDto
+      body: AdjustCarePlanRequest
 }
 
-export function cropSeasonsAdjustCarePlan(http: HttpClient, rootUrl: string, params: CropSeasonsAdjustCarePlan$Params, context?: HttpContext): Observable<StrictHttpResponse<AdjustCarePlanResponseDto>> {
+export function cropSeasonsAdjustCarePlan(http: HttpClient, rootUrl: string, params: CropSeasonsAdjustCarePlan$Params, context?: HttpContext): Observable<StrictHttpResponse<AdjustCarePlanResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsAdjustCarePlan.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function cropSeasonsAdjustCarePlan(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AdjustCarePlanResponseDto>;
+      return r as StrictHttpResponse<AdjustCarePlanResponse>;
     })
   );
 }

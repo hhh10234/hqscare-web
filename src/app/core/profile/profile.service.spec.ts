@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { environment } from '@env/environment';
 import { provideApiConfiguration } from '@api/api-configuration';
-import { UserProfileDto } from '@api/models/user-profile-dto';
+import { UserProfileResponse as UserProfileDto } from '@api/models/user-profile-response';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { TokenStorageService } from '@core/auth/token-storage.service';

@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CorrectReceiptBody } from '../../models/correct-receipt-body';
-import { DeliveryLotMutationDto } from '../../models/delivery-lot-mutation-dto';
+import { CorrectReceiptRequest } from '../../models/correct-receipt-request';
+import { DeliveryLotMutationResponse } from '../../models/delivery-lot-mutation-response';
 
 export interface DeliveryLotsCorrectReceipt$Params {
   id: string;
-      body: CorrectReceiptBody
+      body: CorrectReceiptRequest
 }
 
-export function deliveryLotsCorrectReceipt(http: HttpClient, rootUrl: string, params: DeliveryLotsCorrectReceipt$Params, context?: HttpContext): Observable<StrictHttpResponse<DeliveryLotMutationDto>> {
+export function deliveryLotsCorrectReceipt(http: HttpClient, rootUrl: string, params: DeliveryLotsCorrectReceipt$Params, context?: HttpContext): Observable<StrictHttpResponse<DeliveryLotMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, deliveryLotsCorrectReceipt.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function deliveryLotsCorrectReceipt(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<DeliveryLotMutationDto>;
+      return r as StrictHttpResponse<DeliveryLotMutationResponse>;
     })
   );
 }

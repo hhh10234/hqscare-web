@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HarvestGradeDto } from '../../models/harvest-grade-dto';
+import { HarvestGradeResponse } from '../../models/harvest-grade-response';
 import { HarvestGradeStatus } from '../../models/harvest-grade-status';
 
 export interface HarvestGradesGetList$Params {
@@ -16,7 +16,7 @@ export interface HarvestGradesGetList$Params {
   status?: HarvestGradeStatus;
 }
 
-export function harvestGradesGetList(http: HttpClient, rootUrl: string, params: HarvestGradesGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HarvestGradeDto>>> {
+export function harvestGradesGetList(http: HttpClient, rootUrl: string, params: HarvestGradesGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HarvestGradeResponse>>> {
   const rb = new RequestBuilder(rootUrl, harvestGradesGetList.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function harvestGradesGetList(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<HarvestGradeDto>>;
+      return r as StrictHttpResponse<Array<HarvestGradeResponse>>;
     })
   );
 }

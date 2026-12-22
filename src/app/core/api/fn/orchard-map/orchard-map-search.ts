@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { MapSearchResultDto } from '../../models/map-search-result-dto';
+import { MapSearchResultResponse } from '../../models/map-search-result-response';
 import { OrchardObjectType } from '../../models/orchard-object-type';
 import { PlantLifecycleStatus } from '../../models/plant-lifecycle-status';
 
@@ -22,7 +22,7 @@ export interface OrchardMapSearch$Params {
   FruitTypeId?: string;
 }
 
-export function orchardMapSearch(http: HttpClient, rootUrl: string, params?: OrchardMapSearch$Params, context?: HttpContext): Observable<StrictHttpResponse<MapSearchResultDto>> {
+export function orchardMapSearch(http: HttpClient, rootUrl: string, params?: OrchardMapSearch$Params, context?: HttpContext): Observable<StrictHttpResponse<MapSearchResultResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardMapSearch.PATH, 'get');
   if (params) {
     rb.query('SearchTerm', params.SearchTerm, {});
@@ -40,7 +40,7 @@ export function orchardMapSearch(http: HttpClient, rootUrl: string, params?: Orc
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<MapSearchResultDto>;
+      return r as StrictHttpResponse<MapSearchResultResponse>;
     })
   );
 }

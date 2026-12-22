@@ -1,0 +1,20 @@
+@if (writable()) {
+  <p-toggleswitch
+    class="align-middle"
+    [ngModel]="active()"
+    [readonly]="true"
+    [disabled]="busy()"
+    [ariaLabel]="'Change status: {{name}}' | translate: { name: name() }"
+    [pTooltip]="(active() ? 'Stop using' : 'Resume use') | translate"
+    tooltipEvent="both"
+    tooltipPosition="top"
+    (click)="requestChange($event)"
+  />
+} @else {
+  <p-tag [severity]="active() ? 'success' : 'secondary'" [rounded]="true">
+    <app-table-text
+      size="tag"
+      [value]="((active() ? 'Currently in use' : 'No longer in use') | translate) ?? '—'"
+    />
+  </p-tag>
+}

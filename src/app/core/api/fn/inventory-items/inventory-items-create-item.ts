@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateInventoryItemRequest } from '../../models/create-inventory-item-request';
-import { CreateInventoryItemResponseDto } from '../../models/create-inventory-item-response-dto';
+import { CreateInventoryItemResponse } from '../../models/create-inventory-item-response';
 
 export interface InventoryItemsCreateItem$Params {
   orchardId: string;
       body: CreateInventoryItemRequest
 }
 
-export function inventoryItemsCreateItem(http: HttpClient, rootUrl: string, params: InventoryItemsCreateItem$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateInventoryItemResponseDto>> {
+export function inventoryItemsCreateItem(http: HttpClient, rootUrl: string, params: InventoryItemsCreateItem$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateInventoryItemResponse>> {
   const rb = new RequestBuilder(rootUrl, inventoryItemsCreateItem.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function inventoryItemsCreateItem(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateInventoryItemResponseDto>;
+      return r as StrictHttpResponse<CreateInventoryItemResponse>;
     })
   );
 }

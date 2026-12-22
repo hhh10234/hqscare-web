@@ -1,0 +1,321 @@
+<p-dialog
+  [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-lg"
+  [header]="headerTitleKey | translate: { name: item()?.itemName ?? '' }"
+  appendTo="body"
+>
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+    <!-- Banner for error summary -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message [severity]="bannerSeverity()" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    @if (lookupFailed()) {
+      <p-message severity="warn">
+        {{ "Couldn't load units or products." | translate }}
+        <p-button type="button" [label]="'Try again' | translate" (onClick)="loadProduct()" />
+      </p-message>
+    } @else if (waitingForProduct()) {
+      <p-message severity="info">{{ 'Loading units…' | translate }}</p-message>
+    } @else if (lostConfiguration()) {
+      <p-message severity="warn">{{
+        'No compatible active purchase unit for this stock unit.' | translate
+      }}</p-message>
+    } @else if (configuration()) {
+      @if (purchaseOptions().length) {
+        <div class="flex flex-col gap-1">
+          <app-form-label
+            for="receiptPackageUnit"
+            id="receiptPackageUnit-label"
+            [required]="true"
+            >{{ 'Purchase package' | translate }}</app-form-label
+          >
+          <p-select
+            inputId="receiptPackageUnit"
+            ariaLabelledBy="receiptPackageUnit-label"
+            formControlName="packageUnitId"
+            [options]="purchaseOptions()"
+            optionValue="unitId"
+            optionLabel="unitName"
+            [placeholder]="'Choose a unit' | translate"
+            [readonly]="service.saving()"
+            appendTo="body"
+            class="w-full"
+            (onChange)="clearFieldError('packageQuantity')"
+          />
+        </div>
+      } @else {
+        <p-message severity="warn">{{
+          'No compatible active purchase unit for this stock unit.' | translate
+        }}</p-message>
+      }
+    }
+
+    <!-- Read-only specifications block -->
+    <dl class="border border-surface rounded-lg p-3 flex flex-col gap-2 m-0 text-sm">
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Purchase package' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          @if (factor() === null) {
+            —
+          } @else if (purchase() || item()?.purchasePackageUnitName || item()?.purchasePackage) {
+            {{
+              factorPattern
+                | translate
+                  : {
+                      package: packageUnitLabel(),
+                      factor: (factor() | number: '1.0-4' : 'vi'),
+                      unit: item()?.stockUnitName,
+                    }
+            }}
+          } @else {
+            {{ factor() | number: '1.0-4' : 'vi' }}
+          }
+        </dd>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Receipt source' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ 'Private purchase' | translate }}
+        </dd>
+      </div>
+    </dl>
+
+    <!-- Receipt Time -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="receivedAt" [required]="true">
+        {{ 'Receipt time' | translate }}
+      </app-form-label>
+      <p-datepicker
+        inputId="receivedAt"
+        formControlName="receivedAt"
+        [showTime]="true"
+        hourFormat="24"
+        dateFormat="dd/mm/yy"
+        [maxDate]="maxDate()"
+        [placeholder]="'Select receipt date and time' | translate"
+        [showClear]="true"
+        [showIcon]="true"
+        [fluid]="true"
+        appendTo="body"
+        [invalid]="hasError('receivedAt')"
+        (onSelect)="clearFieldError('receivedAt')"
+        (onInput)="clearFieldError('receivedAt')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('receivedAt')) {
+          <p-message severity="error" size="small" variant="simple" id="receivedAt-error">
+            {{ getFieldError('receivedAt') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="receivedAt-help">
+            {{ 'Must not be later than now.' | translate }}
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- 2 columns: Package Quantity & Package Price -->
+    <div class="grid grid-cols-2 gap-3">
+      <!-- Package Quantity -->
+      <div class="flex flex-col gap-1">
+        <app-form-label id="packageQuantity-label" for="packageQuantity" [required]="true">
+          {{ 'Package quantity' | translate }}
+        </app-form-label>
+        <p-inputnumber
+          inputId="packageQuantity"
+          ariaLabelledBy="packageQuantity-label"
+          [ariaDescribedBy]="getDescribedBy('packageQuantity') ?? undefined"
+          formControlName="packageQuantity"
+          mode="decimal"
+          locale="vi"
+          [minFractionDigits]="0"
+          [maxFractionDigits]="4"
+          [min]="0"
+          [useGrouping]="true"
+          [fluid]="true"
+          [placeholder]="'0'"
+          [invalid]="hasError('packageQuantity')"
+          [pt]="{
+            pcInputText: {
+              root: { 'aria-invalid': hasError('packageQuantity') ? 'true' : null },
+            },
+          }"
+          (onInput)="clearFieldError('packageQuantity')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('packageQuantity')) {
+            <p-message severity="error" size="small" variant="simple" id="packageQuantity-error">
+              {{ getFieldError('packageQuantity') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="packageQuantity-help">
+              @if (factor() !== null) {
+                {{ packageUnitHelpKey | translate: { package: packageUnitLabel() } }}
+              }
+            </small>
+          }
+        </div>
+      </div>
+
+      <!-- Package Price -->
+      <div class="flex flex-col gap-1">
+        <app-form-label id="packagePrice-label" for="packagePrice" [required]="true">
+          {{ 'Package price' | translate }}
+        </app-form-label>
+        <p-inputnumber
+          inputId="packagePrice"
+          ariaLabelledBy="packagePrice-label"
+          [ariaDescribedBy]="getDescribedBy('packagePrice') ?? undefined"
+          formControlName="packagePrice"
+          mode="decimal"
+          locale="vi"
+          [minFractionDigits]="0"
+          [maxFractionDigits]="4"
+          [min]="0"
+          [useGrouping]="true"
+          suffix=" đ"
+          [fluid]="true"
+          [placeholder]="'0'"
+          [invalid]="hasError('packagePrice')"
+          [pt]="{
+            pcInputText: {
+              root: { 'aria-invalid': hasError('packagePrice') ? 'true' : null },
+            },
+          }"
+          (onInput)="clearFieldError('packagePrice')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('packagePrice')) {
+            <p-message severity="error" size="small" variant="simple" id="packagePrice-error">
+              {{ getFieldError('packagePrice') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="packagePrice-help">
+              @if (factor() !== null) {
+                {{ packagePriceHelpKey | translate: { package: packageUnitLabel() } }}
+              }
+            </small>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Note -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="note">
+        {{ 'Note' | translate }}
+      </app-form-label>
+      <textarea
+        pTextarea
+        id="note"
+        rows="3"
+        formControlName="note"
+        [placeholder]="'e.g. bought at the local dealer' | translate"
+        class="w-full"
+        [fluid]="true"
+        [invalid]="hasError('note')"
+        [attr.maxlength]="limits.note"
+        [attr.aria-invalid]="hasError('note') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('note')"
+        (input)="clearFieldError('note')"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('note')) {
+          <p-message severity="error" size="small" variant="simple" id="note-error">
+            {{ getFieldError('note') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ formValue().note.length }}/{{ limits.note }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Estimate Box -->
+    <div
+      class="border border-surface rounded-lg p-3 bg-surface-50 dark:bg-surface-800 flex flex-col gap-2 text-sm"
+    >
+      <div class="flex items-center gap-2 text-xs font-bold uppercase text-muted-color">
+        <i class="pi pi-calculator" aria-hidden="true"></i>
+        <span>{{ 'Estimate (preview only)' | translate }}</span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-muted-color">{{ 'Received quantity' | translate }}</span>
+        <span class="font-bold text-color">
+          @if (estimate(); as est) {
+            {{
+              estimateQuantityKey
+                | translate
+                  : {
+                      value: (est.stockQuantity | number: '1.0-4' : 'vi'),
+                      unit: item()?.stockUnitName,
+                    }
+            }}
+          } @else {
+            —
+          }
+        </span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-muted-color">{{ 'Total cost' | translate }}</span>
+        <span class="font-bold text-color">
+          @if (estimate(); as est) {
+            {{ estimateCostKey | translate: { amount: (est.totalCost | number: '1.0-0' : 'vi') } }}
+          } @else {
+            —
+          }
+        </span>
+      </div>
+      <small class="text-xs text-muted-color">
+        {{
+          (estimate()
+            ? 'The new average cost is calculated by the system after saving.'
+            : 'Enter a valid package quantity and price to see the estimate.'
+          ) | translate
+        }}
+      </small>
+    </div>
+  </form>
+
+  <ng-template #footer>
+    <div class="flex items-center justify-end gap-2 w-full">
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="'Save receipt' | translate"
+        icon="pi pi-plus"
+        [loading]="service.saving()"
+        [disabled]="!canSave()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>

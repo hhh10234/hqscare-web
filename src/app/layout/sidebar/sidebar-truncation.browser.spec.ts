@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { ProfileService } from '@core/profile/profile.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { connectNativeScrollbarFade } from '@core/theme/native-scrollbar-fade';
@@ -51,7 +51,10 @@ const catalogs = {
     Resources: 'Tài nguyên',
     Guides: 'Hướng dẫn',
     'Orchard Management': 'Quản lý vườn',
-    'Owner Operational Monitoring': 'Giám sát vận hành chủ vườn',
+    'Operational Monitoring': 'Giám sát vận hành',
+    'Supplies & Group Purchasing': 'Vật tư & mua chung',
+    'My profile': 'Hồ sơ của tôi',
+    Notifications: 'Thông báo',
   },
   en: {
     Home: 'Home',
@@ -110,7 +113,7 @@ class OrchardView {}
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 class SidebarNavigationHost {
-  protected readonly registry = routesRegistry;
+  protected readonly registry = ROUTES_REGISTRY;
   public readonly mobile = signal(false);
   public readonly drawerOpen = signal(false);
 }
@@ -205,10 +208,12 @@ function expectLabelWithinNav(label: HTMLElement, nav: HTMLElement): void {
 /**
  * Renders the sidebar and waits for Drawer motion before interacting with moving controls.
  * @param viewport - Viewport, account and catalog for the sidebar fixture.
+ * @param registry - Navigation source used by this fixture.
  * @returns {Promise<ComponentFixture<Sidebar>>} The rendered sidebar fixture.
  */
 async function renderSidebar(
   viewport: (typeof viewports)[number],
+  registry: RouterChildModel = routesRegistry,
 ): Promise<ComponentFixture<Sidebar>> {
   const { nav, width, height, locale, role } = viewport;
   const catalog = catalogs[locale];
@@ -251,7 +256,7 @@ async function renderSidebar(
   translate.use(locale);
 
   const fixture = TestBed.createComponent(Sidebar);
-  fixture.componentRef.setInput('routesRegistry', routesRegistry);
+  fixture.componentRef.setInput('routesRegistry', registry);
   fixture.componentRef.setInput('isMobileViewport', nav === 'mobile');
   fixture.componentRef.setInput('isMobileDrawerOpen', nav === 'mobile');
   await fixture.whenStable();
@@ -462,32 +467,126 @@ describe('Sidebar layout and label overflow in Chromium', () => {
         expect(groupElement.getBoundingClientRect().right).toBe(groupBounds.right);
         scrollport.style.removeProperty('max-height');
       }, 15000);
-
-      if (role === 'OrchardOwner') {
-        it('shows the full Owner monitoring label when it is clipped', async () => {
-          const menuElement = getElement(document, `nav[data-layout-nav="${nav}"]`);
-          const menu = page.elementLocator(menuElement);
-          const home = menu.getByRole('link', { name: catalog.Home, exact: true });
-          const tooltip = page.getByRole('tooltip');
-          const orchardGroup = getElement(menuElement, 'a[data-route-id="orchardManagement"]');
-          await page.elementLocator(orchardGroup).click();
-          const monitoring = menu.getByRole('link', {
-            name: catalogs.vi['Owner Operational Monitoring'],
-            exact: true,
-          });
-          await expect.element(monitoring).toBeVisible();
-          const monitoringLabel = getElement(monitoring.element(), '.p-panelmenu-item-label');
-          expectLabelWithinNav(monitoringLabel, menuElement);
-          expect(monitoringLabel.scrollWidth).toBeGreaterThan(monitoringLabel.clientWidth);
-          await monitoring.hover({ position: { x: 4, y: 4 } });
-          await expect
-            .element(tooltip)
-            .toHaveTextContent(catalogs.vi['Owner Operational Monitoring']);
-          await home.hover();
-          await expect.element(tooltip).not.toBeInTheDocument();
-        }, 15000);
-      }
     });
+  }
+});
+
+describe('Owner navigation in Chromium', () => {
+  for (const viewport of [viewports[0], viewports[1]]) {
+    const { nav, width } = viewport;
+
+    it(`keeps footer links in the native tab sequence at ${width}px`, async () => {
+      await renderSidebar(viewport, ROUTES_REGISTRY);
+      const menu = getElement(document, `nav[data-layout-nav="${nav}"]`);
+      const footer = getElement(document, `[data-testid="${nav}-account-footer"]`);
+      const notifications = getElement(footer, 'a[href="/notifications"]');
+      const profile = getElement(footer, 'a[href="/profile"]');
+      const logout = getElement(footer, 'button');
+      const port =
+        nav === 'desktop' ? menu : getElement(document, '#app-mobile-drawer .p-drawer-content');
+      expect(port.contains(footer)).toBe(false);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+      expect(
+        Array.from(menu.querySelectorAll('a[href]'))
+          .filter((link) => link.getClientRects().length && !link.closest('ul[aria-hidden="true"]'))
+          .map((link) => link.getAttribute('href')),
+      ).toEqual(['/overview', '/care-tasks', '/crop-seasons']);
+
+      const groups = [
+        'orchardManagement',
+        'ownerSupplies',
+        'ownerHarvestSupply',
+        'ownerCosts',
+        'ownerMonitoring',
+        'ownerCatalogs',
+      ];
+      const orchardGroup = getElement(menu, '[data-route-id="orchardManagement"]');
+      const orchardHeader = getElement(
+        orchardGroup.closest('.p-panelmenu-panel') ?? menu,
+        '.p-panelmenu-header',
+      );
+      orchardHeader.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      await expect
+        .element(page.elementLocator(orchardHeader))
+        .toHaveAttribute('aria-expanded', 'true');
+      await userEvent.keyboard('{ArrowLeft}');
+      await expect
+        .element(page.elementLocator(orchardHeader))
+        .toHaveAttribute('aria-expanded', 'false');
+
+      for (const id of groups) {
+        await page.elementLocator(getElement(menu, `[data-route-id="${id}"]`)).click();
+      }
+      const sidebar =
+        nav === 'desktop'
+          ? getElement(document, '#app-desktop-sidebar')
+          : getElement(document, '#app-mobile-drawer');
+      const links = [...sidebar.querySelectorAll<HTMLAnchorElement>('a[href][data-route-id]')];
+      expect(links.map((link) => link.dataset['routeId'])).toEqual([
+        'overview',
+        'orchardCareTasks',
+        'orchardCropSeasons',
+        'orchardMap',
+        'orchardPlants',
+        'orchardInspections',
+        'orchardFindings',
+        'orchardInventoryItems',
+        'inputCampaigns',
+        'orchardMaterialConsumption',
+        'inputProducts',
+        'orchardHarvests',
+        'orchardHarvestGrades',
+        'supplyBoard',
+        'myDeliveryLots',
+        'mySupplyContributions',
+        'orchardLaborCosts',
+        'orchardOperationalExpenses',
+        'orchardCostSummary',
+        'orchardSeasonResults',
+        'monitoringCompare',
+        'monitoringProductionSummary',
+        'orchardVarietyLifecycles',
+        'crops',
+        'units',
+        'notifications',
+        'profile',
+      ]);
+      expect(new Set(links.map((link) => link.getAttribute('href'))).size).toBe(27);
+      expect(port.contains(profile)).toBe(false);
+
+      await expect.element(page.elementLocator(profile)).toHaveAccessibleName('Hồ sơ của tôi');
+      notifications.focus();
+      await userEvent.tab();
+      expect(document.activeElement).toBe(profile);
+      await userEvent.tab();
+      expect(document.activeElement).toBe(logout);
+      await userEvent.tab({ shift: true });
+      expect(document.activeElement).toBe(profile);
+    }, 15000);
+
+    it(`shows the owner group tooltip when the real label is clipped at ${width}px`, async () => {
+      const fixture = await renderSidebar(viewport, ROUTES_REGISTRY);
+      const menu = getElement(document, `nav[data-layout-nav="${nav}"]`);
+      const home = page.elementLocator(getElement(menu, 'a[data-route-id="overview"]'));
+      const group = getElement(menu, '[data-route-id="ownerSupplies"]');
+      const label = getElement(group, '.p-panelmenu-item-label');
+      const tooltip = page.getByRole('tooltip');
+
+      // Constrain the fixture rail to exercise truncation even when all current labels fit.
+      menu.style.inlineSize = '10rem';
+      const homeLabel = getElement(home.element(), '.p-panelmenu-item-label');
+      expect(homeLabel.scrollWidth).toBe(homeLabel.clientWidth);
+      expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+      expectLabelWithinNav(label, menu);
+      await home.hover();
+      await fixture.whenStable();
+      expect(tooltip.query()).toBeNull();
+      await page.elementLocator(group).hover();
+      await expect.element(tooltip).toHaveTextContent('Vật tư & mua chung');
+      await home.hover();
+      await expect.element(tooltip).not.toBeInTheDocument();
+    }, 15000);
   }
 });
 
@@ -497,6 +596,7 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
   const groupElement = getElement(scrollport, 'a[data-route-id="services"]');
   const group = page.elementLocator(groupElement);
   const panelMenu = getElement(scrollport, 'p-panelmenu');
+  // Keep the browser clock running for locator actions, Angular rendering, and the idle fade.
   const disconnect = connectNativeScrollbarFade(document);
   try {
     await expectRowSpacing(scrollport, rootRows);
@@ -578,14 +678,14 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
     disconnect();
     fixture.destroy();
   }
-}, 15000);
+}, 30000);
 
 describe('Sidebar scroll position during Angular navigation in Chromium', () => {
   for (const mobile of [false, true]) {
     it(`keeps deep links at the same position ${mobile ? 'when reopening the drawer' : 'through route changes'}`, async () => {
-      const monitoringPath = ROUTES_REGISTRY.monitoringOwner.router;
-      const inspectionsPath = ROUTES_REGISTRY.orchardInspections.router;
-      const findingsPath = ROUTES_REGISTRY.orchardFindings.router;
+      const monitoringPath = ROUTE_LINKS.orchardMap.router;
+      const inspectionsPath = ROUTE_LINKS.orchardInspections.router;
+      const findingsPath = ROUTE_LINKS.orchardFindings.router;
       await page.viewport(mobile ? 360 : 1280, 400);
       TestBed.configureTestingModule({
         imports: [SidebarNavigationHost],
@@ -645,6 +745,8 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
       const rowSelector = (id: string) => `${navSelector} a[data-route-id="${id}"]`;
 
       try {
+        await page.elementLocator(getElement(sidebar, rowSelector('ownerMonitoring'))).click();
+        await page.elementLocator(getElement(sidebar, rowSelector('ownerCatalogs'))).click();
         await expect
           .poll(() => getElement(sidebar, portSelector).scrollHeight)
           .toBeGreaterThan(getElement(sidebar, portSelector).clientHeight);
@@ -656,14 +758,13 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
           const row = getElement(sidebar, rowSelector(id));
           await expect
             .poll(() => {
-              port.scrollTop = port.scrollHeight;
               const bounds = port.getBoundingClientRect();
+              port.scrollTop += row.getBoundingClientRect().top - bounds.top - 40;
               const target = row.getBoundingClientRect();
               return target.top >= bounds.top && target.bottom <= bounds.bottom;
             })
             .toBe(true);
           await expect.poll(() => port.getAnimations({ subtree: true }).length).toBe(0);
-          port.scrollTop = port.scrollHeight;
           const top = port.scrollTop;
           const maximum = port.scrollHeight - port.clientHeight;
           const relativeY = row.getBoundingClientRect().top - port.getBoundingClientRect().top;
@@ -744,11 +845,11 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
 });
 
 describe('Native scrollbar idle paint in Chromium', () => {
-  it('reveals only the scrolled pane, waits three seconds, fades, and restores immediately on a wheel at its edge', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  it('reveals only the scrolled pane, waits three seconds, fades, and restores immediately on a wheel at its edge', async () => {
     const outer = document.createElement('div');
     const inner = document.createElement('div');
     const content = document.createElement('div');
+    const pointerParking = document.createElement('div');
     const theme = document.createElement('style');
     theme.textContent = `
       :root { --p-surface-700: rgb(51 65 85); --p-text-muted-color: rgb(71 85 105); }
@@ -758,13 +859,18 @@ describe('Native scrollbar idle paint in Chromium', () => {
       'position: fixed; top: 5px; left: 5px; width: 220px; height: 220px; overflow: auto';
     inner.style.cssText = 'width: 340px; height: 340px; overflow: auto';
     content.style.cssText = 'width: 720px; height: 720px';
+    pointerParking.style.cssText = 'position: fixed; top: 0; left: 0; width: 4px; height: 4px';
     inner.append(content);
     outer.append(inner);
-    document.body.append(outer);
+    document.body.append(outer, pointerParking);
     document.head.append(theme);
     const disconnect = connectNativeScrollbarFade(document);
 
     try {
+      // Keep the real pointer away from both scrollbars while measuring their idle colors.
+      await page.elementLocator(pointerParking).hover();
+      expect(pointerParking.matches(':hover')).toBe(true);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const initialWidth = inner.clientWidth;
       const initialHeight = inner.clientHeight;
       const initialColor = getComputedStyle(inner, '::-webkit-scrollbar-thumb').backgroundColor;
@@ -774,8 +880,11 @@ describe('Native scrollbar idle paint in Chromium', () => {
       );
       expect(inner.hasAttribute('data-app-scrollbar-visible')).toBe(false);
 
+      const scrolled = new Promise<void>((resolve) => {
+        inner.addEventListener('scroll', () => resolve(), { once: true });
+      });
       inner.scrollTop = inner.scrollHeight;
-      inner.dispatchEvent(new Event('scroll'));
+      await scrolled;
       expect(inner.scrollTop).toBeGreaterThan(0);
       const visibleColor = getComputedStyle(inner, '::-webkit-scrollbar-thumb').backgroundColor;
       expect(visibleColor).not.toBe(initialColor);
@@ -798,7 +907,9 @@ describe('Native scrollbar idle paint in Chromium', () => {
       const fade = inner.getAnimations()[0];
       expect(fade).toBeDefined();
       fade.pause();
+      await fade.ready;
       fade.currentTime = 120;
+      await new Promise(requestAnimationFrame);
       const fadingColor = getComputedStyle(inner, '::-webkit-scrollbar-thumb').backgroundColor;
       expect(fadingColor).not.toBe(visibleColor);
       expect(fadingColor).not.toBe(initialColor);
@@ -814,6 +925,7 @@ describe('Native scrollbar idle paint in Chromium', () => {
       document.documentElement.classList.remove('app-dark');
       disconnect();
       outer.remove();
+      pointerParking.remove();
       theme.remove();
       vi.useRealTimers();
     }

@@ -1,0 +1,521 @@
+@if (sessionValid()) {
+  <section
+    [class.app-paginated-page]="!embeddedModal()"
+    [class]="embeddedModal() && snapshot() ? 'app-dialog-shell' : 'flex min-w-0 flex-col gap-6'"
+    aria-labelledby="purchase-heading"
+  >
+    <div
+      #purchaseBody
+      [class.app-paginated-region]="!embeddedModal()"
+      [class]="
+        embeddedModal() && snapshot()
+          ? 'app-dialog-body flex min-w-0 flex-col gap-6'
+          : 'flex min-w-0 flex-col gap-6'
+      "
+    >
+      @if (!embeddedModal()) {
+        <header class="flex flex-wrap items-start justify-between gap-4">
+          <div class="flex gap-4">
+            <span
+              class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+              aria-hidden="true"
+              ><i class="pi pi-check-circle text-xl"></i
+            ></span>
+            <div>
+              <p class="mb-1 text-sm text-muted-color">{{ 'Input coordination' | translate }}</p>
+              <h1 id="purchase-heading" class="text-2xl font-semibold tracking-tight">
+                {{ 'Confirm purchase' | translate }}
+              </h1>
+              <p class="mt-2 max-w-2xl text-muted-color">
+                {{
+                  'Record final quantities and VND unit prices for every campaign item.' | translate
+                }}
+              </p>
+            </div>
+          </div>
+          @if (backUrl(); as url) {
+            <a
+              pButton
+              severity="secondary"
+              [outlined]="true"
+              [routerLink]="url"
+              [queryParams]="context"
+              >{{ 'Back to coordination' | translate }}</a
+            >
+          }
+        </header>
+      } @else if (savedModal()) {
+        <h2 id="purchase-heading" class="m-0 break-words text-lg font-semibold">
+          @if (snapshot(); as saved) {
+            {{ saved.campaign.campaignName }}
+          }
+        </h2>
+      } @else {
+        <p id="purchase-heading" class="m-0 text-sm text-muted-color">
+          {{ 'Record final quantities and VND unit prices for every campaign item.' | translate }}
+        </p>
+      }
+      @if (!savedModal()) {
+        <ol
+          class="flex flex-wrap gap-3 rounded-xl border border-surface bg-surface-0 p-4 text-sm dark:bg-surface-900"
+          [attr.aria-label]="'Purchase steps' | translate"
+        >
+          <li>{{ '1. Load current snapshot' | translate }}</li>
+          <li aria-hidden="true">→</li>
+          <li>{{ '2. Enter purchase details' | translate }}</li>
+          <li aria-hidden="true">→</li>
+          <li>{{ '3. Review and confirm' | translate }}</li>
+        </ol>
+      }
+      @if (loading() && !savedModal()) {
+        <p aria-live="polite">
+          <i class="pi pi-spinner pi-spin" aria-hidden="true"></i>
+          {{ 'Loading the complete purchase snapshot…' | translate }}
+        </p>
+      }
+      @if (failure()?.modalPresented ? null : failure(); as error) {
+        <p-message severity="error"
+          >{{ error.key | translate }}
+          @if (error.fields['']) {
+            {{ error.fields[''] | translate }}
+          }
+          @if (error.fields['expectedVersion']) {
+            {{ error.fields['expectedVersion'] | translate }}
+          }
+        </p-message>
+        @if (!snapshot()) {
+          <p-button [label]="'Retry' | translate" (onClick)="load()" [disabled]="loading()" />
+        }
+      }
+      @if (savedModal() && state() === 'saved-awaiting-refresh') {
+        <p-message severity="success">{{
+          (loading()
+            ? 'Purchase saved. Loading allocations…'
+            : 'Purchase saved. Could not load allocations. Retry only reloads data.'
+          ) | translate
+        }}</p-message>
+        @if (!loading()) {
+          <p-button [label]="'Reload saved state' | translate" (onClick)="refreshSaved()" />
+        }
+      } @else if (state() === 'saved-awaiting-refresh') {
+        <p-message severity="success">{{
+          'Saved. Reload the server state before continuing; do not submit again.' | translate
+        }}</p-message
+        ><p-button
+          [label]="'Reload saved state' | translate"
+          (onClick)="refreshSaved()"
+          [disabled]="loading()"
+        />
+      }
+      @if (state() === 'synchronized') {
+        <p-message severity="success">{{
+          'Purchase confirmed. Allocations below are the server result for each item.' | translate
+        }}</p-message>
+        <div class="flex flex-wrap gap-3">
+          @if (allocationUrl(); as url) {
+            <a pButton [routerLink]="url" [queryParams]="context">{{
+              'Manage allocations' | translate
+            }}</a>
+          }
+        </div>
+      }
+      @if (snapshot(); as current) {
+        @if (current.campaign.effectiveStatus === 'Purchased') {
+          <app-coordination-documents
+            [class.app-paginated-region]="!embeddedModal()"
+            targetType="InputCampaign"
+            [targetId]="current.campaign.id"
+            [owner]="ownsDocuments"
+          />
+        }
+      }
+      @if (state() === 'conflict' || state() === 'outcome-unknown') {
+        <p-message severity="warn">{{
+          (state() === 'conflict'
+            ? 'The campaign changed. Your original draft and version have been retained.'
+            : 'The write outcome is unknown. Do not resend automatically. Matching values alone do not prove this request succeeded.'
+          ) | translate
+        }}</p-message
+        ><p-button
+          [label]="'Compare latest server state' | translate"
+          (onClick)="compare()"
+          [disabled]="loading()"
+        />
+      }
+      @if (latest(); as current) {
+        <section
+          class="rounded-xl border border-surface bg-highlight p-5"
+          aria-labelledby="purchase-comparison"
+        >
+          <h2 id="purchase-comparison" class="text-lg font-semibold">
+            {{ 'Latest server state' | translate }}
+          </h2>
+          <p>{{ statuses[current.campaign.effectiveStatus] | translate }}</p>
+          <div class="mt-4 grid gap-3 md:grid-cols-2">
+            @for (item of current.items; track item.id) {
+              <div class="rounded-lg border border-surface bg-surface-0 p-4 dark:bg-surface-900">
+                <h3 class="font-medium">{{ item.productName }} · {{ item.unitName }}</h3>
+                <p>
+                  {{ 'Purchased quantity' | translate }}:
+                  @if (item.purchasedQuantity === null) {
+                    {{ 'Not recorded' | translate }}
+                  } @else {
+                    {{ item.purchasedQuantity | number: '1.0-4' : language.currentLang() }}
+                  }
+                </p>
+                <p>
+                  {{ 'Final unit price (VND)' | translate }}:
+                  @if (item.unitPrice === null) {
+                    {{ 'Not recorded' | translate }}
+                  } @else {
+                    {{ item.unitPrice | number: '1.0-2' : language.currentLang() }}
+                  }
+                </p>
+                <p>
+                  {{ item.supplierReference }} ·
+                  {{ item.expectedDeliveryDate | date: 'dd/MM/yyyy' }}
+                </p>
+                @for (balance of current.summary; track balance.id) {
+                  @if (balance.id === item.id) {
+                    <p>
+                      {{ 'Allocated quantity' | translate }}:
+                      {{ balance.allocatedTotal | number: '1.0-4' : language.currentLang() }}
+                    </p>
+                    <p>
+                      {{ 'Unallocated quantity' | translate }}:
+                      @if (balance.unallocatedQuantity === null) {
+                        {{ 'Not recorded' | translate }}
+                      } @else {
+                        {{ balance.unallocatedQuantity | number: '1.0-4' : language.currentLang() }}
+                      }
+                    </p>
+                  }
+                }
+              </div>
+            }
+          </div>
+          @if (state() === 'conflict' || state() === 'outcome-unknown') {
+            <p class="my-3 text-sm">
+              {{
+                'Accepting the displayed version keeps your inputs and requires another review. It does not resend the command.'
+                  | translate
+              }}
+            </p>
+            <p-button
+              [label]="'Accept displayed version for a new review' | translate"
+              (onClick)="acceptLatest()"
+              [disabled]="loading() || !canConfirmPurchase(current.campaign)"
+            />
+          }
+        </section>
+      }
+      @if (savedModal() ? null : snapshot(); as original) {
+        <div class="rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900">
+          <h2 class="text-lg font-semibold">{{ original.campaign.campaignName }}</h2>
+          <p class="mt-2 text-sm text-muted-color">
+            {{ (original.campaign.storedStatus === 'RegistrationClosed'
+              ? 'Original registration deadline' : 'Registration deadline') | translate }}:
+            {{ original.campaign.registrationDeadline | date: 'dd/MM/yyyy' }}
+          </p>
+          <p class="mt-2 text-sm text-muted-color">
+            {{ 'Decimal input locale: {{locale}}. Do not use grouping separators.' | translate:
+            {locale: inputLocale} }}
+          </p>
+        </div>
+        <form
+          id="campaign-purchase-form"
+          [formGroup]="form"
+          (ngSubmit)="prepareReview()"
+          class="flex flex-col gap-4"
+        >
+          @for (
+            row of form.controls.items.controls;
+            track row.controls.campaignItemId.value;
+            let index = $index
+          ) {
+            <fieldset
+              [formGroup]="row"
+              [disabled]="locked()"
+              class="min-w-0 rounded-xl border border-surface bg-surface-0 p-5 sm:p-6 dark:bg-surface-900"
+            >
+              <legend class="px-2 font-semibold">
+                {{ original.items[index]?.productName }} · {{ original.items[index]?.unitName }}
+              </legend>
+              @if (
+                failure()?.rows?.[row.controls.campaignItemId.value]?.['campaignItemId'];
+                as error
+              ) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+              <div class="mb-5 flex flex-wrap gap-4 text-sm text-muted-color">
+                <span
+                  >{{ 'Estimated unit price (VND)' | translate }}:
+                  {{
+                    original.items[index]?.estimatedUnitPrice
+                      | number: '1.0-2' : language.currentLang()
+                  }}</span
+                >
+                @for (balance of original.summary; track balance.id) {
+                  @if (balance.id === row.controls.campaignItemId.value) {
+                    <span
+                      >{{ 'Requested quantity' | translate }}:
+                      {{ balance.requestedTotal | number: '1.0-4' : language.currentLang() }}</span
+                    >
+                  }
+                }
+              </div>
+              <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                <div class="flex min-w-0 flex-col gap-2">
+                  <label [for]="'purchasedQuantity-' + index">{{
+                    'Purchased quantity' | translate
+                  }}</label
+                  ><input
+                    pInputText
+                    [id]="'purchasedQuantity-' + index"
+                    formControlName="purchasedQuantity"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="fieldError(row, 'purchasedQuantity') !== null"
+                    [attr.aria-invalid]="fieldError(row, 'purchasedQuantity') !== null"
+                    [attr.aria-describedby]="
+                      fieldError(row, 'purchasedQuantity')
+                        ? 'purchasedQuantity-error-' + index
+                        : null
+                    "
+                  />
+                  @if (fieldError(row, 'purchasedQuantity'); as error) {
+                    <p-message
+                      [id]="'purchasedQuantity-error-' + index"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ error | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex min-w-0 flex-col gap-2">
+                  <label [for]="'unitPrice-' + index">{{
+                    'Final unit price (VND)' | translate
+                  }}</label
+                  ><input
+                    pInputText
+                    [id]="'unitPrice-' + index"
+                    formControlName="unitPrice"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="fieldError(row, 'unitPrice') !== null"
+                    [attr.aria-invalid]="fieldError(row, 'unitPrice') !== null"
+                    [attr.aria-describedby]="
+                      fieldError(row, 'unitPrice') ? 'unitPrice-error-' + index : null
+                    "
+                  />
+                  @if (fieldError(row, 'unitPrice'); as error) {
+                    <p-message
+                      [id]="'unitPrice-error-' + index"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ error | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex min-w-0 flex-col gap-2">
+                  <label [for]="'supplierReference-' + index">{{
+                    'Supplier reference' | translate
+                  }}</label
+                  ><input
+                    pInputText
+                    [id]="'supplierReference-' + index"
+                    formControlName="supplierReference"
+                    maxlength="100"
+                    [placeholder]="'Enter supplier reference' | translate"
+                    [invalid]="fieldError(row, 'supplierReference') !== null"
+                    [attr.aria-invalid]="fieldError(row, 'supplierReference') !== null"
+                    [attr.aria-describedby]="
+                      fieldError(row, 'supplierReference')
+                        ? 'supplierReference-error-' + index
+                        : null
+                    "
+                  />
+                  @if (fieldError(row, 'supplierReference'); as error) {
+                    <p-message
+                      [id]="'supplierReference-error-' + index"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ error | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex min-w-0 flex-col gap-2">
+                  <label [for]="'expectedDeliveryDate-' + index">{{
+                    'Expected delivery date' | translate
+                  }}</label
+                  ><p-datepicker
+                    [inputId]="'expectedDeliveryDate-' + index"
+                    formControlName="expectedDeliveryDate"
+                    [invalid]="fieldError(row, 'expectedDeliveryDate') !== null"
+                    [pt]="{
+                      pcInputText: {
+                        root: {
+                          'aria-describedby': fieldError(row, 'expectedDeliveryDate')
+                            ? 'expectedDeliveryDate-error-' + index
+                            : null,
+                        },
+                      },
+                    }"
+                    dateFormat="dd/mm/yy"
+                    [placeholder]="'Select expected delivery date' | translate"
+                    [showClear]="true"
+                    [showIcon]="true"
+                    [readonlyInput]="true"
+                    appendTo="body"
+                  />
+                  @if (fieldError(row, 'expectedDeliveryDate'); as error) {
+                    <p-message
+                      [id]="'expectedDeliveryDate-error-' + index"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ error | translate }}</p-message
+                    >
+                  }
+                </div>
+              </div>
+            </fieldset>
+          }
+          @if (!embeddedModal()) {
+            <div class="flex flex-wrap justify-end gap-3">
+              <p-button
+                type="submit"
+                [label]="'Review purchase' | translate"
+                icon="pi pi-list-check"
+                [disabled]="locked()"
+              />
+            </div>
+          }
+        </form>
+      }
+    </div>
+    @if (embeddedModal() && snapshot()) {
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Close' | translate"
+          [disabled]="state() === 'saving'"
+          (onClick)="onCloseClick()"
+        />
+        @if (!savedModal()) {
+          <button
+            pButton
+            type="submit"
+            form="campaign-purchase-form"
+            [label]="'Review purchase' | translate"
+            [attr.aria-label]="'Review purchase' | translate"
+            icon="pi pi-list-check"
+            [disabled]="locked()"
+          ></button>
+        }
+      </div>
+    }
+    @if (review(); as body) {
+      <p-dialog
+        styleClass="mx-4 w-full max-w-4xl"
+        [visible]="true"
+        [appModalFocus]="true"
+        [focusOnShow]="false"
+        [modal]="true"
+        [header]="'Review purchase' | translate"
+        (visibleChange)="closeReview()"
+        [closable]="state() !== 'saving'"
+        [closeOnEscape]="state() !== 'saving'"
+      >
+        <div class="app-dialog-shell max-w-4xl">
+          <div class="app-dialog-body flex flex-col gap-4">
+            <p-message severity="warn">{{
+              'Confirming changes this round to Purchased. This API does not support editing final purchase quantities or prices afterward.'
+                | translate
+            }}</p-message>
+            @for (item of body.items; track item.campaignItemId) {
+              <div class="rounded-lg border border-surface p-4">
+                @for (source of snapshot()?.items; track source.id) {
+                  @if (source.id === item.campaignItemId) {
+                    <h3 class="font-semibold">{{ source.productName }} · {{ source.unitName }}</h3>
+                  }
+                }
+                @for (source of snapshot()?.summary; track source.id) {
+                  @if (source.id === item.campaignItemId) {
+                    <p>
+                      {{ 'Requested quantity' | translate }}:
+                      {{ source.requestedTotal | number: '1.0-4' : language.currentLang() }}
+                    </p>
+                  }
+                }
+                <dl class="mt-2 grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <dt class="text-sm text-muted-color">{{ 'Purchased quantity' | translate }}</dt>
+                    <dd>{{ item.purchasedQuantity | number: '1.0-4' : language.currentLang() }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted-color">
+                      {{ 'Final unit price (VND)' | translate }}
+                    </dt>
+                    <dd>{{ item.unitPrice | number: '1.0-2' : language.currentLang() }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted-color">{{ 'Supplier reference' | translate }}</dt>
+                    <dd class="break-words">{{ item.supplierReference }}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-sm text-muted-color">
+                      {{ 'Expected delivery date' | translate }}
+                    </dt>
+                    <dd>{{ item.expectedDeliveryDate | date: 'dd/MM/yyyy' }}</dd>
+                  </div>
+                </dl>
+              </div>
+            }
+          </div>
+          <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+            <p-button
+              [label]="'Back to editing' | translate"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="closeReview()"
+              [disabled]="state() === 'saving'"
+            /><p-button
+              [label]="'Confirm purchase' | translate"
+              (onClick)="submit()"
+              [loading]="state() === 'saving'"
+              [disabled]="state() !== 'idle' || loading()"
+            />
+          </div>
+        </div>
+      </p-dialog>
+    }
+    <p-dialog
+      styleClass="mx-4 w-full max-w-4xl"
+      [visible]="discardVisible()"
+      [appModalFocus]="discardVisible()"
+      [focusOnShow]="false"
+      [modal]="true"
+      [header]="'Discard unsaved changes?' | translate"
+      (visibleChange)="discard(false)"
+      ><div class="app-dialog-shell">
+        <div class="app-dialog-body">
+          <p class="m-0">{{ 'Your unsaved changes will be lost.' | translate }}</p>
+        </div>
+        <div class="app-dialog-footer flex justify-end gap-3">
+          <p-button
+            [label]="'Keep editing' | translate"
+            severity="secondary"
+            (onClick)="discard(false)"
+          /><p-button [label]="'Discard' | translate" severity="danger" (onClick)="discard(true)" />
+        </div></div
+    ></p-dialog>
+  </section>
+}

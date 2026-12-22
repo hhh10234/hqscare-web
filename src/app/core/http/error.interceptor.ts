@@ -9,6 +9,7 @@ import { Router } from '@angular/router';
 import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
+  INSPECTION_OPTIONAL_CARE_SCHEDULE,
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
   RESET_REQUEST_OWNERSHIP,
@@ -18,7 +19,7 @@ import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { LanguageService } from '@core/i18n/language.service';
 import { SettlementState } from '@core/i18n/models/language.model';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -231,15 +232,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       // C. Logout Request Error: schedule warning toast and rethrow
       if (isLogoutReq) {
-        const traceId = problem?.traceId;
         scheduleToast(() => {
           const summary = getTranslation('Sign Out Error');
-          const detail = traceId
-            ? getTranslation(
-                'Server sign out failed (Trace ID: {{traceId}}). Local session was cleared.',
-                { traceId },
-              )
-            : getTranslation('Server sign out failed. Local session was cleared.');
+          const detail = getTranslation('Server sign out failed. Local session was cleared.');
 
           messageService?.add({ severity: 'warn', summary, detail });
         });
@@ -288,6 +283,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             () =>
               new ValidationErrors(validationErrors, {
                 traceId: problem.traceId,
+                errors: problem.errors,
                 errorCode: problem.errorCode,
                 detail: problem.detail,
               }),
@@ -295,6 +291,22 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         }
         return throwError(() => problem);
       }
+
+      /**
+       * Creates a fresh handled error on subscription with the original problem metadata.
+       * @param status - Fixed branch status, or omit to read the response status on subscription.
+       * @returns {Observable<never>} A stream that fails with the handled error.
+       */
+      const throwHandledError = (status?: number) =>
+        throwError(
+          () =>
+            new HandledHttpError({
+              status: status ?? err.status,
+              traceId: problem.traceId,
+              errorCode: problem.errorCode,
+              problem,
+            }),
+        );
 
       // HTTP 401 Unauthorized
       if (err.status === 401) {
@@ -306,26 +318,13 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           scheduleToast(() => {
             if (checkSessionEpochDiscard()) return;
             const summary = getTranslation('Security Warning');
-            let detail = getTranslation(
+            const detail = getTranslation(
               'Insecure session detected or refresh token reused. You have been signed out.',
             );
-            if (problem.traceId && !detail.includes(problem.traceId)) {
-              detail += getTranslation(' (Trace ID: {{traceId}})', {
-                traceId: problem.traceId,
-              });
-            }
             messageService?.add({ severity: 'error', summary, detail });
           });
-          void router?.navigate([ROUTES_REGISTRY.login.router]);
-          return throwError(
-            () =>
-              new HandledHttpError({
-                status: 401,
-                traceId: problem.traceId,
-                errorCode: problem.errorCode,
-                problem,
-              }),
-          );
+          void router?.navigate([ROUTE_LINKS.login.router]);
+          return throwHandledError(401);
         }
 
         return throwError(() => err);
@@ -336,7 +335,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         if (isPasswordChangeRequiredProblem(problem, 403)) {
           if (!checkSessionEpochDiscard()) {
             tokenStorage.setMustChangePassword(true);
-            void router?.navigate([ROUTES_REGISTRY.profile.router]);
+            void router?.navigate([ROUTE_LINKS.profile.router]);
           }
           scheduleToast(() => {
             if (checkSessionEpochDiscard()) return;
@@ -344,15 +343,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             const detail = resolveErrorMessage(problem, 403, translate);
             messageService?.add({ severity: 'warn', summary, detail });
           });
-          return throwError(
-            () =>
-              new HandledHttpError({
-                status: 403,
-                traceId: problem.traceId,
-                errorCode: problem.errorCode,
-                problem,
-              }),
-          );
+          return throwHandledError(403);
         }
 
         if (problem.errorCode === 'User.AccountLockedTemporarily') {
@@ -362,15 +353,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             const detail = resolveErrorMessage(problem, 403, translate);
             messageService?.add({ severity: 'warn', summary, detail });
           });
-          return throwError(
-            () =>
-              new HandledHttpError({
-                status: 403,
-                traceId: problem.traceId,
-                errorCode: problem.errorCode,
-                problem,
-              }),
-          );
+          return throwHandledError(403);
         }
 
         if (problem.errorCode === 'User.AccountLocked') {
@@ -380,15 +363,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             const detail = resolveErrorMessage(problem, 403, translate);
             messageService?.add({ severity: 'error', summary, detail });
           });
-          return throwError(
-            () =>
-              new HandledHttpError({
-                status: 403,
-                traceId: problem.traceId,
-                errorCode: problem.errorCode,
-                problem,
-              }),
-          );
+          return throwHandledError(403);
         }
 
         scheduleToast(() => {
@@ -397,15 +372,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           const detail = resolveErrorMessage(problem, 403, translate);
           messageService?.add({ severity: 'error', summary, detail });
         });
-        return throwError(
-          () =>
-            new HandledHttpError({
-              status: 403,
-              traceId: problem.traceId,
-              errorCode: problem.errorCode,
-              problem,
-            }),
-        );
+        return throwHandledError(403);
       }
 
       // HTTP 404 Not Found
@@ -415,23 +382,15 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           pathname === '/api/orchardmap' &&
           problem.errorCode === API_ERROR_CODES.MemberOrchard_NotFoundForOwner
         ) {
-          return throwError(
-            () =>
-              new HandledHttpError({
-                status: 404,
-                traceId: problem.traceId,
-                errorCode: problem.errorCode,
-                problem,
-              }),
-          );
+          return throwHandledError(404);
         }
       }
 
       // HTTP 409 Conflict
       if (err.status === 409) {
-        // Business error at register endpoint (e.g. User.EmailAlreadyExists): throw ProblemDetails directly to form without global toast
-        if (pathname === '/api/auth/register') {
-          return throwError(() => problem);
+        // Public login and register own their conflict presentation.
+        if (pathname === '/api/auth/register' || pathname === '/api/auth/login') {
+          return throwError(() => ({ ...problem, status: 409 }));
         }
 
         scheduleToast(() => {
@@ -440,15 +399,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           const detail = resolveErrorMessage(problem, 409, translate);
           messageService?.add({ severity: 'error', summary, detail });
         });
-        return throwError(
-          () =>
-            new HandledHttpError({
-              status: 409,
-              traceId: problem.traceId,
-              errorCode: problem.errorCode,
-              problem,
-            }),
-        );
+        return throwHandledError(409);
       }
 
       // HTTP 429 Too Many Requests
@@ -457,18 +408,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         scheduleToast(() => {
           if (checkSessionEpochDiscard()) return;
           const summary = getTranslation('Too Many Requests');
-          let detail =
+          const detail =
             retryAfter !== null
               ? getTranslation('Please try again in {{seconds}} seconds.', {
                   seconds: retryAfter,
                 })
               : resolveErrorMessage(problem, 429, translate);
-
-          if (problem?.traceId && !detail.includes(problem.traceId)) {
-            detail += getTranslation(' (Trace ID: {{traceId}})', {
-              traceId: problem.traceId,
-            });
-          }
 
           messageService?.add({ severity: 'warn', summary, detail });
         });
@@ -486,24 +431,25 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       // 5xx Server Error & Status 0 Network Error
       if (err.status >= 500 || err.status === 0) {
-        scheduleToast(() => {
-          if (checkSessionEpochDiscard()) return;
-          const summary =
-            err.status === 0
-              ? getTranslation('Could not connect to server. Please check your network connection.')
-              : getTranslation('Internal server error. Please try again later.');
-          const detail = resolveErrorMessage(problem, err.status, translate);
-          messageService?.add({ severity: 'error', summary, detail });
-        });
-        return throwError(
-          () =>
-            new HandledHttpError({
-              status: err.status,
-              traceId: problem.traceId,
-              errorCode: problem.errorCode,
-              problem,
-            }),
-        );
+        const showInlineOnly =
+          err.status < 600 &&
+          req.context.get(INSPECTION_OPTIONAL_CARE_SCHEDULE) &&
+          req.method === 'GET' &&
+          /^\/api\/orchards\/[^/]+\/care-schedule$/.test(pathname);
+        if (!showInlineOnly) {
+          scheduleToast(() => {
+            if (checkSessionEpochDiscard()) return;
+            const summary =
+              err.status === 0
+                ? getTranslation(
+                    'Could not connect to server. Please check your network connection.',
+                  )
+                : getTranslation('Internal server error. Please try again later.');
+            const detail = resolveErrorMessage(problem, err.status, translate);
+            messageService?.add({ severity: 'error', summary, detail });
+          });
+        }
+        return throwHandledError();
       }
 
       // Other HTTP Errors
@@ -513,15 +459,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         const detail = resolveErrorMessage(problem, err.status, translate);
         messageService?.add({ severity: 'error', summary, detail });
       });
-      return throwError(
-        () =>
-          new HandledHttpError({
-            status: err.status,
-            traceId: problem.traceId,
-            errorCode: problem.errorCode,
-            problem,
-          }),
-      );
+      return throwHandledError();
     }),
   );
 };

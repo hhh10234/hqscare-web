@@ -1,0 +1,288 @@
+<section class="flex min-w-0 flex-col gap-4" aria-labelledby="contract-detail-heading">
+  <a
+    class="inline-flex w-fit items-center gap-1 text-sm font-medium text-muted-color hover:text-primary"
+    [routerLink]="registry.outputContracts.router"
+    ><i class="pi pi-arrow-left text-xs" aria-hidden="true"></i
+    >{{ 'Output contracts' | translate }}</a
+  >
+
+  <header
+    class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-4 sm:p-5 dark:bg-surface-900"
+  >
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 id="contract-detail-heading" class="font-mono text-2xl font-semibold tracking-tight">
+            {{ contract()?.contractCode ?? ('Output contract details' | translate) }}
+          </h1>
+          @if (contract(); as c) {
+            <p-tag
+              [value]="statusLabel(c.status) | translate"
+              [rounded]="true"
+              [severity]="statusSeverity(c.status)"
+            />
+          }
+        </div>
+        @if (contract(); as c) {
+          <p class="m-0 mt-1 text-sm text-muted-color">
+            <span class="font-medium text-color">{{ c.buyerName }}</span>
+            · {{ 'Signed {{date}}' | translate: { date: (c.signingDate | date: 'dd/MM/yyyy') } }} ·
+            {{ 'Expires {{date}}' | translate: { date: (c.expiryDate | date: 'dd/MM/yyyy') } }}
+          </p>
+          @if (c.notes) {
+            <p class="m-0 mt-1 max-w-3xl whitespace-pre-line text-sm text-muted-color">
+              {{ c.notes }}
+            </p>
+          }
+        }
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        @if (contract()?.status === 'Open' && context()) {
+          <p-button
+            icon="pi pi-pencil"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Amend contract' | translate"
+            [disabled]="loading()"
+            (onClick)="amending.set(true)"
+          />
+          <p-button
+            icon="pi pi-check-circle"
+            [label]="'Complete contract' | translate"
+            [disabled]="loading() || !progressRows().length"
+            (onClick)="completing.set(true)"
+          />
+        }
+        <p-button
+          icon="pi pi-ellipsis-h"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'More actions' | translate"
+          [pTooltip]="'More actions' | translate"
+          tooltipPosition="bottom"
+          (onClick)="moreMenu.toggle($event)"
+        />
+        <p-menu #moreMenu [model]="moreActions()" [popup]="true" appendTo="body" />
+      </div>
+    </div>
+
+    @if (progressRows().length) {
+      <ul
+        class="m-0 flex list-none flex-col border-t border-surface p-0"
+        [attr.aria-label]="'Fulfillment progress' | translate"
+      >
+        @for (row of progressRows(); track row.contractItemId) {
+          <li
+            class="grid items-center gap-x-4 gap-y-1 border-b border-surface py-2 last:border-b-0 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]"
+          >
+            <div class="min-w-0">
+              <p class="m-0 truncate text-sm font-medium">{{ row.label }}</p>
+              <p class="m-0 text-xs text-muted-color">
+                <span
+                  [textContent]="
+                    'Deliver by {{date}}'
+                      | translate: { date: (row.deliveryDeadline | date: 'dd/MM/yyyy') }
+                  "
+                ></span>
+              </p>
+            </div>
+            <p-progressbar
+              [value]="percent(row.totalAccepted, row.requiredQuantity)"
+              [showValue]="false"
+              styleClass="h-2"
+              [ariaLabel]="'Accepted progress' | translate"
+            />
+            <div class="flex flex-wrap items-center justify-end gap-2 text-sm">
+              <span class="whitespace-nowrap"
+                ><span class="font-semibold">{{ row.totalAccepted | number: '1.0-4' }}</span> /
+                {{ row.requiredQuantity | number: '1.0-4' }} {{ row.unit }}</span
+              >
+              @if (row.pendingInspectionQuantity > 0) {
+                <p-tag
+                  [value]="'Awaiting inspection' | translate"
+                  severity="warn"
+                  [rounded]="true"
+                />
+              }
+              @if (row.isOverdue) {
+                <p-tag [value]="'Overdue' | translate" severity="danger" [rounded]="true" />
+              } @else if (row.remainingQuantity <= 0) {
+                <p-tag [value]="'Target reached' | translate" severity="success" [rounded]="true" />
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+  </header>
+
+  @if (error(); as failure) {
+    <div class="flex flex-wrap items-center gap-3">
+      <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
+      @if (contractId()) {
+        <p-button
+          [label]="'Retry' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [outlined]="true"
+          size="small"
+          [disabled]="loading()"
+          (onClick)="load()"
+        />
+      }
+    </div>
+  }
+
+  @if (contract(); as c) {
+    @if (c.status === 'Completed') {
+      <p-message severity="success" size="small"
+        >{{
+          'This contract is completed. Its data is locked and no new delivery lots can be created.'
+            | translate
+        }}
+        @if (c.handoverDate) {
+          {{ 'Handed over on {{date}}' | translate: { date: (c.handoverDate | date: 'dd/MM/yyyy') }
+          }}
+        }
+      </p-message>
+    } @else if (c.status === 'ClosedShort' || c.status === 'Cancelled') {
+      <p-message [severity]="c.status === 'Cancelled' ? 'error' : 'warn'" size="small"
+        >{{
+          (c.status === 'Cancelled'
+            ? 'This contract was cancelled. Its data is locked.'
+            : 'This contract was closed short. Its data is locked and no new delivery lots can be created.'
+          ) | translate
+        }}
+        @if (c.closedAt) {
+          {{ 'Ended on {{date}}' | translate: { date: (c.closedAt | date: 'dd/MM/yyyy') } }}
+        }
+        @if (c.closureReason) {
+          <span class="mt-1 block whitespace-pre-line"
+            >{{ 'Reason' | translate }}: {{ c.closureReason }}</span
+          >
+        }
+      </p-message>
+    }
+  }
+
+  @if (supplyRequestReminder()) {
+    <p-message severity="warn" size="small">
+      <span class="flex flex-wrap items-center gap-3">
+        {{
+          'The contract terms just changed. Review and update the supply requests to match.'
+            | translate
+        }}
+        <p-button
+          size="small"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Open supply requests' | translate"
+          (onClick)="openSupplyRequests()"
+        />
+      </span>
+    </p-message>
+  }
+
+  @if (context(); as ctx) {
+    <p-tabs [value]="tab()" (valueChange)="selectTab($event)" [scrollable]="true">
+      <p-tablist>
+        @for (item of tabs; track item.value) {
+          <p-tab [value]="item.value">
+            @if (item.step !== null) {
+              <span class="mr-1 text-muted-color" aria-hidden="true">{{ item.step }}</span>
+            }
+            {{ item.label | translate }}
+            @if (item.value === 'inspection' && hasPendingInspection()) {
+              <span
+                class="ml-1 inline-block size-2 rounded-full bg-orange-500"
+                aria-hidden="true"
+              ></span>
+              <span class="sr-only">{{ 'Lots awaiting inspection' | translate }}</span>
+            }
+          </p-tab>
+        }
+      </p-tablist>
+    </p-tabs>
+    <div class="min-w-0">
+      @switch (tab()) {
+        @case ('supply') {
+          <app-supply-request-panel [context]="ctx" />
+        }
+        @case ('commitments') {
+          <app-allocation-panel
+            [context]="ctx"
+            section="commitments"
+            (changed)="refreshSummary()"
+          />
+        }
+        @case ('allocation') {
+          <app-allocation-panel [context]="ctx" section="plan" (changed)="refreshSummary()" />
+        }
+        @case ('lots') {
+          <app-delivery-lot-panel [context]="ctx" (changed)="refreshSummary()" />
+        }
+        @case ('inspection') {
+          <app-delivery-lot-panel [context]="ctx" [queue]="true" (changed)="refreshSummary()" />
+        }
+        @case ('supplementary') {
+          <app-supplementary-panel [context]="ctx" [summary]="summary()" />
+        }
+        @case ('records') {
+          <div class="flex flex-col gap-4">
+            <p-selectbutton
+              [ariaLabel]="'Records' | translate"
+              [options]="recordOptions()"
+              optionLabel="label"
+              optionValue="value"
+              [allowEmpty]="false"
+              [ngModel]="record()"
+              (ngModelChange)="record.set($event)"
+            />
+            @switch (record()) {
+              @case ('contributions') {
+                <app-contribution-panel [context]="ctx" />
+              }
+              @case ('attachments') {
+                <app-attachment-panel [context]="ctx" />
+              }
+              @case ('history') {
+                <app-amendment-history-panel [context]="ctx" />
+              }
+            }
+          </div>
+        }
+      }
+    </div>
+  } @else if (loading()) {
+    <p class="text-sm text-muted-color">{{ 'Loading…' | translate }}</p>
+  }
+
+  @if (contract(); as c) {
+    @if (c.status === 'Open' && contractId(); as id) {
+      <app-complete-contract-dialog
+        [(visible)]="completing"
+        [contractId]="id"
+        [rowVersion]="c.rowVersion ?? ''"
+        [lines]="completionLines()"
+        (completed)="onCompleted($event)"
+        (closeShortRequested)="openClose('closeShort')"
+      />
+      <app-close-contract-dialog
+        [(visible)]="closing"
+        [mode]="closeMode()"
+        [contractId]="id"
+        [rowVersion]="c.rowVersion ?? ''"
+        [lines]="completionLines()"
+        (closed)="onCompleted($event)"
+      />
+      <app-amend-contract-dialog
+        [(visible)]="amending"
+        [contract]="c"
+        [lookups]="lookups()"
+        [accepted]="acceptedByItem()"
+        (amended)="onAmended($event)"
+      />
+    }
+  }
+</section>

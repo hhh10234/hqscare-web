@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OrchardOperationalDashboardDto } from '../../models/orchard-operational-dashboard-dto';
+import { OrchardOperationalDashboardResponse } from '../../models/orchard-operational-dashboard-response';
 
 export interface DashboardsGetOrchardOperationalDashboard$Params {
   boundedLimit?: number;
 }
 
-export function dashboardsGetOrchardOperationalDashboard(http: HttpClient, rootUrl: string, params?: DashboardsGetOrchardOperationalDashboard$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardOperationalDashboardDto>> {
+export function dashboardsGetOrchardOperationalDashboard(http: HttpClient, rootUrl: string, params?: DashboardsGetOrchardOperationalDashboard$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardOperationalDashboardResponse>> {
   const rb = new RequestBuilder(rootUrl, dashboardsGetOrchardOperationalDashboard.PATH, 'get');
   if (params) {
     rb.query('boundedLimit', params.boundedLimit, {});
@@ -24,7 +24,7 @@ export function dashboardsGetOrchardOperationalDashboard(http: HttpClient, rootU
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OrchardOperationalDashboardDto>;
+      return r as StrictHttpResponse<OrchardOperationalDashboardResponse>;
     })
   );
 }

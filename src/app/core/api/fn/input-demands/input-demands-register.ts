@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CoordinationResourceDto } from '../../models/coordination-resource-dto';
+import { CoordinationResourceResponse } from '../../models/coordination-resource-response';
 import { RegisterDemandInput } from '../../models/register-demand-input';
 
 export interface InputDemandsRegister$Params {
@@ -15,7 +15,7 @@ export interface InputDemandsRegister$Params {
       body: RegisterDemandInput
 }
 
-export function inputDemandsRegister(http: HttpClient, rootUrl: string, params: InputDemandsRegister$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationResourceDto>> {
+export function inputDemandsRegister(http: HttpClient, rootUrl: string, params: InputDemandsRegister$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationResourceResponse>> {
   const rb = new RequestBuilder(rootUrl, inputDemandsRegister.PATH, 'post');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
@@ -27,7 +27,7 @@ export function inputDemandsRegister(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CoordinationResourceDto>;
+      return r as StrictHttpResponse<CoordinationResourceResponse>;
     })
   );
 }

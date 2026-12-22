@@ -1,0 +1,123 @@
+<p-dialog
+  [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-lg"
+  [header]="'Expense details' | translate"
+  (onShow)="onShow()"
+  (onHide)="onHide()"
+  appendTo="body"
+>
+  @if (loading()) {
+    <div class="flex flex-col gap-2">
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+    </div>
+  } @else if (error(); as err) {
+    <p-message severity="error" class="w-full">
+      <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ "Couldn't load the expense details." | translate }}</span>
+          <p-button
+            [text]="true"
+            size="small"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="load()"
+          />
+        </div>
+      </div>
+    </p-message>
+  } @else if (expense(); as e) {
+    <dl class="border border-surface rounded-lg p-3 flex flex-col gap-3 m-0 text-sm">
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Expense date' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">{{ dateOf(e.expenseDate) }}</dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Expense category' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">
+          <p-tag severity="secondary" [value]="categoryLabels[e.category] | translate" />
+        </dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Expense amount' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">
+          {{ amountPattern | translate: { amount: (e.amount | number: '1.0-2' : 'vi') } }}
+        </dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Link' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">
+          @if (link(); as l) {
+            {{ l.kindKey | translate }} ·
+            @if (l.typeKey) {
+              {{ l.typeKey | translate }} ·
+            }
+            {{ l.text }}
+          } @else {
+            {{ 'No link' | translate }}
+          }
+        </dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Note' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right whitespace-pre-line">
+          {{ e.note ?? '—' }}
+        </dd>
+      </div>
+    </dl>
+    @if (e.id === expenseId() && reviewedScope() && reviewedScope() === service.ownerScope()) {
+      <section class="mt-3 min-w-0 rounded-lg border border-surface p-3 text-sm wrap-anywhere">
+        <h3 class="m-0 text-base font-semibold">{{ 'Recent corrections' | translate }}</h3>
+        @if (e.recentCorrections == null) {
+          <p class="mt-2 mb-0 text-muted-color">{{ 'Correction history is unavailable.' | translate }}</p>
+        } @else {
+          <ol class="m-0 list-none p-0">
+            @for (entry of e.recentCorrections.slice(0, 20); track entry.id) {
+              <li class="mt-3 border-t border-surface pt-3">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <strong class="min-w-0">{{ entry.changedByName?.trim() || ('Name unavailable' | translate) }}</strong>
+                  <time class="text-muted-color" [attr.datetime]="entry.changedAt">{{ entry.changedAt | date }}</time>
+                </div>
+                <p class="mt-1 mb-0 whitespace-pre-wrap">{{ entry.reason }}</p>
+              </li>
+            } @empty {
+              <li class="mt-2 text-muted-color">{{ 'No corrections recorded.' | translate }}</li>
+            }
+          </ol>
+        }
+      </section>
+    }
+  }
+
+  <ng-template #footer>
+    <div class="flex w-full flex-wrap justify-end gap-2">
+    @if (expense(); as record) {
+      @if (record.rowVersion && reviewedScope() && reviewedScope() === service.ownerScope()) {
+        <p-button severity="danger" [outlined]="true" [label]="'Void expense' | translate"
+          [disabled]="service.saving()" (onClick)="revise.emit({ expense: record, action: 'void' })" />
+        <p-button [label]="'Correct expense' | translate" [disabled]="service.saving()"
+          (onClick)="revise.emit({ expense: record, action: 'correct' })" />
+      }
+    }
+    <p-button
+      type="button"
+      [label]="'Close' | translate"
+      severity="secondary"
+      [outlined]="true"
+      (onClick)="close()"
+    />
+    </div>
+  </ng-template>
+</p-dialog>

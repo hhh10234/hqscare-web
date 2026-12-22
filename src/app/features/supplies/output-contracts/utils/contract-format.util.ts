@@ -1,0 +1,257 @@
+import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import {
+  OutputContractItemResponse as OutputContractItemDto,
+  PaginationMetadata,
+  SupplyRequestDetailResponse as SupplyRequestDetailDto,
+} from '@api/models';
+import { ContractLookups, LookupOption } from '../models/contract-lookups.model';
+
+/** Page size used when reading whole lookup lists (backend maximum is 100). */
+export const LOOKUP_PAGE_SIZE = 100;
+
+/** Maximum length of a change, closure or correction reason (AMENDMENT-v0.5 §0). */
+export const REASON_MAX_LENGTH = 500;
+
+/**
+ * Rejects an empty or whitespace-only value with the standard `required` key.
+ * @param control - Text control.
+ * @returns {ValidationErrors | null} `required` when blank.
+ */
+export function notBlank(control: AbstractControl): ValidationErrors | null {
+  return typeof control.value === 'string' && control.value.trim() ? null : { required: true };
+}
+
+/** Validators of a mandatory reason: not blank, at most 500 characters. */
+export const REASON_VALIDATORS: ValidatorFn[] = [notBlank, Validators.maxLength(REASON_MAX_LENGTH)];
+
+/** Upper bound of pages read for one lookup list, to keep a runaway list bounded. */
+export const LOOKUP_MAX_PAGES = 20;
+
+/** PrimeNG tag severities used by status badges. */
+export type StatusSeverity = 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+
+/**
+ * Reads every page of a paged endpoint, up to a fixed bound.
+ * @param fetch - Reads one 1-based page.
+ * @param maxPages - Highest page number to read.
+ * @returns {Promise<T[]>} Items of all pages in order.
+ */
+export async function collectPages<T>(
+  fetch: (pageNumber: number) => Promise<{ items: T[]; metadata: PaginationMetadata }>,
+  maxPages: number = LOOKUP_MAX_PAGES,
+): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const result = await fetch(page);
+    items.push(...result.items);
+    if (!result.metadata.hasNextPage) break;
+  }
+  return items;
+}
+
+/**
+ * Resolves the display label of a lookup record.
+ * @param options - Lookup entries.
+ * @param id - Record ID, possibly absent.
+ * @returns {string} The label, or an em dash when unknown.
+ */
+export function labelOf(options: readonly LookupOption[], id: string | null | undefined): string {
+  if (!id) return '—';
+  return options.find((option) => option.id === id)?.label ?? '—';
+}
+
+/**
+ * Resolves the compact label of a lookup record, used next to quantities ("5.000 KG").
+ * @param options - Lookup entries.
+ * @param id - Record ID, possibly absent.
+ * @returns {string} The short label, the full label when none is set, or an empty string when unknown.
+ */
+export function shortLabelOf(
+  options: readonly LookupOption[],
+  id: string | null | undefined,
+): string {
+  const option = id ? options.find((o) => o.id === id) : undefined;
+  return option ? (option.shortLabel ?? option.label) : '';
+}
+
+/**
+ * Builds the short product label of a contract item from its catalogs and grade.
+ * @param item - Contract item, possibly absent.
+ * @param lookups - Loaded catalogs.
+ * @returns {string} "Fruit · Variety · Grade" with unknown parts left out.
+ */
+export function contractItemLabel(
+  item: OutputContractItemDto | undefined,
+  lookups: ContractLookups,
+): string {
+  if (!item) return '—';
+  const parts = [labelOf(lookups.fruitTypes, item.fruitTypeId)];
+  if (item.varietyId) parts.push(labelOf(lookups.varieties, item.varietyId));
+  if (item.grade) parts.push(item.grade);
+  return parts.join(' · ');
+}
+
+/**
+ * Maps a contract status to its translation key.
+ * @param status - Backend contract status.
+ * @returns {string} English i18n key.
+ */
+export function contractStatusLabel(status: string | null | undefined): string {
+  if (status === 'Open') return 'Contract open';
+  if (status === 'Completed') return 'Contract completed';
+  if (status === 'ClosedShort') return 'Contract closed short';
+  if (status === 'Cancelled') return 'Contract cancelled';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a contract status to a tag severity.
+ * @param status - Backend contract status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function contractStatusSeverity(status: string | null | undefined): StatusSeverity {
+  if (status === 'Open') return 'info';
+  if (status === 'Completed') return 'success';
+  if (status === 'ClosedShort') return 'warn';
+  if (status === 'Cancelled') return 'danger';
+  return 'secondary';
+}
+
+/**
+ * Maps a supply request status to its translation key.
+ * @param status - Backend supply request status.
+ * @returns {string} English i18n key.
+ */
+export function supplyStatusLabel(status: string | null | undefined): string {
+  if (status === 'Draft') return 'Draft';
+  if (status === 'Published') return 'Published';
+  if (status === 'Closed') return 'Closed';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a supply request status to a tag severity.
+ * @param status - Backend supply request status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplyStatusSeverity(status: string | null | undefined): StatusSeverity {
+  if (status === 'Draft') return 'secondary';
+  if (status === 'Published') return 'success';
+  return 'secondary';
+}
+
+/**
+ * Maps a supplementary request status to its translation key.
+ * @param status - Backend supplementary request status.
+ * @returns {string} English i18n key.
+ */
+export function supplementaryStatusLabel(status: string | null | undefined): string {
+  if (status === 'Open') return 'Open request';
+  if (status === 'Closed') return 'Closed';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a supplementary request status to a tag severity.
+ * @param status - Backend supplementary request status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryStatusSeverity(status: string | null | undefined): StatusSeverity {
+  return status === 'Open' ? 'info' : 'secondary';
+}
+
+/**
+ * Maps a delivery lot status to its translation key.
+ * @param status - Backend delivery lot status.
+ * @returns {string} English i18n key.
+ */
+export function lotStatusLabel(status: string | null | undefined): string {
+  if (status === 'Delivered') return 'Awaiting receipt';
+  if (status === 'Received') return 'Awaiting inspection';
+  if (status === 'Inspected') return 'Inspected';
+  if (status === 'Cancelled') return 'Lot cancelled';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a delivery lot status to a tag severity.
+ * @param status - Backend delivery lot status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function lotStatusSeverity(status: string | null | undefined): StatusSeverity {
+  if (status === 'Delivered') return 'warn';
+  if (status === 'Received') return 'info';
+  if (status === 'Inspected') return 'success';
+  return 'secondary';
+}
+
+/**
+ * Computes accepted progress against a target as a bounded percentage.
+ * @param accepted - Accepted quantity.
+ * @param required - Required quantity.
+ * @returns {number} Whole percentage between 0 and 100.
+ */
+export function progressPercent(accepted: number, required: number): number {
+  if (!Number.isFinite(accepted) || !Number.isFinite(required) || required <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.floor((accepted / required) * 100)));
+}
+
+/**
+ * Maps an allocation warning code to its translation key.
+ * @param code - Warning code returned by the allocation preview.
+ * @returns {string} English i18n key.
+ */
+export function allocationWarningLabel(code: string): string {
+  if (code === 'ContractAllocation.BelowTarget')
+    return 'Total allocation is below the contract target for this item.';
+  if (code === 'ContractAllocation.AboveCommitment')
+    return 'This orchard is allocated more than it committed.';
+  if (code === 'ContractAllocation.TermsNotReconfirmed')
+    return 'The orchard has not confirmed the new terms.';
+  return 'The allocation plan has a warning.';
+}
+
+/**
+ * Contract items whose terms an amendment changed in a way supply requests may need to follow.
+ * @param before - Items before the amendment.
+ * @param after - Items returned by the amendment.
+ * @returns {Set<string>} Ids of items with new quality criteria, grade or required quantity.
+ */
+export function termsChangedItemIds(
+  before: readonly OutputContractItemDto[],
+  after: readonly OutputContractItemDto[],
+): Set<string> {
+  const changed = new Set<string>();
+  for (const next of after) {
+    const prev = before.find((item) => item.id === next.id);
+    if (!prev) continue;
+    if (
+      prev.qualityCriteria.trim() !== next.qualityCriteria.trim() ||
+      (prev.grade ?? '').trim() !== (next.grade ?? '').trim() ||
+      prev.requiredQuantity !== next.requiredQuantity
+    )
+      changed.add(next.id);
+  }
+  return changed;
+}
+
+/**
+ * Whether a published or closed supply request of the contract carries one of the changed items,
+ * so the cooperative should review it after amending the contract.
+ * @param changed - Ids of changed contract items.
+ * @param contractId - Amended contract UUID.
+ * @param requests - Supply requests visible to the cooperative.
+ * @returns {boolean} True when a reminder is due.
+ */
+export function needsSupplyRequestUpdate(
+  changed: ReadonlySet<string>,
+  contractId: string,
+  requests: readonly SupplyRequestDetailDto[],
+): boolean {
+  return requests.some(
+    (request) =>
+      request.outputContractId === contractId &&
+      (request.status === 'Published' || request.status === 'Closed') &&
+      request.items.some((item) => changed.has(item.contractItemId)),
+  );
+}

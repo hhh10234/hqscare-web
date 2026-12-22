@@ -1,0 +1,381 @@
+<div
+  id="cooperative-dashboard-container"
+  tabindex="-1"
+  class="overview-page focus:outline-none"
+  [attr.aria-label]="'Overview' | translate"
+>
+  <header class="overview-header">
+    <div class="overview-heading">
+      <span class="overview-heading-icon"><i class="pi pi-sitemap" aria-hidden="true"></i></span>
+      <div>
+        <h1>{{ 'Cooperative operations' | translate }}</h1>
+        <p>{{ 'VietGAP and supply coordination' | translate }}</p>
+      </div>
+    </div>
+    @if (dashboard()?.asOfDate; as date) {
+      <p class="overview-date">
+        <i class="pi pi-calendar" aria-hidden="true"></i> {{ 'As of' | translate }}
+        <time [attr.datetime]="date">{{ formatDate(date) }}</time>
+      </p>
+    }
+  </header>
+
+  @if (overviewError(); as err) {
+    <div class="mb-6 data-overview-error">
+      <p-message
+        severity="error"
+        styleClass="w-full"
+        [text]="'Unable to load cooperative coordination dashboard. Please try again.' | translate"
+      />
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [disabled]="loadingDashboard()"
+        (click)="retryOverview()"
+      >
+        {{ 'Retry' | translate }}
+      </button>
+    </div>
+  }
+
+  <div class="overview-layout">
+    @if (dashboard() || loadingDashboard()) {
+      <section class="overview-panel" aria-labelledby="cooperative-priorities-heading">
+        <h2 id="cooperative-priorities-heading">{{ 'Cooperative priorities' | translate }}</h2>
+
+        @if (dashboard()?.protocolGovernance) {
+          <div class="priority-list mb-3">
+            @for (priority of governancePriorityRows(); track priority.key) {
+              <a class="priority-row priority-row-with-bar" [routerLink]="priority.route.router">
+                <span class="priority-label">
+                  <i [class]="priority.icon" aria-hidden="true"></i>
+                  <span>{{ priority.label | translate }}</span>
+                </span>
+                <app-overview-chart
+                  class="priority-bar"
+                  [model]="priority.bar"
+                  aria-hidden="true"
+                />
+                <span class="priority-value">
+                  @if (priority.count !== null) {
+                    <strong class="priority-count">{{ formatAmount(priority.count) }}</strong>
+                  } @else {
+                    <span class="text-muted-color">{{ 'Not available' | translate }}</span>
+                  }
+                </span>
+                <i class="priority-affordance pi pi-arrow-up-right" aria-hidden="true"></i>
+              </a>
+            }
+          </div>
+        } @else if (!loadingDashboard()) {
+          <p class="text-sm text-muted-color">
+            {{ 'VietGAP indicators are unavailable.' | translate }}
+          </p>
+          <a class="overview-link" [routerLink]="complianceRoute.router">{{
+            complianceRoute.title | translate
+          }}</a>
+        }
+
+        <div class="priority-list">
+          @for (indicator of overviewIndicators; track indicator) {
+            @let count = getIndicatorCount(indicator);
+            <button
+              type="button"
+              class="priority-row"
+              [attr.data-indicator]="indicator"
+              [attr.aria-pressed]="selectedIndicator() === indicator"
+              [attr.aria-controls]="
+                selectedIndicator() === indicator ? 'cooperative-indicator-results' : null
+              "
+              (click)="onSelectIndicator(indicator)"
+            >
+              <span>{{ getIndicatorTitleKey(indicator) | translate }}</span>
+              @if (count !== null) {
+                <strong
+                  class="priority-count"
+                  [class.data-total-items]="indicator === 'ItemDemands'"
+                  >{{ formatAmount(count) }}</strong
+                >
+              } @else if (loadingDashboard()) {
+                <p-skeleton width="1.75rem" height="1rem" />
+              } @else {
+                <span class="text-muted-color">{{ 'Not available' | translate }}</span>
+              }
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (!selectedIndicator() && (dashboard() || loadingDashboard())) {
+      <section class="overview-panel" aria-labelledby="cooperative-requests-heading">
+        <h2 id="cooperative-requests-heading">{{ 'Open Supplementary Requests' | translate }}</h2>
+        @if (loadingDashboard()) {
+          <p class="text-muted-color" role="status">{{ 'Loading…' | translate }}</p>
+          <p-skeleton width="100%" height="3rem" />
+        } @else if (dashboard()?.openSupplementaryRequests; as requests) {
+          @for (request of requests.items; track request.id) {
+            <button
+              type="button"
+              class="record-row"
+              aria-haspopup="dialog"
+              (click)="onSelectSupplementaryRequest(request)"
+            >
+              <span>
+                <strong>{{ request.reason || ('Supplementary Request' | translate) }}</strong>
+                <small>{{ formatDate(request.createdAt) }}</small>
+              </span>
+              <span class="text-muted-color">{{ request.status | translate }}</span>
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </button>
+          } @empty {
+            <p class="text-muted-color">{{ 'No items found for this indicator.' | translate }}</p>
+          }
+          @if (requests.totalCount > requests.items.length) {
+            <button
+              pButton
+              type="button"
+              [text]="true"
+              size="small"
+              (click)="onSelectIndicator('OpenSupplementaryRequests')"
+            >
+              {{ 'View full list' | translate }}
+            </button>
+          }
+        }
+      </section>
+    }
+
+    @if (selectedIndicator(); as currentInd) {
+      <section
+        #indicatorResults
+        tabindex="-1"
+        id="cooperative-indicator-results"
+        class="overview-panel overview-detail data-indicator-page-section"
+        aria-live="polite"
+      >
+        <div class="overview-section-heading">
+          <div>
+            <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0 m-0">
+              {{ getIndicatorTitleKey(currentInd) | translate }}
+            </h2>
+            @if (!loadingIndicator() && !indicatorError() && indicatorPage()?.metadata; as meta) {
+              <span class="text-xs text-surface-500 data-indicator-total">
+                {{ 'Total' | translate }}: {{ formatAmount(meta.totalCount) }}
+              </span>
+            }
+          </div>
+        </div>
+
+        @if (loadingIndicator()) {
+          <div class="flex flex-col gap-3 py-4">
+            <p-skeleton width="100%" height="3rem" />
+            <p-skeleton width="100%" height="3rem" />
+            <p-skeleton width="100%" height="3rem" />
+          </div>
+        } @else if (indicatorError()) {
+          <div class="p-6 text-center data-indicator-error">
+            <p-message
+              severity="error"
+              styleClass="w-full"
+              [text]="'Unable to load indicator items. Please try again.' | translate"
+            />
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              [disabled]="loadingIndicator()"
+              (click)="retryIndicator()"
+            >
+              {{ 'Retry' | translate }}
+            </button>
+          </div>
+        } @else if (indicatorPage(); as page) {
+          @if (page.items.length) {
+            <div class="divide-y divide-surface mb-3">
+              @for (item of page.items; track item.id) {
+                <div class="overview-record">
+                  <div>
+                    <span class="font-medium text-surface-900 dark:text-surface-0 block">
+                      {{ item.title }}
+                    </span>
+                    @if (item.subtitle) {
+                      <span class="text-xs text-muted-color">{{ item.subtitle }}</span>
+                    }
+                    @if (item.additionalInfo) {
+                      <span class="block text-xs text-muted-color">{{ item.additionalInfo }}</span>
+                    }
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-2">
+                    @if (item.status) {
+                      <p-tag [value]="item.status | translate" severity="secondary" />
+                    }
+                    @if (mapIndicatorToRecordType(currentInd)) {
+                      <button
+                        pButton
+                        type="button"
+                        class="p-button-text p-button-sm p-button-secondary data-indicator-item-view-btn"
+                        [attr.aria-label]="'View Details' | translate"
+                        (click)="onSelectIndicatorItem(item)"
+                      >
+                        {{ 'View Details' | translate }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="py-8 text-center text-surface-500 data-indicator-empty">
+              {{ 'No items found for this indicator.' | translate }}
+            </div>
+          }
+
+          @if (page.metadata; as meta) {
+            @if (meta.totalCount > 0) {
+              <p-paginator
+                class="app-pagination-footer"
+                [first]="(meta.pageNumber - 1) * meta.pageSize"
+                [rows]="meta.pageSize"
+                [totalRecords]="meta.totalCount"
+                [rowsPerPageOptions]="[10, 20, 50, 100]"
+                (onPageChange)="onPageChange($event)"
+              />
+            }
+          }
+        }
+      </section>
+    }
+  </div>
+
+  @if (dashboard(); as data) {
+    <div class="overview-layout overview-insights">
+      <section class="overview-panel">
+        @if (demandItems().length) {
+          <div class="overview-field">
+            <label id="overview-campaign-item-label" for="overview-campaign-item">{{
+              'Campaign item' | translate
+            }}</label>
+            <p-select
+              inputId="overview-campaign-item"
+              ariaLabelledBy="overview-campaign-item-label"
+              [options]="campaignItemOptions()"
+              optionLabel="label"
+              optionValue="campaignItemId"
+              [ngModel]="selectedCampaignItemId()"
+              (ngModelChange)="selectedCampaignItemId.set($event)"
+              [pt]="{ label: { class: 'whitespace-normal wrap-anywhere' } }"
+              panelStyleClass="max-w-full"
+              fluid
+            >
+              <ng-template #item let-option>
+                <span class="min-w-0 whitespace-normal wrap-anywhere">{{ option.label }}</span>
+              </ng-template>
+            </p-select>
+          </div>
+        }
+
+        <app-overview-chart [model]="purchaseChart()" />
+
+        @if (data.inputDemandSummary.totalItemsCount > demandItems().length) {
+          <p class="overview-scope">
+            {{
+              previewScopeKey
+                | translate
+                  : {
+                      shown: formatAmount(demandItems().length),
+                      total: formatAmount(data.inputDemandSummary.totalItemsCount),
+                    }
+            }}
+          </p>
+        }
+
+        <dl class="overview-context">
+          <div>
+            <dt>{{ 'Campaigns with material demand' | translate }}</dt>
+            <dd class="data-total-campaigns">
+              {{ formatAmount(data.inputDemandSummary.totalCampaignsCount) }}
+            </dd>
+          </div>
+          <div>
+            <dt>{{ 'Participating Orchards' | translate }}</dt>
+            <dd class="data-participating-orchards">
+              {{ formatAmount(data.inputDemandSummary.totalParticipatingOrchardsCount) }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="overview-panel">
+        <app-overview-chart
+          [model]="publishedChart()"
+          (pointSelected)="onSelectPublishedPoint($event)"
+        />
+        @if (data.publishedSummaries.totalCount > data.publishedSummaries.items.length) {
+          <p class="overview-scope data-published-scope">
+            {{
+              previewScopeKey
+                | translate
+                  : {
+                      shown: formatAmount(data.publishedSummaries.items.length),
+                      total: formatAmount(data.publishedSummaries.totalCount),
+                    }
+            }}
+          </p>
+        }
+        <button
+          pButton
+          type="button"
+          [text]="true"
+          size="small"
+          (click)="onSelectIndicator('PublishedSummaries', true)"
+        >
+          {{ 'View All Summaries' | translate }}
+        </button>
+      </section>
+    </div>
+
+    <app-cooperative-logistics-table
+      [items]="data.inputDemandSummary.itemDemands"
+      [loading]="loadingDashboard()"
+      (selectItem)="onSelectLogisticsItem($event)"
+    />
+
+    <app-cooperative-contracts-table
+      [contracts]="data.outputContracts.items"
+      [loading]="loadingDashboard()"
+      (selectContract)="onSelectContract($event)"
+      (viewAll)="onSelectIndicator('OutputContracts', true)"
+    />
+
+    <app-cooperative-published-table
+      [publishedSummaries]="data.publishedSummaries.items"
+      [unpublishedOrchards]="data.unpublishedOrchards.items"
+      [loading]="loadingDashboard()"
+      (selectSummary)="onSelectPublishedSummary($event)"
+      (viewAllSummaries)="onSelectIndicator('PublishedSummaries', true)"
+      (viewAllUnpublished)="onSelectIndicator('UnpublishedOrchards', true)"
+    />
+  } @else if (loadingDashboard()) {
+    <div class="overview-layout" aria-hidden="true">
+      <section class="overview-panel"><p-skeleton width="100%" height="12rem" /></section>
+      <section class="overview-panel"><p-skeleton width="100%" height="12rem" /></section>
+    </div>
+  }
+
+  <app-cooperative-record-detail-drawer
+    class="contents"
+    [detail]="recordDetail()"
+    [loading]="loadingDetail()"
+    [visible]="isDrawerOpen()"
+    [error]="detailError()"
+    (drawerClose)="onCloseDrawer()"
+  />
+</div>

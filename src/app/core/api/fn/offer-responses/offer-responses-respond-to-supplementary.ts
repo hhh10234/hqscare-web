@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OfferResponseResultDto } from '../../models/offer-response-result-dto';
+import { OfferResultResponse } from '../../models/offer-result-response';
 import { SupplementaryResponseBody } from '../../models/supplementary-response-body';
 
 export interface OfferResponsesRespondToSupplementary$Params {
@@ -16,7 +16,7 @@ export interface OfferResponsesRespondToSupplementary$Params {
       body: SupplementaryResponseBody
 }
 
-export function offerResponsesRespondToSupplementary(http: HttpClient, rootUrl: string, params: OfferResponsesRespondToSupplementary$Params, context?: HttpContext): Observable<StrictHttpResponse<OfferResponseResultDto>> {
+export function offerResponsesRespondToSupplementary(http: HttpClient, rootUrl: string, params: OfferResponsesRespondToSupplementary$Params, context?: HttpContext): Observable<StrictHttpResponse<OfferResultResponse>> {
   const rb = new RequestBuilder(rootUrl, offerResponsesRespondToSupplementary.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function offerResponsesRespondToSupplementary(http: HttpClient, rootUrl: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OfferResponseResultDto>;
+      return r as StrictHttpResponse<OfferResultResponse>;
     })
   );
 }

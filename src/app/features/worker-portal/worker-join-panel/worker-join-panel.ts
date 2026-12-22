@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
@@ -22,13 +30,18 @@ import { WorkerPortalFacadeService } from '../services/worker-portal-facade.serv
 })
 export class WorkerJoinPanel {
   protected readonly facade = inject(WorkerPortalFacadeService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly receiptCopyMessage = linkedSignal({
+    source: this.facade.admissionReceiptId,
+    computation: (): string | null => null,
+  });
 
   protected readonly nameValue = signal<string>('');
   protected readonly phoneValue = signal<string>('');
   protected readonly clientNameError = signal<string | null>(null);
   protected readonly clientPhoneError = signal<string | null>(null);
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly receiptDisplayKey = 'Admission receipt: {{receipt}}';
 
   /** Resolved field error for worker name combining client validation and backend `validationErrors`. */
@@ -43,8 +56,26 @@ export class WorkerJoinPanel {
 
   /** Submit button label adapted cleanly for initial join vs explicit rejoin request. */
   protected readonly submitLabelKey = computed<string>(() =>
-    this.facade.requiresExplicitRejoin() ? 'Submit rejoin request' : 'Join task',
+    this.facade.requiresExplicitRejoin() ? 'Submit rejoin request' : 'Join the task',
   );
+
+  /**
+   * Copies the displayed admission receipt and reports the result while it is current.
+   * @param receipt - Admission receipt ID issued for this join session.
+   * @returns {Promise<void>} Resolves after the clipboard attempt.
+   */
+  protected async onCopyAdmissionReceipt(receipt: string): Promise<void> {
+    this.receiptCopyMessage.set(null);
+    let message = 'Admission receipt copied.';
+    try {
+      await navigator.clipboard.writeText(receipt);
+    } catch {
+      message = 'Could not copy the admission receipt.';
+    }
+    if (!this.destroyRef.destroyed && receipt === this.facade.admissionReceiptId()) {
+      this.receiptCopyMessage.set(message);
+    }
+  }
 
   /**
    * Validates trimmed worker name and phone number bounds before dispatching `JoinTask` or `CreateRejoinRequest`.

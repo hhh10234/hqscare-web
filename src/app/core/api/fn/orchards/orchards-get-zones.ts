@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfZoneDto } from '../../models/paginated-list-of-zone-dto';
+import { PaginatedListOfZoneResponse } from '../../models/paginated-list-of-zone-response';
 
 export interface OrchardsGetZones$Params {
   orchardId: string;
@@ -15,7 +15,7 @@ export interface OrchardsGetZones$Params {
   pageSize?: number;
 }
 
-export function orchardsGetZones(http: HttpClient, rootUrl: string, params: OrchardsGetZones$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfZoneDto>> {
+export function orchardsGetZones(http: HttpClient, rootUrl: string, params: OrchardsGetZones$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfZoneResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetZones.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -28,7 +28,7 @@ export function orchardsGetZones(http: HttpClient, rootUrl: string, params: Orch
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfZoneDto>;
+      return r as StrictHttpResponse<PaginatedListOfZoneResponse>;
     })
   );
 }

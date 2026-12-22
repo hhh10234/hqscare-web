@@ -1,0 +1,250 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Operational expenses — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Operational expenses' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{
+          'Direct expenses besides materials and labor: transport, external services, equipment rental and others.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Filter Card -->
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-2">
+      <app-filter
+        [fields]="filterFields"
+        [initialValues]="filterInitialValues()"
+        [loading]="service.loading()"
+        (filterApply)="onFilterApply($event)"
+        (filterReset)="onFilterReset()"
+      >
+        <p-button
+          appFilterActions
+          type="button"
+          [label]="'Record expense' | translate"
+          icon="pi pi-plus"
+          (onClick)="openCreate()"
+        />
+      </app-filter>
+      @if (service.filterError(); as filterError) {
+        <p-message severity="error" class="w-full">
+          {{ filterError | translate }}
+        </p-message>
+      }
+    </div>
+  }
+
+  <!-- Content / Table Card -->
+  <section class="app-paginated-region min-w-0 flex flex-col gap-4">
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1rem" />
+          }
+        </div>
+      }
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+      @case ('listError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the expense list" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Check your connection and try again.' | translate }}
+          </p>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryLoad()"
+          />
+        </div>
+      }
+      @default {
+        <div class="app-paginated-region flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.items()"
+            [rowOffset]="service.pageIndex() * service.pageSize()"
+            rowKey="id"
+            [loading]="service.loading()"
+            cellPlaceholder="—"
+            [ariaLabel]="'Operational expenses' | translate"
+            [loadingMode]="service.items().length > 0 ? 'overlay' : 'skeleton'"
+            [emptyMessage]="
+              (viewState() === 'emptyFiltered'
+                ? 'No expenses match the filters'
+                : 'No operational expenses yet'
+              ) | translate
+            "
+          >
+            <div appTableEmptyAction class="flex flex-col items-center gap-2 pt-2">
+              @if (viewState() === 'empty') {
+                <p class="m-0 text-sm text-muted-color">
+                  {{ 'Use Record expense to add your first direct expense.' | translate }}
+                </p>
+              } @else if (viewState() === 'emptyFiltered') {
+                <p-button
+                  type="button"
+                  [label]="'Clear filters' | translate"
+                  severity="secondary"
+                  (onClick)="onClearFilters()"
+                />
+              }
+            </div>
+            <!-- Expense date custom column template -->
+            <ng-template
+              appTableCell="expenseDate"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span>{{ dateOf(row.expenseDate) }}</span>
+            </ng-template>
+
+            <!-- Category custom column template -->
+            <ng-template appTableCell="category" [appTableCellType]="service.items()" let-row="row">
+              <p-tag severity="secondary"
+                ><app-table-text size="tag" value="{{ categoryLabels[row.category] | translate }}"
+              /></p-tag>
+            </ng-template>
+
+            <!-- Amount custom column template -->
+            <ng-template appTableCell="amount" [appTableCellType]="service.items()" let-row="row">
+              <span class="font-bold">
+                {{
+                  amountPattern
+                    | translate
+                      : {
+                          amount: (row.amount | number: '1.0-2' : 'vi'),
+                        }
+                }}
+              </span>
+            </ng-template>
+
+            <!-- Link custom column template -->
+            <ng-template appTableCell="link" [appTableCellType]="service.items()" let-row="row">
+              @let link = linkOf(row);
+              @if (link !== null) {
+                <div class="flex flex-col gap-1">
+                  <span class="inline-flex items-baseline gap-1 font-semibold text-color">
+                    @if (link.typeKey !== null) {
+                      <span>{{ link.typeKey | translate }} ·</span>
+                    }
+                    <app-table-text size="name" value="{{ link.text }}" />
+                  </span>
+                  <app-table-text
+                    class="text-xs text-muted-color"
+                    size="name"
+                    [value]="link.kindKey | translate"
+                  />
+                </div>
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+
+            <!-- Note custom column template -->
+            <ng-template appTableCell="note" [appTableCellType]="service.items()" let-row="row">
+              @if (row.note !== null && row.note !== undefined && row.note.length > 0) {
+                <app-table-text size="note" [value]="row.note" />
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+
+            <!-- Actions custom column template -->
+            <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex items-center justify-end">
+                <p-button
+                  variant="outlined"
+                  size="small"
+                  icon="pi pi-eye"
+                  (onClick)="openDetail(row)"
+                  [ariaLabel]="'View' | translate"
+                  [pTooltip]="'View' | translate"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
+                />
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (service.items().length > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="service.totalCount()"
+              [listName]="'expenses' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <app-operational-expense-dialog class="contents" [(visible)]="createVisible"
+    [revision]="revision()" (reloadDetail)="detailVisible.set(true)" (gone)="onExpenseGone()" />
+
+  <app-operational-expense-detail
+    class="contents"
+    [(visible)]="detailVisible"
+    [expenseId]="selectedExpenseId()"
+    (revise)="revise($event)"
+    (gone)="onExpenseGone()"
+  />
+</div>

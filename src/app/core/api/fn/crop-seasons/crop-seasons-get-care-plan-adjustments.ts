@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PagedAdjustmentsDto } from '../../models/paged-adjustments-dto';
+import { PagedAdjustmentsResponse } from '../../models/paged-adjustments-response';
 
 export interface CropSeasonsGetCarePlanAdjustments$Params {
   id: string;
@@ -15,7 +15,7 @@ export interface CropSeasonsGetCarePlanAdjustments$Params {
   cursor?: string;
 }
 
-export function cropSeasonsGetCarePlanAdjustments(http: HttpClient, rootUrl: string, params: CropSeasonsGetCarePlanAdjustments$Params, context?: HttpContext): Observable<StrictHttpResponse<PagedAdjustmentsDto>> {
+export function cropSeasonsGetCarePlanAdjustments(http: HttpClient, rootUrl: string, params: CropSeasonsGetCarePlanAdjustments$Params, context?: HttpContext): Observable<StrictHttpResponse<PagedAdjustmentsResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsGetCarePlanAdjustments.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -28,7 +28,7 @@ export function cropSeasonsGetCarePlanAdjustments(http: HttpClient, rootUrl: str
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PagedAdjustmentsDto>;
+      return r as StrictHttpResponse<PagedAdjustmentsResponse>;
     })
   );
 }

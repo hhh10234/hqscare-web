@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CancelOutputContractBody } from '../../models/cancel-output-contract-body';
-import { OutputContractDetailDto } from '../../models/output-contract-detail-dto';
+import { CancelOutputContractRequest } from '../../models/cancel-output-contract-request';
+import { OutputContractDetailResponse } from '../../models/output-contract-detail-response';
 
 export interface OutputContractsCancel$Params {
   id: string;
-      body: CancelOutputContractBody
+      body: CancelOutputContractRequest
 }
 
-export function outputContractsCancel(http: HttpClient, rootUrl: string, params: OutputContractsCancel$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputContractDetailDto>> {
+export function outputContractsCancel(http: HttpClient, rootUrl: string, params: OutputContractsCancel$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputContractDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, outputContractsCancel.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function outputContractsCancel(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OutputContractDetailDto>;
+      return r as StrictHttpResponse<OutputContractDetailResponse>;
     })
   );
 }

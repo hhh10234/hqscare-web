@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateFindingRequest } from '../../models/create-finding-request';
-import { FindingDetailDto } from '../../models/finding-detail-dto';
+import { FindingDetailResponse } from '../../models/finding-detail-response';
 
 export interface FindingsCreate$Params {
   orchardId: string;
       body: CreateFindingRequest
 }
 
-export function findingsCreate(http: HttpClient, rootUrl: string, params: FindingsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingDetailDto>> {
+export function findingsCreate(http: HttpClient, rootUrl: string, params: FindingsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, findingsCreate.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function findingsCreate(http: HttpClient, rootUrl: string, params: Findin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<FindingDetailDto>;
+      return r as StrictHttpResponse<FindingDetailResponse>;
     })
   );
 }

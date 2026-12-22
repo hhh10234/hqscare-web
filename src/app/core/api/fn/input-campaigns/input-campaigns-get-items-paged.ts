@@ -7,37 +7,20 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfCampaignItemDto } from '../../models/paginated-list-of-campaign-item-dto';
+import { PaginatedListOfCampaignItemResponse } from '../../models/paginated-list-of-campaign-item-response';
 
 export interface InputCampaignsGetItemsPaged$Params {
   campaignId: string;
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
 }
 
-export function inputCampaignsGetItemsPaged(http: HttpClient, rootUrl: string, params: InputCampaignsGetItemsPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCampaignItemDto>> {
+export function inputCampaignsGetItemsPaged(http: HttpClient, rootUrl: string, params: InputCampaignsGetItemsPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCampaignItemResponse>> {
   const rb = new RequestBuilder(rootUrl, inputCampaignsGetItemsPaged.PATH, 'get');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
   }
 
   return http.request(
@@ -45,7 +28,7 @@ export function inputCampaignsGetItemsPaged(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfCampaignItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfCampaignItemResponse>;
     })
   );
 }

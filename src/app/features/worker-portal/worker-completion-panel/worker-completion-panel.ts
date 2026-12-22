@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
@@ -23,11 +30,12 @@ import { WorkerPortalFacadeService } from '../services/worker-portal-facade.serv
   templateUrl: './worker-completion-panel.html',
 })
 export class WorkerCompletionPanel {
+  readonly viewReport = output<void>();
+
   protected readonly facade = inject(WorkerPortalFacadeService);
 
   protected readonly maxPhotos = WORKER_PORTAL_MAX_COMPLETION_PHOTOS;
   protected readonly notesMaxLength = WORKER_PORTAL_COMPLETION_NOTES_MAX_LENGTH;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly photoCounterKey = '{{count}}/10 photos';
 
   protected readonly completionNotes = signal<string>('');

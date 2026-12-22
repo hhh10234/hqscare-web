@@ -1,0 +1,200 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  OutputContractItemResponse as OutputContractItemDto,
+  SupplyRequestDetailResponse as SupplyRequestDetailDto,
+} from '@api/models';
+import {
+  needsSupplyRequestUpdate,
+  termsChangedItemIds,
+  allocationWarningLabel,
+  collectPages,
+  contractItemLabel,
+  contractStatusLabel,
+  contractStatusSeverity,
+  labelOf,
+  lotStatusLabel,
+  lotStatusSeverity,
+  progressPercent,
+  shortLabelOf,
+  supplementaryStatusLabel,
+  supplementaryStatusSeverity,
+  supplyStatusLabel,
+  supplyStatusSeverity,
+} from './contract-format.util';
+
+const meta = (pageNumber: number, hasNextPage: boolean) => ({
+  pageNumber,
+  pageSize: 1,
+  totalCount: 3,
+  totalPages: 3,
+  hasPreviousPage: pageNumber > 1,
+  hasNextPage,
+});
+
+describe('contract-format.util', () => {
+  it('collects pages until the backend reports no next page', async () => {
+    const fetch = vi.fn((page: number) =>
+      Promise.resolve({ items: [page], metadata: meta(page, page < 2) }),
+    );
+    await expect(collectPages(fetch)).resolves.toEqual([1, 2]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops at the page bound even when more pages are reported', async () => {
+    const fetch = vi.fn((page: number) =>
+      Promise.resolve({ items: [page], metadata: meta(page, true) }),
+    );
+    await expect(collectPages(fetch, 3)).resolves.toEqual([1, 2, 3]);
+  });
+
+  it('labels lookup records and falls back to a dash', () => {
+    const options = [{ id: 'a', label: 'Kg', active: true }];
+    expect(labelOf(options, 'a')).toBe('Kg');
+    expect(labelOf(options, 'b')).toBe('—');
+    expect(labelOf(options, null)).toBe('—');
+  });
+
+  it('uses the compact unit label next to quantities and falls back to the full label', () => {
+    const options = [
+      { id: 'kg', label: 'Kilôgam (KG)', active: true, shortLabel: 'KG' },
+      { id: 'box', label: 'Thùng', active: true },
+    ];
+    expect(shortLabelOf(options, 'kg')).toBe('KG');
+    expect(shortLabelOf(options, 'box')).toBe('Thùng');
+    expect(shortLabelOf(options, 'missing')).toBe('');
+    expect(shortLabelOf(options, undefined)).toBe('');
+  });
+
+  it('labels contract items from catalogs and grade', () => {
+    const lookups = {
+      units: [],
+      fruitTypes: [{ id: 'f', label: 'Mango', active: true }],
+      varieties: [{ id: 'v', label: 'Cat Chu', active: true, parentId: 'f' }],
+      orchards: [],
+    };
+    const item = {
+      id: 'i',
+      fruitTypeId: 'f',
+      varietyId: 'v',
+      unitId: 'u',
+      qualityCriteria: 'Q',
+      grade: 'A',
+      requiredQuantity: 1,
+      agreedUnitPrice: 1,
+      deliveryDeadline: '2026-12-01',
+      quantityDeliveredToBuyer: 0,
+    };
+    expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu · A');
+    expect(contractItemLabel({ ...item, varietyId: null, grade: null }, lookups)).toBe('Mango');
+    expect(contractItemLabel(undefined, lookups)).toBe('—');
+  });
+
+  it('maps statuses to labels and severities', () => {
+    expect(contractStatusLabel('Open')).toBe('Contract open');
+    expect(contractStatusSeverity('Completed')).toBe('success');
+    expect(contractStatusLabel('Other')).toBe('Unknown status');
+    expect(supplyStatusLabel('Published')).toBe('Published');
+    expect(supplyStatusSeverity('Draft')).toBe('secondary');
+    expect(lotStatusLabel('Delivered')).toBe('Awaiting receipt');
+    expect(lotStatusLabel('Received')).toBe('Awaiting inspection');
+    expect(lotStatusSeverity('Received')).toBe('info');
+    expect(lotStatusSeverity('Delivered')).toBe('warn');
+    expect(lotStatusSeverity(undefined)).toBe('secondary');
+  });
+
+  it('maps ended contract, closed request and supplementary statuses', () => {
+    expect(contractStatusLabel('ClosedShort')).toBe('Contract closed short');
+    expect(contractStatusSeverity('ClosedShort')).toBe('warn');
+    expect(contractStatusLabel('Cancelled')).toBe('Contract cancelled');
+    expect(contractStatusSeverity('Cancelled')).toBe('danger');
+    expect(supplyStatusLabel('Closed')).toBe('Closed');
+    expect(supplyStatusSeverity('Closed')).toBe('secondary');
+    expect(supplementaryStatusLabel('Open')).toBe('Open request');
+    expect(supplementaryStatusSeverity('Open')).toBe('info');
+    expect(supplementaryStatusLabel('Closed')).toBe('Closed');
+    expect(supplementaryStatusSeverity('Closed')).toBe('secondary');
+    expect(supplementaryStatusLabel(undefined)).toBe('Unknown status');
+  });
+
+  it('bounds progress percentages', () => {
+    expect(progressPercent(50, 200)).toBe(25);
+    expect(progressPercent(300, 200)).toBe(100);
+    expect(progressPercent(5, 0)).toBe(0);
+  });
+
+  it('maps allocation warnings', () => {
+    expect(allocationWarningLabel('ContractAllocation.BelowTarget')).toContain('below');
+    expect(allocationWarningLabel('ContractAllocation.AboveCommitment')).toContain('more');
+    expect(allocationWarningLabel('X')).toBe('The allocation plan has a warning.');
+  });
+});
+
+describe('supply request reminder after a contract amendment', () => {
+  const item: OutputContractItemDto = {
+    id: 'i1',
+    fruitTypeId: 'f',
+    varietyId: null,
+    unitId: 'u',
+    grade: null,
+    qualityCriteria: 'Grade A',
+    requiredQuantity: 100,
+    agreedUnitPrice: 50000,
+    deliveryDeadline: '2099-12-31',
+    quantityDeliveredToBuyer: 0,
+  };
+  const other: OutputContractItemDto = { ...item, id: 'i2' };
+
+  it('lists items whose criteria, grade or required quantity changed', () => {
+    const after = [
+      { ...item, qualityCriteria: 'Grade A+' },
+      { ...other, agreedUnitPrice: 1, deliveryDeadline: '2099-12-30' },
+    ];
+    expect([...termsChangedItemIds([item, other], after)]).toEqual(['i1']);
+    expect([...termsChangedItemIds([item], [{ ...item, grade: 'L1' }])]).toEqual(['i1']);
+    expect([...termsChangedItemIds([item], [{ ...item, requiredQuantity: 90 }])]).toEqual(['i1']);
+    expect(termsChangedItemIds([item], [{ ...item, qualityCriteria: ' Grade A ' }]).size).toBe(0);
+  });
+
+  it('reminds only when a published or closed request of this contract carries a changed item', () => {
+    const request = (
+      status: SupplyRequestDetailDto['status'],
+      contractItemId: string,
+      outputContractId = 'c',
+    ): SupplyRequestDetailDto => ({
+      id: 'r',
+      outputContractId,
+      requestCode: 'SR-01',
+      status,
+      publishedDate: null,
+      notes: null,
+      rowVersion: 'AAAAAAAAB9E=',
+      items: [
+        {
+          id: 'sri',
+          contractItemId,
+          quantityNeeded: 1,
+          qualityCriteria: 'Grade A',
+          termsVersion: 1,
+          responseDeadline: '2099-12-01',
+          deliveryDeadline: '2099-12-31',
+          fruitTypeId: 'f',
+          fruitTypeName: 'Mango',
+          varietyId: null,
+          varietyName: null,
+          unitId: 'u',
+          unitName: 'kg',
+          unitCode: 'KG',
+          grade: null,
+          memberPurchasePrice: null,
+        },
+      ],
+    });
+    const changed = new Set(['i1']);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i1')])).toBe(true);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Closed', 'i1')])).toBe(true);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Draft', 'i1')])).toBe(false);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i2')])).toBe(false);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i1', 'x')])).toBe(false);
+    expect(needsSupplyRequestUpdate(new Set(), 'c', [request('Published', 'i1')])).toBe(false);
+  });
+});

@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { UpdateProfileCommand } from '../../models/update-profile-command';
+import { UpdateProfileRequest } from '../../models/update-profile-request';
 
 export interface AccountUpdateProfile$Params {
-      body: UpdateProfileCommand
+      body: UpdateProfileRequest
 }
 
 export function accountUpdateProfile(http: HttpClient, rootUrl: string, params: AccountUpdateProfile$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

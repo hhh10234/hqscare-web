@@ -1,0 +1,1069 @@
+<div [class]="embeddedModal() ? 'app-dialog-shell' : 'flex flex-col gap-5 w-full max-w-4xl'">
+  @if (service.orchardState() !== 'ready') {
+    <p class="text-sm text-muted-color m-0">
+      {{
+        'Schedule a routine care task tied to an active crop season stage, target scope, and planned resources.'
+          | translate
+      }}
+    </p>
+  }
+
+  @switch (service.orchardState()) {
+    @case ('idle') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        <p-skeleton width="40%" height="1.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+      </section>
+    }
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        <p-skeleton width="40%" height="1.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">{{ 'Orchard not found' | translate }}</div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('error') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryOrchard()"
+        />
+      </section>
+    }
+    @case ('ready') {
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="app-dialog-form flex flex-col gap-5">
+        <div class="app-dialog-body flex flex-col gap-5">
+          @if (embeddedModal()) {
+            <p class="text-sm text-muted-color m-0">
+              {{
+                'Schedule a routine care task tied to an active crop season stage, target scope, and planned resources.'
+                  | translate
+              }}
+            </p>
+          }
+
+          @if (
+            !submitToastPresented() &&
+              (!embeddedModal() || unmappedErrors().length > 0) &&
+              submitErrorKey();
+            as errKey
+          ) {
+            <p-message severity="error" size="small">
+              <div class="flex flex-col gap-1">
+                <span>{{ errKey | translate }}</span>
+                @for (extraErr of unmappedErrors(); track $index) {
+                  <span class="text-xs">{{ extraErr | translate }}</span>
+                }
+              </div>
+            </p-message>
+          }
+
+          <!-- Section 1: Crop Season & Stage -->
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <legend class="m-0 text-lg font-semibold text-color">
+              {{ 'Crop season and stage' | translate }}
+            </legend>
+
+            @if (service.activeCropSeasons().failed) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ 'Unable to load active crop seasons.' | translate }}</span>
+                  <p-button
+                    type="button"
+                    [label]="'Retry' | translate"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    (onClick)="onRetrySeasons()"
+                  />
+                </div>
+              </p-message>
+            } @else if (service.activeCropSeasons().truncated) {
+              <p-message severity="warn" size="small">
+                {{
+                  'Active crop season options exceeded the maximum page size and may be incomplete.'
+                    | translate
+                }}
+              </p-message>
+            }
+
+            <div>
+              <div class="grid grid-cols-1 items-start gap-x-4 md:grid-cols-2">
+                <div class="flex flex-col gap-1">
+                  @let seasonErr = getFieldErrorKey('cropSeasonId');
+                  <app-form-label for="care-task-create-season" [required]="true">
+                    {{ 'Crop season' | translate }}
+                  </app-form-label>
+                  <p-select
+                    inputId="care-task-create-season"
+                    formControlName="cropSeasonId"
+                    [invalid]="!!seasonErr"
+                    [pt]="{ label: fieldErrorAria(seasonErr, 'care-task-create-season') }"
+                    [options]="activeSeasonOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="name,zoneName,label"
+                    [loading]="service.activeCropSeasons().loading"
+                    appendTo="body"
+                    [showClear]="true"
+                    [placeholder]="'Select an active crop season' | translate"
+                    [emptyMessage]="'No active crop seasons available.' | translate"
+                    class="w-full"
+                    (onChange)="onCropSeasonChange($event.value)"
+                  />
+                  @if (seasonErr) {
+                    <p-message
+                      id="care-task-create-season-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                    >
+                      {{ seasonErr | translate }}
+                    </p-message>
+                  }
+                  @if (inactiveSeasonWarningKey(); as seasonWarn) {
+                    <p-message severity="warn" size="small">
+                      {{ seasonWarn | translate }}
+                    </p-message>
+                  }
+                </div>
+
+                <div
+                  id="care-task-create-stage-fields"
+                  class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                  [attr.inert]="selectedCropSeasonId() ? null : ''"
+                >
+                  <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                    <div class="pt-4 pb-1 md:pt-0">
+                      <div class="flex flex-col gap-1">
+                        @let stageErr = getFieldErrorKey('cropSeasonStageId');
+                        <app-form-label for="care-task-create-stage" [required]="true">
+                          {{ 'Crop season stage' | translate }}
+                        </app-form-label>
+                        <p-select
+                          inputId="care-task-create-stage"
+                          formControlName="cropSeasonStageId"
+                          [invalid]="!!stageErr"
+                          [pt]="{ label: fieldErrorAria(stageErr, 'care-task-create-stage') }"
+                          [options]="stageOptions()"
+                          optionLabel="label"
+                          optionValue="id"
+                          [loading]="seasonDetailLoading()"
+                          appendTo="body"
+                          [showClear]="true"
+                          [placeholder]="'Select a crop season stage' | translate"
+                          [emptyMessage]="'Select an active crop season first.' | translate"
+                          class="w-full"
+                          (onChange)="onStageChange($event.value)"
+                        />
+                        @if (stageErr) {
+                          <p-message
+                            id="care-task-create-stage-error"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                          >
+                            {{ stageErr | translate }}
+                          </p-message>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              @if (seasonDetailErrorKey(); as detailErr) {
+                <div class="mt-4">
+                  <p-message severity="error" size="small">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span>{{ detailErr | translate }}</span>
+                      <p-button
+                        type="button"
+                        [label]="'Retry' | translate"
+                        severity="secondary"
+                        [text]="true"
+                        size="small"
+                        (onClick)="onRetrySeasonDetail()"
+                      />
+                    </div>
+                  </p-message>
+                </div>
+              }
+
+              <div
+                id="care-task-create-expected-care-fields"
+                class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                [attr.inert]="selectedStageId() ? null : ''"
+              >
+                <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                  <div class="pt-4 pb-1">
+                    <div class="flex flex-col gap-1">
+                      @let expErr = getFieldErrorKey('expectedCareId');
+                      <app-form-label for="care-task-create-expected-care">
+                        {{ 'Expected care' | translate }}
+                      </app-form-label>
+                      <p-select
+                        inputId="care-task-create-expected-care"
+                        formControlName="expectedCareId"
+                        [invalid]="!!expErr"
+                        [pt]="{ label: fieldErrorAria(expErr, 'care-task-create-expected-care') }"
+                        [options]="expectedCareOptions()"
+                        optionLabel="label"
+                        optionValue="id"
+                        [showClear]="true"
+                        appendTo="body"
+                        [placeholder]="'Optional expected care template' | translate"
+                        [emptyMessage]="
+                          'No expected care templates defined for this stage.' | translate
+                        "
+                        class="w-full"
+                        (onChange)="onFieldEdited('expectedCareId')"
+                      />
+                      @if (expErr) {
+                        <p-message
+                          id="care-task-create-expected-care-error"
+                          severity="error"
+                          variant="simple"
+                          size="small"
+                        >
+                          {{ expErr | translate }}
+                        </p-message>
+                      }
+                      @if (pendingCareTaskId(); as taskId) {
+                        <a
+                          pButton
+                          [text]="true"
+                          [routerLink]="[registry.orchardCareTasks.router, taskId]"
+                        >
+                          {{ 'Open care task' | translate }}
+                        </a>
+                      }
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <!-- Section 2: Target Scope -->
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <legend class="m-0 text-lg font-semibold text-color">
+              {{ 'Target scope' | translate }}
+            </legend>
+
+            <div class="flex flex-col gap-2">
+              @let scopeErr = getFieldErrorKey('targetScope');
+              <span id="care-task-create-scope-label" class="text-sm font-medium text-color">
+                {{ 'Apply task to' | translate }}
+                <span class="text-red-500" aria-hidden="true">*</span>
+              </span>
+              <p-selectbutton
+                ariaLabelledBy="care-task-create-scope-label"
+                formControlName="targetScope"
+                [invalid]="!!scopeErr"
+                [attr.aria-invalid]="!!scopeErr"
+                [attr.aria-describedby]="scopeErr ? 'care-task-create-scope-error' : null"
+                [options]="targetScopeOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [allowEmpty]="false"
+                (onChange)="onTargetScopeChange($event.value)"
+              />
+              @if (scopeErr) {
+                <p-message
+                  id="care-task-create-scope-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                >
+                  {{ scopeErr | translate }}
+                </p-message>
+              }
+            </div>
+
+            @if (service.zones().failed) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ 'Unable to load orchard zones.' | translate }}</span>
+                  <p-button
+                    type="button"
+                    [label]="'Retry' | translate"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    (onClick)="onRetryZones()"
+                  />
+                </div>
+              </p-message>
+            } @else if (service.zones().truncated) {
+              <p-message severity="warn" size="small">
+                {{
+                  'Zone options exceeded the maximum page size and may be incomplete.' | translate
+                }}
+              </p-message>
+            }
+
+            @switch (selectedScope()) {
+              @case ('Zone') {
+                <div class="flex flex-col gap-1">
+                  @let zoneErr = getFieldErrorKey('targetZoneId');
+                  <app-form-label for="care-task-create-zone" [required]="true">
+                    {{ 'Zone' | translate }}
+                  </app-form-label>
+                  <div class="flex items-stretch gap-1.5">
+                    <div class="flex-1 min-w-0">
+                      <p-select
+                        inputId="care-task-create-zone"
+                        formControlName="targetZoneId"
+                        [invalid]="!!zoneErr"
+                        [pt]="{ label: fieldErrorAria(zoneErr, 'care-task-create-zone') }"
+                        [options]="zoneOptions()"
+                        optionLabel="label"
+                        optionValue="id"
+                        [filter]="true"
+                        filterBy="label"
+                        [loading]="service.zones().loading"
+                        appendTo="body"
+                        [showClear]="true"
+                        [placeholder]="'Select a zone' | translate"
+                        [emptyMessage]="'No zones found.' | translate"
+                        class="w-full"
+                        (onChange)="onTargetZoneChange($event.value)"
+                      />
+                    </div>
+                    <app-zone-map-picker
+                      [orchardMapRoute]="orchardMapUrl"
+                      [options]="zoneOptions()"
+                      [selectedZoneId]="selectedTargetZoneId()"
+                      [allowClear]="false"
+                      [disabled]="service.zones().loading"
+                      triggerTestId="care-task-create-zone-map-btn"
+                      (zoneSelected)="onZonePickedFromMap($event)"
+                    />
+                  </div>
+                  @if (zoneErr) {
+                    <p-message
+                      id="care-task-create-zone-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                    >
+                      {{ zoneErr | translate }}
+                    </p-message>
+                  }
+                </div>
+              }
+
+              @case ('Row') {
+                <div class="grid grid-cols-1 items-start gap-x-4 md:grid-cols-2">
+                  <div class="flex flex-col gap-1">
+                    @let zoneErr = getFieldErrorKey('targetZoneId');
+                    <app-form-label for="care-task-create-row-zone" [required]="true">
+                      {{ 'Zone' | translate }}
+                    </app-form-label>
+                    <div class="flex items-stretch gap-1.5">
+                      <div class="flex-1 min-w-0">
+                        <p-select
+                          inputId="care-task-create-row-zone"
+                          formControlName="targetZoneId"
+                          [invalid]="!!zoneErr"
+                          [pt]="{ label: fieldErrorAria(zoneErr, 'care-task-create-row-zone') }"
+                          [options]="zoneOptions()"
+                          optionLabel="label"
+                          optionValue="id"
+                          [filter]="true"
+                          filterBy="label"
+                          [loading]="service.zones().loading"
+                          appendTo="body"
+                          [showClear]="true"
+                          [placeholder]="'Select a zone to load rows' | translate"
+                          class="w-full"
+                          (onChange)="onTargetZoneChange($event.value)"
+                        />
+                      </div>
+                      <app-zone-map-picker
+                        [orchardMapRoute]="orchardMapUrl"
+                        [options]="zoneOptions()"
+                        [selectedZoneId]="selectedTargetZoneId()"
+                        [allowClear]="false"
+                        [disabled]="service.zones().loading"
+                        triggerTestId="care-task-create-row-zone-map-btn"
+                        (zoneSelected)="onZonePickedFromMap($event)"
+                      />
+                    </div>
+                    @if (zoneErr) {
+                      <p-message
+                        id="care-task-create-row-zone-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                      >
+                        {{ zoneErr | translate }}
+                      </p-message>
+                    }
+                  </div>
+
+                  <div
+                    id="care-task-create-row-fields"
+                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                    [attr.inert]="selectedZoneId() ? null : ''"
+                  >
+                    <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                      <div class="pt-4 pb-1 md:pt-0">
+                        <div class="flex flex-col gap-1">
+                          @let rowErr = getFieldErrorKey('targetRowId');
+                          <app-form-label for="care-task-create-row" [required]="true">
+                            {{ 'Row' | translate }}
+                          </app-form-label>
+                          <p-select
+                            inputId="care-task-create-row"
+                            formControlName="targetRowId"
+                            [invalid]="!!rowErr"
+                            [pt]="{ label: fieldErrorAria(rowErr, 'care-task-create-row') }"
+                            [options]="mutableRowOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            [filter]="true"
+                            filterBy="label"
+                            [loading]="rowsLoading()"
+                            appendTo="body"
+                            [showClear]="true"
+                            [placeholder]="'Select a planting row' | translate"
+                            [emptyMessage]="
+                              'No planting rows found in the selected zone.' | translate
+                            "
+                            class="w-full"
+                            (onChange)="onTargetRowChange()"
+                          />
+                          @if (rowErr) {
+                            <p-message
+                              id="care-task-create-row-error"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                            >
+                              {{ rowErr | translate }}
+                            </p-message>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              @case ('Plant') {
+                <div class="flex flex-col gap-3">
+                  <div class="grid grid-cols-1 items-start gap-x-4 md:grid-cols-2">
+                    <div class="flex flex-col gap-1">
+                      <app-form-label for="care-task-create-plant-zone">
+                        {{ 'Filter by zone' | translate }}
+                      </app-form-label>
+                      <div class="flex items-stretch gap-1.5">
+                        <div class="flex-1 min-w-0">
+                          <p-select
+                            inputId="care-task-create-plant-zone"
+                            formControlName="targetZoneId"
+                            [options]="zoneOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            [filter]="true"
+                            filterBy="label"
+                            [showClear]="true"
+                            appendTo="body"
+                            [placeholder]="'All zones' | translate"
+                            class="w-full"
+                            (onChange)="onTargetZoneChange($event.value)"
+                          />
+                        </div>
+                        <app-zone-map-picker
+                          [orchardMapRoute]="orchardMapUrl"
+                          [options]="zoneOptions()"
+                          [selectedZoneId]="selectedTargetZoneId()"
+                          [allowClear]="true"
+                          [disabled]="service.zones().loading"
+                          triggerTestId="care-task-create-plant-zone-map-btn"
+                          (zoneSelected)="onZonePickedFromMap($event)"
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      id="care-task-create-plant-row-fields"
+                      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                      [attr.inert]="selectedZoneId() ? null : ''"
+                    >
+                      <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                        <div class="pt-4 pb-1 md:pt-0">
+                          <div class="flex flex-col gap-1">
+                            <app-form-label for="care-task-create-plant-row">
+                              {{ 'Filter by row' | translate }}
+                            </app-form-label>
+                            <p-select
+                              inputId="care-task-create-plant-row"
+                              formControlName="targetRowId"
+                              [options]="mutableRowOptions()"
+                              optionLabel="label"
+                              optionValue="id"
+                              [filter]="true"
+                              filterBy="label"
+                              [showClear]="true"
+                              [loading]="rowsLoading()"
+                              appendTo="body"
+                              [placeholder]="'All rows' | translate"
+                              class="w-full"
+                              (onChange)="onTargetRowChange()"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-end gap-2">
+                    <div class="flex flex-col gap-1 flex-1 min-w-60">
+                      <app-form-label for="care-task-create-plant-search">
+                        {{ 'Search active plants' | translate }}
+                      </app-form-label>
+                      <input
+                        pInputText
+                        id="care-task-create-plant-search"
+                        type="text"
+                        [maxLength]="limits.plantSearchMaxLength"
+                        [value]="plantSearchTerm()"
+                        [placeholder]="'Search by variety, row, or position' | translate"
+                        class="w-full"
+                        (input)="onPlantSearchEvent($event)"
+                        (keydown.enter)="$event.preventDefault(); onSearchPlants()"
+                      />
+                    </div>
+                    <p-button
+                      type="button"
+                      icon="pi pi-search"
+                      [label]="'Search' | translate"
+                      severity="secondary"
+                      [outlined]="true"
+                      [loading]="plantsLoading()"
+                      (onClick)="onSearchPlants()"
+                    />
+                  </div>
+
+                  <div class="flex flex-col gap-1">
+                    @let plantErr = getFieldErrorKey('targetPlantId');
+                    <app-form-label for="care-task-create-plant" [required]="true">
+                      {{ 'Single plant' | translate }}
+                    </app-form-label>
+                    <p-select
+                      inputId="care-task-create-plant"
+                      formControlName="targetPlantId"
+                      [invalid]="!!plantErr"
+                      [pt]="{ label: fieldErrorAria(plantErr, 'care-task-create-plant') }"
+                      [options]="mutablePlantOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label,varietyName,rowName,zoneName"
+                      [loading]="plantsLoading()"
+                      appendTo="body"
+                      [showClear]="true"
+                      [placeholder]="'Select an active plant' | translate"
+                      [emptyMessage]="'No matching active plants found.' | translate"
+                      class="w-full"
+                      (onChange)="onFieldEdited('targetPlantId')"
+                    />
+                    @if (plantErr) {
+                      <p-message
+                        id="care-task-create-plant-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                      >
+                        {{ plantErr | translate }}
+                      </p-message>
+                    }
+                  </div>
+                </div>
+              }
+
+              @case ('SpecificPlants') {
+                <div>
+                  <div class="grid grid-cols-1 items-start gap-x-4 md:grid-cols-2">
+                    <div class="flex flex-col gap-1">
+                      @let zoneErr = getFieldErrorKey('targetZoneId');
+                      <app-form-label for="care-task-create-sp-zone" [required]="true">
+                        {{ 'Zone' | translate }}
+                      </app-form-label>
+                      <div class="flex items-stretch gap-1.5">
+                        <div class="flex-1 min-w-0">
+                          <p-select
+                            inputId="care-task-create-sp-zone"
+                            formControlName="targetZoneId"
+                            [invalid]="!!zoneErr"
+                            [pt]="{ label: fieldErrorAria(zoneErr, 'care-task-create-sp-zone') }"
+                            [options]="zoneOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            [filter]="true"
+                            filterBy="label"
+                            [loading]="service.zones().loading"
+                            [showClear]="true"
+                            appendTo="body"
+                            [placeholder]="'Select a zone' | translate"
+                            class="w-full"
+                            (onChange)="onTargetZoneChange($event.value)"
+                          />
+                        </div>
+                        <app-zone-map-picker
+                          [orchardMapRoute]="orchardMapUrl"
+                          [options]="zoneOptions()"
+                          [selectedZoneId]="selectedTargetZoneId()"
+                          [allowClear]="false"
+                          [disabled]="service.zones().loading"
+                          triggerTestId="care-task-create-sp-zone-map-btn"
+                          (zoneSelected)="onZonePickedFromMap($event)"
+                        />
+                      </div>
+                      @if (zoneErr) {
+                        <p-message
+                          id="care-task-create-sp-zone-error"
+                          severity="error"
+                          variant="simple"
+                          size="small"
+                        >
+                          {{ zoneErr | translate }}
+                        </p-message>
+                      }
+                    </div>
+
+                    <div
+                      id="care-task-create-sp-row-fields"
+                      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                      [attr.inert]="selectedZoneId() ? null : ''"
+                    >
+                      <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                        <div class="pt-4 pb-1 md:pt-0">
+                          <div class="flex flex-col gap-1">
+                            <app-form-label for="care-task-create-sp-row">
+                              {{ 'Filter by row' | translate }}
+                            </app-form-label>
+                            <p-select
+                              inputId="care-task-create-sp-row"
+                              formControlName="targetRowId"
+                              [options]="mutableRowOptions()"
+                              optionLabel="label"
+                              optionValue="id"
+                              [filter]="true"
+                              filterBy="label"
+                              [showClear]="true"
+                              [loading]="rowsLoading()"
+                              appendTo="body"
+                              [placeholder]="'All rows in selected zone' | translate"
+                              class="w-full"
+                              (onChange)="onTargetRowChange()"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    id="care-task-create-sp-search-fields"
+                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility] duration-200 ease-out [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 motion-reduce:transition-none"
+                    [attr.inert]="selectedZoneId() ? null : ''"
+                  >
+                    <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                      <div class="flex flex-col gap-3 pt-3 pb-1">
+                        <div class="flex flex-wrap items-end gap-2">
+                          <div class="flex flex-col gap-1 flex-1 min-w-60">
+                            <app-form-label for="care-task-create-sp-search">
+                              {{ 'Search active plants' | translate }}
+                            </app-form-label>
+                            <input
+                              pInputText
+                              id="care-task-create-sp-search"
+                              type="text"
+                              [maxLength]="limits.plantSearchMaxLength"
+                              [value]="plantSearchTerm()"
+                              [placeholder]="'Search by variety, row, or position' | translate"
+                              class="w-full"
+                              (input)="onPlantSearchEvent($event)"
+                              (keydown.enter)="$event.preventDefault(); onSearchPlants()"
+                            />
+                          </div>
+                          <p-button
+                            type="button"
+                            icon="pi pi-search"
+                            [label]="'Search' | translate"
+                            severity="secondary"
+                            [outlined]="true"
+                            [loading]="plantsLoading()"
+                            (onClick)="onSearchPlants()"
+                          />
+                        </div>
+
+                        <div class="flex flex-col gap-1">
+                          @let spErr = getFieldErrorKey('specificPlantIds');
+                          <app-form-label for="care-task-create-specific-plants" [required]="true">
+                            {{ 'Specific plants' | translate }}
+                          </app-form-label>
+                          <p-multiselect
+                            inputId="care-task-create-specific-plants"
+                            formControlName="specificPlantIds"
+                            [invalid]="!!spErr"
+                            [pt]="specificPlantsPt(spErr)"
+                            [options]="mutablePlantOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            [filter]="true"
+                            filterBy="label,varietyName,rowName"
+                            [loading]="plantsLoading()"
+                            [showClear]="true"
+                            appendTo="body"
+                            display="chip"
+                            [placeholder]="'Select one or more active plants' | translate"
+                            [emptyMessage]="
+                              'Select a zone first or refine your search.' | translate
+                            "
+                            class="w-full"
+                            (onChange)="onSpecificPlantsChange($event.value)"
+                            (onClear)="
+                              form.controls.specificPlantIds.setValue([]);
+                              onSpecificPlantsChange([])
+                            "
+                          />
+                          @if (spErr) {
+                            <p-message
+                              id="care-task-create-specific-plants-error"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                            >
+                              {{ spErr | translate }}
+                            </p-message>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+            }
+
+            @if (rowsErrorKey(); as rowLookupErr) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ rowLookupErr | translate }}</span>
+                  <p-button
+                    type="button"
+                    [label]="'Retry' | translate"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    (onClick)="onRetryRows()"
+                  />
+                </div>
+              </p-message>
+            } @else if (rowsTruncated()) {
+              <p-message severity="warn" size="small">
+                {{
+                  'Planting row options exceeded the maximum page size and may be incomplete.'
+                    | translate
+                }}
+              </p-message>
+            }
+
+            @if (plantsErrorKey(); as plantLookupErr) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ plantLookupErr | translate }}</span>
+                  <p-button
+                    type="button"
+                    [label]="'Retry' | translate"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    (onClick)="onSearchPlants()"
+                  />
+                </div>
+              </p-message>
+            } @else if (plantsTruncated()) {
+              <p-message severity="warn" size="small">
+                {{
+                  'Plant search results were truncated at the server limit. Narrow your zone, row, or search filter.'
+                    | translate
+                }}
+              </p-message>
+            }
+          </fieldset>
+
+          <!-- Section 3: Schedule & Instructions -->
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <legend class="m-0 text-lg font-semibold text-color">
+              {{ 'Schedule and instructions' | translate }}
+            </legend>
+
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div class="flex flex-col gap-1">
+                @let dateErr = getFieldErrorKey('executionDate');
+                <app-form-label for="care-task-create-date" [required]="true">
+                  {{ 'Execution date' | translate }}
+                </app-form-label>
+                <p-datepicker
+                  inputId="care-task-create-date"
+                  formControlName="executionDate"
+                  [invalid]="!!dateErr"
+                  [pt]="{ pcInputText: { root: fieldErrorAria(dateErr, 'care-task-create-date') } }"
+                  dateFormat="dd/mm/yy"
+                  [keepInvalid]="dateWindow().linked"
+                  (input)="onLinkedDateInput($event)"
+                  [defaultDate]="dateWindow().linked ? dateWindow().min : null"
+                  [minDate]="dateWindow().min"
+                  [maxDate]="dateWindow().max"
+                  [showClear]="true"
+                  [showIcon]="true"
+                  appendTo="body"
+                  [placeholder]="'Select execution date' | translate"
+                  class="w-full"
+                  inputStyleClass="w-full"
+                  (onSelect)="onFieldEdited('executionDate')"
+                  (onInput)="!dateWindow().linked && onFieldEdited('executionDate')"
+                  (onClear)="onFieldEdited('executionDate')"
+                />
+                @if (dateErr) {
+                  <p-message
+                    id="care-task-create-date-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ dateErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div class="flex flex-col gap-1">
+                @let methodErr = getFieldErrorKey('executionMethod');
+                <span id="care-task-create-method-label" class="text-sm font-medium text-color">
+                  {{ 'Execution method' | translate }}
+                  <span class="text-red-500" aria-hidden="true">*</span>
+                </span>
+                <p-selectbutton
+                  ariaLabelledBy="care-task-create-method-label"
+                  formControlName="executionMethod"
+                  [invalid]="!!methodErr"
+                  [attr.aria-invalid]="!!methodErr"
+                  [attr.aria-describedby]="methodErr ? 'care-task-create-method-error' : null"
+                  [options]="executionMethodOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [allowEmpty]="false"
+                  (onChange)="onFieldEdited('executionMethod')"
+                />
+                @if (selectedExecutionMethod() === 'Worker') {
+                  <p
+                    id="care-task-create-worker-invitation-hint"
+                    class="m-0 mt-1 text-sm text-muted-color"
+                  >
+                    {{
+                      'After saving, create an invitation link on the task to invite workers.'
+                        | translate
+                    }}
+                  </p>
+                }
+                @if (methodErr) {
+                  <p-message
+                    id="care-task-create-method-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ methodErr | translate }}
+                  </p-message>
+                }
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              @let instErr = getFieldErrorKey('workInstructions');
+              <app-form-label for="care-task-create-instructions">
+                {{ 'Work instructions' | translate }}
+              </app-form-label>
+              <textarea
+                pTextarea
+                id="care-task-create-instructions"
+                formControlName="workInstructions"
+                [invalid]="!!instErr"
+                [attr.aria-invalid]="!!instErr"
+                [attr.aria-describedby]="instErr ? 'care-task-create-instructions-error' : null"
+                [rows]="3"
+                [maxlength]="limits.workInstructionsMaxLength"
+                [placeholder]="'Optional step-by-step instructions for workers' | translate"
+                class="w-full"
+                (input)="onFieldEdited('workInstructions')"
+              ></textarea>
+              @if (instErr) {
+                <p-message
+                  id="care-task-create-instructions-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                >
+                  {{ instErr | translate }}
+                </p-message>
+              }
+            </div>
+
+            <div class="flex flex-col gap-1">
+              @let notesErr = getFieldErrorKey('notes');
+              <app-form-label for="care-task-create-notes">
+                {{ 'Notes' | translate }}
+              </app-form-label>
+              <textarea
+                pTextarea
+                id="care-task-create-notes"
+                formControlName="notes"
+                [invalid]="!!notesErr"
+                [attr.aria-invalid]="!!notesErr"
+                [attr.aria-describedby]="notesErr ? 'care-task-create-notes-error' : null"
+                [rows]="2"
+                [maxlength]="limits.notesMaxLength"
+                [placeholder]="'Optional scheduling notes' | translate"
+                class="w-full"
+                (input)="onFieldEdited('notes')"
+              ></textarea>
+              @if (notesErr) {
+                <p-message
+                  id="care-task-create-notes-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                >
+                  {{ notesErr | translate }}
+                </p-message>
+              }
+            </div>
+          </fieldset>
+
+          <!-- Section 4: Planned Resources -->
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <app-care-task-planned-resources-editor
+              [resourcesArray]="plannedResourcesArray"
+              [highlightFieldErrors]="true"
+              [inventoryLookup]="service.inventoryItems()"
+              [serverErrors]="serverResourceErrors()"
+              [submitted]="submitted()"
+              [disabled]="service.saving()"
+              (retryInventory)="onRetryInventory()"
+              (changed)="onPlannedResourcesChanged()"
+            />
+          </section>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-3">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="service.saving()"
+            (onClick)="onCancelClick()"
+          />
+          <p-button
+            type="submit"
+            icon="pi pi-plus"
+            [label]="'Create Care Task' | translate"
+            [loading]="service.saving()"
+            [disabled]="service.saving() || !!pendingCareTaskId() || !!dateWindow().blocked"
+          />
+        </div>
+      </form>
+    }
+  }
+
+  <!-- Discard Unsaved Changes Confirmation Dialog -->
+  <p-dialog
+    [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="onDiscardVisibleChange($event)"
+    class="w-full max-w-md"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'Your care task draft has unsaved changes. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</div>

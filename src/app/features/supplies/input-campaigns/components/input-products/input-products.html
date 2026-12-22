@@ -1,0 +1,346 @@
+@if (sessionValid()) {
+  <section
+    class="app-paginated-page flex min-w-0 flex-col gap-6"
+    aria-labelledby="input-products-heading"
+  >
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex min-w-0 items-start gap-4">
+        <span
+          class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+          aria-hidden="true"
+        >
+          <i class="pi pi-box text-xl"></i>
+        </span>
+        <div class="min-w-0">
+          <p class="mb-1 text-sm font-medium text-muted-color">
+            {{ 'Input coordination' | translate }}
+          </p>
+          <h1 id="input-products-heading" class="text-2xl font-semibold tracking-tight text-color">
+            {{ 'Input products' | translate }}
+          </h1>
+          <p class="mt-2 max-w-2xl leading-relaxed text-muted-color">
+            {{
+              'Explore the shared product catalog to find materials for your orchard.' | translate
+            }}
+          </p>
+        </div>
+      </div>
+      <span
+        class="flex items-center gap-2 rounded-full border border-surface bg-surface-0 px-3 py-2 text-sm text-muted-color dark:bg-surface-900"
+      >
+        <i class="pi pi-globe" aria-hidden="true"></i>{{ 'Shared catalog' | translate }}
+      </span>
+    </header>
+
+    <div
+      class="flex items-start gap-3 rounded-xl border border-surface bg-surface-0 p-4 text-sm text-muted-color dark:bg-surface-900"
+    >
+      <i class="pi pi-info-circle mt-1 text-primary" aria-hidden="true"></i>
+      <p>
+        {{ 'This is a shared reference catalog. Orchard stock is managed separately.' | translate }}
+      </p>
+    </div>
+
+    <div class="app-paginated-region min-w-0 flex flex-col gap-5">
+      <div>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-semibold text-color">{{ 'Find input products' | translate }}</h2>
+          <span class="text-sm text-muted-color">{{
+            'Search by name, category or status' | translate
+          }}</span>
+        </div>
+        <app-filter
+          [fields]="[]"
+          [showSort]="false"
+          applyLabelKey="Search"
+          (filterApply)="filter()"
+          (filterReset)="reset()"
+        >
+          <div appFilterFields class="flex min-w-0 flex-col gap-1">
+            <label for="input-product-search" class="font-medium text-color">{{
+              'Product name' | translate
+            }}</label>
+            <input
+              pInputText
+              id="input-product-search"
+              [formControl]="form.controls.searchTerm"
+              maxlength="100"
+              [placeholder]="'Search product names' | translate"
+              class="w-full"
+              [invalid]="!!fieldError('searchTerm')"
+              [attr.aria-invalid]="!!fieldError('searchTerm')"
+              [attr.aria-describedby]="
+                fieldError('searchTerm') ? 'input-product-search-error' : null
+              "
+            />
+            @if (fieldError('searchTerm'); as key) {
+              <p-message
+                id="input-product-search-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+          <div appFilterFields class="flex min-w-0 flex-col gap-1">
+            <label for="input-product-category" class="font-medium text-color">{{
+              'Category' | translate
+            }}</label>
+            <input
+              pInputText
+              id="input-product-category"
+              [formControl]="form.controls.category"
+              maxlength="50"
+              [placeholder]="'Enter a product category' | translate"
+              class="w-full"
+              [invalid]="!!fieldError('category')"
+              [attr.aria-invalid]="!!fieldError('category')"
+              [attr.aria-describedby]="
+                fieldError('category') ? 'input-product-category-error' : null
+              "
+            />
+            @if (fieldError('category'); as key) {
+              <p-message
+                id="input-product-category-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+          <div appFilterFields class="flex min-w-0 flex-col gap-1">
+            <label for="input-product-status" class="font-medium text-color">{{
+              'Status' | translate
+            }}</label>
+            <p-select
+              inputId="input-product-status"
+              [formControl]="form.controls.status"
+              class="w-full"
+              [options]="[
+                { label: ('All statuses' | translate), value: '' },
+                { label: ('Active' | translate), value: 'Active' },
+                { label: ('Inactive' | translate), value: 'Inactive' },
+              ]"
+              optionLabel="label"
+              optionValue="value"
+              [placeholder]="'All statuses' | translate"
+              [showClear]="form.controls.status.value !== ''"
+              (onClear)="form.controls.status.setValue('')"
+              (keydown.enter)="$event.stopPropagation()"
+              [invalid]="!!fieldError('status')"
+              [ariaLabel]="'Status' | translate"
+              [pt]="{
+                label: {
+                  'aria-describedby': fieldError('status')
+                    ? 'input-product-status-error'
+                    : undefined,
+                },
+              }"
+            />
+            @if (fieldError('status'); as key) {
+              <p-message
+                id="input-product-status-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ key | translate }}</p-message
+              >
+            }
+          </div>
+        </app-filter>
+      </div>
+
+      <div class="app-paginated-region min-w-0" [attr.aria-busy]="loading()">
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h2 class="font-semibold text-color">{{ 'Product catalog' | translate }}</h2>
+          @if (metadata(); as meta) {
+            <p class="text-sm text-muted-color" role="status">
+              {{ '{{count}} input products' | translate: { count: (meta.totalCount | number:
+              '1.0-0': language.currentLang()) } }}
+            </p>
+          }
+        </div>
+
+        @if (invalidQuery()) {
+          <p-message severity="error">{{
+            'Invalid list filters. Reset the filters and try again.' | translate
+          }}</p-message>
+        } @else if (loadFailed()) {
+          <div class="flex flex-col items-start gap-4">
+            <p-message severity="error">
+              {{
+                failure()?.key ?? 'The input product catalog could not be loaded. Please try again.'
+                  | translate
+              }}
+            </p-message>
+            <p-button
+              icon="pi pi-refresh"
+              severity="secondary"
+              variant="outlined"
+              [label]="'Retry' | translate"
+              (onClick)="load()"
+            />
+          </div>
+        } @else {
+          <app-table
+            [data]="rows()"
+            [rowOffset]="
+              ((metadata()?.pageNumber ?? 1) - 1) * (metadata()?.pageSize ?? query().pageSize)
+            "
+            rowKey="id"
+            [loading]="loading()"
+            [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
+            [emptyMessage]="
+              (hasFilters() ? 'No matching input products' : 'No input products yet') | translate
+            "
+            [locale]="language.currentLang()"
+            [ariaLabel]="'Input products' | translate"
+            [cellPlaceholder]="'Not provided' | translate"
+            [columns]="[
+              {
+                kind: 'custom',
+                key: 'product',
+                name: ('Product name' | translate),
+                bodyClass: 'min-w-48',
+              },
+              { kind: 'data', field: 'category', name: ('Category' | translate) },
+              {
+                kind: 'data',
+                field: 'purchasePackage',
+                textSize: 'name',
+                name: ('Purchase package' | translate),
+                bodyClass: 'min-w-40',
+              },
+              { kind: 'data', field: 'brand', name: ('Brand' | translate), textSize: 'name' },
+              { kind: 'custom', key: 'status', name: ('Status' | translate) },
+              { kind: 'custom', key: 'actions', name: ('Details' | translate) },
+            ]"
+          >
+            <ng-template appTableCell="product" [appTableCellType]="rows()" let-product>
+              <span class="font-semibold text-color"
+                ><app-table-text size="name" [value]="product.productName"
+              /></span>
+            </ng-template>
+            <ng-template appTableCell="status" [appTableCellType]="rows()" let-product>
+              <p-tag
+                [value]="product.status | translate"
+                [severity]="product.status === 'Active' ? 'success' : 'secondary'"
+              />
+            </ng-template>
+            <ng-template appTableCell="actions" [appTableCellType]="rows()" let-product>
+              <p-button
+                variant="outlined"
+                icon="pi pi-arrow-up-right"
+                [ariaLabel]="'View details for {{name}}' | translate: { name: product.productName }"
+                (onClick)="openDetail(product.id)"
+                [pTooltip]="'View details' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
+              />
+            </ng-template>
+            <p appTableEmptyAction class="m-0 mt-2">
+              {{
+                (hasFilters()
+                  ? 'Try a different name, category or status.'
+                  : 'Products will appear here when the shared catalog is available.'
+                ) | translate
+              }}
+            </p>
+          </app-table>
+        }
+        @if (metadata(); as meta) {
+          <div class="app-pagination-footer mt-5 border-t border-surface pt-4">
+            <app-pagination
+              [pageIndex]="meta.pageNumber - 1"
+              [pageSize]="query().pageSize"
+              [totalRecords]="meta.totalCount"
+              [listName]="'input products' | translate"
+              (pageChange)="paginate($event)"
+            />
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+
+  <p-dialog
+    [visible]="dialogVisible()"
+    [appModalFocus]="dialogVisible()"
+    [focusOnShow]="false"
+    (visibleChange)="closeDetail()"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [blockScroll]="true"
+    [header]="'Input product details' | translate"
+    [closeAriaLabel]="'Close' | translate"
+    styleClass="w-full max-w-2xl mx-4"
+  >
+    @if (detailLoading()) {
+      <p class="flex items-center gap-3 py-8 text-muted-color" role="status">
+        <i class="pi pi-spinner pi-spin" aria-hidden="true"></i
+        >{{ 'Loading product details...' | translate }}
+      </p>
+    } @else if (detailFailure(); as error) {
+      <div class="flex flex-col items-start gap-4 py-4">
+        <p-message severity="error">{{ error.key | translate }} </p-message>
+        <p-button
+          severity="secondary"
+          variant="outlined"
+          [label]="'Retry' | translate"
+          (onClick)="retryDetail()"
+        />
+      </div>
+    } @else if (detail(); as product) {
+      <div class="flex flex-col gap-6 pb-2">
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-surface pb-5">
+          <div class="min-w-0 flex-1">
+            <p class="mb-2 text-sm text-muted-color">{{ product.category }}</p>
+            <h2 class="break-words text-xl font-semibold text-color">{{ product.productName }}</h2>
+          </div>
+          <p-tag
+            [value]="product.status | translate"
+            [severity]="product.status === 'Active' ? 'success' : 'secondary'"
+          />
+        </div>
+        <dl class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <dt class="text-sm text-muted-color">{{ 'Purchase package' | translate }}</dt>
+            <dd class="mt-1 break-words font-medium text-color">{{ product.purchasePackage }}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-muted-color">{{ 'Brand' | translate }}</dt>
+            <dd class="mt-1 break-words text-color">
+              {{ product.brand ?? ('Not provided' | translate) }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-sm text-muted-color">{{ 'Manufacturer' | translate }}</dt>
+            <dd class="mt-1 break-words text-color">
+              {{ product.manufacturer ?? ('Not provided' | translate) }}
+            </dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-sm text-muted-color">{{ 'Active ingredient' | translate }}</dt>
+            <dd class="mt-1 whitespace-pre-wrap break-words text-color">
+              {{ product.activeIngredient ?? ('Not provided' | translate) }}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    }
+    <ng-template #footer
+      ><p-button
+        severity="secondary"
+        variant="outlined"
+        [label]="'Close' | translate"
+        (onClick)="closeDetail()"
+    /></ng-template>
+  </p-dialog>
+} @else {
+  <p-message severity="info">{{
+    'Your session changed. Reopen this page to continue.' | translate
+  }}</p-message>
+}

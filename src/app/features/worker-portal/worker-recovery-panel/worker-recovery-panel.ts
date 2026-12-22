@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  linkedSignal,
+} from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
@@ -20,8 +27,13 @@ import { WorkerPortalFacadeService } from '../services/worker-portal-facade.serv
 })
 export class WorkerRecoveryPanel {
   protected readonly facade = inject(WorkerPortalFacadeService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
+  protected readonly receiptCopyMessage = linkedSignal({
+    source: () => this.facade.session.recoveryPrincipal()?.admissionReceiptId,
+    computation: (): string | null => null,
+  });
+
   protected readonly cooldownKey = 'Retry in {{seconds}}s';
   protected readonly requestIdKey = 'Request ID: {{requestId}}';
   protected readonly receiptKey = 'Admission receipt: {{receipt}}';
@@ -60,6 +72,27 @@ export class WorkerRecoveryPanel {
     }
     return 'Check approval status';
   });
+
+  /**
+   * Copies the displayed admission receipt so the orchard owner can match the rejoin request.
+   * @param receipt - Admission receipt ID associated with the active recovery session.
+   * @returns {Promise<void>} Resolves after the clipboard attempt.
+   */
+  protected async onCopyAdmissionReceipt(receipt: string): Promise<void> {
+    this.receiptCopyMessage.set(null);
+    let message = 'Admission receipt copied.';
+    try {
+      await navigator.clipboard.writeText(receipt);
+    } catch {
+      message = 'Could not copy the admission receipt.';
+    }
+    if (
+      !this.destroyRef.destroyed &&
+      receipt === this.facade.session.recoveryPrincipal()?.admissionReceiptId
+    ) {
+      this.receiptCopyMessage.set(message);
+    }
+  }
 
   /**
    * Triggers a manual rejoin status check when not rate-limited or in-flight.

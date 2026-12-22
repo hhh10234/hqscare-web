@@ -27,6 +27,7 @@ import XYZ from 'ol/source/XYZ';
 import { Fill, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import View from 'ol/View';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -84,6 +85,7 @@ function canRenderOpenLayersCanvas(): boolean {
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     Message,
     Tag,
     Tooltip,
@@ -113,7 +115,7 @@ export class ZoneMapPicker {
   /** Deterministic `data-testid` applied to the map trigger button. */
   readonly triggerTestId = input<string>('zone-map-picker-trigger');
   /** Target route navigated to when user clicks `Orchard Map Workspace` from empty state. */
-  readonly orchardMapRoute = input<string>('/orchard/map');
+  readonly orchardMapRoute = input.required<string>();
 
   /** Emits chosen zone UUID (or `null` when cleared) and closes the modal. */
   readonly zoneSelected = output<string | null>();

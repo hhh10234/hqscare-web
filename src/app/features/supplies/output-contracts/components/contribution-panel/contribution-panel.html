@@ -1,0 +1,135 @@
+<div class="flex flex-col gap-4 p-1 sm:p-2">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <p class="m-0 max-w-2xl text-sm text-muted-color">
+      {{
+        'How much each orchard committed, was allocated, delivered and had accepted, per contract item.'
+          | translate
+      }}
+    </p>
+    <app-filter
+      [fields]="filterFields()"
+      [initialValues]="{ itemId: itemId() }"
+      [syncInitialValues]="true"
+      [showSort]="false"
+      [showApply]="false"
+      [showReset]="false"
+      (valuesChange)="onItemFilterChange($event)"
+    />
+  </div>
+
+  @if (error(); as failure) {
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
+    <p-button
+      type="button"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      [label]="'Retry' | translate"
+      [disabled]="loading()"
+      (onClick)="load()"
+    />
+  }
+
+  @if (!error() || rows().length) {
+    <app-table
+      [data]="rows()"
+      [columns]="[
+        { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
+        { kind: 'custom', key: 'item', name: ('Product' | translate) },
+        {
+          kind: 'custom',
+          key: 'committed',
+          name: ('Committed' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'allocated',
+          name: ('Allocated' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'delivered',
+          name: ('Delivered' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'pending',
+          name: ('Awaiting inspection' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'rejected',
+          name: ('Rejected' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'accepted',
+          name: ('Accepted of allocation' | translate),
+          bodyClass: 'min-w-44',
+        },
+        {
+          kind: 'custom',
+          key: 'deadline',
+          name: ('Deliver by' | translate),
+          bodyClass: 'whitespace-nowrap',
+        },
+      ]"
+      [rowKey]="contributionRowKey"
+      [loading]="loading()"
+      [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
+      [ariaLabel]="'Orchard contributions' | translate"
+      [emptyMessage]="
+        (itemId() ? 'No matching records.' : 'No orchard contributions yet.') | translate
+      "
+    >
+      <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row>
+        <app-table-text class="font-medium" size="name" [value]="row.orchardName" />
+      </ng-template>
+      <ng-template appTableCell="item" [appTableCellType]="rows()" let-row>
+        <app-table-text size="name" [value]="itemLabel(row.contractItemId)" />
+      </ng-template>
+      <ng-template appTableCell="committed" [appTableCellType]="rows()" let-row>
+        {{ row.totalCommitted | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="allocated" [appTableCellType]="rows()" let-row>
+        {{ row.totalAllocated | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="delivered" [appTableCellType]="rows()" let-row>
+        {{ row.totalDelivered | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="pending" [appTableCellType]="rows()" let-row>
+        {{ row.pendingInspectionQuantity | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="rejected" [appTableCellType]="rows()" let-row>
+        {{ row.totalRejected | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="accepted" [appTableCellType]="rows()" let-row>
+        <div class="flex items-center gap-2">
+          <p-progressbar
+            class="flex-1"
+            [value]="percent(row.totalAccepted, row.totalAllocated)"
+            [showValue]="false"
+            styleClass="h-2"
+            [ariaLabel]="'Accepted of allocation' | translate"
+          />
+          <span class="whitespace-nowrap text-xs"
+            >{{ row.totalAccepted | number: '1.0-4' }} {{ unitLabel(row.unitId) }}</span
+          >
+        </div>
+      </ng-template>
+      <ng-template appTableCell="deadline" [appTableCellType]="rows()" let-row>
+        {{ row.deliveryDeadline | date: 'dd/MM/yyyy' }}
+      </ng-template>
+    </app-table>
+  }
+</div>

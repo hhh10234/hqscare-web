@@ -1,0 +1,243 @@
+@if (isVisible()) {
+  <section
+    class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+    aria-labelledby="care-task-execution-heading"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-col gap-1">
+        <h2 id="care-task-execution-heading" class="m-0 text-lg font-semibold text-color">
+          {{ 'Task execution & completion' | translate }}
+        </h2>
+      </div>
+    </div>
+
+    @if (actionError(); as err) {
+      <p-message severity="error" size="small">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div class="flex flex-col gap-1">
+            <span>{{ err.messageKey | translate }}</span>
+          </div>
+          @if (showConflictReloadButton()) {
+            <p-button
+              type="button"
+              icon="pi pi-refresh"
+              [label]="'Reload latest task' | translate"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="onReloadRequested()"
+            />
+          }
+        </div>
+      </p-message>
+    }
+
+    @if (canStart()) {
+      <div
+        class="flex flex-wrap items-center justify-between gap-3 rounded border border-surface p-4"
+      >
+        <div class="flex flex-col gap-1">
+          <span class="font-medium text-color">{{ 'Ready to begin work' | translate }}</span>
+          <span class="text-sm text-muted-color">
+            @if (showWorkerHint()) {
+              {{ 'Only the worker can upload photos and submit the completion report.' | translate }}
+            } @else {
+              {{
+                'Start this task to switch it to In progress and unlock completion photo uploads.'
+                  | translate
+              }}
+            }
+          </span>
+        </div>
+        <p-button
+          type="button"
+          icon="pi pi-play"
+          [label]="'Start task' | translate"
+          [loading]="submittingStart()"
+          [disabled]="isBusy()"
+          (onClick)="onStartTask()"
+        />
+      </div>
+    }
+
+    @if (canComplete()) {
+      <form
+        [formGroup]="completionForm"
+        (ngSubmit)="submitCompletion()"
+        class="flex flex-col gap-4"
+      >
+        <div class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <app-form-label for="care-task-completion-photo-input" [required]="true">
+              {{ 'Completion photos (1-10 images)' | translate }}
+            </app-form-label>
+            <span class="text-xs text-muted-color">
+              {{ photoSelectionHintKey | translate: { count: stagedPhotos().length } }}
+            </span>
+          </div>
+
+          <input
+            #photoFileInput
+            id="care-task-completion-photo-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            class="sr-only"
+            (change)="onPhotoFilesSelected($event)"
+          />
+
+          <div class="flex flex-wrap items-center gap-3">
+            <p-button
+              type="button"
+              icon="pi pi-upload"
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Select photos' | translate"
+              [disabled]="isBusy() || remainingPhotoSlots() <= 0"
+              (onClick)="photoFileInput.click()"
+            />
+            <span class="text-xs text-muted-color">
+              {{ uploadedReadyKey | translate: { uploaded: uploadedAttachmentIds().length } }}
+            </span>
+          </div>
+
+          @for (pickErr of pickerErrorKeys(); track pickErr) {
+            <p-message severity="error" size="small">
+              {{ pickErr | translate }}
+            </p-message>
+          }
+
+          @if (getPhotosValidationError(); as photosErr) {
+            <p-message
+              id="care-task-completion-photos-error"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ photosErr | translate }}
+            </p-message>
+          }
+
+          @if (stagedPhotos().length > 0) {
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+              @for (item of stagedPhotos(); track item.uid) {
+                <div
+                  class="rounded border border-surface p-3 flex flex-col gap-2 bg-surface-50 dark:bg-surface-800"
+                >
+                  <div class="flex items-start gap-3">
+                    @if (item.localPreviewUrl) {
+                      <p-image
+                        [src]="item.localPreviewUrl"
+                        [alt]="item.fileName"
+                        [preview]="true"
+                        appendTo="body"
+                        imageClass="h-16 w-16 rounded object-cover border border-surface"
+                        class="shrink-0"
+                      />
+                    } @else {
+                      <div
+                        class="h-16 w-16 rounded border border-surface flex items-center justify-center shrink-0 text-muted-color"
+                      >
+                        <i class="pi pi-image text-xl" aria-hidden="true"></i>
+                      </div>
+                    }
+
+                    <div class="min-w-0 flex-1 flex flex-col gap-1">
+                      <span class="text-sm font-medium text-color truncate" [title]="item.fileName">
+                        {{ item.fileName }}
+                      </span>
+                      <span class="text-xs text-muted-color">
+                        {{ formatBytes(item.fileSize) }}
+                      </span>
+                      @if (item.status === 'uploading') {
+                        <p-tag severity="info" [value]="'Uploading...' | translate" />
+                      } @else if (item.status === 'uploaded') {
+                        <p-tag
+                          severity="success"
+                          icon="pi pi-check-circle"
+                          [value]="'Uploaded' | translate"
+                        />
+                      } @else {
+                        <p-tag
+                          severity="danger"
+                          icon="pi pi-exclamation-triangle"
+                          [value]="'Upload failed' | translate"
+                        />
+                      }
+                    </div>
+                  </div>
+
+                  @if (item.status === 'error' && item.errorKey) {
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ item.errorKey | translate }}
+                    </p-message>
+                  }
+
+                  <div class="flex items-center justify-end gap-2">
+                    @if (item.status === 'error') {
+                      <p-button
+                        type="button"
+                        icon="pi pi-refresh"
+                        severity="secondary"
+                        [outlined]="true"
+                        [label]="'Retry upload' | translate"
+                        [disabled]="submittingComplete()"
+                        (onClick)="retryPhotoUpload(item.uid)"
+                      />
+                    }
+                    <p-button
+                      type="button"
+                      icon="pi pi-trash"
+                      severity="danger"
+                      [text]="true"
+                      [attr.aria-label]="'Remove photo' | translate"
+                      [disabled]="submittingComplete()"
+                      (onClick)="removeStagedPhoto(item.uid)"
+                    />
+                  </div>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="care-task-completion-notes">
+            {{ 'Completion notes' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            id="care-task-completion-notes"
+            formControlName="completionNotes"
+            [rows]="3"
+            [maxlength]="limits.completionNotesMaxLength"
+            [invalid]="!!getNotesError()"
+            [attr.aria-invalid]="!!getNotesError()"
+            [attr.aria-describedby]="getNotesError() ? 'care-task-completion-notes-error' : null"
+            [placeholder]="'Describe completed work or field observations (optional)' | translate"
+            class="w-full"
+          ></textarea>
+          @if (getNotesError(); as notesErr) {
+            <p-message
+              id="care-task-completion-notes-error"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ notesErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <p-button
+            type="submit"
+            icon="pi pi-check-circle"
+            [label]="'Submit completion' | translate"
+            [loading]="submittingComplete()"
+            [disabled]="isBusy() || hasUploadingPhotos()"
+          />
+        </div>
+      </form>
+    }
+  </section>
+}

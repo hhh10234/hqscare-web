@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HarvestRecordDto } from '../../models/harvest-record-dto';
+import { HarvestRecordResponse } from '../../models/harvest-record-response';
 
 export interface HarvestRecordsGetById$Params {
   cropSeasonId: string;
   harvestRecordId: string;
 }
 
-export function harvestRecordsGetById(http: HttpClient, rootUrl: string, params: HarvestRecordsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<HarvestRecordDto>> {
+export function harvestRecordsGetById(http: HttpClient, rootUrl: string, params: HarvestRecordsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<HarvestRecordResponse>> {
   const rb = new RequestBuilder(rootUrl, harvestRecordsGetById.PATH, 'get');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -26,7 +26,7 @@ export function harvestRecordsGetById(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<HarvestRecordDto>;
+      return r as StrictHttpResponse<HarvestRecordResponse>;
     })
   );
 }

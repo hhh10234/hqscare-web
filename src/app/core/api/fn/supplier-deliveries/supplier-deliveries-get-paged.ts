@@ -7,37 +7,20 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfSupplierDeliveryDto } from '../../models/paginated-list-of-supplier-delivery-dto';
+import { PaginatedListOfSupplierDeliveryResponse } from '../../models/paginated-list-of-supplier-delivery-response';
 
 export interface SupplierDeliveriesGetPaged$Params {
   campaignId: string;
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
 }
 
-export function supplierDeliveriesGetPaged(http: HttpClient, rootUrl: string, params: SupplierDeliveriesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplierDeliveryDto>> {
+export function supplierDeliveriesGetPaged(http: HttpClient, rootUrl: string, params: SupplierDeliveriesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplierDeliveryResponse>> {
   const rb = new RequestBuilder(rootUrl, supplierDeliveriesGetPaged.PATH, 'get');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
   }
 
   return http.request(
@@ -45,7 +28,7 @@ export function supplierDeliveriesGetPaged(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfSupplierDeliveryDto>;
+      return r as StrictHttpResponse<PaginatedListOfSupplierDeliveryResponse>;
     })
   );
 }

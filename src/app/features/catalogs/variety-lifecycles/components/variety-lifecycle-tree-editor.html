@@ -1,0 +1,1217 @@
+<div class="flex flex-col gap-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-semibold text-color m-0">
+        {{ 'Growth stages structure' | translate }}
+      </h2>
+      <p class="text-sm text-muted-color m-0 mt-1">
+        {{
+          'Define ordered growth stages, seasonal stages, and recurring or one-time care actions.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      @if (hasCareActions()) {
+        <p-button
+          type="button"
+          size="small"
+          severity="secondary"
+          [text]="true"
+          icon="pi pi-angle-double-down"
+          [label]="'Expand all actions' | translate"
+          (onClick)="expandAllActions()"
+        />
+        <p-button
+          type="button"
+          size="small"
+          severity="secondary"
+          [text]="true"
+          icon="pi pi-angle-double-up"
+          [label]="'Collapse all actions' | translate"
+          (onClick)="collapseAllActions()"
+        />
+      }
+    </div>
+  </div>
+
+  @for (stageCtrl of growthStages(); track stageCtrl.controls.uid.value; let stageIdx = $index) {
+    @let stageUid = stageCtrl.controls.uid.value;
+    <section
+      class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 sm:p-5 flex flex-col gap-4"
+      [attr.data-growth-stage-uid]="stageUid"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-surface pb-3">
+        <div class="flex items-center gap-2">
+          <p-tag severity="secondary" [value]="'Stage' | translate" />
+          <h3 class="text-base font-semibold text-color m-0">
+            {{ automaticStageOrder() ? stageIdx + 1 + '. ' : ''
+            }}{{ stageCtrl.controls.stageName.value.trim() || ('Growth stage' | translate) }}
+          </h3>
+        </div>
+
+        <p-button
+          type="button"
+          icon="pi pi-trash"
+          severity="danger"
+          [text]="true"
+          [ariaLabel]="'Remove growth stage' | translate"
+          [pTooltip]="'Remove growth stage' | translate"
+          tooltipPosition="top"
+          appendTo="body"
+          [disabled]="disabled()"
+          (onClick)="removeGrowthStage(stageIdx)"
+        />
+      </div>
+
+      @if (getServerFieldError(stageUid, '_stage'); as stageSelfErr) {
+        <p-message severity="error" size="small" class="w-full">
+          {{ stageSelfErr | translate }}
+        </p-message>
+      }
+
+      @if (getServerFieldError(stageUid, 'seasonalStages'); as stageSeasonalErr) {
+        <p-message severity="error" size="small" class="w-full">
+          {{ stageSeasonalErr | translate }}
+        </p-message>
+      }
+
+      <div class="grid gap-4 md:grid-cols-4">
+        @if (!automaticStageOrder()) {
+          <!-- Growth Stage Order -->
+          <div class="flex flex-col gap-1">
+            <app-form-label [for]="'stage-' + stageUid + '-order'" [required]="true">
+              {{ 'Stage order' | translate }}
+            </app-form-label>
+            <p-inputnumber
+              [inputId]="'stage-' + stageUid + '-order'"
+              [formControl]="stageCtrl.controls.stageOrder"
+              [min]="1"
+              [max]="limits.int32Max"
+              [maxFractionDigits]="0"
+              [useGrouping]="false"
+              [fluid]="true"
+              [placeholder]="'e.g. 1' | translate"
+              [invalid]="hasNodeFieldError(stageCtrl.controls.stageOrder, stageUid, 'stageOrder')"
+              [ariaDescribedBy]="
+                getDescribedBy(
+                  stageCtrl.controls.stageOrder,
+                  stageUid,
+                  'stageOrder',
+                  'stage-' + stageUid + '-order-error'
+                ) ?? undefined
+              "
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': hasNodeFieldError(
+                      stageCtrl.controls.stageOrder,
+                      stageUid,
+                      'stageOrder'
+                    )
+                      ? 'true'
+                      : null,
+                  },
+                },
+              }"
+              (onInput)="onGrowthOrderInput(stageCtrl, $event.value)"
+              (onBlur)="revalidateGrowthOrders()"
+            />
+            @if (
+              resolveNodeFieldError(stageCtrl.controls.stageOrder, stageUid, 'stageOrder', {
+                required: 'Growth stage order is required.',
+                positiveInteger: 'Growth stage order must be greater than 0.',
+                duplicateStageOrder: 'Growth stage order must be unique within the lifecycle.',
+              });
+              as errKey
+            ) {
+              <p-message
+                [id]="'stage-' + stageUid + '-order-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                class="mt-1 inline-block"
+              >
+                {{ errKey | translate }}
+              </p-message>
+            }
+          </div>
+        } @else if (getServerFieldError(stageUid, 'stageOrder'); as orderError) {
+          <p-message severity="error" size="small" class="md:col-span-full">
+            {{ orderError | translate }}
+          </p-message>
+        }
+
+        <!-- Growth Stage Name -->
+        <div class="flex flex-col gap-1 md:col-span-3">
+          <app-form-label [for]="'stage-' + stageUid + '-name'" [required]="true">
+            {{ 'Growth stage name' | translate }}
+          </app-form-label>
+          <input
+            pInputText
+            type="text"
+            [id]="'stage-' + stageUid + '-name'"
+            [formControl]="stageCtrl.controls.stageName"
+            [attr.maxlength]="limits.stageNameMaxLength"
+            [placeholder]="'Enter growth stage name' | translate"
+            class="w-full"
+            [invalid]="hasNodeFieldError(stageCtrl.controls.stageName, stageUid, 'stageName')"
+            [attr.aria-invalid]="
+              hasNodeFieldError(stageCtrl.controls.stageName, stageUid, 'stageName') ? 'true' : null
+            "
+            [attr.aria-describedby]="
+              getDescribedBy(
+                stageCtrl.controls.stageName,
+                stageUid,
+                'stageName',
+                'stage-' + stageUid + '-name-error'
+              )
+            "
+            (input)="onFieldEdited(stageUid, 'stageName')"
+          />
+          @if (
+            resolveNodeFieldError(stageCtrl.controls.stageName, stageUid, 'stageName', {
+              required: 'Growth stage name is required.',
+              maxlength: 'Growth stage name must not exceed 100 characters.',
+            });
+            as errKey
+          ) {
+            <p-message
+              [id]="'stage-' + stageUid + '-name-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+              class="mt-1 inline-block"
+            >
+              {{ errKey | translate }}
+            </p-message>
+          }
+        </div>
+
+        <!-- Technical Guidance -->
+        <div class="flex flex-col gap-1">
+          @let vietGapClauseRefId = 'stage-' + stageUid + '-vietgap-clause';
+          @let vietGapClauseRefError = nodeErrors()[stageUid]?.['vietGapClauseRef'];
+          <app-form-label [for]="vietGapClauseRefId">{{
+            'VietGAP clause' | translate
+          }}</app-form-label>
+          <input
+            pInputText
+            type="text"
+            [id]="vietGapClauseRefId"
+            [formControl]="stageCtrl.controls.vietGapClauseRef"
+            [attr.aria-invalid]="vietGapClauseRefError ? 'true' : null"
+            [attr.aria-describedby]="vietGapClauseRefError ? vietGapClauseRefId + '-error' : null"
+            [placeholder]="'e.g. 5.1' | translate"
+          />
+          @if (vietGapClauseRefError) {
+            <p-message [id]="vietGapClauseRefId + '-error'" severity="error" size="small">{{
+              vietGapClauseRefError | translate
+            }}</p-message>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1 md:col-span-4">
+          <app-form-label [for]="'stage-' + stageUid + '-guidance'">
+            {{ 'Technical guidance' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            rows="2"
+            [id]="'stage-' + stageUid + '-guidance'"
+            [formControl]="stageCtrl.controls.technicalGuidance"
+            [placeholder]="'Optional.' | translate"
+            class="w-full"
+            [fluid]="true"
+            [invalid]="
+              hasNodeFieldError(stageCtrl.controls.technicalGuidance, stageUid, 'technicalGuidance')
+            "
+            [attr.aria-invalid]="
+              hasNodeFieldError(stageCtrl.controls.technicalGuidance, stageUid, 'technicalGuidance')
+                ? 'true'
+                : null
+            "
+            [attr.aria-describedby]="
+              getDescribedBy(
+                stageCtrl.controls.technicalGuidance,
+                stageUid,
+                'technicalGuidance',
+                'stage-' + stageUid + '-guidance-error'
+              )
+            "
+            (input)="onFieldEdited(stageUid, 'technicalGuidance')"
+          ></textarea>
+          @if (
+            resolveNodeFieldError(
+              stageCtrl.controls.technicalGuidance,
+              stageUid,
+              'technicalGuidance',
+              { maxlength: 'This value is too long.' }
+            );
+            as errKey
+          ) {
+            <p-message
+              [id]="'stage-' + stageUid + '-guidance-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+              class="mt-1 inline-block"
+            >
+              {{ errKey | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <!-- Seasonal Stages -->
+      <div class="flex flex-col gap-3 border-t border-surface pt-3">
+        <h4 class="text-sm font-semibold text-color m-0">
+          {{ 'Seasonal stages' | translate }}
+        </h4>
+
+        @if (stageCtrl.controls.seasonalStages.controls.length === 0) {
+          <p class="text-sm text-muted-color m-0">
+            {{ 'No seasonal stages in this growth stage.' | translate }}
+          </p>
+        }
+
+        @for (
+          seasonalCtrl of seasonalStagesOf(stageCtrl);
+          track seasonalCtrl.controls.uid.value;
+          let seasonalIdx = $index
+        ) {
+          @let seasonalUid = seasonalCtrl.controls.uid.value;
+          <div
+            class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800 p-4 flex flex-col gap-3"
+            [attr.data-seasonal-stage-uid]="seasonalUid"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <p-tag severity="info" [value]="'Seasonal stage' | translate" />
+                <span class="text-sm font-medium text-color">
+                  {{ automaticStageOrder() ? seasonalIdx + 1 + '. ' : ''
+                  }}{{
+                    seasonalCtrl.controls.stageName.value.trim() || ('Seasonal stage' | translate)
+                  }}
+                </span>
+              </div>
+
+              <p-button
+                type="button"
+                icon="pi pi-trash"
+                severity="danger"
+                [text]="true"
+                [ariaLabel]="'Remove seasonal stage' | translate"
+                [pTooltip]="'Remove seasonal stage' | translate"
+                tooltipPosition="top"
+                appendTo="body"
+                [disabled]="disabled()"
+                (onClick)="removeSeasonalStage(stageCtrl, seasonalIdx)"
+              />
+            </div>
+
+            @if (getServerFieldError(seasonalUid, '_seasonal'); as seasonalSelfErr) {
+              <p-message severity="error" size="small" class="w-full">
+                {{ seasonalSelfErr | translate }}
+              </p-message>
+            }
+
+            @if (getServerFieldError(seasonalUid, 'careActions'); as seasonalActionsErr) {
+              <p-message severity="error" size="small" class="w-full">
+                {{ seasonalActionsErr | translate }}
+              </p-message>
+            }
+
+            <div
+              class="grid gap-3"
+              [class.md:grid-cols-2]="automaticStageOrder()"
+              [class.md:grid-cols-3]="!automaticStageOrder()"
+            >
+              @if (!automaticStageOrder()) {
+                <div class="flex min-w-0 flex-col gap-1">
+                  <app-form-label [for]="'seasonal-' + seasonalUid + '-order'" [required]="true">
+                    {{ 'Stage order' | translate }}
+                  </app-form-label>
+                  <p-inputnumber
+                    [inputId]="'seasonal-' + seasonalUid + '-order'"
+                    [formControl]="seasonalCtrl.controls.stageOrder"
+                    [min]="1"
+                    [max]="limits.int32Max"
+                    [maxFractionDigits]="0"
+                    [useGrouping]="false"
+                    [fluid]="true"
+                    [placeholder]="'e.g. 1' | translate"
+                    [invalid]="
+                      hasNodeFieldError(seasonalCtrl.controls.stageOrder, seasonalUid, 'stageOrder')
+                    "
+                    [ariaDescribedBy]="
+                      getDescribedBy(
+                        seasonalCtrl.controls.stageOrder,
+                        seasonalUid,
+                        'stageOrder',
+                        'seasonal-' + seasonalUid + '-order-error'
+                      ) ?? undefined
+                    "
+                    [pt]="{
+                      pcInputText: {
+                        root: {
+                          'aria-invalid': hasNodeFieldError(
+                            seasonalCtrl.controls.stageOrder,
+                            seasonalUid,
+                            'stageOrder'
+                          )
+                            ? 'true'
+                            : null,
+                        },
+                      },
+                    }"
+                    (onInput)="onSeasonalOrderInput(stageCtrl, seasonalCtrl, $event.value)"
+                    (onBlur)="revalidateSeasonalOrders(stageCtrl)"
+                  />
+                  @if (
+                    resolveNodeFieldError(
+                      seasonalCtrl.controls.stageOrder,
+                      seasonalUid,
+                      'stageOrder',
+                      {
+                        required: 'Seasonal stage order is required.',
+                        positiveInteger: 'Seasonal stage order must be greater than 0.',
+                        duplicateStageOrder:
+                          'Seasonal stage order must be unique within the growth stage.',
+                      }
+                    );
+                    as errKey
+                  ) {
+                    <p-message
+                      [id]="'seasonal-' + seasonalUid + '-order-error'"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      class="mt-1 inline-block"
+                    >
+                      {{ errKey | translate }}
+                    </p-message>
+                  }
+                </div>
+              } @else if (getServerFieldError(seasonalUid, 'stageOrder'); as orderError) {
+                <p-message severity="error" size="small" class="md:col-span-full">
+                  {{ orderError | translate }}
+                </p-message>
+              }
+
+              <div class="flex min-w-0 flex-col gap-1">
+                @let vietGapClauseRefId = 'seasonal-' + seasonalUid + '-vietgap-clause';
+                @let vietGapClauseRefError = nodeErrors()[seasonalUid]?.['vietGapClauseRef'];
+                <app-form-label [for]="vietGapClauseRefId">{{
+                  'VietGAP clause' | translate
+                }}</app-form-label>
+                <input
+                  pInputText
+                  type="text"
+                  [id]="vietGapClauseRefId"
+                  class="w-full"
+                  [formControl]="seasonalCtrl.controls.vietGapClauseRef"
+                  [attr.aria-invalid]="vietGapClauseRefError ? 'true' : null"
+                  [attr.aria-describedby]="
+                    vietGapClauseRefError ? vietGapClauseRefId + '-error' : null
+                  "
+                  [placeholder]="'e.g. 5.1' | translate"
+                />
+                @if (vietGapClauseRefError) {
+                  <p-message [id]="vietGapClauseRefId + '-error'" severity="error" size="small">{{
+                    vietGapClauseRefError | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex min-w-0 flex-col gap-1">
+                @let expectedDurationDaysId = 'seasonal-' + seasonalUid + '-duration';
+                @let expectedDurationDaysError =
+                  nodeErrors()[seasonalUid]?.['expectedDurationDays'];
+                <app-form-label [for]="expectedDurationDaysId">{{
+                  'Expected duration (days)' | translate
+                }}</app-form-label>
+                <input
+                  pInputText
+                  type="number"
+                  min="0"
+                  step="1"
+                  [id]="expectedDurationDaysId"
+                  class="w-full"
+                  [formControl]="seasonalCtrl.controls.expectedDurationDays"
+                  [attr.aria-invalid]="expectedDurationDaysError ? 'true' : null"
+                  [attr.aria-describedby]="
+                    expectedDurationDaysError ? expectedDurationDaysId + '-error' : null
+                  "
+                  [placeholder]="'e.g. 30' | translate"
+                />
+                @if (expectedDurationDaysError) {
+                  <p-message
+                    [id]="expectedDurationDaysId + '-error'"
+                    severity="error"
+                    size="small"
+                    >{{ expectedDurationDaysError | translate }}</p-message
+                  >
+                }
+              </div>
+              <div class="flex min-w-0 flex-col gap-1 md:col-span-full">
+                <app-form-label [for]="'seasonal-' + seasonalUid + '-name'" [required]="true">
+                  {{ 'Seasonal stage name' | translate }}
+                </app-form-label>
+                <input
+                  pInputText
+                  type="text"
+                  [id]="'seasonal-' + seasonalUid + '-name'"
+                  [formControl]="seasonalCtrl.controls.stageName"
+                  [attr.maxlength]="limits.seasonalStageNameMaxLength"
+                  [placeholder]="'Enter seasonal stage name' | translate"
+                  class="w-full"
+                  [invalid]="
+                    hasNodeFieldError(seasonalCtrl.controls.stageName, seasonalUid, 'stageName')
+                  "
+                  [attr.aria-invalid]="
+                    hasNodeFieldError(seasonalCtrl.controls.stageName, seasonalUid, 'stageName')
+                      ? 'true'
+                      : null
+                  "
+                  [attr.aria-describedby]="
+                    getDescribedBy(
+                      seasonalCtrl.controls.stageName,
+                      seasonalUid,
+                      'stageName',
+                      'seasonal-' + seasonalUid + '-name-error'
+                    )
+                  "
+                  (input)="onFieldEdited(seasonalUid, 'stageName')"
+                />
+                @if (
+                  resolveNodeFieldError(seasonalCtrl.controls.stageName, seasonalUid, 'stageName', {
+                    required: 'Seasonal stage name is required.',
+                    maxlength: 'Seasonal stage name must not exceed 100 characters.',
+                  });
+                  as errKey
+                ) {
+                  <p-message
+                    [id]="'seasonal-' + seasonalUid + '-name-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ errKey | translate }}
+                  </p-message>
+                }
+              </div>
+            </div>
+
+            <!-- Care Actions -->
+            <div class="flex flex-col gap-3 border-t border-surface pt-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-semibold uppercase text-muted-color">
+                  {{ 'Care actions' | translate }}
+                </span>
+                <p-button
+                  type="button"
+                  icon="pi pi-plus"
+                  [text]="true"
+                  [label]="'Add care action' | translate"
+                  [disabled]="disabled()"
+                  (onClick)="addCareAction(seasonalCtrl)"
+                />
+              </div>
+
+              @for (
+                actionCtrl of careActionsOf(seasonalCtrl);
+                track actionCtrl.controls.uid.value;
+                let actionIdx = $index
+              ) {
+                @let actionUid = actionCtrl.controls.uid.value;
+                @let actionCollapsed = isActionCollapsed(actionCtrl, actionUid);
+                <div
+                  class="rounded-md border border-surface bg-surface-0 dark:bg-surface-900 p-3 flex flex-col gap-3"
+                  [attr.data-care-action-uid]="actionUid"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      class="flex min-w-0 flex-1 flex-wrap items-center gap-2 border-0 bg-transparent p-0 text-left cursor-pointer"
+                      [attr.aria-expanded]="!actionCollapsed"
+                      (click)="toggleActionCollapsed(actionUid)"
+                    >
+                      <i
+                        class="pi text-xs text-muted-color"
+                        [class.pi-chevron-down]="!actionCollapsed"
+                        [class.pi-chevron-right]="actionCollapsed"
+                        aria-hidden="true"
+                      ></i>
+                      <span class="text-sm font-medium text-color">
+                        {{
+                          actionCtrl.controls.careType.value.trim() || ('Care action' | translate)
+                        }}
+                      </span>
+                      <span
+                        class="rounded bg-surface-100 dark:bg-surface-800 px-2 py-0.5 text-xs text-muted-color"
+                      >
+                        {{
+                          (actionCtrl.controls.recurrence.value === 'OneTime'
+                            ? 'One-time'
+                            : 'Recurring'
+                          ) | translate
+                        }}
+                      </span>
+                      <p-tag
+                        [severity]="
+                          actionCtrl.controls.enforcementLevel.value === 'Mandatory'
+                            ? 'warn'
+                            : 'secondary'
+                        "
+                        [value]="actionCtrl.controls.enforcementLevel.value | translate"
+                      />
+                      @if (actionCtrl.controls.vietGapCriterionCode.value.trim(); as criterion) {
+                        <span class="text-xs text-muted-color">{{ criterion }}</span>
+                      }
+                    </button>
+                    <p-button
+                      type="button"
+                      icon="pi pi-trash"
+                      severity="danger"
+                      [text]="true"
+                      [ariaLabel]="'Remove care action' | translate"
+                      [pTooltip]="'Remove care action' | translate"
+                      tooltipPosition="top"
+                      appendTo="body"
+                      [disabled]="disabled()"
+                      (onClick)="removeCareAction(seasonalCtrl, actionIdx)"
+                    />
+                  </div>
+
+                  <div class="flex flex-col gap-3" [class.hidden]="actionCollapsed">
+                    @if (getServerFieldError(actionUid, '_action'); as actionSelfErr) {
+                      <p-message severity="error" size="small" class="w-full">
+                        {{ actionSelfErr | translate }}
+                      </p-message>
+                    }
+
+                    <div class="grid gap-3 md:grid-cols-2 items-start">
+                      <!-- Care Type -->
+                      <div class="flex flex-col gap-1">
+                        <app-form-label [for]="'action-' + actionUid + '-type'" [required]="true">
+                          {{ 'Care type' | translate }}
+                        </app-form-label>
+                        <input
+                          pInputText
+                          type="text"
+                          [id]="'action-' + actionUid + '-type'"
+                          [formControl]="actionCtrl.controls.careType"
+                          [attr.maxlength]="limits.careTypeMaxLength"
+                          [placeholder]="'Enter care type' | translate"
+                          class="w-full"
+                          [invalid]="
+                            hasNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType')
+                          "
+                          [attr.aria-invalid]="
+                            hasNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType')
+                              ? 'true'
+                              : null
+                          "
+                          [attr.aria-describedby]="
+                            getDescribedBy(
+                              actionCtrl.controls.careType,
+                              actionUid,
+                              'careType',
+                              'action-' + actionUid + '-type-error'
+                            )
+                          "
+                          (input)="onFieldEdited(actionUid, 'careType')"
+                        />
+                        @if (
+                          resolveNodeFieldError(
+                            actionCtrl.controls.careType,
+                            actionUid,
+                            'careType',
+                            {
+                              required: 'Care type is required.',
+                              maxlength: 'Care type must not exceed 100 characters.',
+                            }
+                          );
+                          as errKey
+                        ) {
+                          <p-message
+                            [id]="'action-' + actionUid + '-type-error'"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ errKey | translate }}
+                          </p-message>
+                        }
+                      </div>
+
+                      <!-- Recurrence -->
+                      <div class="flex flex-col gap-1">
+                        <app-form-label
+                          [id]="'action-' + actionUid + '-recurrence-label'"
+                          [required]="true"
+                        >
+                          {{ 'Recurrence' | translate }}
+                        </app-form-label>
+                        <p-selectbutton
+                          [id]="'action-' + actionUid + '-recurrence-control'"
+                          [formControl]="actionCtrl.controls.recurrence"
+                          [options]="recurrenceOptions"
+                          optionValue="value"
+                          optionLabel="labelKey"
+                          [allowEmpty]="false"
+                          [ariaLabelledBy]="'action-' + actionUid + '-recurrence-label'"
+                          (onChange)="onRecurrenceChange(actionCtrl, $event.value)"
+                        >
+                          <ng-template #item let-opt>
+                            {{ opt.labelKey | translate }}
+                          </ng-template>
+                        </p-selectbutton>
+                        @if (getServerFieldError(actionUid, 'recurrence'); as recurrenceErr) {
+                          <p-message
+                            [id]="'action-' + actionUid + '-recurrence-error'"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ recurrenceErr | translate }}
+                          </p-message>
+                        }
+                      </div>
+
+                      <!-- Conditional Field: Cycle Interval Days vs Milestone -->
+                      <div
+                        [id]="'action-' + actionUid + '-cycle-fields'"
+                        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none md:col-span-2"
+                        [attr.inert]="
+                          actionCtrl.controls.recurrence.value === 'Recurring' ? null : ''
+                        "
+                      >
+                        <div class="min-h-0 min-w-0 overflow-hidden">
+                          <div class="flex flex-col gap-1">
+                            @let cycleError =
+                              actionCtrl.controls.recurrence.value === 'Recurring'
+                                ? resolveNodeFieldError(
+                                    actionCtrl.controls.cycleIntervalDays,
+                                    actionUid,
+                                    'cycleIntervalDays',
+                                    {
+                                      required:
+                                        'Cycle interval days is required for recurring actions.',
+                                      positiveInteger:
+                                        'Cycle interval days must be greater than 0.',
+                                    }
+                                  )
+                                : null;
+                            <app-form-label
+                              [for]="'action-' + actionUid + '-cycle'"
+                              [required]="true"
+                            >
+                              {{ 'Cycle interval (days)' | translate }}
+                            </app-form-label>
+                            <p-inputnumber
+                              [inputId]="'action-' + actionUid + '-cycle'"
+                              [formControl]="actionCtrl.controls.cycleIntervalDays"
+                              [min]="1"
+                              [max]="limits.int32Max"
+                              [maxFractionDigits]="0"
+                              [useGrouping]="false"
+                              [fluid]="true"
+                              [placeholder]="'e.g. 7' | translate"
+                              [invalid]="!!cycleError"
+                              [ariaDescribedBy]="
+                                cycleError ? 'action-' + actionUid + '-cycle-error' : undefined
+                              "
+                              [pt]="{
+                                pcInputText: {
+                                  root: {
+                                    'aria-invalid': cycleError ? 'true' : null,
+                                  },
+                                },
+                              }"
+                              (onInput)="onFieldEdited(actionUid, 'cycleIntervalDays')"
+                            />
+                            @if (cycleError) {
+                              <p-message
+                                [id]="'action-' + actionUid + '-cycle-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                class="mt-1 inline-block"
+                              >
+                                {{ cycleError | translate }}
+                              </p-message>
+                            }
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        [id]="'action-' + actionUid + '-milestone-fields'"
+                        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none md:col-span-2"
+                        [attr.inert]="
+                          actionCtrl.controls.recurrence.value === 'OneTime' ? null : ''
+                        "
+                      >
+                        <div class="min-h-0 min-w-0 overflow-hidden">
+                          <div class="flex flex-col gap-1">
+                            @let milestoneError =
+                              actionCtrl.controls.recurrence.value === 'OneTime'
+                                ? resolveNodeFieldError(
+                                    actionCtrl.controls.milestone,
+                                    actionUid,
+                                    'milestone',
+                                    {
+                                      required: 'Milestone is required for one-time care actions.',
+                                      maxlength: 'Milestone must not exceed 150 characters.',
+                                    }
+                                  )
+                                : null;
+                            <app-form-label
+                              [for]="'action-' + actionUid + '-milestone'"
+                              [required]="true"
+                            >
+                              {{ 'Milestone' | translate }}
+                            </app-form-label>
+                            <input
+                              pInputText
+                              type="text"
+                              [id]="'action-' + actionUid + '-milestone'"
+                              [formControl]="actionCtrl.controls.milestone"
+                              [attr.maxlength]="limits.milestoneMaxLength"
+                              [placeholder]="'Enter milestone' | translate"
+                              class="w-full"
+                              [invalid]="!!milestoneError"
+                              [attr.aria-invalid]="milestoneError ? 'true' : null"
+                              [attr.aria-describedby]="
+                                milestoneError ? 'action-' + actionUid + '-milestone-error' : null
+                              "
+                              (input)="onFieldEdited(actionUid, 'milestone')"
+                            />
+                            @if (milestoneError) {
+                              <p-message
+                                [id]="'action-' + actionUid + '-milestone-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                class="mt-1 inline-block"
+                              >
+                                {{ milestoneError | translate }}
+                              </p-message>
+                            }
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="flex flex-col gap-1">
+                        @let enforcementId = 'action-' + actionUid + '-enforcement';
+                        @let enforcementError = nodeErrors()[actionUid]?.['enforcementLevel'];
+                        <app-form-label [id]="enforcementId + '-label'" [for]="enforcementId">
+                          {{ 'Enforcement level' | translate }}
+                        </app-form-label>
+                        <p-select
+                          [inputId]="enforcementId"
+                          [ariaLabelledBy]="enforcementId + '-label'"
+                          [formControl]="actionCtrl.controls.enforcementLevel"
+                          [options]="[
+                            { value: 'Mandatory', label: ('Mandatory' | translate) },
+                            { value: 'Recommended', label: ('Recommended' | translate) },
+                            { value: 'Advisory', label: ('Advisory' | translate) },
+                          ]"
+                          optionValue="value"
+                          optionLabel="label"
+                          [placeholder]="'Select enforcement level' | translate"
+                          [invalid]="!!enforcementError"
+                          [pt]="{
+                            label: {
+                              'aria-invalid': enforcementError ? 'true' : null,
+                              'aria-describedby': enforcementError
+                                ? enforcementId + '-error'
+                                : null,
+                            },
+                          }"
+                          [fluid]="true"
+                        />
+                        @if (enforcementError) {
+                          <p-message [id]="enforcementId + '-error'" severity="error" size="small">
+                            {{ enforcementError | translate }}
+                          </p-message>
+                        }
+                      </div>
+
+                      <div
+                        class="md:col-span-2 rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-3 flex flex-col gap-3"
+                      >
+                        <span
+                          class="text-xs font-semibold uppercase tracking-wide text-muted-color"
+                        >
+                          {{ 'VietGAP setup & default material' | translate }}
+                        </span>
+                        <div class="grid gap-3 md:grid-cols-2 items-start">
+                          <div class="flex flex-col gap-1">
+                            @let vietGapCriterionCodeId =
+                              'action-' + actionUid + '-vietgap-criterion';
+                            @let vietGapCriterionCodeError =
+                              nodeErrors()[actionUid]?.['vietGapCriterionCode'];
+                            <app-form-label [for]="vietGapCriterionCodeId">{{
+                              'VietGAP criterion' | translate
+                            }}</app-form-label>
+                            <input
+                              pInputText
+                              type="text"
+                              class="w-full"
+                              [id]="vietGapCriterionCodeId"
+                              [formControl]="actionCtrl.controls.vietGapCriterionCode"
+                              [attr.aria-invalid]="vietGapCriterionCodeError ? 'true' : null"
+                              [attr.aria-describedby]="
+                                vietGapCriterionCodeError ? vietGapCriterionCodeId + '-error' : null
+                              "
+                              [placeholder]="'e.g. VG-01' | translate"
+                            />
+                            @if (vietGapCriterionCodeError) {
+                              <p-message
+                                [id]="vietGapCriterionCodeId + '-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                >{{ vietGapCriterionCodeError | translate }}</p-message
+                              >
+                            }
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            @let allowedToleranceDaysId = 'action-' + actionUid + '-tolerance';
+                            @let allowedToleranceDaysError =
+                              nodeErrors()[actionUid]?.['allowedToleranceDays'];
+                            <app-form-label [for]="allowedToleranceDaysId">{{
+                              'Allowed tolerance (days)' | translate
+                            }}</app-form-label>
+                            <input
+                              pInputText
+                              type="number"
+                              min="0"
+                              step="1"
+                              class="w-full"
+                              [id]="allowedToleranceDaysId"
+                              [formControl]="actionCtrl.controls.allowedToleranceDays"
+                              [attr.aria-invalid]="allowedToleranceDaysError ? 'true' : null"
+                              [attr.aria-describedby]="
+                                allowedToleranceDaysError ? allowedToleranceDaysId + '-error' : null
+                              "
+                              [placeholder]="'e.g. 3' | translate"
+                            />
+                            @if (allowedToleranceDaysError) {
+                              <p-message
+                                [id]="allowedToleranceDaysId + '-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                >{{ allowedToleranceDaysError | translate }}</p-message
+                              >
+                            }
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            @let recommendedDosageId = 'action-' + actionUid + '-dosage';
+                            @let recommendedDosageError =
+                              nodeErrors()[actionUid]?.['recommendedDosage'];
+                            <app-form-label [for]="recommendedDosageId">{{
+                              'Recommended dosage' | translate
+                            }}</app-form-label>
+                            <input
+                              pInputText
+                              type="text"
+                              class="w-full"
+                              [id]="recommendedDosageId"
+                              [formControl]="actionCtrl.controls.recommendedDosage"
+                              [attr.aria-invalid]="recommendedDosageError ? 'true' : null"
+                              [attr.aria-describedby]="
+                                recommendedDosageError ? recommendedDosageId + '-error' : null
+                              "
+                              [placeholder]="'Enter recommended dosage' | translate"
+                            />
+                            @if (recommendedDosageError) {
+                              <p-message
+                                [id]="recommendedDosageId + '-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                >{{ recommendedDosageError | translate }}</p-message
+                              >
+                            }
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            @let preHarvestCutoffDaysId =
+                              'action-' + actionUid + '-pre-harvest-cutoff';
+                            @let preHarvestCutoffDaysError =
+                              nodeErrors()[actionUid]?.['preHarvestCutoffDays'];
+                            <app-form-label [for]="preHarvestCutoffDaysId">{{
+                              'Pre-harvest cutoff (days)' | translate
+                            }}</app-form-label>
+                            <input
+                              pInputText
+                              type="number"
+                              min="0"
+                              step="1"
+                              class="w-full"
+                              [id]="preHarvestCutoffDaysId"
+                              [formControl]="actionCtrl.controls.preHarvestCutoffDays"
+                              [attr.aria-invalid]="preHarvestCutoffDaysError ? 'true' : null"
+                              [attr.aria-describedby]="
+                                preHarvestCutoffDaysError ? preHarvestCutoffDaysId + '-error' : null
+                              "
+                              [placeholder]="'e.g. 14' | translate"
+                            />
+                            @if (preHarvestCutoffDaysError) {
+                              <p-message
+                                [id]="preHarvestCutoffDaysId + '-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                >{{ preHarvestCutoffDaysError | translate }}</p-message
+                              >
+                            }
+                          </div>
+
+                          <div class="flex min-w-0 flex-col gap-1">
+                            @let materialId = 'action-' + actionUid + '-material';
+                            @let materials = materialOptionsOf(actionCtrl);
+                            @let selectedId = actionCtrl.controls.defaultInputProductId.value;
+                            <app-form-label [id]="materialId + '-label'" [for]="materialId">
+                              {{ 'Default material' | translate }}
+                            </app-form-label>
+                            <p-select
+                              [inputId]="materialId"
+                              [ariaLabelledBy]="materialId + '-label'"
+                              [formControl]="actionCtrl.controls.defaultInputProductId"
+                              [options]="materials"
+                              optionLabel="label"
+                              optionValue="value"
+                              optionDisabled="disabled"
+                              [filter]="true"
+                              filterBy="name"
+                              [resetFilterOnHide]="true"
+                              [ariaFilterLabel]="'Search by name' | translate"
+                              [filterPlaceholder]="'Search by name' | translate"
+                              [pt]="materialSelectPt"
+                              [appendTo]="narrowMaterialViewport().matches ? 'body' : undefined"
+                              [placeholder]="'No default material' | translate"
+                              [showClear]="true"
+                              class="w-full min-w-0"
+                              panelStyleClass="max-w-[calc(100vw-2rem)]"
+                            >
+                              <ng-template #selectedItem let-material>
+                                <span
+                                  class="max-sm:block max-sm:whitespace-normal max-sm:wrap-anywhere"
+                                >
+                                  {{ material.name }}
+                                </span>
+                              </ng-template>
+                              <ng-template #item let-material>
+                                <span
+                                  class="flex w-full min-w-0 flex-col items-start gap-1 whitespace-normal sm:flex-row sm:items-center sm:gap-2"
+                                >
+                                  <span class="min-w-0 wrap-anywhere max-sm:w-full sm:flex-1">
+                                    {{ material.name }}
+                                    @if (material.registrationCode) {
+                                      <small class="block text-muted-color">
+                                        {{ material.registrationCode }}
+                                      </small>
+                                    }
+                                  </span>
+                                  @if (material.statusLabel) {
+                                    <p-tag
+                                      class="max-w-full text-center whitespace-normal wrap-anywhere sm:max-w-1/2"
+                                      [severity]="material.severity"
+                                      [value]="material.statusLabel"
+                                    />
+                                  }
+                                </span>
+                              </ng-template>
+                            </p-select>
+                            @if (selectedMaterial(materials, selectedId); as selected) {
+                              @if (selectedId && productsById().get(selectedId); as product) {
+                                <small class="text-xs text-muted-color">
+                                  {{ 'Pre-harvest interval (days)' | translate }}
+                                  {{ product.preHarvestIntervalDays ?? '—' }} ·
+                                  {{ selected.statusLabel }}
+                                </small>
+                                @if (product.usageRestrictionNote) {
+                                  <small
+                                    class="text-xs text-amber-700 wrap-anywhere dark:text-amber-300"
+                                  >
+                                    {{ product.usageRestrictionNote }}
+                                  </small>
+                                }
+                              } @else {
+                                <p-message severity="warn" size="small">
+                                  {{ 'This material is not in the active catalog.' | translate }}
+                                  {{ selected.statusLabel }}
+                                </p-message>
+                              }
+                            }
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            <app-form-label [for]="'action-' + actionUid + '-qty'">
+                              {{ 'Default quantity' | translate }}
+                            </app-form-label>
+                            <p-inputnumber
+                              [inputId]="'action-' + actionUid + '-qty'"
+                              [formControl]="actionCtrl.controls.defaultQuantity"
+                              mode="decimal"
+                              [min]="0"
+                              [minFractionDigits]="0"
+                              [maxFractionDigits]="limits.quantityDecimals"
+                              [useGrouping]="false"
+                              [placeholder]="'Optional.' | translate"
+                              [fluid]="true"
+                              [invalid]="
+                                hasNodeFieldError(
+                                  actionCtrl.controls.defaultQuantity,
+                                  actionUid,
+                                  'defaultQuantity'
+                                )
+                              "
+                              [ariaDescribedBy]="
+                                getDescribedBy(
+                                  actionCtrl.controls.defaultQuantity,
+                                  actionUid,
+                                  'defaultQuantity',
+                                  'action-' + actionUid + '-qty-error'
+                                ) ?? undefined
+                              "
+                              [pt]="{
+                                pcInputText: {
+                                  root: {
+                                    'aria-invalid': hasNodeFieldError(
+                                      actionCtrl.controls.defaultQuantity,
+                                      actionUid,
+                                      'defaultQuantity'
+                                    )
+                                      ? 'true'
+                                      : null,
+                                  },
+                                },
+                              }"
+                              (onInput)="onFieldEdited(actionUid, 'defaultQuantity')"
+                            />
+                            @if (
+                              resolveNodeFieldError(
+                                actionCtrl.controls.defaultQuantity,
+                                actionUid,
+                                'defaultQuantity',
+                                {
+                                  invalidQuantity:
+                                    'Default quantity must be greater than 0 with at most 4 decimal places.',
+                                }
+                              );
+                              as errKey
+                            ) {
+                              <p-message
+                                [id]="'action-' + actionUid + '-qty-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                class="mt-1 inline-block"
+                              >
+                                {{ errKey | translate }}
+                              </p-message>
+                            }
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Instructions -->
+                      <div class="flex flex-col gap-1 md:col-span-2">
+                        <app-form-label [for]="'action-' + actionUid + '-instructions'">
+                          {{ 'Instructions' | translate }}
+                        </app-form-label>
+                        <textarea
+                          pTextarea
+                          rows="2"
+                          [id]="'action-' + actionUid + '-instructions'"
+                          [formControl]="actionCtrl.controls.instructions"
+                          [placeholder]="'Optional.' | translate"
+                          class="w-full"
+                          [fluid]="true"
+                          [invalid]="
+                            hasNodeFieldError(
+                              actionCtrl.controls.instructions,
+                              actionUid,
+                              'instructions'
+                            )
+                          "
+                          [attr.aria-invalid]="
+                            hasNodeFieldError(
+                              actionCtrl.controls.instructions,
+                              actionUid,
+                              'instructions'
+                            )
+                              ? 'true'
+                              : null
+                          "
+                          [attr.aria-describedby]="
+                            getDescribedBy(
+                              actionCtrl.controls.instructions,
+                              actionUid,
+                              'instructions',
+                              'action-' + actionUid + '-instructions-error'
+                            )
+                          "
+                          (input)="onFieldEdited(actionUid, 'instructions')"
+                        ></textarea>
+                        @if (
+                          resolveNodeFieldError(
+                            actionCtrl.controls.instructions,
+                            actionUid,
+                            'instructions',
+                            { maxlength: 'This value is too long.' }
+                          );
+                          as errKey
+                        ) {
+                          <p-message
+                            [id]="'action-' + actionUid + '-instructions-error'"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ errKey | translate }}
+                          </p-message>
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="flex justify-end">
+          <p-button
+            type="button"
+            icon="pi pi-plus"
+            [outlined]="true"
+            severity="info"
+            [label]="'Add seasonal stage' | translate"
+            [disabled]="disabled()"
+            (onClick)="addSeasonalStage(stageCtrl)"
+          />
+        </div>
+      </div>
+    </section>
+  }
+
+  <div class="flex" [class.justify-end]="!automaticStageOrder()">
+    <p-button
+      type="button"
+      icon="pi pi-plus"
+      [outlined]="true"
+      [label]="'Add growth stage' | translate"
+      [disabled]="disabled()"
+      (onClick)="addGrowthStage()"
+    />
+  </div>
+</div>

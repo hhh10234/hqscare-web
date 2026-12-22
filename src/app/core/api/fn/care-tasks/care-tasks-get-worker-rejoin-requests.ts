@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfWorkerRejoinRequestItemDto } from '../../models/paginated-list-of-worker-rejoin-request-item-dto';
+import { PaginatedListOfWorkerRejoinRequestItemResponse } from '../../models/paginated-list-of-worker-rejoin-request-item-response';
 
 export interface CareTasksGetWorkerRejoinRequests$Params {
   id: string;
@@ -15,7 +15,7 @@ export interface CareTasksGetWorkerRejoinRequests$Params {
   pageSize?: number;
 }
 
-export function careTasksGetWorkerRejoinRequests(http: HttpClient, rootUrl: string, params: CareTasksGetWorkerRejoinRequests$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfWorkerRejoinRequestItemDto>> {
+export function careTasksGetWorkerRejoinRequests(http: HttpClient, rootUrl: string, params: CareTasksGetWorkerRejoinRequests$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfWorkerRejoinRequestItemResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksGetWorkerRejoinRequests.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -28,7 +28,7 @@ export function careTasksGetWorkerRejoinRequests(http: HttpClient, rootUrl: stri
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfWorkerRejoinRequestItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfWorkerRejoinRequestItemResponse>;
     })
   );
 }

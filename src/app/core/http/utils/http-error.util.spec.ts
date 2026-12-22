@@ -496,12 +496,6 @@ describe('http-error.util', () => {
         'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.',
       ' (Trace ID: {{traceId}})': ' (Mã vết: {{traceId}})',
       'Password is required.': 'Mật khẩu là bắt buộc.',
-      'Another active item in this orchard already has this name. Choose a different name.':
-        'Vườn đã có một mặt hàng đang dùng mang tên này. Hãy đặt tên khác.',
-      'This item already has stock receipts, so its conversion factor cannot be changed.':
-        'Vật tư đã có lần nhập kho nên không thể đổi hệ số quy đổi.',
-      'The package unit was just retired. Choose another unit.':
-        'Đơn vị bao vừa bị ngưng dùng. Hãy chọn đơn vị khác.',
     };
 
     beforeEach(() => {
@@ -525,30 +519,14 @@ describe('http-error.util', () => {
         );
       });
 
-      it('should return translated message for Zone.ZoneCodeAllocationFailed with traceId', () => {
+      it('should return translated message for Zone.ZoneCodeAllocationFailed without rendering traceId', () => {
         const problem: ProblemDetails = {
           errorCode: 'Zone.ZoneCodeAllocationFailed',
           traceId: 'tr-alloc-1',
         };
         expect(resolveErrorMessage(problem, 409, translate)).toBe(
-          'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại. (Mã vết: tr-alloc-1)',
+          'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.',
         );
-      });
-
-      it('should return specific messages for FE-05 inventory 409 conflicts', () => {
-        expect(
-          resolveErrorMessage({ errorCode: 'InventoryItem.DuplicateName' }, 409, translate),
-        ).toBe('Vườn đã có một mặt hàng đang dùng mang tên này. Hãy đặt tên khác.');
-        expect(
-          resolveErrorMessage(
-            { errorCode: 'InventoryItem.ConversionFactorLocked' },
-            409,
-            translate,
-          ),
-        ).toBe('Vật tư đã có lần nhập kho nên không thể đổi hệ số quy đổi.');
-        expect(
-          resolveErrorMessage({ errorCode: 'InventoryItem.PackageUnitInactive' }, 409, translate),
-        ).toBe('Đơn vị bao vừa bị ngưng dùng. Hãy chọn đơn vị khác.');
       });
 
       it('should fallback to HTTP status message when errorCode is missing in dictionary or undefined', () => {
@@ -564,13 +542,29 @@ describe('http-error.util', () => {
         expect(resolveErrorMessage(null, 999, translate)).toBe('Lỗi không xác định.');
       });
 
-      it('should append traceIdSuffix when traceId is present in problem details', () => {
+      it('uses the safe default key when the unexpected-error translation resolves to null', () => {
+        const instant = vi.spyOn(translate, 'instant').mockReturnValue(null);
+        try {
+          expect(
+            resolveErrorMessage(
+              { detail: 'RAW SERVER DETAIL', traceId: 'TRACE SENTINEL' },
+              999,
+              translate,
+            ),
+          ).toBe('An unexpected error occurred.');
+          expect(instant).toHaveBeenCalledWith('An unexpected error occurred.');
+        } finally {
+          instant.mockRestore();
+        }
+      });
+
+      it('omits diagnostic traceId from the translated message', () => {
         const problem: ProblemDetails = {
           errorCode: 'User.InvalidCredentials',
           traceId: 'tr-456',
         };
         expect(resolveErrorMessage(problem, 400, translate)).toBe(
-          'Tên đăng nhập hoặc mật khẩu không đúng. (Mã vết: tr-456)',
+          'Tên đăng nhập hoặc mật khẩu không đúng.',
         );
       });
 

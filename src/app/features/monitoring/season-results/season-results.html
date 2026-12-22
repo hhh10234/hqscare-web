@@ -1,0 +1,602 @@
+<div class="flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ headerTitleKey | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Season Results' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{
+          'View the yield, revenue and estimated cost of a crop season; figures stay provisional until the season is closed.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Crop season picker (ready only) -->
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-3">
+      <app-filter [fields]="[]" [showSort]="false" [showApply]="false" [showReset]="false">
+        <div appFilterFields class="col-span-full flex w-full min-w-0 max-w-lg flex-col gap-1.5">
+          <label for="season-results-season" class="text-sm font-semibold text-color">
+            {{ 'Crop season' | translate }}*
+          </label>
+          <p-select
+            inputId="season-results-season"
+            class="w-full"
+            [options]="service.seasons()"
+            optionLabel="label"
+            optionValue="id"
+            [filter]="true"
+            filterBy="label"
+            [loading]="service.seasonsLoading()"
+            [placeholder]="'Choose a crop season' | translate"
+            [showClear]="false"
+            [ngModel]="service.selectedSeasonId()"
+            (ngModelChange)="onSeasonChange($event)"
+            [ngModelOptions]="{ standalone: true }"
+          >
+            <ng-template #selectedItem let-option>
+              @if (isSeasonOption(option)) {
+                <div class="flex items-center gap-2">
+                  <span>{{ option.label }}</span>
+                  <p-tag
+                    [severity]="seasonSeverity[option.status]"
+                    [value]="seasonLabels[option.status] | translate"
+                  />
+                </div>
+              }
+            </ng-template>
+            <ng-template #item let-option>
+              @if (isSeasonOption(option)) {
+                <div class="flex items-center gap-2">
+                  <span>{{ option.label }}</span>
+                  <p-tag
+                    [severity]="seasonSeverity[option.status]"
+                    [value]="seasonLabels[option.status] | translate"
+                  />
+                </div>
+              }
+            </ng-template>
+          </p-select>
+
+          <span class="text-xs text-muted-color">
+            {{
+              'Choose a crop season of the orchard to view its results. A season in progress gives provisional results.'
+                | translate
+            }}
+          </span>
+        </div>
+      </app-filter>
+
+      @if (service.seasonsTruncated()) {
+        <p-message severity="info" size="small" class="w-full">
+          {{ 'Only the first 1,000 crop seasons are shown.' | translate }}
+        </p-message>
+      }
+    </div>
+  }
+
+  <!-- Banner notice (closable) -->
+  @if (service.notice(); as notice) {
+    <p-message severity="warn" [closable]="true" (onClose)="service.clearNotice()" class="w-full">
+      <div class="flex flex-col gap-1">
+        <span>{{ notice.message | translate }}</span>
+      </div>
+    </p-message>
+  }
+
+  <!-- Content by view state -->
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track row) {
+          <p-skeleton width="100%" height="2rem" />
+        }
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'Orchard not found' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('orchardError') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryContext()"
+        />
+      </section>
+    }
+    @case ('seasonsError') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load the crop season list" | translate }}
+        </div>
+        <p-button
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetrySeasons()"
+        />
+      </section>
+    }
+    @case ('noSeasons') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'The orchard has no crop seasons yet.' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'Create a crop season for a zone before viewing results.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('noSelection') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center justify-center text-center gap-3"
+      >
+        <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'Choose a crop season to view its results.' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Results include yield, revenue, estimated cost and tool purchase spending.' | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('resultsError') {
+      @if (service.resultsError(); as err) {
+        <p-message severity="error" class="w-full">
+          <div class="flex flex-col gap-2">
+            <span>{{ err.message | translate }}</span>
+            <div>
+              <p-button
+                [label]="'Try again' | translate"
+                icon="pi pi-refresh"
+                severity="secondary"
+                data-action="retry-results"
+                (onClick)="onRetryResults()"
+              />
+            </div>
+          </div>
+        </p-message>
+      }
+    }
+    @case ('resultsLoading') {
+      <div class="flex flex-col gap-4" data-skeleton="results">
+        <p-skeleton width="24rem" height="1.75rem" class="h-7 w-96" />
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <p-skeleton width="100%" height="16rem" class="h-64" />
+          <p-skeleton width="100%" height="16rem" class="h-64" />
+        </div>
+        <p-skeleton width="100%" height="6rem" class="h-24" />
+      </div>
+    }
+    @case ('data') {
+      @if (service.results(); as results) {
+        <!-- Result header -->
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <h2 class="text-lg font-semibold m-0 text-color">
+              {{ service.selectedSeason()?.label || results.seasonName }}
+            </h2>
+            <p-tag
+              [severity]="seasonSeverity[results.status]"
+              [value]="seasonLabels[results.status] | translate"
+            />
+            <div class="ml-auto flex gap-2">
+              <a pButton [text]="true" size="small" [routerLink]="compareRoute" data-link="compare">
+                {{ 'Compare crop seasons' | translate }}
+              </a>
+              <a
+                pButton
+                [text]="true"
+                size="small"
+                [routerLink]="publishRoute"
+                [queryParams]="{ cropSeasonId: results.cropSeasonId }"
+                data-link="publish"
+              >
+                {{ 'Publish to cooperative' | translate }}
+              </a>
+            </div>
+          </div>
+          <div class="text-sm text-muted-color">
+            <span>{{ startsKey | translate: { date: formatDate(results.startDate) } }}</span>
+            @if (results.endDate !== null) {
+              <span> · {{ endsKey | translate: { date: formatDate(results.endDate) } }}</span>
+            }
+          </div>
+        </div>
+
+        <!-- Banner provisional -->
+        @if (results.isProvisional) {
+          <p-message severity="info" class="w-full" data-banner="provisional">
+            <div class="flex flex-col gap-1">
+              <span>
+                {{
+                  'Provisional results; they will be final when the crop season is closed.'
+                    | translate
+                }}
+              </span>
+              <span class="text-xs">
+                {{ asOfKey | translate: { date: formatDate(results.asOfDate) } }}
+              </span>
+            </div>
+          </p-message>
+        }
+
+        <!-- Banner no harvest -->
+        @if (!results.hasHarvest) {
+          <p-message severity="warn" class="w-full" data-banner="no-harvest">
+            <div class="flex items-center gap-2">
+              <span>
+                {{ 'No harvest has been recorded for this crop season.' | translate }}
+              </span>
+              <a [routerLink]="harvestsRoute" class="font-semibold text-primary hover:underline">
+                {{ 'Record harvest' | translate }}
+              </a>
+            </div>
+          </p-message>
+        }
+
+        <!-- Results grid (yield panel and financial panel) -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4" data-results-grid>
+          <!-- Yield panel -->
+          <section
+            data-panel="yield"
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <h3 class="text-base font-semibold m-0 text-color">
+              {{ 'Yield' | translate }}
+            </h3>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div
+                class="rounded-md bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1"
+                data-kpi="total"
+              >
+                <span class="text-xs text-muted-color font-medium">
+                  {{ 'Total yield' | translate }}
+                </span>
+                <span class="text-2xl font-bold text-color">
+                  {{
+                    quantityKgKey | translate: { quantity: formatKg(results.yield.totalYieldKg) }
+                  }}
+                </span>
+              </div>
+              <div
+                class="rounded-md bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1"
+                data-kpi="count"
+              >
+                <span class="text-xs text-muted-color font-medium">
+                  {{ 'Number of harvests' | translate }}
+                </span>
+                <span class="text-2xl font-bold text-color">
+                  {{ results.yield.harvestRecordCount }}
+                </span>
+              </div>
+            </div>
+
+            @if (results.yield.grades.length === 0) {
+              <p data-grade-empty class="m-0 text-sm text-muted-color">
+                {{ 'No yield by grade yet.' | translate }}
+              </p>
+            }
+            <app-table
+              [data]="yieldRows()"
+              rowKey="key"
+              [ariaLabel]="'Yield' | translate"
+              [columns]="[
+                { kind: 'custom', key: 'grade', name: ('Harvest grade' | translate) },
+                {
+                  kind: 'custom',
+                  key: 'quantity',
+                  name: ('Quantity (kg)' | translate),
+                  align: 'end',
+                },
+                {
+                  kind: 'custom',
+                  key: 'share',
+                  name: ('Share of total' | translate),
+                  align: 'end',
+                },
+              ]"
+            >
+              <ng-template appTableCell="grade" [appTableCellType]="yieldRows()" let-row>
+                @if (row.kind === 'grade') {
+                  <div data-grade-row class="flex items-center gap-2">
+                    <app-table-text
+                      class="font-medium text-color"
+                      size="name"
+                      [value]="row.grade.gradeName"
+                    />
+                    @if (row.grade.gradeStatus === 'Retired') {
+                      <p-tag severity="secondary"
+                        ><app-table-text size="tag" value="{{ 'Retired' | translate }}"
+                      /></p-tag>
+                    }
+                  </div>
+                } @else {
+                  <span [attr.data-row]="row.key" class="text-muted-color">{{
+                    row.label | translate
+                  }}</span>
+                }
+              </ng-template>
+              <ng-template appTableCell="quantity" [appTableCellType]="yieldRows()" let-row>
+                @if (row.kind === 'grade') {
+                  <span class="font-medium text-color">{{ formatKg(row.grade.quantityKg) }}</span>
+                } @else {
+                  <span class="text-muted-color">{{ formatKg(row.quantityKg) }}</span>
+                }
+              </ng-template>
+              <ng-template appTableCell="share" [appTableCellType]="yieldRows()" let-row>
+                @if (row.kind === 'grade') {
+                  <div class="flex items-center justify-end gap-2">
+                    <p-progressbar
+                      [value]="row.grade.percentageOfTotalYield"
+                      [showValue]="false"
+                      class="w-28 h-1.5"
+                    />
+                    <span class="text-color text-xs min-w-16 text-right">
+                      {{ formatPercentValue(row.grade.percentageOfTotalYield) }}
+                    </span>
+                  </div>
+                } @else {
+                  <span class="text-muted-color">{{ formatPercentValue(row.share) }}</span>
+                }
+              </ng-template>
+            </app-table>
+          </section>
+
+          <!-- Financial panel -->
+          <section
+            data-panel="financials"
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <h3 class="text-base font-semibold m-0 text-color">
+              {{ 'Financials' | translate }}
+            </h3>
+
+            <div class="flex flex-col gap-3">
+              <!-- Recorded revenue -->
+              <div class="flex justify-between items-start gap-3" data-fin="revenue">
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-sm text-color">{{ 'Recorded revenue' | translate }}</span>
+                  <span class="text-xs text-muted-color">
+                    {{
+                      transactionsKey
+                        | translate: { count: results.financials.revenueTransactionCount }
+                    }}
+                  </span>
+                </div>
+                <span class="text-sm font-medium text-color text-right">
+                  {{
+                    amountKey | translate: { amount: moneyText(results.financials.recordedRevenue) }
+                  }}
+                </span>
+              </div>
+
+              <!-- Verified materials -->
+              <div class="flex justify-between items-start gap-3" data-fin="materials">
+                <span class="text-sm text-color">{{ 'Verified materials' | translate }}</span>
+                <span class="text-sm font-medium text-color text-right">
+                  {{
+                    amountKey
+                      | translate: { amount: moneyText(results.financials.verifiedConsumableCost) }
+                  }}
+                </span>
+              </div>
+
+              <!-- Labor -->
+              <div class="flex justify-between items-start gap-3" data-fin="labor">
+                <span class="text-sm text-color">{{ 'Labor' | translate }}</span>
+                <span class="text-sm font-medium text-color text-right">
+                  {{
+                    amountKey
+                      | translate: { amount: moneyText(results.financials.recordedLaborCost) }
+                  }}
+                </span>
+              </div>
+
+              <!-- Direct expenses -->
+              <div class="flex justify-between items-start gap-3" data-fin="direct">
+                <span class="text-sm text-color">{{ 'Direct expenses' | translate }}</span>
+                <span class="text-sm font-medium text-color text-right">
+                  {{
+                    amountKey | translate: { amount: moneyText(results.financials.directExpenses) }
+                  }}
+                </span>
+              </div>
+
+              <!-- Estimated operational cost -->
+              <div
+                class="border-t border-surface pt-3 flex justify-between items-start gap-3"
+                data-fin="cost"
+              >
+                <span class="text-sm font-semibold text-color">
+                  {{ 'Estimated operational cost' | translate }}
+                </span>
+                @if (results.financials.estimatedOperationalCost !== null) {
+                  <span class="text-sm font-bold text-color text-right">
+                    {{
+                      amountKey
+                        | translate
+                          : { amount: moneyText(results.financials.estimatedOperationalCost) }
+                    }}
+                  </span>
+                } @else {
+                  <span class="text-sm font-bold text-color text-right">—</span>
+                }
+              </div>
+
+              <!-- Estimated margin -->
+              <div class="flex justify-between items-start gap-3" data-fin="margin">
+                <span class="text-sm font-semibold text-color">
+                  {{ 'Estimated margin (operational estimate)' | translate }}
+                </span>
+                <div class="flex items-center gap-2">
+                  @if (marginNegative()) {
+                    <p-tag severity="danger" [value]="'Negative' | translate" data-tag="negative" />
+                  }
+                  @if (results.financials.estimatedMargin !== null) {
+                    <span class="text-xl font-bold text-color text-right">
+                      {{
+                        amountKey
+                          | translate: { amount: moneyText(results.financials.estimatedMargin) }
+                      }}
+                    </span>
+                  } @else {
+                    <span class="text-xl font-bold text-color text-right">—</span>
+                  }
+                </div>
+              </div>
+
+              <!-- GBR-114 operational estimate note -->
+              <p class="text-xs text-muted-color m-0" data-note="gbr-114">
+                {{ 'An operational estimate, not accounting profit.' | translate }}
+              </p>
+
+              <!-- Cost unavailable message -->
+              @if (costReasons().length > 0) {
+                <p-message severity="warn" class="w-full" data-message="cost-unavailable">
+                  <div class="flex flex-col gap-1">
+                    <!-- prettier-ignore -->
+                    <span>{{ 'Not enough cost data:' | translate }} @for (r of costReasons(); track r) {{{ reasonLabels[r] | translate }}@if (!$last) {; }}.</span>
+                    @if (costReasons().includes('inconsistentAttribution')) {
+                      <a
+                        [routerLink]="costSummaryRoute"
+                        class="font-semibold text-primary hover:underline"
+                        data-link="cost-summary"
+                      >
+                        {{ 'View cost summary' | translate }}
+                      </a>
+                    }
+                  </div>
+                </p-message>
+              }
+
+              <!-- Unrecorded labor cost warning -->
+              @if (results.financials.hasUnrecordedLaborCost) {
+                <p-message
+                  severity="secondary"
+                  size="small"
+                  class="w-full"
+                  data-message="unrecorded-labor"
+                >
+                  {{
+                    unrecordedLaborKey
+                      | translate: { count: results.financials.unrecordedLaborTaskCount }
+                  }}
+                </p-message>
+              }
+            </div>
+          </section>
+        </div>
+
+        <!-- Tool purchase spending card -->
+        <section
+          data-tool-purchase
+          class="rounded-lg bg-surface-50 dark:bg-surface-800 border border-surface p-4 flex flex-wrap items-center gap-4"
+        >
+          <div class="flex-1 min-w-64">
+            <h3 class="text-base font-semibold m-0 text-color">
+              {{
+                toolPeriodKey
+                  | translate
+                    : {
+                        from: formatDate(results.toolPurchaseSpending.periodFrom),
+                        to: formatDate(results.toolPurchaseSpending.periodTo),
+                      }
+              }}
+            </h3>
+            <p class="text-xs text-muted-color mt-1 mb-0">
+              {{
+                'Counted for the whole orchard, shown separately, not added to the operational cost or the estimated margin.'
+                  | translate
+              }}
+            </p>
+          </div>
+          <div class="text-right flex flex-col items-end">
+            @if (toolAmountUnknown()) {
+              <span class="text-xl font-bold text-color">—</span>
+            } @else {
+              @if (results.toolPurchaseSpending.amount !== null) {
+                <span class="text-xl font-bold text-color">
+                  {{
+                    amountKey
+                      | translate: { amount: moneyText(results.toolPurchaseSpending.amount) }
+                  }}
+                </span>
+              }
+            }
+            <div class="text-xs text-muted-color flex items-center gap-1">
+              @if (results.toolPurchaseSpending.purchaseCount === 0) {
+                <span>{{ 'No purchase in the period' | translate }}</span>
+              } @else {
+                <span>
+                  {{
+                    purchasesKey | translate: { count: results.toolPurchaseSpending.purchaseCount }
+                  }}
+                </span>
+              }
+              @if (toolAmountUnknown()) {
+                <span> · </span>
+                <span data-tool-unknown>{{ 'Some purchases have no amount.' | translate }}</span>
+              }
+            </div>
+          </div>
+        </section>
+      }
+    }
+  }
+</div>

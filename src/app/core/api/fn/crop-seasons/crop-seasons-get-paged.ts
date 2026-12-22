@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfCropSeasonSummaryDto } from '../../models/paginated-list-of-crop-season-summary-dto';
+import { PaginatedListOfCropSeasonSummaryResponse } from '../../models/paginated-list-of-crop-season-summary-response';
 
 export interface CropSeasonsGetPaged$Params {
   memberOrchardId?: string;
@@ -18,7 +18,7 @@ export interface CropSeasonsGetPaged$Params {
   pageSize?: number;
 }
 
-export function cropSeasonsGetPaged(http: HttpClient, rootUrl: string, params?: CropSeasonsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCropSeasonSummaryDto>> {
+export function cropSeasonsGetPaged(http: HttpClient, rootUrl: string, params?: CropSeasonsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCropSeasonSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsGetPaged.PATH, 'get');
   if (params) {
     rb.query('memberOrchardId', params.memberOrchardId, {});
@@ -34,7 +34,7 @@ export function cropSeasonsGetPaged(http: HttpClient, rootUrl: string, params?: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfCropSeasonSummaryDto>;
+      return r as StrictHttpResponse<PaginatedListOfCropSeasonSummaryResponse>;
     })
   );
 }

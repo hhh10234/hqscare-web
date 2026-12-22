@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CareScheduleResponseDto } from '../../models/care-schedule-response-dto';
+import { CareScheduleResponse } from '../../models/care-schedule-response';
 
 export interface CropSeasonsGetCareSchedule$Params {
   cropSeasonId: string;
@@ -22,7 +22,7 @@ export interface CropSeasonsGetCareSchedule$Params {
   pageSize?: number;
 }
 
-export function cropSeasonsGetCareSchedule(http: HttpClient, rootUrl: string, params: CropSeasonsGetCareSchedule$Params, context?: HttpContext): Observable<StrictHttpResponse<CareScheduleResponseDto>> {
+export function cropSeasonsGetCareSchedule(http: HttpClient, rootUrl: string, params: CropSeasonsGetCareSchedule$Params, context?: HttpContext): Observable<StrictHttpResponse<CareScheduleResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsGetCareSchedule.PATH, 'get');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -42,7 +42,7 @@ export function cropSeasonsGetCareSchedule(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CareScheduleResponseDto>;
+      return r as StrictHttpResponse<CareScheduleResponse>;
     })
   );
 }

@@ -1,0 +1,231 @@
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+
+.overview-page {
+  display: grid;
+  gap: 1rem;
+  margin-inline: auto;
+  max-inline-size: 88rem;
+  min-inline-size: 0;
+  padding: clamp(0.75rem, 2vw, 1.75rem);
+  container-type: inline-size;
+}
+
+.overview-header,
+.overview-heading,
+.overview-section-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.overview-header,
+.overview-section-heading {
+  justify-content: space-between;
+}
+
+.overview-header h1 {
+  margin: 0;
+  color: var(--p-text-color);
+  font-size: clamp(1.35rem, 2.8vw, 2rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+.overview-header p {
+  margin: 0;
+  color: var(--p-text-muted-color);
+}
+
+.overview-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  border-radius: 0.75rem;
+  background: var(--p-highlight-background);
+  color: var(--p-primary-color);
+}
+
+.overview-layout {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (width >= 52rem) {
+  .overview-layout {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    align-items: start;
+  }
+
+  .overview-insights {
+    align-items: stretch;
+  }
+}
+
+.overview-panel {
+  min-inline-size: 0;
+  padding: clamp(0.9rem, 2.3vw, 1.4rem);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 0.9rem;
+  background: var(--p-content-background);
+}
+
+.overview-panel h2,
+.overview-section h2 {
+  margin: 0 0 0.5rem;
+  color: var(--p-text-color);
+  font-size: 1.12rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.priority-list {
+  display: grid;
+  gap: 0.15rem;
+  container-type: inline-size;
+}
+
+.priority-row,
+.record-row,
+.overview-record {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  min-inline-size: 0;
+  padding: 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.priority-row,
+.record-row {
+  min-block-size: 3.15rem;
+  inline-size: 100%;
+  border-radius: 0.5rem;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.priority-row:not(.priority-row-with-bar) > span:first-of-type,
+.record-row > span:first-child,
+.overview-record > div:first-child {
+  flex: 1;
+  min-inline-size: min(50%, 8rem);
+}
+
+.priority-row-with-bar {
+  display: grid;
+  grid-template-areas: 'label bar value affordance';
+  grid-template-columns: minmax(0, 1fr) 28% minmax(1.7rem, auto) auto;
+  gap: 0.2rem 0.55rem;
+}
+
+.priority-label {
+  grid-area: label;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.priority-label > span {
+  min-inline-size: 0;
+}
+
+.priority-bar {
+  grid-area: bar;
+  pointer-events: none;
+}
+
+.priority-value {
+  grid-area: value;
+  max-inline-size: 5.5rem;
+  text-align: end;
+}
+
+.priority-affordance {
+  grid-area: affordance;
+}
+
+@container (inline-size < 21rem) {
+  .priority-row-with-bar {
+    grid-template-areas: 'label value affordance' 'bar value affordance';
+    grid-template-columns: minmax(0, 1fr) 4.25rem auto;
+    align-content: center;
+  }
+}
+
+.priority-row:hover,
+.record-row:hover,
+.overview-record:hover {
+  background: var(--p-content-hover-background);
+}
+
+.priority-row[aria-pressed='true'] {
+  font-weight: 600;
+  background: var(--p-highlight-background);
+  color: var(--p-highlight-color);
+}
+
+.priority-count {
+  justify-self: end;
+  min-inline-size: 1.7rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-row + .record-row {
+  border-block-start: 1px solid var(--p-content-border-color);
+}
+
+.record-row small {
+  display: block;
+  margin-block-start: 0.12rem;
+  color: var(--p-text-muted-color);
+}
+
+.overview-detail {
+  scroll-margin-block-start: 5rem;
+}
+
+.overview-context {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.75rem 0 0;
+  border-block-start: 1px solid var(--p-content-border-color);
+  padding-block-start: 0.75rem;
+}
+
+.overview-context > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.75rem;
+}
+
+.overview-context dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-date,
+.overview-scope {
+  font-size: 0.9rem;
+  color: var(--p-text-muted-color);
+}
+
+.priority-row:focus-visible,
+.record-row:focus-visible,
+.overview-detail:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
+}

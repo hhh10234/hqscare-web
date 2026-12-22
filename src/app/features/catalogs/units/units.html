@@ -1,86 +1,106 @@
-<section class="flex flex-col gap-5">
+<section class="app-paginated-page flex flex-col gap-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-2xl font-semibold">{{ 'Units' | translate }}</h1>
-    @if (canWrite()) {
-      <p-button [label]="'Create record' | translate" [disabled]="saving()" (onClick)="create()" />
-    }
   </div>
-  @if (!visible() && notice()) {
-    <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
+  @if (!visible() && !statusItem() && statusError(); as failure) {
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
   }
-  @if (!visible() && !statusItem() && error(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-      }
-    </p-message>
-  }
-  <form (ngSubmit)="filter()" class="flex flex-wrap items-end gap-3">
-    <div class="flex flex-col gap-2">
-      <label for="catalog-search">{{ 'Search code or name' | translate }}</label
-      ><input pInputText id="catalog-search" [formControl]="search" maxlength="100" />
-    </div>
-    <div class="flex flex-col gap-2">
-      <label for="catalog-status">{{ 'Status' | translate }}</label
-      ><p-select
-        inputId="catalog-status"
-        [formControl]="status"
-        [options]="[
-          { label: ('All statuses' | translate), value: '' },
-          { label: ('Active' | translate), value: 'Active' },
-          { label: ('Inactive' | translate), value: 'Inactive' },
-        ]"
-        optionLabel="label"
-        optionValue="value"
+  <app-filter
+    #filters
+    [fields]="filterFields"
+    [initialValues]="filterInitialValues()"
+    [syncInitialValues]="true"
+    [showSort]="false"
+    applyLabelKey="Search"
+    (filterApply)="filter($event)"
+    (filterReset)="resetFilters()"
+  >
+    <app-unit-product-picker
+      appFilterFields
+      mode="filter"
+      inputId="unit-filter-product"
+      [filterProduct]="filterProduct()"
+      (filterProductChange)="filterProduct.set($event); filters.onApply()"
+      [disabled]="loading()"
+    />
+    @if (canWrite()) {
+      <p-button
+        appFilterActions
+        type="button"
+        icon="pi pi-plus"
+        [label]="'Add unit of measure' | translate"
+        [disabled]="saving()"
+        (onClick)="create()"
       />
-    </div>
-    <p-button type="submit" [label]="'Search' | translate" />
-  </form>
+    }
+  </app-filter>
 
   @if (listError(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-      }</p-message
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message
     ><p-button [label]="'Retry' | translate" (onClick)="load()" />
   }
-  <app-table
-    [data]="rows()"
-    [columns]="[
-      { kind: 'data', field: 'code', name: ('Code' | translate) },
-      { kind: 'data', field: 'name', name: ('Name' | translate) },
-      { kind: 'custom', key: 'status', name: ('Status' | translate) },
-      { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
-    ]"
-    rowKey="id"
-    [loading]="loading()"
-    [ariaLabel]="'Units' | translate"
-    [emptyMessage]="
-      (listError() ? 'The list could not be loaded.' : 'No records found.') | translate
-    "
-  >
-    <ng-template appTableCell="status" [appTableCellType]="rows()" let-row>{{
-      row.status | translate
-    }}</ng-template>
-    <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row
-      ><div class="flex flex-wrap gap-2">
-        <p-button [label]="'View' | translate" (onClick)="open(row.id)" [disabled]="saving()" />
-        @if (canWrite()) {
+  @if (!listError()) {
+    <app-table
+      [data]="rows()"
+      [rowOffset]="((metadata()?.pageNumber ?? 1) - 1) * (metadata()?.pageSize ?? pageSize())"
+      [columns]="[
+        { kind: 'data', field: 'name', name: ('Name' | translate) },
+        { kind: 'custom', key: 'products', name: ('Materials' | translate) },
+        { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
+      ]"
+      rowKey="id"
+      [loading]="loading()"
+      loadingMode="skeleton"
+      [ariaLabel]="'Units' | translate"
+      [emptyMessage]="
+        (hasAppliedFilters() ? 'No matching records.' : 'No records found.') | translate
+      "
+    >
+      <ng-template appTableCell="products" [appTableCellType]="rows()" let-row>
+        @if (productNames(row); as names) {
+          <app-table-text size="name" [value]="names" />
+        } @else {
+          <span class="text-muted-color">{{ 'No input products yet' | translate }}</span>
+        }
+      </ng-template>
+      <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row
+        ><div class="flex flex-wrap gap-2">
           <p-button
-            [label]="'Edit' | translate"
-            (onClick)="open(row.id, true)"
+            variant="outlined"
+            (onClick)="open(row.id)"
             [disabled]="saving()"
-          /><p-button
-            [label]="(row.status === 'Active' ? 'Deactivate' : 'Reactivate') | translate"
-            (onClick)="statusDialog(row)"
-            [disabled]="saving()"
+            icon="pi pi-eye"
+            [ariaLabel]="'View' | translate"
+            [pTooltip]="'View' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
           />
-        }</div
-    ></ng-template>
-  </app-table>
+          @if (canWrite()) {
+            <p-button
+              variant="outlined"
+              (onClick)="open(row.id, true)"
+              [disabled]="saving()"
+              icon="pi pi-pencil"
+              [ariaLabel]="'Edit' | translate"
+              [pTooltip]="'Edit' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
+            /><p-button
+              variant="outlined"
+              (onClick)="statusDialog(row.id)"
+              [disabled]="saving()"
+              [icon]="row.status === 'Active' ? 'pi pi-ban' : 'pi pi-check'"
+              [ariaLabel]="(row.status === 'Active' ? 'Stop using' : 'Resume use') | translate"
+              [pTooltip]="(row.status === 'Active' ? 'Stop using' : 'Resume use') | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
+            />
+          }</div
+      ></ng-template>
+    </app-table>
+  }
   <app-pagination
+    class="app-pagination-footer"
     [pageIndex]="(metadata()?.pageNumber ?? 1) - 1"
     [pageSize]="pageSize()"
     [totalRecords]="metadata()?.totalCount ?? 0"
@@ -89,104 +109,162 @@
   />
   <p-dialog
     [header]="
-      (mode() === 'create' ? 'Create record' : mode() === 'edit' ? 'Edit record' : 'Record details')
-        | translate
+      (mode() === 'create'
+        ? 'Add unit of measure'
+        : mode() === 'edit'
+          ? 'Edit unit of measure'
+          : 'Unit of measure details'
+      ) | translate
     "
     [visible]="visible()"
+    [appModalFocus]="visible()"
+    [focusOnShow]="false"
     (visibleChange)="close($event)"
     [modal]="true"
     [closable]="!saving()"
     [closeOnEscape]="!saving()"
-    styleClass="w-full max-w-xl mx-4"
+    styleClass="w-full max-w-3xl mx-4"
   >
-    @if (notice()) {
-      <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
-    }
-    @if (detailLoading()) {
-      <p role="status">{{ 'Loading…' | translate }}</p>
-    }
-    @if (error(); as failure) {
-      <p-message severity="error" size="small"
-        >{{ failure.key | translate }}
-        @if (failure.traceId) {
-          {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-        }
-      </p-message>
-    }
-    @if (error() && !selected() && mode() !== 'create' && !detailLoading()) {
-      <p-button
-        [label]="'Reload record' | translate"
-        [disabled]="saving()"
-        (onClick)="retryDetail()"
-      />
-    }
-    @if (selected(); as current) {
-      <p>{{ 'Code' | translate }}: {{ current.code }}</p>
-      <p>{{ 'Status' | translate }}: {{ current.status | translate }}</p>
-    }
-    @if (latest(); as value) {
-      <div class="my-3 flex flex-col gap-3 rounded-lg border border-surface p-4">
-        <h2>{{ 'Latest server version' | translate }}</h2>
-        <p>{{ value.name }}</p>
-        <p>{{ value.description ?? '—' }}</p>
-        <p>{{ value.status | translate }}</p>
-        <p-button
-          [label]="'Keep my draft with this version' | translate"
-          (onClick)="acceptLatest(true)"
-        /><p-button [label]="'Use server values' | translate" (onClick)="acceptLatest(false)" />
-      </div>
-    }
     <form
       [formGroup]="form"
       (ngSubmit)="save()"
-      class="mt-4 grid gap-4"
+      class="app-dialog-form flex flex-col gap-4"
       [attr.data-form-state]="formTick()"
     >
-      @for (field of fields; track field.key) {
-        <div class="flex flex-col gap-2">
-          <label [for]="'edit-' + field.key">{{ field.label | translate }}</label
-          ><input
-            pInputText
-            [id]="'edit-' + field.key"
-            [formControlName]="field.key"
-            [readonly]="saving() || detailLoading() || mode() === 'view'"
-            [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
-            [attr.aria-invalid]="
-              !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
-            "
-            [attr.aria-describedby]="
-              controlError(form.controls[field.key]) || error()?.fields?.[field.key]
-                ? field.key + '-error'
-                : null
-            "
+      <div class="app-dialog-body grid grid-cols-1 gap-4 pt-1">
+        @if (detailLoading()) {
+          <p role="status">{{ 'Loading…' | translate }}</p>
+        }
+        @if (saveErrorBanner() || error()?.conflict ? error() : null; as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
+        }
+        @if (error() && !selected() && mode() !== 'create' && !detailLoading()) {
+          <p-button
+            [label]="'Reload record' | translate"
+            [disabled]="saving()"
+            (onClick)="retryDetail()"
           />
-          @if (error()?.fields?.[field.key] || controlError(form.controls[field.key]); as message) {
-            <p-message [id]="field.key + '-error'" severity="error" variant="simple" size="small">{{
+        }
+        @if (selected(); as current) {
+          <p>
+            {{ 'Status' | translate }}:
+            {{
+              (current.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+            }}
+          </p>
+        }
+        @if (canCompare() && compareError(); as failure) {
+          <p-message severity="error" size="small">
+            {{ failure.key | translate }}
+          </p-message>
+        }
+        @if (canCompare() ? latest() : null; as value) {
+          <div class="my-1 flex flex-col gap-3 rounded-lg border border-surface p-4">
+            <h2>{{ 'Latest server version' | translate }}</h2>
+            <p>{{ value.name }}</p>
+            <p>{{ 'Catalog description' | translate }}: {{ value.description ?? '—' }}</p>
+            <p>
+              {{
+                (value.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+              }}
+            </p>
+            <app-unit-product-editor
+              inputId="latest-unit-products"
+              [products]="latestProducts()"
+              [readOnly]="true"
+            />
+            <p-button
+              type="button"
+              [label]="'Keep my draft with this version' | translate"
+              (onClick)="acceptLatest(true)"
+            /><p-button
+              type="button"
+              [label]="'Use server values' | translate"
+              (onClick)="acceptLatest(false)"
+            />
+          </div>
+        }
+        @if (visible() && (selected() || mode() === 'create')) {
+          @for (field of fields; track field.key) {
+            <div class="flex flex-col gap-2">
+              <label [for]="'edit-' + field.key">{{ field.label | translate }}</label
+              ><input
+                pInputText
+                [id]="'edit-' + field.key"
+                [formControlName]="field.key"
+                [placeholder]="field.label | translate"
+                [readonly]="!canWrite() || saving() || detailLoading() || mode() === 'view'"
+                [invalid]="
+                  !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+                "
+                [attr.aria-invalid]="
+                  !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+                "
+                [attr.aria-describedby]="
+                  controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                    ? field.key + '-error'
+                    : null
+                "
+              />
+              @if (
+                error()?.fields?.[field.key] || controlError(form.controls[field.key]);
+                as message
+              ) {
+                <p-message
+                  [id]="field.key + '-error'"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ message | translate }}</p-message
+                >
+              }
+            </div>
+          }
+          <app-unit-product-editor
+            #editor
+            inputId="unit-products"
+            [products]="products()"
+            (productsChange)="editProducts($event)"
+            [readOnly]="!canWrite() || mode() === 'view'"
+            [disabled]="saving()"
+            [showErrors]="submitted()"
+            [stockNameFor]="stockNameFor"
+            [attr.aria-invalid]="linkError() ? 'true' : null"
+            [attr.aria-describedby]="linkError() ? 'unit-products-error' : null"
+          />
+          @if (linkError(); as message) {
+            <p-message id="unit-products-error" severity="error" variant="simple" size="small">{{
               message | translate
             }}</p-message>
           }
-        </div>
-      }
+        }
+      </div>
       @if (canWrite() && mode() !== 'view') {
-        <p-button
-          type="submit"
-          [label]="'Save changes' | translate"
-          [loading]="saving()"
-          [disabled]="saving() || detailLoading() || !versionReady()"
-        />
-      }
-      @if (selected() && mode() !== 'create') {
-        <p-button
-          type="button"
-          [label]="'Load latest version to compare' | translate"
-          [disabled]="saving() || detailLoading()"
-          (onClick)="compare()"
-        />
+        <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+          <p-button
+            type="submit"
+            [icon]="mode() === 'create' ? 'pi pi-plus' : undefined"
+            [label]="'Save changes' | translate"
+            [loading]="saving()"
+            [disabled]="saving() || detailLoading() || !versionReady()"
+          />
+          @if (canCompare() && !latest()) {
+            <p-button
+              type="button"
+              [label]="'Load latest version to compare' | translate"
+              [loading]="compareLoading()"
+              [disabled]="compareLoading()"
+              (onClick)="compare()"
+            />
+          }
+        </div>
       }</form
   ></p-dialog>
   <p-dialog
     [header]="'Confirm status change' | translate"
     [visible]="!!statusItem()"
+    [appModalFocus]="!!statusItem()"
+    [focusOnShow]="false"
     (visibleChange)="!$event && !saving() ? statusItem.set(null) : null"
     [modal]="true"
     [closable]="!saving()"
@@ -194,37 +272,48 @@
     styleClass="w-full max-w-lg mx-4"
   >
     @if (statusItem(); as current) {
-      <p>{{ current.name }} — {{ current.status | translate }}</p>
-      <p>{{ 'Confirm this status change?' | translate }}</p>
-      @if (error(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+      <div class="app-dialog-shell">
+        <div class="app-dialog-body flex flex-col gap-3">
+          <p class="m-0">
+            {{ current.name }} —
+            {{
+              (current.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+            }}
+          </p>
+          <p class="m-0">
+            {{
+              (statusTarget()
+                ? 'Resume using this catalog entry?'
+                : 'Stop using this catalog entry?'
+              ) | translate
+            }}
+          </p>
+          @if (statusError(); as failure) {
+            <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
           }
-        </p-message>
-      }
-      <div class="mt-4 flex flex-wrap gap-3">
-        <p-button
-          [label]="'Confirm' | translate"
-          [loading]="saving()"
-          [disabled]="
-            saving() || !statusReady() || (current.status === 'Active') === statusTarget()
-          "
-          (onClick)="changeStatus()"
-        />
-        @if (!statusReady()) {
+        </div>
+        <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
           <p-button
-            [label]="'Reload record' | translate"
+            [label]="'Cancel' | translate"
             [disabled]="saving()"
-            (onClick)="statusDialog(current, true)"
+            (onClick)="statusItem.set(null)"
           />
-        }
-        <p-button
-          [label]="'Cancel' | translate"
-          [disabled]="saving()"
-          (onClick)="statusItem.set(null)"
-        />
+          @if (!statusReady()) {
+            <p-button
+              [label]="'Reload record' | translate"
+              [disabled]="saving()"
+              (onClick)="statusDialog(current.id, true)"
+            />
+          }
+          <p-button
+            [label]="(statusTarget() ? 'Resume use' : 'Stop using') | translate"
+            [loading]="saving()"
+            [disabled]="
+              saving() || !statusReady() || (current.status === 'Active') === statusTarget()
+            "
+            (onClick)="changeStatus()"
+          />
+        </div>
       </div>
     }
   </p-dialog>

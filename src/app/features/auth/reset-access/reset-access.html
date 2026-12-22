@@ -11,41 +11,95 @@
     }}</p-message>
   } @else {
     <p>{{ 'Choose a new password for your account.' | translate }}</p>
-    <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
-      <label for="access-new-password">{{ 'New password' | translate }}</label>
-      <p-password
-        inputId="access-new-password"
-        formControlName="newPassword"
-        [toggleMask]="true"
-        [feedback]="false"
-        [fluid]="true"
-        autocomplete="new-password"
-      />
-      @if (form.controls.newPassword.touched && form.controls.newPassword.invalid) {
-        <p-message severity="error">{{
-          'The password does not meet the policy.' | translate
-        }}</p-message>
-      }
-      <small>{{
-        'At least 8 characters, including uppercase, lowercase, a digit and a special character.'
-          | translate
-      }}</small>
-      <label for="access-confirm-password">{{ 'Confirm new password' | translate }}</label>
-      <p-password
-        inputId="access-confirm-password"
-        formControlName="confirmPassword"
-        [toggleMask]="true"
-        [feedback]="false"
-        [fluid]="true"
-        autocomplete="new-password"
-      />
+    <form
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      class="flex flex-col gap-4"
+      [attr.data-form-state]="formTick()"
+      novalidate
+    >
+      <fieldset class="m-0 min-w-0 border-0 p-0">
+        <legend class="mb-3 font-semibold">{{ 'New password details' | translate }}</legend>
+        <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-1.5">
+            <app-form-label for="access-new-password" required>{{
+              'New password' | translate
+            }}</app-form-label>
+            <p-password
+              inputId="access-new-password"
+              formControlName="newPassword"
+              [placeholder]="'Enter new password' | translate"
+              [toggleMask]="true"
+              [feedback]="false"
+              [fluid]="true"
+              autocomplete="new-password"
+              [invalid]="!!newPasswordError()"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': !!newPasswordError(),
+                    'aria-describedby': newPasswordError()
+                      ? 'access-new-password-error access-password-policy'
+                      : 'access-password-policy',
+                  },
+                },
+              }"
+            />
+            @if (newPasswordError(); as msg) {
+              <p-message
+                id="access-new-password-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                role="alert"
+                >{{ msg | translate }}</p-message
+              >
+            }
+            <small id="access-password-policy">{{
+              'At least 8 characters, including uppercase, lowercase, a digit and a special character.'
+                | translate
+            }}</small>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <app-form-label for="access-confirm-password" required>{{
+              'Confirm new password' | translate
+            }}</app-form-label>
+            <p-password
+              inputId="access-confirm-password"
+              formControlName="confirmPassword"
+              [placeholder]="'Confirm new password' | translate"
+              [toggleMask]="true"
+              [feedback]="false"
+              [fluid]="true"
+              autocomplete="new-password"
+              [invalid]="!!confirmPasswordError()"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': !!confirmPasswordError(),
+                    'aria-describedby': confirmPasswordError()
+                      ? 'access-confirm-password-error'
+                      : null,
+                  },
+                },
+              }"
+            />
+            @if (confirmPasswordError(); as msg) {
+              <p-message severity="error" variant="simple" size="small" role="alert">{{
+                msg | translate
+              }}</p-message>
+            }
+          </div>
+        </div>
+      </fieldset>
       @if (error(); as failure) {
-        <p-message severity="error"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate:{ traceId: failure.traceId } }}
-          }
-        </p-message>
+        @if (
+          failure.status !== 400 &&
+          failure.status !== 409 &&
+          failure.key !== 'Passwords do not match.'
+        ) {
+          <p-message severity="error">{{ failure.key | translate }}</p-message>
+        }
       }
       <p-button
         type="submit"

@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES } from '@core/http/constants/http-error.constants';
+import { firstValueFrom, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WORKER_PORTAL_POLL_INTERVAL_MS,
@@ -113,7 +114,7 @@ describe('WorkerPortalFacadeService', () => {
           },
         },
         taskRowVersion: null,
-        historyRowVersion: null,
+        historyRowVersion: 'hrv-1',
       }),
       getHistoryCompletionPhotos: vi.fn(),
       getHistoryCompletionTextChunks: vi.fn(),
@@ -180,6 +181,50 @@ describe('WorkerPortalFacadeService', () => {
     expect(apiMock['joinTask']).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps assignment conflicts private across join, explicit rejoin and redeem', async () => {
+    const assigned = new HttpErrorResponse({
+      status: 409,
+      error: { status: 409, errorCode: 'WorkerPortal.TaskAlreadyAssigned', detail: 'private' },
+    });
+    const message = 'This task is already assigned. Contact the orchard owner to check your access.';
+    session.setWorkerJoinPrincipal({
+      scheme: 'WorkerJoin',
+      taskId,
+      sid,
+      generation: 2,
+      accessToken: 'join-test',
+      expiresAtMs: Date.now() + 300_000,
+      admissionReceiptId: 'receipt',
+    });
+    apiMock['joinTask'].mockRejectedValueOnce(assigned);
+    await facade.submitJoin('Worker', '0909');
+    expect(facade.joinError()?.messageKey).toBe(message);
+    expect(session.phase()).toBe('join');
+    apiMock['createRejoinRequest'].mockRejectedValueOnce(assigned);
+    await facade.submitJoin('Worker', '0909', true);
+    expect(facade.joinError()?.messageKey).toBe(message);
+    expect(session.phase()).toBe('join');
+    session.setWorkerRecoveryPrincipal({
+      scheme: 'WorkerRecovery',
+      taskId,
+      requestId,
+      status: 'Pending',
+      accessToken: 'recovery-test',
+      expiresAtMs: Date.now() + 900_000,
+      expiresAtIso: new Date(Date.now() + 900_000).toISOString(),
+      admissionReceiptId: 'receipt',
+    });
+    apiMock['getRejoinRequestStatus'].mockResolvedValueOnce({ requestId, status: 'Approved' });
+    apiMock['redeemRejoinRequest'].mockRejectedValueOnce(assigned);
+    await facade.manualCheckRecoveryStatus();
+    expect(facade.globalError()?.messageKey).toBe(message);
+    expect(session.recoveryPrincipal()).toBeNull();
+    expect(session.taskPrincipal()).toBeNull();
+    await facade.manualCheckRecoveryStatus();
+    expect(apiMock['redeemRejoinRequest']).toHaveBeenCalledTimes(1);
+    expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+  });
+
   it('polls recovery every 5000ms, respects visibility pause & 429 cooldown, redeems single-flight once on Approved', async () => {
     const now = 1_700_000_000_000;
     vi.setSystemTime(now);
@@ -242,10 +287,47 @@ describe('WorkerPortalFacadeService', () => {
       workerId: 'w-1',
     });
 
+    const metadata = { pageNumber: 1, pageSize: 12, totalCount: 1, totalPages: 1 };
+    apiMock['getCurrentCompletion'].mockResolvedValueOnce({
+      body: null,
+      historyRowVersion: 'history-2',
+    });
+    apiMock['getCompletionHistory'].mockResolvedValueOnce({
+      body: {
+        items: [
+          {
+            historyOrdinal: 1,
+            completionNotes: { isNull: true, chunkCount: 0 },
+            reworkReason: { isNull: false, chunkCount: 1 },
+            photoCount: 0,
+          },
+        ],
+        metadata,
+      },
+      historyRowVersion: 'history-2',
+    });
+    apiMock['getHistoryCompletionTextChunks'].mockResolvedValueOnce({
+      body: { items: [{ chunkOrdinal: 0, text: 'Clear the remaining weeds' }], metadata },
+      historyRowVersion: 'history-2',
+    });
     await vi.advanceTimersByTimeAsync(15_000);
     expect(apiMock['redeemRejoinRequest']).toHaveBeenCalledTimes(1);
     expect(session.phase()).toBe('task');
     expect(sessionStorage.getItem(WORKER_PORTAL_RECOVERY_STORAGE_KEY)).toBeNull();
+    await facade.openHistoryDetail(facade.historyItems()[0]);
+    expect(facade.selectedHistoryDetail()?.reworkReasonText).toBe('Clear the remaining weeds');
+    apiMock['uploadPhoto'].mockResolvedValueOnce({ id: 'new-proof' });
+    await facade.addAndUploadPhotos([new File(['new'], 'updated.jpg', { type: 'image/jpeg' })]);
+    apiMock['completeTask'].mockResolvedValueOnce({
+      body: { id: taskId, status: 'Completed', rowVersion: 'rv-2' },
+    });
+    expect(await facade.submitCompleteTask('Reworked')).toBe(true);
+    expect(apiMock['completeTask']).toHaveBeenCalledWith(taskId, {
+      photoAttachmentIds: ['new-proof'],
+      completionNotes: 'Reworked',
+      rowVersion: 'rv-1',
+    });
+    expect(session.phase()).toBe('submitted');
   });
 
   it('pauses recovery polling while tab is hidden and schedules debounced poll upon returning visible', async () => {
@@ -421,8 +503,8 @@ describe('WorkerPortalFacadeService', () => {
     apiMock['getHistoryCompletionTextChunks'].mockResolvedValue({
       body: {
         items: [
-          { chunkOrdinal: 2, text: ' world' },
-          { chunkOrdinal: 1, text: 'Hello' },
+          { chunkOrdinal: 1, text: ' world' },
+          { chunkOrdinal: 0, text: 'Hello' },
         ],
         metadata: {
           pageNumber: 1,
@@ -441,6 +523,73 @@ describe('WorkerPortalFacadeService', () => {
     expect(apiMock['getHistoryCompletionTextChunks']).toHaveBeenCalledTimes(1);
     expect(facade.selectedHistoryDetail()?.completionNotesText).toBe('Hello world');
     expect(facade.selectedHistoryDetail()?.reworkReasonText).toBeNull();
+  });
+
+  it('defers browser-return reads during write recovery and retries only the requested history page', async () => {
+    const now = Date.now();
+    session.setWorkerTaskPrincipal(
+      {
+        scheme: 'WorkerTask',
+        accessToken: 'task-fixture',
+        expiresAtMs: now + 28_800_000,
+        taskId,
+        workerId: 'w-1',
+        participantId: 'p-1',
+      },
+      now,
+    );
+
+    facade.progressConflictKey.set('Review the progress conflict.');
+    await facade.readTaskOnReturn(true);
+    expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+    expect(apiMock['getCompletionHistory']).not.toHaveBeenCalled();
+    expect(facade.progressConflictKey()).toBe('Review the progress conflict.');
+
+    facade.progressConflictKey.set(null);
+    facade.completeSubmitting.set(true);
+    await facade.readTaskOnReturn(false);
+    expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+    facade.completeSubmitting.set(false);
+
+    facade.historyRowVersion.set('history-1');
+    apiMock['getCompletionHistory']
+      .mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 503, error: { traceId: 'history-read-failure' } }),
+      )
+      .mockResolvedValueOnce({
+        body: {
+          items: [],
+          metadata: {
+            pageNumber: 2,
+            pageSize: 12,
+            totalCount: 12,
+            totalPages: 1,
+            hasPreviousPage: true,
+            hasNextPage: false,
+          },
+        },
+        taskRowVersion: null,
+        historyRowVersion: 'history-1',
+      });
+
+    await facade.loadCompletionHistoryPage(2);
+    expect(facade.historyError()?.traceId).toBe('history-read-failure');
+    await facade.retryHistoryRead();
+    expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(2);
+    expect(apiMock['getCompletionHistory']).toHaveBeenLastCalledWith(
+      taskId,
+      2,
+      expect.any(Number),
+      'history-1',
+    );
+    expect(apiMock['getCurrentCompletion']).not.toHaveBeenCalled();
+    expect(facade.historyError()).toBeNull();
+
+    const returnRead = facade.readTaskOnReturn(false);
+    await Promise.all([returnRead, facade.readTaskOnReturn(false)]);
+    expect(apiMock['getTaskDetail']).toHaveBeenCalledExactlyOnceWith(taskId);
+    expect(apiMock['createProgressUpdate']).not.toHaveBeenCalled();
+    expect(apiMock['completeTask']).not.toHaveBeenCalled();
   });
 
   it('drops stale async task responses when session resets mid-flight (FE-WP-014)', async () => {
@@ -566,6 +715,21 @@ describe('WorkerPortalFacadeService', () => {
         workerId: 'w-2',
       },
     });
+    apiMock['getCompletionHistory'].mockResolvedValueOnce({
+      body: {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+      taskRowVersion: null,
+      historyRowVersion: 'hrv-cur',
+    });
     apiMock['getCurrentCompletion'].mockResolvedValueOnce({
       body: {
         completedAt: '2026-11-27T10:00:00Z',
@@ -579,7 +743,7 @@ describe('WorkerPortalFacadeService', () => {
     });
     apiMock['getCurrentCompletionTextChunks'].mockResolvedValue({
       body: {
-        items: [{ chunkOrdinal: 1, text: 'Completed nicely' }],
+        items: [{ chunkOrdinal: 0, text: 'Completed nicely' }],
         metadata: { pageNumber: 1, pageSize: 50, totalCount: 1, totalPages: 1 },
       },
       taskRowVersion: null,
@@ -594,7 +758,7 @@ describe('WorkerPortalFacadeService', () => {
             downloadUrl: '/x',
             fileName: 'c.jpg',
             fileSize: 100,
-            photoOrdinal: 1,
+            photoOrdinal: 0,
             uploadedAt: '2026-11-27T10:00:00Z',
           },
         ],
@@ -782,14 +946,76 @@ describe('WorkerPortalFacadeService', () => {
     await facade.verifyAfterCompleteCommitUnknown();
     expect(facade.completeCommitUnknown()).toBeNull();
 
-    apiMock['completeTask'].mockResolvedValueOnce({
+    const completion = new Subject<unknown>();
+    const late = new Subject<unknown>();
+    apiMock['completeTask'].mockReturnValueOnce(firstValueFrom(completion));
+    apiMock['getResources'].mockReturnValueOnce(firstValueFrom(late));
+    apiMock['createProgressUpdate'].mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+    apiMock['getTaskDetail'].mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+    apiMock['getCompletionHistory'].mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+    const resources = facade.loadResourcesPage(1);
+    const detail = facade.refreshTaskDetail(true);
+    const history = facade.loadCompletionHistoryPage(1);
+    const progress = facade.submitProgressUpdate('Concurrent', 'None');
+    const submitted = facade.submitCompleteTask('All done');
+    await Promise.all([detail, history, progress]);
+    expect(session.phase()).toBe('task');
+    expect(facade.globalError()).toBeNull();
+    apiMock['getCurrentCompletion'].mockClear();
+    apiMock['getCompletionHistory'].mockClear();
+    apiMock['getTaskDetail'].mockClear();
+    completion.next({
       body: { id: taskId, rowVersion: 'rv-3', status: 'Completed' },
       taskRowVersion: 'rv-3',
       historyRowVersion: null,
     });
-    expect(await facade.submitCompleteTask('All done')).toBe(true);
+    expect(await submitted).toBe(true);
+    late.error(new HttpErrorResponse({ status: 401 }));
+    await resources;
+    await facade.readTaskOnReturn(true);
+    expect(session.phase()).toBe('submitted');
+    expect(session.taskPrincipal()).toBeNull();
+    expect(sessionStorage.getItem(WORKER_PORTAL_RECOVERY_STORAGE_KEY)).toBeNull();
+    expect(facade.globalError()).toBeNull();
     expect(facade.photoQueue()).toEqual([]);
-    facade.closeHistoryDetail();
+    expect(apiMock['getCurrentCompletion']).not.toHaveBeenCalled();
+    expect(apiMock['getCompletionHistory']).not.toHaveBeenCalled();
+    expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+  });
+
+  it('ignores a prior completion for the same task but handles the current POST 401', async () => {
+    const principal = {
+      scheme: 'WorkerTask',
+      taskId,
+      workerId: 'worker',
+      participantId: 'participant',
+      accessToken: 'first',
+      expiresAtMs: Date.now() + 28_800_000,
+    } as const;
+    const photo = new File(['abc'], 'proof.jpg', { type: 'image/jpeg' });
+    apiMock['uploadPhoto'].mockResolvedValue({ id: 'proof' });
+    session.setWorkerTaskPrincipal(principal);
+    await facade.loadWorkspace();
+    await facade.addAndUploadPhotos([photo]);
+    const old = new Subject<unknown>();
+    const current = new Subject<unknown>();
+    apiMock['completeTask']
+      .mockReturnValueOnce(firstValueFrom(old))
+      .mockReturnValueOnce(firstValueFrom(current));
+    const previous = facade.submitCompleteTask('First');
+    session.setWorkerTaskPrincipal({ ...principal, accessToken: 'second' });
+    await facade.loadWorkspace();
+    await facade.addAndUploadPhotos([photo]);
+    const latest = facade.submitCompleteTask('Second');
+    old.next({ body: { id: taskId, status: 'Completed', rowVersion: 'old' } });
+    expect(await previous).toBe(false);
+    expect(facade.completeSubmitting()).toBe(true);
+    expect(session.phase()).toBe('task');
+    expect(facade.photoQueue()).toHaveLength(1);
+    current.error(new HttpErrorResponse({ status: 401 }));
+    expect(await latest).toBe(false);
+    expect(session.phase()).toBe('expired');
+    expect(facade.globalError()?.kind).toBe('credentialRejected');
   });
 
   it('validates completion guards, handles 409/401/projection errors, and covers redeem CommitUnknown', async () => {
@@ -992,7 +1218,7 @@ describe('WorkerPortalFacadeService', () => {
             downloadUrl: '/x',
             fileName: 'h.png',
             fileSize: 50,
-            photoOrdinal: 1,
+            photoOrdinal: 0,
             uploadedAt: '2026-11-27T08:00:00Z',
           },
         ],
@@ -1001,7 +1227,7 @@ describe('WorkerPortalFacadeService', () => {
       taskRowVersion: null,
       historyRowVersion: 'hrv-h1',
     });
-    await facade.openHistoryDetail({
+    const photoItem = {
       completedAt: '2026-11-27T08:00:00Z',
       completedByWorkerId: 'w-1',
       completionNotes: { isNull: true, chunkCount: 0 },
@@ -1009,8 +1235,851 @@ describe('WorkerPortalFacadeService', () => {
       photoCount: 1,
       reworkReason: { isNull: true, chunkCount: 0 },
       reworkRequestedAt: null,
-    });
+    };
+    facade.historyItems.set([photoItem]);
+    facade.historyRowVersion.set('hrv-h1');
+    await facade.openHistoryDetail(photoItem);
     expect(facade.selectedHistoryDetail()?.photos[0].blobUrl).toContain('blob:');
+    const detailUrl = facade.selectedHistoryDetail()?.photos[0].blobUrl;
     facade.closeHistoryDetail();
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith(detailUrl);
+  });
+
+  describe('completion timeline', () => {
+    const item = {
+      completedAt: '2026-12-20T10:00:00Z',
+      completedByWorkerId: null,
+      completionNotes: { isNull: false, chunkCount: 1 },
+      reworkReason: { isNull: true, chunkCount: 0 },
+      reworkRequestedAt: null,
+      historyOrdinal: 7,
+      photoCount: 0,
+    };
+    const absent = { body: null, taskRowVersion: null, historyRowVersion: 'hrv-1' };
+    const history = {
+      ...absent,
+      body: {
+        items: [item],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
+      },
+    };
+    beforeEach(() => {
+      const now = Date.now();
+      session.setWorkerTaskPrincipal(
+        {
+          scheme: 'WorkerTask',
+          accessToken: 'task-jwt',
+          expiresAtMs: now + 28_800_000,
+          taskId,
+          workerId: 'w-1',
+          participantId: 'p-1',
+        },
+        now,
+      );
+    });
+    it('keeps successful history and retries only the failed current read after Retry-After', async () => {
+      apiMock['getCurrentCompletion']
+        .mockRejectedValueOnce(
+          new HttpErrorResponse({ status: 503, headers: new HttpHeaders({ 'Retry-After': '3' }) }),
+        )
+        .mockResolvedValueOnce(absent);
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(history);
+      await facade.readVisibleHistory();
+      expect(facade.currentCompletionAbsent()).toBe(false);
+      expect(facade.currentCompletionError()?.status).toBe(503);
+      expect(facade.historyItems()).toEqual([item]);
+      await facade.retryCurrentCompletionRead();
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(3000);
+      await facade.retryCurrentCompletionRead();
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.currentCompletionError()).toBeNull();
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(1);
+    });
+    it('distinguishes HTTP 404 on either summary or photos from confirmed absence', async () => {
+      await facade.loadCurrentCompletion();
+      expect(facade.currentCompletionError()?.status).toBe(404);
+      expect(facade.currentCompletionAbsent()).toBe(false);
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce({
+        ...absent,
+        body: { ...item, photoCount: 1, completionNotes: item.reworkReason },
+      });
+      apiMock['getCurrentCompletionPhotos'].mockRejectedValueOnce(
+        new HttpErrorResponse({
+          status: 404,
+          error: { errorCode: API_ERROR_CODES.WorkerPortal_CompletionRecordNotFound },
+        }),
+      );
+      await facade.loadCurrentCompletion();
+      expect(facade.currentCompletionError()?.status).toBe(404);
+      expect(facade.currentCompletionAbsent()).toBe(false);
+    });
+    it('keeps a network read failure retryable without implying an unknown write outcome', async () => {
+      apiMock['getCurrentCompletion']
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+        .mockResolvedValueOnce(absent);
+      await facade.loadCurrentCompletion();
+      expect(facade.currentCompletionError()).toMatchObject({ status: 0, kind: 'unavailable' });
+      await facade.retryCurrentCompletionRead();
+      expect(facade.currentCompletionAbsent()).toBe(true);
+    });
+    it('bounds conflict recovery and discards stale pages', async () => {
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(history).mockRejectedValue(
+        new HttpErrorResponse({
+          status: 409,
+          error: { status: 409, errorCode: API_ERROR_CODES.Common_ConcurrencyConflict },
+        }),
+      );
+      await facade.loadCompletionHistoryPage(1);
+      await facade.loadCompletionHistoryPage(2);
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(3);
+      expect(facade.historyRowVersion()).toBeNull();
+      expect(facade.historyError()?.status).toBe(409);
+      expect(facade.historyItems()).toEqual([]);
+    });
+    it('rejects a different snapshot even when current is absent', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(absent);
+      await facade.loadCurrentCompletion();
+      apiMock['getCompletionHistory'].mockResolvedValueOnce({
+        ...history,
+        historyRowVersion: 'other',
+      });
+      await facade.loadCompletionHistoryPage(1);
+      expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+      expect(facade.historyItems()).toEqual([]);
+    });
+    it('retries only detail and ignores a late chunk after changing page', async () => {
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(history);
+      await facade.loadCompletionHistoryPage(1);
+      apiMock['getHistoryCompletionTextChunks']
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+        .mockResolvedValueOnce({
+          ...history,
+          body: { ...history.body, items: [{ chunkOrdinal: 0, text: 'ready' }] },
+        });
+      await facade.openHistoryDetail(item);
+      expect(facade.historyError()?.status).toBe(503);
+      await facade.retryHistoryRead();
+      expect(facade.selectedHistoryDetail()?.completionNotesText).toBe('ready');
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(1);
+      apiMock['getHistoryCompletionTextChunks'].mockResolvedValueOnce({
+        ...history,
+        body: { ...history.body, items: [{ chunkOrdinal: 0, text: 'late' }] },
+      });
+      const pending = facade.openHistoryDetail(item);
+      await facade.loadCompletionHistoryPage(2);
+      await pending;
+      expect(facade.selectedHistoryDetail()).toBeNull();
+      expect(facade.historyError()).toBeNull();
+    });
+    it('stops reading subsequent chunks when detail closes', async () => {
+      const multiple = { ...item, completionNotes: { isNull: false, chunkCount: 2 } };
+      apiMock['getCompletionHistory'].mockResolvedValueOnce({
+        ...history,
+        body: { ...history.body, items: [multiple] },
+      });
+      await facade.loadCompletionHistoryPage(1);
+      apiMock['getHistoryCompletionTextChunks'].mockResolvedValueOnce({
+        ...absent,
+        body: {
+          items: [{ chunkOrdinal: 0, text: 'first' }],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 1,
+            totalCount: 2,
+            totalPages: 2,
+            hasPreviousPage: false,
+            hasNextPage: true,
+          },
+        },
+      });
+      const pending = facade.openHistoryDetail(multiple);
+      facade.closeHistoryDetail();
+      await pending;
+      expect(apiMock['getHistoryCompletionTextChunks']).toHaveBeenCalledTimes(1);
+      expect(facade.selectedHistoryDetail()).toBeNull();
+    });
+
+    const photoItem = { ...item, completionNotes: item.reworkReason, photoCount: 1 };
+    const current = { ...absent, body: photoItem };
+    const photoHistory = { ...history, body: { ...history.body, items: [photoItem] } };
+    const photos = {
+      ...history,
+      body: {
+        ...history.body,
+        items: [
+          {
+            id: requestId,
+            contentType: 'image/jpeg',
+            fileName: 'photo.jpg',
+            fileSize: 3,
+            photoOrdinal: 0,
+            uploadedAt: item.completedAt,
+            downloadUrl: '/photo',
+          },
+        ],
+      },
+    };
+    const conflict = new HttpErrorResponse({
+      status: 409,
+      error: { status: 409, errorCode: API_ERROR_CODES.Common_ConcurrencyConflict },
+    });
+    const missing = new HttpErrorResponse({
+      status: 404,
+      error: { status: 404, errorCode: API_ERROR_CODES.WorkerPortal_CompletionRecordNotFound },
+    });
+
+    it.each(['current', 'history'])(
+      'recovers crossed versions from the %s retry with clean first pages',
+      async (lane) => {
+        apiMock['getCurrentCompletion']
+          .mockResolvedValueOnce({
+            ...absent,
+            historyRowVersion: lane === 'current' ? 'other' : 'hrv-1',
+          })
+          .mockResolvedValueOnce({ ...absent, historyRowVersion: 'advanced' });
+        apiMock['getCompletionHistory']
+          .mockResolvedValueOnce({
+            ...history,
+            historyRowVersion: lane === 'history' ? 'other' : 'hrv-1',
+          })
+          .mockResolvedValueOnce({
+            ...history,
+            historyRowVersion: 'advanced',
+            body: { ...history.body, items: [{ ...item, historyOrdinal: 8 }] },
+          });
+        if (lane === 'current') {
+          await facade.loadCompletionHistoryPage(1);
+          await facade.loadCurrentCompletion();
+          expect(facade.currentCompletionError()?.kind).toBe('projectionUnavailable');
+          expect(facade.currentCompletionAbsent()).toBe(false);
+          await facade.retryCurrentCompletionRead();
+        } else {
+          await facade.loadCurrentCompletion();
+          await facade.loadCompletionHistoryPage(1);
+          expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+          expect(facade.historyItems()).toEqual([]);
+          await facade.retryHistoryRead();
+        }
+        expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(2);
+        expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(2);
+        expect(apiMock['getCompletionHistory']).toHaveBeenLastCalledWith(taskId, 1, 12, undefined);
+        expect(facade.historyRowVersion()).toBe('advanced');
+        expect(facade.historyItems()).toEqual([{ ...item, historyOrdinal: 8 }]);
+        expect(facade.currentCompletionAbsent()).toBe(true);
+        expect(facade.currentCompletionError()).toBeNull();
+        expect(facade.historyError()).toBeNull();
+      },
+    );
+
+    it('sorts zero-based chunks for ordinal zero and rejects duplicates, gaps and shifted runs', async () => {
+      const entry = {
+        ...item,
+        historyOrdinal: 0,
+        completionNotes: { isNull: false, chunkCount: 2 },
+      };
+      apiMock['getCompletionHistory'].mockResolvedValueOnce({
+        ...history,
+        body: { ...history.body, items: [entry] },
+      });
+      await facade.loadCompletionHistoryPage(1);
+      for (const [first, second] of [
+        [1, 0],
+        [0, 0],
+        [0, 2],
+        [1, 2],
+      ]) {
+        apiMock['getHistoryCompletionTextChunks'].mockResolvedValueOnce({
+          ...history,
+          body: {
+            metadata: { ...history.body.metadata, totalCount: 2 },
+            items: [
+              { chunkOrdinal: first, text: 'B' },
+              { chunkOrdinal: second, text: 'A' },
+            ],
+          },
+        });
+        await facade.openHistoryDetail(entry);
+        expect(apiMock['getHistoryCompletionTextChunks']).toHaveBeenLastCalledWith(
+          taskId,
+          0,
+          'completionNotes',
+          1,
+          50,
+          'hrv-1',
+        );
+        if (first === 1 && second === 0) {
+          expect(facade.selectedHistoryDetail()?.completionNotesText).toBe('AB');
+          expect(facade.historyError()).toBeNull();
+        } else {
+          expect(facade.selectedHistoryDetail()?.completionNotesText).toBeNull();
+          expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+        }
+      }
+    });
+
+    it.each(['current', 'history'])(
+      'retains %s text and counts through a failed photo page and retries',
+      async (lane) => {
+        const entry = { ...item, photoCount: 1, reworkReason: item.completionNotes };
+        const isCurrent = lane === 'current';
+        const chunks =
+          apiMock[isCurrent ? 'getCurrentCompletionTextChunks' : 'getHistoryCompletionTextChunks'];
+        for (const text of ['note', 'reason', 'note', 'reason'])
+          chunks.mockResolvedValueOnce({
+            ...history,
+            body: { ...history.body, items: [{ chunkOrdinal: 0, text }] },
+          });
+        const pages =
+          apiMock[isCurrent ? 'getCurrentCompletionPhotos' : 'getHistoryCompletionPhotos'];
+        pages
+          .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+          .mockResolvedValueOnce(photos);
+        if (isCurrent) {
+          apiMock['getCurrentCompletion'].mockResolvedValue({ ...absent, body: entry });
+          await facade.loadCurrentCompletion();
+        } else {
+          apiMock['getCompletionHistory'].mockResolvedValueOnce({
+            ...history,
+            body: { ...history.body, items: [entry] },
+          });
+          await facade.loadCompletionHistoryPage(1);
+          await facade.openHistoryDetail(entry);
+        }
+        const view = isCurrent ? facade.currentCompletion : facade.selectedHistoryDetail;
+        const error = isCurrent ? facade.currentCompletionError : facade.historyError;
+        expect(view()).toMatchObject({
+          completionNotesText: 'note',
+          reworkReasonText: 'reason',
+          photoTotalCount: 1,
+          photos: [],
+        });
+        expect(error()?.status).toBe(503);
+        expect(apiMock['getPhoto']).not.toHaveBeenCalled();
+        if (isCurrent) {
+          apiMock['getCompletionHistory'].mockResolvedValueOnce({
+            ...history,
+            historyRowVersion: 'other',
+          });
+          await facade.loadCompletionHistoryPage(1);
+          expect(facade.historyItems()).toEqual([]);
+          expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+          await facade.retryCurrentCompletionRead();
+        } else await facade.retryHistoryRead();
+        expect(error()).toBeNull();
+        expect(pages).toHaveBeenCalledTimes(2);
+        expect(view()?.photos[0].blobUrl).toBe('blob:wp-test-1');
+        facade.exitPortal();
+        expect(view()).toBeNull();
+        expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:wp-test-1');
+      },
+    );
+
+    it.each(['current', 'history'])(
+      'keeps %s metadata, sibling text and protected photos when a chunk fails',
+      async (lane) => {
+        const isCurrent = lane === 'current';
+        const entry = { ...item, photoCount: 1, reworkReason: item.completionNotes };
+        const chunks =
+          apiMock[isCurrent ? 'getCurrentCompletionTextChunks' : 'getHistoryCompletionTextChunks'];
+        const note = {
+          ...history,
+          body: { ...history.body, items: [{ chunkOrdinal: 0, text: 'note' }] },
+        };
+        const reason = {
+          ...history,
+          body: { ...history.body, items: [{ chunkOrdinal: 0, text: 'reason' }] },
+        };
+        const unavailable = new HttpErrorResponse({ status: 503 });
+        if (isCurrent) chunks.mockRejectedValueOnce(unavailable).mockResolvedValueOnce(reason);
+        else chunks.mockResolvedValueOnce(note).mockRejectedValueOnce(unavailable);
+        chunks.mockResolvedValueOnce(note).mockResolvedValueOnce(reason);
+        apiMock[
+          isCurrent ? 'getCurrentCompletionPhotos' : 'getHistoryCompletionPhotos'
+        ].mockResolvedValue(photos);
+        if (isCurrent) {
+          apiMock['getCurrentCompletion'].mockResolvedValue({ ...absent, body: entry });
+          await facade.loadCurrentCompletion();
+          expect(facade.currentCompletion()?.dto).toEqual(entry);
+        } else {
+          apiMock['getCompletionHistory'].mockResolvedValueOnce({
+            ...history,
+            body: { ...history.body, items: [entry] },
+          });
+          await facade.loadCompletionHistoryPage(1);
+          await facade.openHistoryDetail(entry);
+          expect(facade.selectedHistoryDetail()?.item).toEqual(entry);
+        }
+        const view = isCurrent ? facade.currentCompletion : facade.selectedHistoryDetail;
+        const error = isCurrent ? facade.currentCompletionError : facade.historyError;
+        expect(error()?.status).toBe(503);
+        expect(facade.currentCompletionAbsent()).toBe(false);
+        expect(view()).toMatchObject({
+          completionNotesText: isCurrent ? null : 'note',
+          reworkReasonText: isCurrent ? 'reason' : null,
+          photoTotalCount: 1,
+          photoTotalPages: 1,
+          photos: [{ blobUrl: 'blob:wp-test-1', loading: false }],
+        });
+        if (isCurrent) await facade.retryCurrentCompletionRead();
+        else await facade.retryHistoryRead();
+        expect(error()).toBeNull();
+        expect(view()).toMatchObject({
+          completionNotesText: 'note',
+          reworkReasonText: 'reason',
+          photos: [{ blobUrl: 'blob:wp-test-2' }],
+        });
+        expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:wp-test-1');
+      },
+    );
+
+    it('recovers a parallel conflict even when notes fail first', async () => {
+      apiMock['getCurrentCompletion']
+        .mockResolvedValueOnce({ ...absent, body: { ...item, reworkReason: item.completionNotes } })
+        .mockResolvedValueOnce(absent);
+      apiMock['getCurrentCompletionTextChunks']
+        .mockRejectedValueOnce(missing)
+        .mockRejectedValueOnce(conflict);
+      await facade.loadCurrentCompletion();
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(2);
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.currentCompletionError()).toBeNull();
+    });
+
+    it('expires the session before recovering a parallel photo conflict', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce({
+        ...absent,
+        body: { ...item, photoCount: 1 },
+      });
+      apiMock['getCurrentCompletionPhotos'].mockRejectedValueOnce(conflict);
+      apiMock['getCurrentCompletionTextChunks'].mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 401 }),
+      );
+      await facade.loadCurrentCompletion();
+      expect(session.taskPrincipal()).toBeNull();
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not mask rejected credentials behind a failed photo page', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce({
+        ...absent,
+        body: { ...item, photoCount: 1 },
+      });
+      apiMock['getCurrentCompletionPhotos'].mockRejectedValueOnce(missing);
+      apiMock['getCurrentCompletionTextChunks'].mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 401 }),
+      );
+      await facade.loadCurrentCompletion();
+      expect(session.taskPrincipal()).toBeNull();
+      expect(facade.currentCompletion()).toBeNull();
+    });
+
+    it('honors the longest retry delay across parallel chunk and photo failures', async () => {
+      apiMock['getCurrentCompletion']
+        .mockResolvedValueOnce({ ...absent, body: { ...item, photoCount: 1 } })
+        .mockResolvedValueOnce(absent);
+      apiMock['getCurrentCompletionPhotos'].mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '1' }) }),
+      );
+      apiMock['getCurrentCompletionTextChunks'].mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '3' }) }),
+      );
+      await facade.loadCurrentCompletion();
+      expect(facade.currentCompletionError()?.retryAfterSeconds).toBe(3);
+      vi.advanceTimersByTime(2000);
+      await facade.retryCurrentCompletionRead();
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(1000);
+      await facade.retryCurrentCompletionRead();
+      expect(facade.currentCompletionAbsent()).toBe(true);
+    });
+
+    it('rejects a mismatched current retry until both visible reads agree', async () => {
+      apiMock['getCompletionHistory']
+        .mockResolvedValueOnce(history)
+        .mockResolvedValueOnce({ ...history, historyRowVersion: 'new' });
+      apiMock['getCurrentCompletion']
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+        .mockResolvedValue({ ...absent, historyRowVersion: 'new' });
+      await facade.readVisibleHistory();
+      await facade.retryCurrentCompletionRead();
+      expect(facade.currentCompletionError()?.kind).toBe('projectionUnavailable');
+      expect(facade.currentCompletionAbsent()).toBe(false);
+      expect(facade.historyItems()).toEqual([item]);
+      await facade.readVisibleHistory();
+      expect(facade.historyRowVersion()).toBe('new');
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.currentCompletionError()).toBeNull();
+    });
+
+    it('requires a fresh first page before deep linking and rejects version drift on page two', async () => {
+      apiMock['getCompletionHistory']
+        .mockResolvedValueOnce({ ...history, historyRowVersion: null })
+        .mockResolvedValueOnce(history)
+        .mockResolvedValueOnce({ ...history, historyRowVersion: 'new' });
+      await facade.loadCompletionHistoryPage(2);
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(1);
+      expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+      await facade.retryHistoryRead();
+      expect(apiMock['getCompletionHistory']).toHaveBeenLastCalledWith(taskId, 2, 12, 'hrv-1');
+      expect(facade.historyItems()).toEqual([]);
+      expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+    });
+
+    it('reloads both visible summaries once on photo conflict and drops their old versions', async () => {
+      apiMock['getCompletionHistory']
+        .mockResolvedValueOnce(history)
+        .mockResolvedValueOnce({ ...history, historyRowVersion: 'new' });
+      apiMock['getCurrentCompletion']
+        .mockResolvedValueOnce(current)
+        .mockResolvedValueOnce({ ...absent, historyRowVersion: 'new' });
+      apiMock['getCurrentCompletionPhotos']
+        .mockResolvedValueOnce(photos)
+        .mockRejectedValueOnce(conflict);
+      await facade.readVisibleHistory();
+      await facade.loadCurrentCompletionPhotosPage(2);
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:wp-test-1');
+      expect(apiMock['getCompletionHistory']).toHaveBeenLastCalledWith(taskId, 1, 12, undefined);
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(2);
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.historyRowVersion()).toBe('new');
+      expect(facade.currentCompletion()).toBeNull();
+    });
+
+    it('bounds automatic reload when the replacement detail also conflicts', async () => {
+      apiMock['getCompletionHistory'].mockResolvedValue(history);
+      apiMock['getHistoryCompletionTextChunks'].mockRejectedValue(conflict);
+      await facade.loadCompletionHistoryPage(1);
+      await facade.openHistoryDetail(item);
+      expect(facade.selectedHistoryDetail()).toBeNull();
+      await facade.openHistoryDetail(item);
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(2);
+      expect(facade.historyError()?.status).toBe(409);
+      expect(facade.selectedHistoryDetail()?.loading).toBe(false);
+    });
+
+    it('keeps photo and chunk 404 failures local to the selected record', async () => {
+      apiMock['getCompletionHistory']
+        .mockResolvedValueOnce(photoHistory)
+        .mockResolvedValueOnce(history);
+      apiMock['getHistoryCompletionPhotos'].mockRejectedValueOnce(missing);
+      apiMock['getHistoryCompletionTextChunks'].mockRejectedValueOnce(missing);
+      for (const entry of [photoItem, item]) {
+        await facade.loadCompletionHistoryPage(1);
+        await facade.openHistoryDetail(entry);
+        expect(facade.historyError()?.status).toBe(404);
+        expect(facade.historyItems()).toEqual([entry]);
+        expect(facade.selectedHistoryDetail()?.loading).toBe(false);
+        expect(facade.currentCompletionAbsent()).toBe(false);
+        facade.closeHistoryDetail();
+        expect(facade.historyError()).toBeNull();
+      }
+    });
+
+    it('rejects inconsistent, empty and non-contiguous chunks without publishing partial notes', async () => {
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(history);
+      await facade.loadCompletionHistoryPage(1);
+      const chunks = {
+        ...history,
+        body: { ...history.body, items: [{ chunkOrdinal: 0, text: 'partial' }] },
+      };
+      for (const response of [
+        { ...chunks, historyRowVersion: 'new' },
+        {
+          ...chunks,
+          body: { ...chunks.body, metadata: { ...history.body.metadata, totalCount: 2 } },
+        },
+        { ...chunks, body: { ...chunks.body, items: [] } },
+        { ...chunks, body: { ...chunks.body, items: [{ chunkOrdinal: 2, text: 'gap' }] } },
+      ]) {
+        apiMock['getHistoryCompletionTextChunks'].mockResolvedValueOnce(response);
+        await facade.openHistoryDetail(item);
+        expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+        expect(facade.selectedHistoryDetail()?.completionNotesText).toBeNull();
+      }
+    });
+
+    it('blocks changed photo versions on initial load, pagination and historical detail', async () => {
+      const changed = { ...photos, historyRowVersion: 'other' };
+      apiMock['getCurrentCompletion'].mockResolvedValue(current);
+      apiMock['getCurrentCompletionPhotos']
+        .mockResolvedValueOnce(changed)
+        .mockResolvedValueOnce(photos)
+        .mockResolvedValueOnce(changed);
+      await facade.loadCurrentCompletion();
+      expect(facade.currentCompletionError()?.kind).toBe('projectionUnavailable');
+      expect(facade.currentCompletion()).toBeNull();
+      await facade.retryCurrentCompletionRead();
+      await facade.loadCurrentCompletionPhotosPage(2);
+      expect(facade.currentCompletionError()?.kind).toBe('projectionUnavailable');
+      expect(facade.currentCompletion()).toMatchObject({ loadingDetails: false, photos: [] });
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(photoHistory);
+      apiMock['getHistoryCompletionPhotos'].mockResolvedValueOnce(changed);
+      await facade.loadCompletionHistoryPage(1);
+      await facade.openHistoryDetail(photoItem);
+      expect(facade.historyError()?.kind).toBe('projectionUnavailable');
+      expect(apiMock['getPhoto']).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a missing binary on its photo and revokes the replacement on close', async () => {
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(photoHistory);
+      apiMock['getHistoryCompletionPhotos'].mockResolvedValue(photos);
+      apiMock['getPhoto'].mockRejectedValueOnce(missing);
+      await facade.loadCompletionHistoryPage(1);
+      await facade.openHistoryDetail(photoItem);
+      expect(facade.selectedHistoryDetail()?.photos[0]).toMatchObject({
+        loading: false,
+        blobUrl: null,
+        error: { status: 404 },
+      });
+      expect(facade.historyError()).toBeNull();
+      await facade.openHistoryDetail(photoItem);
+      expect(facade.selectedHistoryDetail()?.photos[0].blobUrl).toBe('blob:wp-test-1');
+      facade.closeHistoryDetail();
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:wp-test-1');
+    });
+
+    it('disposes a late blob and suppresses a late failure after detail closes', async () => {
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(photoHistory);
+      apiMock['getHistoryCompletionPhotos'].mockResolvedValue(photos);
+      await facade.loadCompletionHistoryPage(1);
+      for (const fail of [false, true]) {
+        apiMock['getPhoto'].mockImplementationOnce(async () => {
+          facade.closeHistoryDetail();
+          if (fail) throw missing;
+          return new Blob(['img'], { type: 'image/jpeg' });
+        });
+        await facade.openHistoryDetail(photoItem);
+        expect(facade.selectedHistoryDetail()).toBeNull();
+        expect(facade.historyError()).toBeNull();
+      }
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:wp-test-1');
+    });
+
+    it('ignores superseded first-page probes, list results and failures', async () => {
+      const list = apiMock['getCompletionHistory'].mockResolvedValue(history);
+      const probe = facade.loadCompletionHistoryPage(3);
+      await facade.loadCompletionHistoryPage(1);
+      await probe;
+      expect(list).toHaveBeenCalledTimes(2);
+      list
+        .mockResolvedValueOnce({ ...history, historyRowVersion: 'old' })
+        .mockRejectedValueOnce(missing);
+      await Promise.all([
+        facade.loadCompletionHistoryPage(1),
+        facade.loadCompletionHistoryPage(1),
+        facade.loadCompletionHistoryPage(1),
+      ]);
+      expect(facade.historyRowVersion()).toBe('hrv-1');
+      expect(facade.historyError()).toBeNull();
+      expect(facade.historyItems()).toEqual([item]);
+    });
+
+    it('ignores stale photo pages and failures after a new current read confirms absence', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(current).mockResolvedValue(absent);
+      apiMock['getCurrentCompletionPhotos']
+        .mockResolvedValueOnce(photos)
+        .mockResolvedValueOnce(photos)
+        .mockRejectedValueOnce(missing);
+      await facade.loadCurrentCompletion();
+      await Promise.all([
+        facade.loadCurrentCompletionPhotosPage(2),
+        facade.loadCurrentCompletionPhotosPage(3),
+        facade.loadCurrentCompletion(),
+      ]);
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.currentCompletion()).toBeNull();
+      expect(facade.currentCompletionError()).toBeNull();
+      expect(apiMock['getPhoto']).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops stale child results and errors when a newer summary takes ownership', async () => {
+      for (const fail of [false, true]) {
+        apiMock['getCurrentCompletion']
+          .mockResolvedValueOnce(current)
+          .mockResolvedValueOnce(absent);
+        apiMock['getCurrentCompletionPhotos'].mockImplementationOnce(async () => {
+          await facade.loadCurrentCompletion();
+          if (fail) throw missing;
+          return photos;
+        });
+        await facade.loadCurrentCompletion();
+        expect(facade.currentCompletionAbsent()).toBe(true);
+        expect(facade.currentCompletionError()).toBeNull();
+      }
+      expect(apiMock['getPhoto']).not.toHaveBeenCalled();
+    });
+
+    it('ignores detail errors after close and stale items after navigation', async () => {
+      apiMock['getCompletionHistory']
+        .mockResolvedValueOnce(history)
+        .mockResolvedValueOnce(photoHistory);
+      apiMock['getHistoryCompletionTextChunks'].mockRejectedValueOnce(conflict);
+      await facade.loadCompletionHistoryPage(1);
+      const detail = facade.openHistoryDetail(item);
+      facade.closeHistoryDetail();
+      await detail;
+      await facade.loadCompletionHistoryPage(1);
+      await facade.openHistoryDetail(item);
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(2);
+      expect(apiMock['getHistoryCompletionTextChunks']).toHaveBeenCalledTimes(1);
+      expect(facade.historyError()).toBeNull();
+      expect(facade.selectedHistoryDetail()).toBeNull();
+    });
+
+    it('respects both retry delays across browser returns and explicit retries', async () => {
+      const limited = new HttpErrorResponse({
+        status: 429,
+        headers: new HttpHeaders({ 'Retry-After': '2' }),
+        error: { status: 429, errorCode: API_ERROR_CODES.Common_TooManyRequests },
+      });
+      apiMock['getCurrentCompletion'].mockRejectedValueOnce(limited).mockResolvedValueOnce(absent);
+      apiMock['getCompletionHistory'].mockRejectedValueOnce(limited).mockResolvedValueOnce(history);
+      await facade.readVisibleHistory();
+      await facade.readVisibleHistory();
+      await facade.retryHistoryRead();
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(1);
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(2000);
+      await facade.retryHistoryRead();
+      await facade.retryCurrentCompletionRead();
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.historyItems()).toEqual([item]);
+    });
+
+    it('does not start duplicate reads on return or any report reads after exit', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(absent);
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(history);
+      await Promise.all([facade.readVisibleHistory(), facade.readVisibleHistory()]);
+      facade.exitPortal();
+      await Promise.all([
+        facade.loadCurrentCompletion(),
+        facade.loadCompletionHistoryPage(1),
+        facade.readVisibleHistory(),
+        facade.loadCurrentCompletionPhotosPage(2),
+        facade.openHistoryDetail(item),
+        facade.readTaskOnReturn(true),
+      ]);
+      expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(1);
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(1);
+      expect(apiMock['getCurrentCompletionPhotos']).not.toHaveBeenCalled();
+      expect(apiMock['getHistoryCompletionTextChunks']).not.toHaveBeenCalled();
+      expect(facade.historyItems()).toEqual([]);
+      expect(facade.currentCompletionAbsent()).toBe(false);
+    });
+
+    it('expires the worker session on a rejected history credential', async () => {
+      apiMock['getCompletionHistory'].mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }));
+      await facade.loadCompletionHistoryPage(1);
+      expect(session.phase()).toBe('expired');
+      expect(facade.historyRowVersion()).toBeNull();
+      expect(facade.historyLoading()).toBe(false);
+    });
+
+    it('restores the selected photo page while a current summary is pending', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(absent).mockResolvedValueOnce({
+        ...current,
+        body: { ...photoItem, photoCount: 13 },
+      });
+      apiMock['getCurrentCompletionPhotos']
+        .mockResolvedValueOnce({
+          ...photos,
+          body: {
+            ...photos.body,
+            metadata: {
+              ...photos.body.metadata,
+              pageNumber: 2,
+              totalCount: 13,
+              totalPages: 2,
+              hasPreviousPage: true,
+            },
+          },
+        })
+        .mockRejectedValueOnce(missing);
+      const pending = facade.loadCurrentCompletion();
+      facade.restoreWorkspacePage('CurrentPhoto', 2, true);
+      await pending;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(apiMock['getCurrentCompletionPhotos']).toHaveBeenCalledWith(taskId, 2, 12, 'hrv-1');
+      expect(facade.currentCompletionAbsent()).toBe(false);
+      expect(facade.currentCompletion()?.photoPageNumber).toBe(2);
+      expect(facade.currentCompletion()?.photos[0].blobUrl).toBe('blob:wp-test-1');
+      facade.restoreWorkspacePage('CurrentPhoto', 1, true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(facade.currentCompletionError()?.status).toBe(404);
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:wp-test-1');
+    });
+
+    it('stops after a second current conflict without launching a hidden list', async () => {
+      apiMock['getCurrentCompletion'].mockRejectedValue(conflict);
+      await facade.loadCurrentCompletion(3);
+      expect(apiMock['getCurrentCompletion']).toHaveBeenCalledTimes(2);
+      expect(apiMock['getCompletionHistory']).not.toHaveBeenCalled();
+      expect(facade.currentCompletionError()?.status).toBe(409);
+      expect(facade.currentCompletionLoading()).toBe(false);
+    });
+
+    it('ignores a credential error superseded during parsing', async () => {
+      apiMock['getCurrentCompletion']
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }))
+        .mockResolvedValueOnce(absent);
+      const pending = facade.loadCurrentCompletion();
+      await Promise.resolve();
+      await facade.loadCurrentCompletion();
+      await pending;
+      expect(session.phase()).toBe('task');
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(facade.globalError()).toBeNull();
+    });
+
+    it('ignores protected media resolving after session teardown', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(current);
+      apiMock['getCurrentCompletionPhotos'].mockResolvedValueOnce(photos);
+      apiMock['getPhoto'].mockImplementationOnce(async () => {
+        session.clearSession();
+        return new Blob(['img'], { type: 'image/jpeg' });
+      });
+      await facade.loadCurrentCompletion();
+      expect(apiMock['getPhoto']).toHaveBeenCalledTimes(1);
+      expect(createObjectUrlSpy).not.toHaveBeenCalled();
+      expect(facade.currentCompletion()).toBeNull();
+      expect(facade.currentCompletionError()).toBeNull();
+    });
+
+    it('defers history and task refresh while submitting a completion', async () => {
+      facade.completeSubmitting.set(true);
+      await Promise.all([
+        facade.readTaskOnReturn(true),
+        facade.readVisibleHistory(),
+        facade.loadCurrentCompletion(),
+        facade.loadCompletionHistoryPage(1),
+      ]);
+      expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+      expect(apiMock['getCurrentCompletion']).not.toHaveBeenCalled();
+      expect(apiMock['getCompletionHistory']).not.toHaveBeenCalled();
+      facade.completeSubmitting.set(false);
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(absent);
+      apiMock['getCompletionHistory'].mockResolvedValueOnce(history);
+      await facade.readTaskOnReturn(true);
+      expect(facade.historyItems()).toEqual([item]);
+      expect(facade.currentCompletionAbsent()).toBe(true);
+      expect(apiMock['getTaskDetail']).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores current responses after session cleanup', async () => {
+      apiMock['getCurrentCompletion'].mockResolvedValueOnce(absent);
+      const pending = facade.loadCurrentCompletion();
+      session.clearSession();
+      await pending;
+      expect(facade.currentCompletionAbsent()).toBe(false);
+      expect(facade.currentCompletionLoading()).toBe(false);
+    });
   });
 });

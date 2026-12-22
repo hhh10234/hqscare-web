@@ -1,0 +1,104 @@
+import { BACKEND_ERROR_MESSAGES } from '@core/http/constants/http-error.constants';
+import {
+  allocationWarningLabel,
+  contractStatusLabel,
+  lotStatusLabel,
+  supplyStatusLabel,
+} from './utils/contract-format.util';
+
+interface FileSystem {
+  readFileSync: (file: string, encoding: string) => string;
+  readdirSync: (dir: string) => string[];
+  statSync: (path: string) => { isDirectory: () => boolean };
+}
+declare const require: (id: 'fs') => FileSystem;
+const fs = require('fs');
+
+/**
+ * Reads the actual flat Vietnamese dictionary with runtime narrowing.
+ * @returns {Record<string, string>} Flat Vietnamese text resources.
+ */
+function dictionary(): Record<string, string> {
+  const raw: unknown = JSON.parse(fs.readFileSync('public/i18n/vi.json', 'utf8'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid catalog');
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string') result[key] = value;
+  }
+  return result;
+}
+
+/**
+ * Lists template files below a directory.
+ * @param dir - Directory relative to the repository root.
+ * @returns {string[]} HTML file paths.
+ */
+function templates(dir: string): string[] {
+  return fs.readdirSync(dir).flatMap((name) => {
+    const path = `${dir}/${name}`;
+    if (fs.statSync(path).isDirectory()) return templates(path);
+    return name.endsWith('.html') ? [path] : [];
+  });
+}
+
+describe('FE-02 Vietnamese resources', () => {
+  const catalog = dictionary();
+
+  it('covers every literal template key and dynamic label with placeholder parity', () => {
+    const keys = [
+      'Output contracts',
+      'Create output contract',
+      'Output contract details',
+      'Supply requests',
+      'My delivery lots',
+      'Supply progress',
+      ...['Open', 'Completed', 'Other'].map(contractStatusLabel),
+      ...['Draft', 'Published'].map(supplyStatusLabel),
+      ...['Delivered', 'Inspected'].map(lotStatusLabel),
+      ...['ContractAllocation.BelowTarget', 'ContractAllocation.AboveCommitment', 'X'].map(
+        allocationWarningLabel,
+      ),
+    ];
+    const files = [
+      ...templates('src/app/features/supplies/output-contracts'),
+      ...templates('src/app/features/harvest-supply/my-supply-contributions'),
+      ...templates('src/app/features/harvest-supply/my-delivery-lots'),
+      ...templates('src/app/features/harvest-supply/supply-requests'),
+    ];
+    expect(files.length).toBeGreaterThan(8);
+    for (const file of files) {
+      const source = fs.readFileSync(file, 'utf8');
+      for (const match of source.matchAll(/'([^']+)'\s*\)?\s*\|\s*translate/g)) {
+        if (match[1]) keys.push(match[1]);
+      }
+    }
+    for (const key of keys) {
+      expect(catalog[key], key).toBeTruthy();
+      expect((catalog[key]?.match(/{{\w+}}/g) ?? []).sort(), key).toEqual(
+        (key.match(/{{\w+}}/g) ?? []).sort(),
+      );
+    }
+  });
+
+  it('translates every FE-02 wave 1 error code and warning to the approved Vietnamese text', () => {
+    const expected: Record<string, string> = {
+      'OutputCommitment.TermsChanged':
+        'Điều khoản vừa thay đổi. Đã tải lại, vui lòng xem và gửi lại.',
+      'OutputCommitment.NoReconfirmationNeeded': 'Cam kết đã theo điều khoản mới nhất.',
+      'DeliveryLot.TermsReconfirmationRequired':
+        'Cần xác nhận lại cam kết theo điều khoản mới trước khi giao.',
+      'DeliveryLot.ExceedsHarvestRemaining':
+        'Vượt sản lượng thu hoạch còn lại của bản ghi đã chọn.',
+      'DeliveryLot.HarvestUnitMismatch': 'Đơn vị của bản ghi thu hoạch khác đơn vị mặt hàng.',
+      'HarvestRecord.BelowDeliveredQuantity': 'Không thể giảm dưới lượng đã giao từ bản ghi này.',
+    };
+    for (const [code, vi] of Object.entries(expected)) {
+      const key = BACKEND_ERROR_MESSAGES[code];
+      expect(key, code).toBeTruthy();
+      expect(catalog[key ?? ''], code).toBe(vi);
+    }
+    expect(catalog[allocationWarningLabel('ContractAllocation.TermsNotReconfirmed')]).toBe(
+      'Vườn chưa xác nhận điều khoản mới.',
+    );
+  });
+});

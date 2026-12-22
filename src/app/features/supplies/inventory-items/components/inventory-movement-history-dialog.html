@@ -1,0 +1,243 @@
+<p-dialog
+  [(visible)]="visible"
+  [closable]="!receipt() && !saving()"
+  [closeOnEscape]="!receipt() && !saving()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-5xl"
+  [header]="headerTitleKey | translate: { name: item()?.itemName ?? '' }"
+  (onShow)="onShow()"
+  appendTo="body"
+>
+  <div class="flex flex-col gap-3 py-2">
+    <span class="text-xs text-muted-color">
+      {{ (item()?.itemType === 'ReusableTool' ? 'Tool' : 'Consumable item') | translate }} ·
+      {{ unitKey | translate: { unit: item()?.stockUnitName ?? '' } }}
+    </span>
+    <app-filter
+      [fields]="filterFields()"
+      [initialValues]="filterInitialValues()"
+      [syncInitialValues]="true"
+      [showSort]="false"
+      applyLabelKey="Apply"
+      [loading]="service.loading()"
+      (filterApply)="apply($event)"
+      (filterReset)="clearFilter()"
+    />
+    @if (service.fieldErrors().fromDate; as err) {
+      <p-message id="movementFromDate-error" severity="error" variant="simple" size="small">{{
+        err | translate
+      }}</p-message>
+    }
+    @if (service.fieldErrors().toDate; as err) {
+      <p-message id="movementToDate-error" severity="error" variant="simple" size="small">{{
+        err | translate
+      }}</p-message>
+    }
+    <span class="text-xs text-muted-color">
+      {{ 'Dates follow Vietnam time and include both ends.' | translate }}
+      {{ 'Sorted from oldest to newest.' | translate }}
+    </span>
+    @if (service.error() !== null) {
+      <div
+        class="flex flex-col items-center justify-center gap-2 border border-surface rounded-lg p-8 text-center"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <span class="font-semibold text-color">
+          {{ "Couldn't load the movement history" | translate }}
+        </span>
+        @if (service.error()?.formError; as formErr) {
+          <span class="text-sm text-muted-color">{{ formErr | translate }}</span>
+        }
+        <div class="pt-2">
+          <p-button type="button" [label]="'Try again' | translate" (onClick)="retry()" />
+        </div>
+      </div>
+    } @else {
+      <app-table
+        [columns]="columns()"
+        [data]="service.rows()"
+        [rowOffset]="service.pageIndex() * pageSize"
+        rowKey="id"
+        [loading]="service.loading() || !service.loaded()"
+        [loadingMode]="service.loaded() ? 'overlay' : 'skeleton'"
+        [emptyMessage]="
+          (service.filtered()
+            ? 'No movements in the selected date range.'
+            : 'No movements for this item yet.'
+          ) | translate
+        "
+        cellPlaceholder="—"
+        [ariaLabel]="'Movement history' | translate"
+      >
+        <ng-template appTableCell="time" [appTableCellType]="service.rows()" let-row="row">
+          <span class="whitespace-nowrap">{{ row.movementDate | date: 'dd/MM/yyyy HH:mm' }}</span>
+        </ng-template>
+
+        <ng-template appTableCell="type" [appTableCellType]="service.rows()" let-row="row">
+          <p-tag [severity]="typeSeverity[row.type]" [value]="typeLabels[row.type] | translate" />
+          @if (row.type === 'ReceiptCorrection') {
+            @if (service.movement(row.id)?.sourceReferenceId; as original) {
+              <div class="min-w-0">
+                <app-table-text [value]="('Receipt ID' | translate) + ' · ' + original" />
+              </div>
+            }
+          } @else if (row.type === 'Receipt') {
+            <div class="flex min-w-0 items-center gap-1">
+              <app-table-text [value]="('Receipt ID' | translate) + ' · ' + row.id" />
+              @if (canCorrect(row)) {
+                <p-button
+                  type="button"
+                  icon="pi pi-pencil"
+                  variant="outlined"
+                  [rounded]="true"
+                  [ariaLabel]="'Correct package price' | translate"
+                  #priceAction
+                  [pTooltip]="hoveredAction() === priceAction ? ('Correct package price' | translate) : ''"
+                  (pointerenter)="hoveredAction.set($event.pointerType === 'mouse' ? priceAction : null)"
+                  (pointerleave)="hoveredAction.set(null)"
+                  (touchstart)="hoveredAction.set(null)"
+                  styleClass="min-h-13 min-w-13"
+                  tooltipPosition="top"
+                  appendTo="body"
+                  [disabled]="saving()"
+                  (onClick)="beginCorrection(row)"
+                />
+              }
+            </div>
+          }
+        </ng-template>
+
+        <ng-template appTableCell="change" [appTableCellType]="service.rows()" let-row="row">
+          @let quantityText = row.quantity | number: '1.0-4' : 'vi';
+          <span class="font-semibold whitespace-nowrap"
+            >{{ signFor(row) }}{{ quantityText }}&ngsp;<app-table-text
+              size="code"
+              [value]="item()?.stockUnitName ?? ''"
+          /></span>
+        </ng-template>
+
+        <ng-template appTableCell="unitPrice" [appTableCellType]="service.rows()" let-row="row">
+          @if (row.unitPrice === null) {
+            <span class="text-muted-color">—</span>
+          } @else {
+            {{ amountPattern | translate: { amount: (row.unitPrice | number: '1.0-2' : 'vi') } }}
+          }
+        </ng-template>
+
+        <ng-template appTableCell="amount" [appTableCellType]="service.rows()" let-row="row">
+          @if (row.amount === null) {
+            <span class="text-muted-color">—</span>
+          } @else {
+            {{ amountPattern | translate: { amount: (row.amount | number: '1.0-2' : 'vi') } }}
+          }
+        </ng-template>
+
+        <ng-template appTableCell="source" [appTableCellType]="service.rows()" let-row="row">
+          @if (row.poolChange; as pc) {
+            <app-table-text
+              size="note"
+              value="{{
+                poolChangeKey
+                  | translate
+                    : {
+                        from: (poolLabels[pc.from] | translate),
+                        to: (poolLabels[pc.to] | translate),
+                      }
+              }}"
+            />
+          } @else if (row.reason !== null) {
+            <app-table-text
+              size="note"
+              value="{{ row.reasonIsKey ? (row.reason | translate) : row.reason }}"
+            />
+          } @else {
+            <app-table-text size="name" value="{{ row.sourceLabel | translate }}" />
+          }
+          @if (row.packageQuantity !== null) {
+            <span class="block text-xs text-muted-color">
+              {{
+                packagesKey | translate: { count: (row.packageQuantity | number: '1.0-4' : 'vi') }
+              }}
+            </span>
+          }
+        </ng-template>
+
+        <ng-template appTableCell="note" [appTableCellType]="service.rows()" let-row="row">
+          @if (row.note === null) {
+            <span class="text-muted-color">—</span>
+          } @else {
+            <span class="block"><app-table-text size="note" value="{{ row.note }}" /></span>
+          }
+        </ng-template>
+      </app-table>
+
+      @if (service.totalCount() > 0) {
+        <p-paginator
+          [first]="service.pageIndex() * pageSize"
+          [rows]="pageSize"
+          [totalRecords]="service.totalCount()"
+          [alwaysShow]="false"
+          (onPageChange)="onPageChange($event)"
+        />
+      }
+    }
+  </div>
+</p-dialog>
+
+<p-dialog
+  [visible]="!!receipt()" [appModalFocus]="!!receipt()" [focusOnShow]="false"
+  [header]="'Correct package price' | translate" appendTo="body" styleClass="w-full max-w-lg"
+  [modal]="true" [draggable]="false" [resizable]="false" [closable]="!saving()"
+  [closeOnEscape]="!saving()" (visibleChange)="!$event && cancelCorrection()"
+>
+  @if (receipt(); as target) {
+    <form [formGroup]="correction" class="app-dialog-shell" (ngSubmit)="submitCorrection()">
+      <div class="app-dialog-body flex flex-col gap-3">
+        <p class="wrap-anywhere">{{ target.item.itemName }} · {{ target.row.movementDate | date: 'dd/MM/yyyy HH:mm' }}
+          <br />{{ 'Receipt ID' | translate }} · {{ target.row.id }}</p>
+        <p>{{ 'Original package price' | translate }} ·
+          {{ amountPattern | translate: { amount: (originalPrice(target.row) | number: '1.0-4' : 'vi') } }}</p>
+        @let price = correction.controls.packagePrice;
+        @let priceError = price.errors?.['server'] || (price.hasError('unchanged') ? 'Enter a different package price.' : controlError(price));
+        <div class="flex flex-col gap-1">
+          <label for="correct-price">{{ 'New package price' | translate }} *</label>
+          <input pInputText id="correct-price" inputmode="decimal" formControlName="packagePrice"
+            [readonly]="saving() || stale()" [invalid]="!!priceError" [attr.aria-invalid]="!!priceError"
+            [attr.aria-describedby]="priceError ? 'correct-price-error' : null" />
+          @if (priceError) {
+            <p-message id="correct-price-error" severity="error" variant="simple" size="small">{{ priceError | translate }}</p-message>
+          }
+        </div>
+        @let reason = correction.controls.reason;
+        @let reasonError = reason.errors?.['server'] || controlError(reason);
+        <div class="flex flex-col gap-1">
+          <label for="correct-price-reason">{{ 'Correction reason' | translate }} *</label>
+          <select id="correct-price-reason" formControlName="reason" class="rounded-md border border-surface bg-surface-0 p-3 text-color dark:bg-surface-900"
+            [attr.disabled]="saving() || stale() ? '' : null" [attr.aria-invalid]="!!reasonError"
+            [attr.aria-describedby]="reasonError ? 'correct-reason-error' : null">
+            <option value="">{{ 'Choose a reason' | translate }}</option>
+            @for (option of reasons; track option) {
+              <option [value]="option">{{ reasonLabels[option] | translate }}</option>
+            }
+          </select>
+          @if (reasonError) {
+            <p-message id="correct-reason-error" severity="error" variant="simple" size="small">{{ reasonError | translate }}</p-message>
+          }
+        </div>
+        <p>{{ 'This changes the receipt cost only. Stock quantities stay the same.' | translate }}</p>
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        <p-button type="button" severity="secondary" [disabled]="saving()" (onClick)="cancelCorrection()"
+          [label]="(stale() ? 'Reload' : 'Cancel') | translate" />
+        @if (!stale()) {
+          <p-button type="submit" [loading]="saving()" [disabled]="saving() || !canCorrect(target.row)"
+            [label]="'Confirm change' | translate" />
+        }
+      </div>
+    </form>
+  }
+</p-dialog>

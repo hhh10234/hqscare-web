@@ -1,3 +1,5 @@
+import { featureError } from '@core/http/utils/form-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,7 +32,7 @@ import {
 } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { isDictionaryObject, isNonEmptyDictionary } from '@core/i18n/utils/dictionary.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { AppInputTextComponent } from '@shared/components/app-input-text/app-input-text';
@@ -88,15 +90,18 @@ export class ForgotPassword implements OnInit {
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService, { optional: true });
   private readonly languageService = inject(LanguageService, { optional: true });
+  private readonly actionToast = inject(ModalActionToastService);
+  private validationRevision = 0;
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly siteIdentity = SITE_IDENTITY;
-  protected readonly loginRoute = ROUTES_REGISTRY.login.router;
+  protected readonly loginRoute = ROUTE_LINKS.login.router;
 
   private lastObservedEpoch = this.authService.currentEpoch;
   private readonly pageLeaseId = signal<string | null>(null);
 
   private readonly rawEmailError = signal<ValidationErrorItem | null>(null);
+  protected readonly validationToast = signal(false);
   private readonly rawFormError = signal<ProblemDetails | string | null>(null);
   protected readonly formStatusTrigger = signal(0);
 
@@ -153,10 +158,7 @@ export class ForgotPassword implements OnInit {
     this.languageService?.lastSettlement();
     this.languageService?.currentLang();
     if (!this.isSettlementReady()) {
-      const traceId = isProblemDetails(raw) ? raw.traceId : undefined;
-      return traceId
-        ? `An error occurred. Please try again. (Trace ID: ${traceId})`
-        : 'An error occurred. Please try again.';
+      return 'An error occurred. Please try again.';
     }
     if (isProblemDetails(raw)) {
       return resolveErrorMessage(raw, raw.status, this.translate);
@@ -188,6 +190,11 @@ export class ForgotPassword implements OnInit {
   });
 
   constructor() {
+    this.form.controls.email.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.validationRevision++;
+      });
     this.destroyRef.onDestroy(() => {
       const leaseId = this.pageLeaseId();
       if (leaseId) {
@@ -341,7 +348,9 @@ export class ForgotPassword implements OnInit {
     }
 
     this.rawFormError.set(null);
+    this.validationToast.set(false);
 
+    const revision = ++this.validationRevision;
     const result = await this.passwordRecoveryService.requestPasswordReset(trimmedEmail, leaseId);
 
     if (result.status === 'stale') {
@@ -349,59 +358,61 @@ export class ForgotPassword implements OnInit {
     }
 
     if (result.status === 'success') {
-      await this.router.navigate([ROUTES_REGISTRY.resetPassword.router]);
+      await this.router.navigate([ROUTE_LINKS.resetPassword.router]);
       return;
     }
 
-    this.handleSubmissionError(result.error);
+    this.handleSubmissionError(result.error, leaseId, revision);
   }
 
   /**
    * Processes and displays handled or validation errors returned from the request service.
    *
    * @param error - The error thrown by HTTP client or interceptor.
+   * @param leaseId - Lease that owns presentation of the result.
+   * @param revision - Draft revision captured at submission.
    */
-  private handleSubmissionError(error: unknown): void {
-    if (error instanceof ValidationErrors) {
-      const emailErr = error.validationErrors.find((e) => e.field?.toLowerCase() === 'email');
-      if (emailErr) {
+  private handleSubmissionError(error: unknown, leaseId: string, revision: number): void {
+    if (error instanceof ValidationErrors || (isProblemDetails(error) && error.status === 400)) {
+      const owns = () =>
+        !this.destroyRef.destroyed &&
+        this.validationRevision === revision &&
+        this.passwordRecoveryService.hasValidLease(leaseId);
+      if (!owns()) return;
+      const problem: ProblemDetails =
+        error instanceof ValidationErrors
+          ? {
+              status: 400,
+              validationErrors: error.validationErrors,
+              errors: error.errors,
+              traceId: error.traceId,
+              errorCode: error.errorCode,
+              detail: error.detail,
+            }
+          : error;
+      const mapped = new Set<string>();
+      const emailErr = problem.validationErrors?.find(
+        (item) => item.field?.toLowerCase() === 'email',
+      );
+      const email = this.form.controls.email;
+      if (emailErr && email.enabled) {
         this.rawEmailError.set(emailErr);
-        this.form.controls.email.setErrors({
-          ...this.form.controls.email.errors,
-          server: true,
-        });
-        this.form.controls.email.markAsTouched();
-        this.formStatusTrigger.update((n) => n + 1);
-        return;
+        email.setErrors({ ...email.errors, server: true });
+        email.markAsTouched();
+        mapped.add(emailErr.field ?? '');
       }
-      const otherErr = error.validationErrors.find((e) => e.field?.toLowerCase() !== 'email');
-      this.rawFormError.set({
-        status: 400,
-        title: 'Bad Request',
-        validationErrors: otherErr ? [otherErr] : error.validationErrors,
-        traceId: error.traceId,
-        errorCode: error.errorCode,
-        detail: error.detail,
-      });
-      this.formStatusTrigger.update((n) => n + 1);
-      return;
-    }
-
-    if (isProblemDetails(error) && error.status === 400) {
-      if (Array.isArray(error.validationErrors) && error.validationErrors.length > 0) {
-        const emailErr = error.validationErrors.find((e) => e.field?.toLowerCase() === 'email');
-        if (emailErr) {
-          this.rawEmailError.set(emailErr);
-          this.form.controls.email.setErrors({
-            ...this.form.controls.email.errors,
-            server: true,
-          });
-          this.form.controls.email.markAsTouched();
-          this.formStatusTrigger.update((n) => n + 1);
-          return;
-        }
+      const unmapped =
+        problem.validationErrors?.filter((item) => !mapped.has(item.field ?? '')) ?? [];
+      const fallback = featureError(problem);
+      if (unmapped.length || mapped.size === 0 || fallback?.hasUnmapped) {
+        this.rawFormError.set({ ...problem, validationErrors: unmapped });
+        this.validationToast.set(true);
+        const key = featureError({
+          ...problem,
+          validationErrors: unmapped.map((item) => ({ ...item, field: '' })),
+        })?.key;
+        this.actionToast.show({ key: key ?? 'Submitted data is invalid.', owns });
       }
-      this.rawFormError.set(error);
       this.formStatusTrigger.update((n) => n + 1);
       return;
     }

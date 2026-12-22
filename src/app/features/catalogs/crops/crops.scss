@@ -1,0 +1,16 @@
+.crop-table {
+  --crop-ordinal-width: 3.5rem;
+  --crop-count-width: 6.75rem;
+  --crop-actions-width: 6.5rem;
+  --crop-table-min-width: calc(
+    var(--crop-ordinal-width) + 11rem + var(--crop-count-width) + var(--crop-actions-width)
+  );
+}
+
+.crop-table-can-write {
+  --crop-actions-width: 12.5rem;
+
+  @media (width < 48rem) {
+    --crop-actions-width: 6.5rem;
+  }
+}

@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { UnitDto } from '../../models/unit-dto';
+import { UnitResponse } from '../../models/unit-response';
 
 export interface UnitsGetById$Params {
   id: string;
 }
 
-export function unitsGetById(http: HttpClient, rootUrl: string, params: UnitsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<UnitDto>> {
+export function unitsGetById(http: HttpClient, rootUrl: string, params: UnitsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<UnitResponse>> {
   const rb = new RequestBuilder(rootUrl, unitsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function unitsGetById(http: HttpClient, rootUrl: string, params: UnitsGet
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<UnitDto>;
+      return r as StrictHttpResponse<UnitResponse>;
     })
   );
 }

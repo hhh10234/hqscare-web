@@ -2,6 +2,8 @@ export type TableAlign = 'start' | 'center' | 'end';
 
 export type TableColumnType = 'text' | 'number' | 'date' | 'boolean';
 
+export type AppTableTextSize = 'code' | 'name' | 'note' | 'tag';
+
 export interface BaseTableColumn {
   readonly id?: string;
   readonly name: string;
@@ -9,13 +11,18 @@ export interface BaseTableColumn {
   readonly width?: string;
   readonly class?: string;
   readonly headerClass?: string;
+  readonly translateName?: boolean;
+  readonly excludeFromRowActivation?: boolean;
   readonly bodyClass?: string;
+  /** Renders each body cell in this column as a native row header. */
+  readonly rowHeader?: boolean;
 }
 
 export interface AppTableTextColumn<T> extends BaseTableColumn {
   readonly kind: 'data';
   readonly field: Extract<keyof T, string>;
   readonly type?: 'text';
+  readonly textSize?: AppTableTextSize;
 }
 
 export interface AppTableNumberColumn<T> extends BaseTableColumn {
@@ -49,6 +56,7 @@ export type AppTableDataColumn<T> =
 export interface AppTableCustomColumn extends BaseTableColumn {
   readonly kind: 'custom';
   readonly key: string;
+  readonly cellTemplateKey?: string;
   readonly type?: 'custom';
 }
 

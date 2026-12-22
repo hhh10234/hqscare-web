@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfFindingSummaryDto } from '../../models/paginated-list-of-finding-summary-dto';
+import { PaginatedListOfFindingSummaryResponse } from '../../models/paginated-list-of-finding-summary-response';
 
 export interface FindingsGetPaged$Params {
   orchardId: string;
@@ -20,7 +20,7 @@ export interface FindingsGetPaged$Params {
   toDate?: string;
 }
 
-export function findingsGetPaged(http: HttpClient, rootUrl: string, params: FindingsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfFindingSummaryDto>> {
+export function findingsGetPaged(http: HttpClient, rootUrl: string, params: FindingsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfFindingSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, findingsGetPaged.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -38,7 +38,7 @@ export function findingsGetPaged(http: HttpClient, rootUrl: string, params: Find
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfFindingSummaryDto>;
+      return r as StrictHttpResponse<PaginatedListOfFindingSummaryResponse>;
     })
   );
 }

@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CareTaskDetailDto } from '../../models/care-task-detail-dto';
+import { CareTaskDetailResponse } from '../../models/care-task-detail-response';
 
 export interface CareTasksGetById$Params {
   id: string;
 }
 
-export function careTasksGetById(http: HttpClient, rootUrl: string, params: CareTasksGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskDetailDto>> {
+export function careTasksGetById(http: HttpClient, rootUrl: string, params: CareTasksGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function careTasksGetById(http: HttpClient, rootUrl: string, params: Care
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CareTaskDetailDto>;
+      return r as StrictHttpResponse<CareTaskDetailResponse>;
     })
   );
 }

@@ -1,0 +1,500 @@
+@if (isVisible()) {
+  <section
+    class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-5"
+    aria-labelledby="care-task-verification-heading"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 id="care-task-verification-heading" class="m-0 text-lg font-semibold text-color">
+        {{ 'Completion report & verification' | translate }}
+      </h2>
+
+      @if (canRework() || canVerify()) {
+        <div class="flex flex-wrap items-center gap-2">
+          @if (canRework()) {
+            <p-button
+              type="button"
+              icon="pi pi-replay"
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Request rework' | translate"
+              [disabled]="isBusy()"
+              (onClick)="openReworkDialog()"
+            />
+          }
+          @if (canVerify() && !verifyPanelOpen()) {
+            <p-button
+              type="button"
+              icon="pi pi-check-circle"
+              [label]="'Verify task' | translate"
+              [disabled]="isBusy()"
+              (onClick)="openVerifyPanel()"
+            />
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Current Completion Report -->
+    @if (currentCompletion(); as current) {
+      <div class="rounded border border-surface p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <p-tag severity="info" [value]="'Latest completion report' | translate" />
+            <span class="text-sm text-muted-color">
+              {{ current.completedAt | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
+            </span>
+          </div>
+        </div>
+
+        @if (current.completionNotes) {
+          <p class="m-0 text-sm text-color whitespace-pre-line">
+            {{ current.completionNotes }}
+          </p>
+        } @else {
+          <p class="m-0 text-sm text-muted-color">
+            {{ 'No completion notes provided.' | translate }}
+          </p>
+        }
+
+        @if (current.photos.length > 0) {
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pt-1">
+            @for (photo of current.photos; track photo.photoId) {
+              @let entry = getPhotoEntry(photo.photoId);
+              <div
+                class="rounded border border-surface p-2 flex flex-col gap-2 bg-surface-50 dark:bg-surface-800"
+              >
+                @if (!entry || entry.status === 'loading') {
+                  <p-skeleton width="100%" height="6rem" />
+                } @else if (entry.status === 'ready' && entry.objectUrl) {
+                  <p-image
+                    [src]="entry.objectUrl"
+                    [alt]="photo.fileName"
+                    [preview]="true"
+                    appendTo="body"
+                    imageClass="w-full h-24 rounded object-cover"
+                    class="block w-full"
+                  />
+                } @else {
+                  <div class="flex flex-col items-start gap-2 p-1">
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ entry.errorKey ?? 'Failed to load photo.' | translate }}
+                    </p-message>
+                    <p-button
+                      type="button"
+                      icon="pi pi-refresh"
+                      severity="secondary"
+                      [outlined]="true"
+                      [label]="'Retry' | translate"
+                      (onClick)="retryLoadPhoto(photo)"
+                    />
+                  </div>
+                }
+                <div
+                  class="min-w-0 flex items-center justify-between gap-2 text-xs text-muted-color"
+                >
+                  <span class="truncate" [title]="photo.fileName">{{ photo.fileName }}</span>
+                  <span class="shrink-0">{{ formatBytes(photo.fileSize) }}</span>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Inline Verification & Resource Reconciliation Form -->
+    @if (canVerify() && verifyPanelOpen()) {
+      <form
+        [formGroup]="verifyForm"
+        (ngSubmit)="submitVerify()"
+        class="rounded border border-primary p-4 flex flex-col gap-4"
+      >
+        <h3 class="m-0 text-base font-semibold text-color">
+          {{ 'Verify completion & reconcile resources' | translate }}
+        </h3>
+
+        @if (verifyError(); as err) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+              <div class="flex flex-col gap-1">
+                <span>{{ err.messageKey | translate }}</span>
+              </div>
+              @if (shouldShowConflictReload(err)) {
+                <p-button
+                  type="button"
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Reload latest task' | translate"
+                  (onClick)="onReloadRequested()"
+                />
+              }
+            </div>
+          </p-message>
+        }
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="flex flex-col gap-1">
+            <app-form-label for="care-task-verify-date" [required]="true">
+              {{ 'Actual verified date' | translate }}
+            </app-form-label>
+            @let dateError = getVerifiedDateError();
+            <p-datepicker
+              inputId="care-task-verify-date"
+              formControlName="actualVerifiedDate"
+              dateFormat="dd/mm/yy"
+              [keepInvalid]="true"
+              (input)="captureCareDate($event, verifyForm.controls.actualVerifiedDate)"
+              [minDate]="dateBounds.min"
+              [maxDate]="maxVerifiedDate()"
+              [showIcon]="true"
+              [showClear]="true"
+              [fluid]="true"
+              [invalid]="!!dateError"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': !!dateError,
+                    'aria-describedby': dateError ? 'care-task-verify-date-error' : null,
+                  },
+                },
+              }"
+              [placeholder]="'Select actual verification date' | translate"
+            />
+            @if (dateError) {
+              <p-message
+                id="care-task-verify-date-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                class="mt-1 inline-block"
+              >
+                {{ dateError | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="care-task-verify-labor-cost">
+              {{ 'Total labor cost (VND)' | translate }}
+            </app-form-label>
+            <p-inputnumber
+              inputId="care-task-verify-labor-cost"
+              formControlName="totalLaborCost"
+              mode="decimal"
+              [min]="0"
+              [max]="limits.laborCostMax"
+              [minFractionDigits]="0"
+              [maxFractionDigits]="limits.laborCostDecimals"
+              [useGrouping]="true"
+              [fluid]="true"
+              [invalid]="!!getTotalLaborCostError()"
+              [placeholder]="'Optional labor cost' | translate"
+            />
+            @if (getTotalLaborCostError(); as costErr) {
+              <p-message
+                id="care-task-verify-cost-error"
+                severity="error"
+                variant="simple"
+                size="small"
+              >
+                {{ costErr | translate }}
+              </p-message>
+            }
+          </div>
+        </div>
+
+        @if (verifyRowMetas().length > 0) {
+          <div formArrayName="resourceVerifications" class="flex flex-col gap-3">
+            <span class="text-sm font-medium text-color">
+              {{ 'Resource reconciliation' | translate }}
+            </span>
+
+            @for (meta of verifyRowMetas(); track meta.inventoryItemId; let i = $index) {
+              <div
+                [formGroupName]="i"
+                class="rounded border border-surface p-3 flex flex-col gap-3 bg-surface-50 dark:bg-surface-800"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-medium text-color">{{ meta.inventoryItemName }}</span>
+                  <span class="text-xs text-muted-color">
+                    {{
+                      plannedResourceQtyKey
+                        | translate: { qty: meta.plannedQuantity, unit: meta.unitName }
+                    }}
+                  </span>
+                </div>
+
+                @if (meta.itemType === 'ConsumableMaterial') {
+                  <div class="flex flex-col gap-1 max-w-xs">
+                    <app-form-label [for]="'verify-actual-' + i" [required]="true">
+                      {{ 'Actual quantity used' | translate }} ({{ meta.unitName }})
+                    </app-form-label>
+                    <p-inputnumber
+                      [inputId]="'verify-actual-' + i"
+                      formControlName="actualQuantityUsed"
+                      mode="decimal"
+                      [min]="0"
+                      [minFractionDigits]="0"
+                      [maxFractionDigits]="4"
+                      [useGrouping]="false"
+                      [fluid]="true"
+                      [placeholder]="'0'"
+                      [invalid]="!!getResourceRowError(i)"
+                    />
+                  </div>
+                } @else {
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="flex flex-col gap-1">
+                      <app-form-label [for]="'verify-returned-' + i" [required]="true">
+                        {{ 'Returned quantity' | translate }}
+                      </app-form-label>
+                      <p-inputnumber
+                        [inputId]="'verify-returned-' + i"
+                        formControlName="returnedQuantity"
+                        mode="decimal"
+                        [min]="0"
+                        [minFractionDigits]="0"
+                        [maxFractionDigits]="0"
+                        [useGrouping]="false"
+                        [fluid]="true"
+                        [placeholder]="'0'"
+                        [invalid]="!!getResourceRowError(i)"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1">
+                      <app-form-label [for]="'verify-damaged-' + i" [required]="true">
+                        {{ 'Damaged quantity' | translate }}
+                      </app-form-label>
+                      <p-inputnumber
+                        [inputId]="'verify-damaged-' + i"
+                        formControlName="damagedQuantity"
+                        mode="decimal"
+                        [min]="0"
+                        [minFractionDigits]="0"
+                        [maxFractionDigits]="0"
+                        [useGrouping]="false"
+                        [fluid]="true"
+                        [placeholder]="'0'"
+                        [invalid]="!!getResourceRowError(i)"
+                      />
+                    </div>
+                    <div class="flex flex-col gap-1">
+                      <app-form-label [for]="'verify-lost-' + i" [required]="true">
+                        {{ 'Lost quantity' | translate }}
+                      </app-form-label>
+                      <p-inputnumber
+                        [inputId]="'verify-lost-' + i"
+                        formControlName="lostQuantity"
+                        mode="decimal"
+                        [min]="0"
+                        [minFractionDigits]="0"
+                        [maxFractionDigits]="0"
+                        [useGrouping]="false"
+                        [fluid]="true"
+                        [placeholder]="'0'"
+                        [invalid]="!!getResourceRowError(i)"
+                      />
+                    </div>
+                  </div>
+                }
+
+                @if (getResourceRowError(i); as rowErr) {
+                  <p-message
+                    [id]="'verify-resource-error-' + i"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ rowErr | translate }}
+                  </p-message>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="submittingVerify()"
+            (onClick)="cancelVerifyPanel()"
+          />
+          <p-button
+            type="submit"
+            icon="pi pi-check"
+            [label]="'Confirm verification' | translate"
+            [loading]="submittingVerify()"
+            [disabled]="isBusy()"
+          />
+        </div>
+      </form>
+    }
+
+    <!-- Completion & Rework History -->
+    @if (completionHistory().length > 0) {
+      <div class="flex flex-col gap-3">
+        <h3 class="m-0 text-base font-semibold text-color">
+          {{ 'Previous completion & rework history' | translate }}
+        </h3>
+
+        <div class="flex flex-col gap-3">
+          @for (record of completionHistory(); track record.completedAt + '-' + $index) {
+            <div class="rounded border border-surface p-4 flex flex-col gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span class="font-medium text-color">
+                  {{ record.completedAt | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
+                </span>
+                @if (record.reworkRequestedAt) {
+                  <span class="text-xs text-muted-color">
+                    {{ 'Rework requested at' | translate }}:
+                    {{ record.reworkRequestedAt | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
+                  </span>
+                }
+              </div>
+
+              @if (record.completionNotes) {
+                <p class="m-0 text-sm text-color whitespace-pre-line">
+                  {{ record.completionNotes }}
+                </p>
+              }
+
+              @if (record.reworkReason) {
+                <div
+                  class="rounded border border-surface p-2.5 bg-surface-50 dark:bg-surface-800 text-sm"
+                >
+                  <span class="font-medium text-color">{{ 'Rework reason' | translate }}:</span>
+                  <span class="text-color ml-1">{{ record.reworkReason }}</span>
+                </div>
+              }
+
+              @if (record.photos.length > 0) {
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                  @for (photo of record.photos; track photo.photoId) {
+                    @let histEntry = getPhotoEntry(photo.photoId);
+                    <div class="rounded border border-surface p-2 flex flex-col gap-1">
+                      @if (!histEntry || histEntry.status === 'loading') {
+                        <p-skeleton width="100%" height="5rem" />
+                      } @else if (histEntry.status === 'ready' && histEntry.objectUrl) {
+                        <p-image
+                          [src]="histEntry.objectUrl"
+                          [alt]="photo.fileName"
+                          [preview]="true"
+                          appendTo="body"
+                          imageClass="w-full h-20 rounded object-cover"
+                          class="block w-full"
+                        />
+                      } @else {
+                        <p-button
+                          type="button"
+                          icon="pi pi-refresh"
+                          severity="secondary"
+                          [outlined]="true"
+                          [label]="'Retry' | translate"
+                          (onClick)="retryLoadPhoto(photo)"
+                        />
+                      }
+                      <span class="text-xs text-muted-color truncate">{{ photo.fileName }}</span>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </section>
+
+  <!-- Request Rework Dialog -->
+  <p-dialog
+    [visible]="reworkDialogVisible()"
+    [appModalFocus]="reworkDialogVisible()"
+    [focusOnShow]="false"
+    (visibleChange)="onReworkDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!submittingRework()"
+    [header]="'Request care task rework' | translate"
+    class="w-full max-w-md"
+  >
+    <form
+      [formGroup]="reworkForm"
+      (ngSubmit)="submitRework()"
+      class="app-dialog-form flex flex-col gap-4"
+    >
+      <div class="app-dialog-body flex flex-col gap-4 pt-1">
+        @if (shouldShowConflictReload(reworkError()) && reworkError(); as err) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+              <div class="flex flex-col gap-1">
+                <span>{{ err.messageKey | translate }}</span>
+              </div>
+              @if (shouldShowConflictReload(err)) {
+                <p-button
+                  type="button"
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Reload latest task' | translate"
+                  (onClick)="onReloadRequested()"
+                />
+              }
+            </div>
+          </p-message>
+        }
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="care-task-rework-reason" [required]="true">
+            {{ 'Rework reason' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            id="care-task-rework-reason"
+            formControlName="reworkReason"
+            [rows]="3"
+            [maxlength]="limits.reworkReasonMaxLength"
+            [invalid]="!!getReworkReasonError()"
+            [attr.aria-invalid]="!!getReworkReasonError()"
+            [attr.aria-describedby]="
+              getReworkReasonError() ? 'care-task-rework-reason-error' : null
+            "
+            [placeholder]="'Explain what must be corrected or re-photographed' | translate"
+            class="w-full"
+          ></textarea>
+          @if (getReworkReasonError(); as reworkErr) {
+            <p-message
+              id="care-task-rework-reason-error"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ reworkErr | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-2">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="submittingRework()"
+          (onClick)="onReworkDialogVisibleChange(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-replay"
+          [label]="'Send for rework' | translate"
+          [loading]="submittingRework()"
+          [disabled]="isBusy()"
+        />
+      </div>
+    </form>
+  </p-dialog>
+}

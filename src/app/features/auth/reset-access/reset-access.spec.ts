@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AccessResetService } from '../services/access-reset.service';
 import { ResetAccess } from './reset-access';
 
@@ -10,6 +11,7 @@ class ResetHarness extends ResetAccess {
     validLink: this.validLink,
     success: this.success,
     error: this.error,
+    newPasswordError: this.newPasswordError.bind(this),
     submit: this.submit.bind(this),
   };
 }
@@ -20,6 +22,7 @@ const password = ' New#Pass123 ';
 
 describe('ResetAccess (UC-009 public link page)', () => {
   const service = { confirm: vi.fn() };
+  const actionToast = { show: vi.fn() };
   let router: Router;
 
   /**
@@ -31,6 +34,7 @@ describe('ResetAccess (UC-009 public link page)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        { provide: ModalActionToastService, useValue: actionToast },
         { provide: AccessResetService, useValue: service },
         {
           provide: ActivatedRoute,
@@ -134,5 +138,71 @@ describe('ResetAccess (UC-009 public link page)', () => {
     expect(view.success()).toBe(false);
     expect(view.error()?.key).toBeTruthy();
     expect(view.error()?.key).not.toContain(token);
+  });
+
+  it('shows one safe toast for mixed validation and clears only the edited password error', async () => {
+    service.confirm.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          traceId: 'validation-trace',
+          validationErrors: [
+            { field: 'newPassword', code: 'Common.InvalidInputType' },
+            { field: 'confirmPassword', code: 'Unknown.Code', message: 'raw-message-sentinel' },
+          ],
+        },
+      }),
+    );
+    const view = open(token);
+    fill(view);
+    await view.submit();
+    expect(view.newPasswordError()).toBe('Invalid input type.');
+    expect(view.error()?.traceId).toBe('validation-trace');
+    expect(actionToast.show).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        key: 'The request could not be completed. Please try again.',
+      }),
+    );
+    view.form.controls.confirmPassword.setValue('Other#Pass123');
+    expect(view.newPasswordError()).toBe('Invalid input type.');
+    view.form.controls.newPassword.setValue('');
+    expect(view.newPasswordError()).toBe('New password is required.');
+  });
+
+  it('shows one conflict toast and keeps the current draft available for retry', async () => {
+    service.confirm.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { errorCode: 'Common.ConcurrencyConflict', traceId: 'conflict-trace' },
+      }),
+    );
+    const view = open(token);
+    fill(view);
+    await view.submit();
+    expect(view.form.getRawValue()).toEqual({ newPassword: password, confirmPassword: password });
+    expect(view.error()).toMatchObject({ status: 409, conflict: true, traceId: 'conflict-trace' });
+    expect(actionToast.show).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        key: 'Data conflict.',
+      }),
+    );
+    await view.submit();
+    expect(view.success()).toBe(true);
+  });
+
+  it('ignores validation returned after an in-flight edit', async () => {
+    let rejectResponse: (error: HttpErrorResponse) => void = () => undefined;
+    const response = new Promise<void>((_resolve, reject) => {
+      rejectResponse = reject;
+    });
+    service.confirm.mockReturnValueOnce(response);
+    const view = open(token);
+    fill(view);
+    const submission = view.submit();
+    view.form.controls.newPassword.setValue('Other#Pass123');
+    rejectResponse(new HttpErrorResponse({ status: 400 }));
+    await submission;
+    expect(view.error()).toBeNull();
+    expect(actionToast.show).not.toHaveBeenCalled();
   });
 });

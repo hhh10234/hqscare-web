@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { AllocationResponseBody } from '../../models/allocation-response-body';
-import { OfferResponseResultDto } from '../../models/offer-response-result-dto';
+import { OfferResultResponse } from '../../models/offer-result-response';
 
 export interface OfferResponsesRespondToAllocation$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface OfferResponsesRespondToAllocation$Params {
       body: AllocationResponseBody
 }
 
-export function offerResponsesRespondToAllocation(http: HttpClient, rootUrl: string, params: OfferResponsesRespondToAllocation$Params, context?: HttpContext): Observable<StrictHttpResponse<OfferResponseResultDto>> {
+export function offerResponsesRespondToAllocation(http: HttpClient, rootUrl: string, params: OfferResponsesRespondToAllocation$Params, context?: HttpContext): Observable<StrictHttpResponse<OfferResultResponse>> {
   const rb = new RequestBuilder(rootUrl, offerResponsesRespondToAllocation.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function offerResponsesRespondToAllocation(http: HttpClient, rootUrl: str
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OfferResponseResultDto>;
+      return r as StrictHttpResponse<OfferResultResponse>;
     })
   );
 }

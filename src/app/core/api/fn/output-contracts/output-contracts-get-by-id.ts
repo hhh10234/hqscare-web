@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OutputContractDetailDto } from '../../models/output-contract-detail-dto';
+import { OutputContractDetailResponse } from '../../models/output-contract-detail-response';
 
 export interface OutputContractsGetById$Params {
   id: string;
 }
 
-export function outputContractsGetById(http: HttpClient, rootUrl: string, params: OutputContractsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputContractDetailDto>> {
+export function outputContractsGetById(http: HttpClient, rootUrl: string, params: OutputContractsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputContractDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, outputContractsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function outputContractsGetById(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OutputContractDetailDto>;
+      return r as StrictHttpResponse<OutputContractDetailResponse>;
     })
   );
 }

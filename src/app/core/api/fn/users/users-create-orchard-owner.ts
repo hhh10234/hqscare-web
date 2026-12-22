@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateOrchardOwnerCommand } from '../../models/create-orchard-owner-command';
-import { CreateOrchardOwnerResponseDto } from '../../models/create-orchard-owner-response-dto';
+import { CreateOrchardOwnerRequest } from '../../models/create-orchard-owner-request';
+import { CreateOrchardOwnerResponse } from '../../models/create-orchard-owner-response';
 
 export interface UsersCreateOrchardOwner$Params {
-      body: CreateOrchardOwnerCommand
+      body: CreateOrchardOwnerRequest
 }
 
-export function usersCreateOrchardOwner(http: HttpClient, rootUrl: string, params: UsersCreateOrchardOwner$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateOrchardOwnerResponseDto>> {
+export function usersCreateOrchardOwner(http: HttpClient, rootUrl: string, params: UsersCreateOrchardOwner$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateOrchardOwnerResponse>> {
   const rb = new RequestBuilder(rootUrl, usersCreateOrchardOwner.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function usersCreateOrchardOwner(http: HttpClient, rootUrl: string, param
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateOrchardOwnerResponseDto>;
+      return r as StrictHttpResponse<CreateOrchardOwnerResponse>;
     })
   );
 }

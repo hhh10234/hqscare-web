@@ -74,7 +74,7 @@ describe('guestGuard', () => {
     expect(result).toBe(true);
   });
 
-  it('should await bootstrap and redirect to /home when checking settles to authenticated', async () => {
+  it('should await bootstrap and redirect to /overview when checking settles to authenticated', async () => {
     let resolveBootstrap!: () => void;
     const deferred = new Promise<void>((resolve) => {
       resolveBootstrap = resolve;
@@ -102,11 +102,11 @@ describe('guestGuard', () => {
     expect(guardFinished).toBe(true);
     expect(result).toBeInstanceOf(UrlTree);
     if (result instanceof UrlTree) {
-      expect(result.toString()).toBe('/home');
+      expect(result.toString()).toBe('/overview');
     }
   });
 
-  it('should redirect to /home when user is authenticated and has no returnUrl', async () => {
+  it('should redirect to /overview when user is authenticated and has no returnUrl', async () => {
     authServiceMock.sessionState.set('authenticated');
 
     const route = createRouteSnapshot();
@@ -115,7 +115,7 @@ describe('guestGuard', () => {
 
     expect(result).toBeInstanceOf(UrlTree);
     if (result instanceof UrlTree) {
-      expect(result.toString()).toBe('/home');
+      expect(result.toString()).toBe('/overview');
     }
   });
 
@@ -132,7 +132,7 @@ describe('guestGuard', () => {
     }
   });
 
-  it('should fallback to /home when user is authenticated and returnUrl is unsafe', async () => {
+  it('should fallback to /overview when user is authenticated and returnUrl is unsafe', async () => {
     authServiceMock.sessionState.set('authenticated');
 
     const route = createRouteSnapshot({ returnUrl: '//evil.com' });
@@ -141,11 +141,11 @@ describe('guestGuard', () => {
 
     expect(result).toBeInstanceOf(UrlTree);
     if (result instanceof UrlTree) {
-      expect(result.toString()).toBe('/home');
+      expect(result.toString()).toBe('/overview');
     }
   });
 
-  it('should fallback to /home when user is authenticated and returnUrl is root /', async () => {
+  it('should fallback to /overview when user is authenticated and returnUrl is root /', async () => {
     authServiceMock.sessionState.set('authenticated');
 
     const route = createRouteSnapshot({ returnUrl: '/' });
@@ -154,11 +154,11 @@ describe('guestGuard', () => {
 
     expect(result).toBeInstanceOf(UrlTree);
     if (result instanceof UrlTree) {
-      expect(result.toString()).toBe('/home');
+      expect(result.toString()).toBe('/overview');
     }
   });
 
-  it('should fallback to /home when router.parseUrl throws an error', async () => {
+  it('should fallback to /overview when router.parseUrl throws an error', async () => {
     authServiceMock.sessionState.set('authenticated');
 
     const route = createRouteSnapshot({ returnUrl: '/safe/path' });
@@ -170,7 +170,7 @@ describe('guestGuard', () => {
 
     expect(result).toBeInstanceOf(UrlTree);
     if (result instanceof UrlTree) {
-      expect(result.toString()).toBe('/home');
+      expect(result.toString()).toBe('/overview');
     }
   });
 });

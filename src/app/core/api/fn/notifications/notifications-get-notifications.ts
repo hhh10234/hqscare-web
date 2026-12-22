@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfNotificationDto } from '../../models/paginated-list-of-notification-dto';
+import { PaginatedListOfNotificationResponse } from '../../models/paginated-list-of-notification-response';
 
 export interface NotificationsGetNotifications$Params {
   pageNumber?: number;
@@ -15,7 +15,7 @@ export interface NotificationsGetNotifications$Params {
   isRead?: boolean;
 }
 
-export function notificationsGetNotifications(http: HttpClient, rootUrl: string, params?: NotificationsGetNotifications$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfNotificationDto>> {
+export function notificationsGetNotifications(http: HttpClient, rootUrl: string, params?: NotificationsGetNotifications$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfNotificationResponse>> {
   const rb = new RequestBuilder(rootUrl, notificationsGetNotifications.PATH, 'get');
   if (params) {
     rb.query('pageNumber', params.pageNumber, {});
@@ -28,7 +28,7 @@ export function notificationsGetNotifications(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfNotificationDto>;
+      return r as StrictHttpResponse<PaginatedListOfNotificationResponse>;
     })
   );
 }

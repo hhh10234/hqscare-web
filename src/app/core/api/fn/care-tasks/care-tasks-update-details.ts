@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { UpdateCareTaskDetailsRequestDto } from '../../models/update-care-task-details-request-dto';
-import { UpdateCareTaskDetailsResponseDto } from '../../models/update-care-task-details-response-dto';
+import { UpdateCareTaskDetailsRequest } from '../../models/update-care-task-details-request';
+import { UpdateCareTaskDetailsResponse } from '../../models/update-care-task-details-response';
 
 export interface CareTasksUpdateDetails$Params {
   id: string;
-      body: UpdateCareTaskDetailsRequestDto
+      body: UpdateCareTaskDetailsRequest
 }
 
-export function careTasksUpdateDetails(http: HttpClient, rootUrl: string, params: CareTasksUpdateDetails$Params, context?: HttpContext): Observable<StrictHttpResponse<UpdateCareTaskDetailsResponseDto>> {
+export function careTasksUpdateDetails(http: HttpClient, rootUrl: string, params: CareTasksUpdateDetails$Params, context?: HttpContext): Observable<StrictHttpResponse<UpdateCareTaskDetailsResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksUpdateDetails.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksUpdateDetails(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<UpdateCareTaskDetailsResponseDto>;
+      return r as StrictHttpResponse<UpdateCareTaskDetailsResponse>;
     })
   );
 }

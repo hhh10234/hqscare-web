@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfInventoryMovementDto } from '../../models/paginated-list-of-inventory-movement-dto';
+import { PaginatedListOfInventoryMovementResponse } from '../../models/paginated-list-of-inventory-movement-response';
 
 export interface InventoryItemsGetMovements$Params {
   orchardId: string;
@@ -18,7 +18,7 @@ export interface InventoryItemsGetMovements$Params {
   pageSize?: number;
 }
 
-export function inventoryItemsGetMovements(http: HttpClient, rootUrl: string, params: InventoryItemsGetMovements$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryMovementDto>> {
+export function inventoryItemsGetMovements(http: HttpClient, rootUrl: string, params: InventoryItemsGetMovements$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryMovementResponse>> {
   const rb = new RequestBuilder(rootUrl, inventoryItemsGetMovements.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -34,7 +34,7 @@ export function inventoryItemsGetMovements(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfInventoryMovementDto>;
+      return r as StrictHttpResponse<PaginatedListOfInventoryMovementResponse>;
     })
   );
 }

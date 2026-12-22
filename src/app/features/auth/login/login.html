@@ -50,7 +50,12 @@
 
       <!-- Form Error Banner -->
       @if (errorMessage()) {
-        <p-message severity="error" size="small" class="mb-5 block w-full break-words">
+        <p-message
+          id="login-error-banner"
+          severity="error"
+          size="large"
+          class="mb-5 block w-full wrap-anywhere"
+        >
           {{ errorMessage() }}
         </p-message>
       }
@@ -61,122 +66,90 @@
         class="flex flex-col gap-5 w-full"
         novalidate
       >
-        <!-- Identifier Field -->
-        <div class="flex flex-col w-full">
-          <app-form-label for="login-identifier" required class="block mb-1.5">
-            {{ 'Username or email' | translate }}
-          </app-form-label>
-          <app-input-text
-            inputId="login-identifier"
-            formControlName="identifier"
-            [placeholder]="'Enter username or email' | translate"
-            autocomplete="username"
-            [required]="true"
-            [invalid]="
-              loginForm.controls.identifier.invalid &&
-              (loginForm.controls.identifier.touched || loginForm.controls.identifier.dirty)
-            "
-            [aria-invalid]="
-              loginForm.controls.identifier.invalid &&
-              (loginForm.controls.identifier.touched || loginForm.controls.identifier.dirty)
-            "
-            [aria-describedby]="identifierDescribedBy()"
-            [showClear]="true"
-            (inputBlur)="onIdentifierBlur()"
-          />
-          @if (
-            loginForm.controls.identifier.invalid &&
-            (loginForm.controls.identifier.touched || loginForm.controls.identifier.dirty)
-          ) {
-            @if (loginForm.controls.identifier.errors?.['required']) {
-              <p-message
-                id="identifier-required-error"
-                severity="error"
-                variant="simple"
-                size="small"
-                class="mt-1 inline-block"
-                role="alert"
-              >
-                {{ 'Username or email is required.' | translate }}
-              </p-message>
-            }
-            @if (loginForm.controls.identifier.errors?.['server']; as serverError) {
-              <p-message
-                id="identifier-server-error"
-                severity="error"
-                variant="simple"
-                size="small"
-                class="mt-1 inline-block"
-                role="alert"
-              >
-                {{ serverError }}
-              </p-message>
-            }
-          }
-        </div>
+        <fieldset class="m-0 min-w-0 border-0 p-0">
+          <legend class="sr-only">{{ 'Sign-in details' | translate }}</legend>
+          <div class="flex flex-col gap-5">
+            <!-- Identifier Field -->
+            <div class="flex flex-col w-full">
+              <app-form-label for="login-identifier" required class="block mb-1.5">
+                {{ 'Username or email' | translate }}
+              </app-form-label>
+              <app-input-text
+                inputId="login-identifier"
+                formControlName="identifier"
+                [placeholder]="'Enter username or email' | translate"
+                autocomplete="username"
+                [required]="true"
+                [invalid]="identifierDescribedBy() !== null"
+                [aria-invalid]="identifierDescribedBy() !== null"
+                [aria-describedby]="identifierDescribedBy()"
+                [showClear]="true"
+                (inputBlur)="onIdentifierBlur()"
+              />
+              @if (identifierDescribedBy(); as errorId) {
+                <p-message
+                  [attr.id]="errorId"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                >
+                  @if (errorId === 'identifier-required-error') {
+                    {{ 'Username or email is required.' | translate }}
+                  } @else {
+                    {{ identifierServerMessage() }}
+                  }
+                </p-message>
+              }
+            </div>
 
-        <!-- Password Field -->
-        <div class="flex flex-col w-full">
-          <div class="flex items-center justify-between mb-1.5">
-            <app-form-label for="login-password" required>
-              {{ 'Password' | translate }}
-            </app-form-label>
-            <a
-              id="login-forgot-password-btn"
-              [routerLink]="forgotPasswordRoute"
-              tabindex="0"
-              class="text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-150 cursor-pointer"
-            >
-              {{ 'Forgot password?' | translate }}
-            </a>
+            <!-- Password Field -->
+            <div class="flex flex-col w-full">
+              <div class="flex items-center justify-between mb-1.5">
+                <app-form-label for="login-password" required>
+                  {{ 'Password' | translate }}
+                </app-form-label>
+                <a
+                  id="login-forgot-password-btn"
+                  [routerLink]="forgotPasswordRoute"
+                  tabindex="0"
+                  class="text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-150 cursor-pointer"
+                >
+                  {{ 'Forgot password?' | translate }}
+                </a>
+              </div>
+              <p-password
+                inputId="login-password"
+                formControlName="password"
+                [feedback]="false"
+                [toggleMask]="true"
+                [fluid]="true"
+                class="w-full"
+                inputStyleClass="w-full pr-10 rounded-lg box-border forced-colors:border-[ButtonText] forced-colors:focus:outline-[Highlight]"
+                [placeholder]="'Enter password' | translate"
+                autocomplete="current-password"
+                [invalid]="passwordDescribedBy() !== null"
+                [pt]="passwordPt()"
+                (onBlur)="onPasswordBlur()"
+              ></p-password>
+              @if (passwordDescribedBy(); as errorId) {
+                <p-message
+                  [attr.id]="errorId"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  class="mt-1 inline-block"
+                >
+                  @if (errorId === 'password-required-error') {
+                    {{ 'Password is required.' | translate }}
+                  } @else {
+                    {{ passwordServerMessage() }}
+                  }
+                </p-message>
+              }
+            </div>
           </div>
-          <p-password
-            inputId="login-password"
-            formControlName="password"
-            [feedback]="false"
-            [toggleMask]="true"
-            [fluid]="true"
-            class="w-full"
-            inputStyleClass="w-full pr-10 rounded-lg box-border forced-colors:border-[ButtonText] forced-colors:focus:outline-[Highlight]"
-            [placeholder]="'Enter password' | translate"
-            autocomplete="current-password"
-            [invalid]="
-              loginForm.controls.password.invalid &&
-              (loginForm.controls.password.touched || loginForm.controls.password.dirty)
-            "
-            [pt]="passwordPt()"
-            (onBlur)="onPasswordBlur()"
-          ></p-password>
-          @if (
-            loginForm.controls.password.invalid &&
-            (loginForm.controls.password.touched || loginForm.controls.password.dirty)
-          ) {
-            @if (loginForm.controls.password.errors?.['required']) {
-              <p-message
-                id="password-required-error"
-                severity="error"
-                variant="simple"
-                size="small"
-                class="mt-1 inline-block"
-                role="alert"
-              >
-                {{ 'Password is required.' | translate }}
-              </p-message>
-            }
-            @if (loginForm.controls.password.errors?.['server']; as serverError) {
-              <p-message
-                id="password-server-error"
-                severity="error"
-                variant="simple"
-                size="small"
-                class="mt-1 inline-block"
-                role="alert"
-              >
-                {{ serverError }}
-              </p-message>
-            }
-          }
-        </div>
+        </fieldset>
 
         <!-- Submit Button -->
         <p-button
@@ -194,39 +167,6 @@
           styleClass="w-full rounded-lg font-semibold cursor-pointer transition-colors duration-150 disabled:cursor-not-allowed"
         ></p-button>
       </form>
-
-      <!-- Trace ID container with copy button -->
-      @if (formTraceId()) {
-        <div
-          id="login-trace-id"
-          class="rounded-lg p-3 mt-5 flex items-center justify-between gap-3 text-xs bg-surface-100/80 dark:bg-surface-800/80 border border-surface-200 dark:border-surface-700"
-          role="status"
-        >
-          <div class="flex flex-col gap-0.5 overflow-hidden">
-            <span class="font-semibold text-xs text-surface-900 dark:text-surface-100"
-              >{{ 'Error reference code' | translate }}:</span
-            >
-            <span class="font-mono text-xs break-all text-surface-700 dark:text-surface-300">{{
-              formTraceId()
-            }}</span>
-          </div>
-          <button
-            type="button"
-            id="login-trace-copy-btn"
-            class="inline-flex items-center gap-1.5 px-3 py-2 min-h-13 min-w-13 rounded-md text-xs font-semibold border-0 cursor-pointer shrink-0 bg-primary text-primary-contrast hover:bg-primary-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-150"
-            (click)="copyTraceId()"
-            [attr.aria-label]="(isCopied() ? 'Copied' : 'Copy') | translate"
-          >
-            <i
-              class="pi"
-              [class.pi-copy]="!isCopied()"
-              [class.pi-check]="isCopied()"
-              aria-hidden="true"
-            ></i>
-            <span>{{ (isCopied() ? 'Copied' : 'Copy') | translate }}</span>
-          </button>
-        </div>
-      }
     </main>
   </div>
 </div>

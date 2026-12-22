@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateInputProductCommand } from '../../models/create-input-product-command';
-import { CreateInputProductResponseDto } from '../../models/create-input-product-response-dto';
+import { CreateInputProductRequest } from '../../models/create-input-product-request';
+import { CreateInputProductResponse } from '../../models/create-input-product-response';
 
 export interface InputProductsCreate$Params {
-      body: CreateInputProductCommand
+      body: CreateInputProductRequest
 }
 
-export function inputProductsCreate(http: HttpClient, rootUrl: string, params: InputProductsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateInputProductResponseDto>> {
+export function inputProductsCreate(http: HttpClient, rootUrl: string, params: InputProductsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateInputProductResponse>> {
   const rb = new RequestBuilder(rootUrl, inputProductsCreate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function inputProductsCreate(http: HttpClient, rootUrl: string, params: I
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateInputProductResponseDto>;
+      return r as StrictHttpResponse<CreateInputProductResponse>;
     })
   );
 }

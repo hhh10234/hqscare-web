@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CarePlanAdjustmentApprovalStatus } from '../../models/care-plan-adjustment-approval-status';
-import { PaginatedListOfProtocolExceptionItemDto } from '../../models/paginated-list-of-protocol-exception-item-dto';
+import { PaginatedListOfProtocolExceptionItemResponse } from '../../models/paginated-list-of-protocol-exception-item-response';
 
 export interface VarietyLifecyclesGetExceptions$Params {
   approvalStatus?: CarePlanAdjustmentApprovalStatus;
@@ -18,7 +18,7 @@ export interface VarietyLifecyclesGetExceptions$Params {
   pageSize?: number;
 }
 
-export function varietyLifecyclesGetExceptions(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetExceptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfProtocolExceptionItemDto>> {
+export function varietyLifecyclesGetExceptions(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetExceptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfProtocolExceptionItemResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetExceptions.PATH, 'get');
   if (params) {
     rb.query('approvalStatus', params.approvalStatus, {});
@@ -33,7 +33,7 @@ export function varietyLifecyclesGetExceptions(http: HttpClient, rootUrl: string
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfProtocolExceptionItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfProtocolExceptionItemResponse>;
     })
   );
 }

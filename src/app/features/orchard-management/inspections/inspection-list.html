@@ -1,0 +1,323 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ headerWithNameKey | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Field Inspections' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1 mb-0">
+        {{
+          'Review recorded field checks across zones, rows, and plants, or log a new inspection.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Filters Card -->
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-3">
+      <app-filter
+        [fields]="filterFields()"
+        [initialValues]="filterInitialValues()"
+        [syncInitialValues]="true"
+        [showSort]="false"
+        applyLabelKey="Apply filters"
+        [loading]="service.loading()"
+        (filterApply)="applyFilters($event)"
+        (filterReset)="resetFilters()"
+        (valuesChange)="onFilterDraftChange($event.values)"
+      >
+        <p-button
+          appFilterActions
+          type="button"
+          icon="pi pi-plus"
+          [label]="'Record Inspection' | translate"
+          (onClick)="openCreateModal()"
+        />
+      </app-filter>
+      @if (dateRangeErrorKey(); as rangeErr) {
+        <p-message severity="error" size="small">{{ rangeErr | translate }}</p-message>
+      }
+    </div>
+  }
+
+  <!-- Content Card -->
+  <section class="app-paginated-region min-w-0 flex flex-col gap-4">
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1.25rem" />
+          }
+        </div>
+      }
+
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+
+      @case ('listError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load field inspections" | translate }}
+          </div>
+          @if (service.loadError(); as loadErr) {
+            <p class="text-sm text-muted-color max-w-lg m-0">
+              {{ loadErr.messageKey | translate }}
+            </p>
+          }
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryList()"
+          />
+        </div>
+      }
+
+      @default {
+        <div class="app-paginated-region flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.items()"
+            [rowOffset]="service.pageIndex() * service.pageSize()"
+            [rowKey]="inspectionRowKey"
+            [loading]="service.loading()"
+            cellPlaceholder="—"
+            [ariaLabel]="'Field Inspections' | translate"
+            [loadingMode]="service.items().length > 0 ? 'overlay' : 'skeleton'"
+            [emptyMessage]="
+              (viewState() === 'emptyFiltered'
+                ? 'No field inspections match the active filters'
+                : 'No field inspections recorded yet'
+              ) | translate
+            "
+          >
+            <div appTableEmptyAction class="flex flex-col items-center gap-2 pt-2">
+              @if (viewState() === 'empty') {
+                <p class="m-0 text-sm text-muted-color">
+                  {{
+                    'Log regular orchard inspections to document healthy conditions or escalate abnormal findings.'
+                      | translate
+                  }}
+                </p>
+              } @else if (viewState() === 'emptyFiltered') {
+                <p-button
+                  type="button"
+                  [label]="'Clear filters' | translate"
+                  severity="secondary"
+                  (onClick)="resetFilters()"
+                />
+              }
+            </div>
+            <ng-template
+              appTableCell="inspectionDate"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span class="font-medium text-color">{{ formatDate(row.inspectionDate) }}</span>
+            </ng-template>
+
+            <ng-template appTableCell="target" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col gap-0.5">
+                <span class="text-color font-medium"
+                  ><app-table-text size="name" value="{{ row.targetDisplayName || '—' }}"
+                /></span>
+                <span class="text-xs text-muted-color">
+                  {{ scopeLabelOf(row.scope) | translate }}
+                </span>
+              </div>
+            </ng-template>
+
+            <ng-template appTableCell="result" [appTableCellType]="service.items()" let-row="row">
+              @let outcomeInfo = outcomeDisplayOf(row.result);
+              <p-tag [severity]="outcomeInfo.severity" [value]="outcomeInfo.labelKey | translate" />
+            </ng-template>
+
+            <ng-template
+              appTableCell="notesSnippet"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <app-table-text
+                class="text-sm text-muted-color"
+                size="note"
+                [value]="row.notesSnippet || '—'"
+              />
+            </ng-template>
+
+            <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex items-center justify-end">
+                <p-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  icon="pi pi-eye"
+                  (onClick)="openDetailModal(row.id)"
+                  [ariaLabel]="'View details' | translate"
+                  [pTooltip]="'View details' | translate"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
+                />
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (service.items().length > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="service.totalCount()"
+              [listName]="'inspections' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Record Inspection Modal -->
+  <p-dialog
+    [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '52rem' }"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{ 'Record Inspection' | translate }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseCreateModal()"
+        />
+      </div>
+    </ng-template>
+    @if (createModalOpen()) {
+      <app-inspection-create
+        [embeddedModal]="true"
+        (completed)="onInspectionCreated($event)"
+        (cancelled)="requestCloseCreateModal()"
+      />
+    }
+  </p-dialog>
+
+  <!-- Inspection Detail Modal -->
+  <p-dialog
+    [visible]="detailInspectionId() !== null"
+    [closeOnEscape]="!inspectionDetail()?.editing()"
+    [appModalFocus]="detailInspectionId() !== null"
+    [focusOnShow]="false"
+    (visibleChange)="!$event && detailInspectionId.set(null)"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '94vw', maxWidth: '48rem' }"
+    [header]="'Inspection Details' | translate"
+  >
+    @if (detailInspectionId(); as inspId) {
+      <app-inspection-detail
+        [embeddedModal]="true"
+        [inspectionIdInput]="inspId"
+        (reportFinding)="openReportFindingFromDetail($event)"
+        (closed)="detailInspectionId.set(null)"
+      />
+    }
+  </p-dialog>
+
+  <!-- Report Finding From Inspection Modal -->
+  <p-dialog
+    [visible]="findingModalPrefill() !== null"
+    [appModalFocus]="findingModalPrefill() !== null"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '52rem' }"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{ 'Report Finding' | translate }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseFindingModal()"
+        />
+      </div>
+    </ng-template>
+    @if (findingModalPrefill(); as prefill) {
+      <app-finding-create
+        [embeddedModal]="true"
+        [prefillParams]="prefill"
+        (completed)="onFindingCreated()"
+        (cancelled)="requestCloseFindingModal()"
+      />
+    }
+  </p-dialog>
+</div>

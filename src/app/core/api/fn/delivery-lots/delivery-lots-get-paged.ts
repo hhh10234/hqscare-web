@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { DeliveryLotStatus } from '../../models/delivery-lot-status';
-import { PaginatedListOfDeliveryLotDetailDto } from '../../models/paginated-list-of-delivery-lot-detail-dto';
+import { PaginatedListOfDeliveryLotDetailResponse } from '../../models/paginated-list-of-delivery-lot-detail-response';
 
 export interface DeliveryLotsGetPaged$Params {
   status?: DeliveryLotStatus;
@@ -18,7 +18,7 @@ export interface DeliveryLotsGetPaged$Params {
   pageSize?: number;
 }
 
-export function deliveryLotsGetPaged(http: HttpClient, rootUrl: string, params?: DeliveryLotsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfDeliveryLotDetailDto>> {
+export function deliveryLotsGetPaged(http: HttpClient, rootUrl: string, params?: DeliveryLotsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfDeliveryLotDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, deliveryLotsGetPaged.PATH, 'get');
   if (params) {
     rb.query('status', params.status, {});
@@ -33,7 +33,7 @@ export function deliveryLotsGetPaged(http: HttpClient, rootUrl: string, params?:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfDeliveryLotDetailDto>;
+      return r as StrictHttpResponse<PaginatedListOfDeliveryLotDetailResponse>;
     })
   );
 }

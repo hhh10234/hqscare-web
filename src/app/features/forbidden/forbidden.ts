@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 
@@ -11,5 +11,5 @@ import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Forbidden {
-  protected readonly routesRegistry = ROUTES_REGISTRY;
+  protected readonly routesRegistry = ROUTE_LINKS;
 }

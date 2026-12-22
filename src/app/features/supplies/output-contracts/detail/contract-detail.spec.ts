@@ -1,0 +1,206 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideTranslateService } from '@ngx-translate/core';
+import { EMPTY_LOOKUPS } from '../models/contract-lookups.model';
+import { OutputContractsService } from '../services/output-contracts.service';
+import { ContractDetail } from './contract-detail';
+
+const id = '66666666-6666-4666-8666-666666666666';
+const itemId = '77777777-7777-4777-8777-777777777777';
+const contract = {
+  id,
+  contractCode: 'C-18',
+  status: 'Open',
+  rowVersion: 'version',
+  items: [
+    {
+      id: itemId,
+      fruitTypeId: 'fruit',
+      varietyId: null,
+      grade: null,
+      unitId: 'unit',
+      qualityCriteria: 'Grade A',
+      requiredQuantity: 100,
+      agreedUnitPrice: 12000,
+      deliveryDeadline: '2026-12-31',
+      quantityDeliveredToBuyer: 0,
+    },
+  ],
+} satisfies Awaited<ReturnType<OutputContractsService['getContract']>>;
+const page = { pageNumber: 1, pageSize: 100 };
+const empty = {
+  items: [],
+  metadata: { ...page, totalCount: 0, totalPages: 0, hasPreviousPage: false, hasNextPage: false },
+};
+const failure = new HttpErrorResponse({ status: 503, error: { traceId: 'panel-trace' } });
+
+describe('Contract workspace reads', () => {
+  const service = {
+    lookups: vi.fn<OutputContractsService['lookups']>(),
+    getContract: vi.fn<OutputContractsService['getContract']>(),
+    fulfillmentSummary: vi.fn<OutputContractsService['fulfillmentSummary']>(),
+    listSupplyRequests: vi.fn<OutputContractsService['listSupplyRequests']>(),
+    commitmentSummary: vi.fn<OutputContractsService['commitmentSummary']>(),
+    listCommitments: vi.fn<OutputContractsService['listCommitments']>(),
+    fulfillmentContributions: vi.fn<OutputContractsService['fulfillmentContributions']>(),
+    listDeliveryLots: vi.fn<OutputContractsService['listDeliveryLots']>(),
+    listSupplementaryRequests: vi.fn<OutputContractsService['listSupplementaryRequests']>(),
+    listAmendments: vi.fn<OutputContractsService['listAmendments']>(),
+    listAttachments: vi.fn<OutputContractsService['listAttachments']>(),
+    adjustments: vi.fn<OutputContractsService['adjustments']>(),
+  };
+
+  beforeEach(() => {
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      /** Minimal ResizeObserver stub for PrimeNG scrollable TabList in jsdom. */
+      class MockResizeObserver implements ResizeObserver {
+        observe = vi.fn<ResizeObserver['observe']>();
+        unobserve = vi.fn<ResizeObserver['unobserve']>();
+        disconnect = vi.fn<ResizeObserver['disconnect']>();
+      }
+      vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    }
+    vi.resetAllMocks();
+    service.lookups.mockResolvedValue(EMPTY_LOOKUPS);
+    service.getContract.mockResolvedValue(contract);
+    service.fulfillmentSummary.mockResolvedValue({
+      contractId: id,
+      items: [],
+      rowVersion: 'version',
+      status: 'Open',
+    });
+    service.listSupplyRequests.mockResolvedValue(empty);
+    service.commitmentSummary.mockResolvedValue({ contractId: id, items: [] });
+    service.listCommitments.mockResolvedValue(empty);
+    service.fulfillmentContributions.mockResolvedValue(empty);
+    service.listDeliveryLots.mockResolvedValue(empty);
+    service.listSupplementaryRequests.mockResolvedValue(empty);
+    service.listAmendments.mockResolvedValue(empty);
+    service.listAttachments.mockResolvedValue(empty);
+    service.adjustments.mockResolvedValue([]);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'contracts/:id', component: ContractDetail }]),
+        provideTranslateService({ lang: 'en' }),
+        { provide: OutputContractsService, useValue: service },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('recovers contract and summary together, keeping the completion action', async () => {
+    service.getContract.mockRejectedValueOnce(failure);
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement;
+    if (!root) throw new Error('Missing contract page');
+    const retry = Array.from(root.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Retry',
+    );
+    expect(retry).toBeDefined();
+    retry?.click();
+    await harness.fixture.whenStable();
+    expect(service.getContract).toHaveBeenCalledTimes(2);
+    expect(service.getContract).toHaveBeenLastCalledWith({ id });
+    expect(service.fulfillmentSummary).toHaveBeenCalledTimes(2);
+    expect(service.lookups).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('header')?.textContent).toContain('Complete contract');
+    expect(root.querySelector('h1')?.textContent).toContain('C-18');
+    expect(
+      root.querySelector(
+        'button .pi-refresh, button.pi-refresh, [aria-label*="Refresh" i], [title*="Refresh" i], [aria-label="Reload record"], [title="Reload record"]',
+      ),
+    ).toBeNull();
+    expect(
+      Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
+    ).not.toContainEqual(expect.stringMatching(/^(?:Refresh|Reload record|Retry)$/i));
+  });
+
+  it.each([
+    {
+      tab: 'supply',
+      selector: 'app-supply-request-panel',
+      read: service.listSupplyRequests,
+      query: page,
+    },
+    {
+      tab: 'allocation',
+      selector: 'app-allocation-panel',
+      read: service.listCommitments,
+      query: { ...page, id },
+    },
+    {
+      tab: 'lots',
+      selector: 'app-delivery-lot-panel',
+      read: service.listDeliveryLots,
+      query: { ...page, itemId },
+    },
+    {
+      tab: 'supplementary',
+      selector: 'app-supplementary-panel',
+      read: service.listSupplementaryRequests,
+      query: page,
+    },
+    {
+      tab: 'contributions',
+      selector: 'app-contribution-panel',
+      read: service.fulfillmentContributions,
+      query: { ...page, id },
+    },
+    {
+      tab: 'attachments',
+      selector: 'app-attachment-panel',
+      read: service.listAttachments,
+      query: { ...page, id },
+    },
+  ])(
+    'retries only the failed $tab panel and clears its error on empty success',
+    async ({ tab, selector, read, query }) => {
+      read.mockRejectedValueOnce(failure);
+      const harness = await RouterTestingHarness.create();
+      const detail = await harness.navigateByUrl('/contracts/' + id, ContractDetail);
+      await harness.fixture.whenStable();
+      if (tab === 'contributions' || tab === 'attachments') {
+        detail['selectTab']('records');
+        detail['record'].set(tab);
+      } else detail['selectTab'](tab);
+      await harness.fixture.whenStable();
+      const root = harness.routeNativeElement?.querySelector(selector);
+      if (!root) throw new Error('Missing ' + selector);
+      await vi.waitFor(() => expect(root.querySelector('p-message')).not.toBeNull());
+      expect(read).toHaveBeenCalledTimes(1);
+      const retry = Array.from(root.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Retry',
+      );
+      expect(retry).toBeDefined();
+      retry?.click();
+      await harness.fixture.whenStable();
+      if (tab === 'supply') {
+        await vi.waitFor(() =>
+          expect(root.textContent).toContain('No supply requests for this contract yet.'),
+        );
+      } else {
+        await vi.waitFor(() => expect(root.querySelector('app-table')).not.toBeNull());
+      }
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining(query));
+      expect(service.getContract).toHaveBeenCalledTimes(1);
+      expect(service.fulfillmentSummary).toHaveBeenCalledTimes(1);
+      expect(root.querySelector('p-message[severity="error"]')).toBeNull();
+      expect(
+        root.querySelector(
+          'button .pi-refresh, button.pi-refresh, [aria-label*="Refresh" i], [title*="Refresh" i], [aria-label="Reload record"], [title="Reload record"]',
+        ),
+      ).toBeNull();
+      expect(
+        Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
+      ).not.toContainEqual(expect.stringMatching(/^(?:Refresh|Reload record|Retry)$/i));
+    },
+  );
+});

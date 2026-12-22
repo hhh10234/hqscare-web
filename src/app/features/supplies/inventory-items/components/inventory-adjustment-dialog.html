@@ -1,0 +1,240 @@
+<p-dialog
+  [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-lg"
+  [header]="headerTitleKey | translate: { name: item()?.itemName ?? '' }"
+  (onShow)="onShow()"
+  appendTo="body"
+>
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+    <!-- Banner for error summary -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message [severity]="bannerSeverity()" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    <!-- Read-only specifications block -->
+    <dl class="border border-surface rounded-lg p-3 flex flex-col gap-2 m-0 text-sm">
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Current stock' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.onHandQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Reserved' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.reservedQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Available' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.availableQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+    </dl>
+
+    <!-- 2 columns: Physical Quantity & Adjustment Reason -->
+    <div class="grid grid-cols-2 gap-3">
+      <!-- Physical Quantity -->
+      <div class="flex flex-col gap-1">
+        <app-form-label id="physicalQuantity-label" for="physicalQuantity" [required]="true">
+          {{ 'Physical quantity' | translate }}
+        </app-form-label>
+        <p-inputnumber
+          inputId="physicalQuantity"
+          ariaLabelledBy="physicalQuantity-label"
+          [ariaDescribedBy]="getDescribedBy('physicalQuantity') ?? undefined"
+          formControlName="physicalQuantity"
+          mode="decimal"
+          locale="vi"
+          [minFractionDigits]="0"
+          [maxFractionDigits]="4"
+          [min]="0"
+          [useGrouping]="true"
+          [suffix]="unitSuffix()"
+          [fluid]="true"
+          [placeholder]="'0'"
+          [invalid]="hasError('physicalQuantity')"
+          [pt]="{
+            pcInputText: {
+              root: { 'aria-invalid': hasError('physicalQuantity') ? 'true' : null },
+            },
+          }"
+          (onInput)="clearFieldError('physicalQuantity')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('physicalQuantity')) {
+            <p-message severity="error" size="small" variant="simple" id="physicalQuantity-error">
+              {{ getFieldError('physicalQuantity') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="physicalQuantity-help">
+              {{
+                (preview()?.noChange
+                  ? 'Equals the current stock — nothing to adjust.'
+                  : 'Counted quantity; 0 is allowed. Up to 4 decimal places.'
+                ) | translate
+              }}
+            </small>
+          }
+        </div>
+      </div>
+
+      <!-- Adjustment Reason -->
+      <div class="flex flex-col gap-1">
+        <app-form-label id="reason-label" for="reason" [required]="true">
+          {{ 'Adjustment reason' | translate }}
+        </app-form-label>
+        <p-select
+          inputId="reason"
+          ariaLabelledBy="reason-label"
+          formControlName="reason"
+          [options]="reasonOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'Choose a reason' | translate"
+          [showClear]="true"
+          [fluid]="true"
+          appendTo="body"
+          [invalid]="hasError('reason')"
+          [pt]="{ label: { 'aria-invalid': hasError('reason') ? 'true' : null } }"
+          (onChange)="clearFieldError('reason')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('reason')) {
+            <p-message severity="error" size="small" variant="simple" id="reason-error">
+              {{ getFieldError('reason') | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Note -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="note" [required]="noteRequired()">
+        {{ 'Note' | translate }}
+      </app-form-label>
+      <textarea
+        pTextarea
+        id="note"
+        rows="3"
+        formControlName="note"
+        [placeholder]="'e.g. bags got wet in the store' | translate"
+        class="w-full"
+        [fluid]="true"
+        [invalid]="hasError('note')"
+        [attr.maxlength]="limits.note"
+        [attr.aria-invalid]="hasError('note') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('note')"
+        (input)="clearFieldError('note')"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('note')) {
+          <p-message severity="error" size="small" variant="simple" id="note-error">
+            {{ getFieldError('note') | translate }}
+          </p-message>
+        } @else if (noteRequired()) {
+          <small class="text-xs text-muted-color" id="note-help">
+            {{ 'Required when the reason is Other.' | translate }}
+          </small>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ formValue().note.length }}/{{ limits.note }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Preview Box -->
+    <div
+      class="border border-surface rounded-lg p-3 bg-surface-50 dark:bg-surface-800 flex flex-col gap-2 text-sm"
+    >
+      <div class="flex items-center gap-2 text-xs font-bold uppercase text-muted-color">
+        <i class="pi pi-eye" aria-hidden="true"></i>
+        <span>{{ 'Preview' | translate }}</span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-muted-color">{{ 'Difference' | translate }}</span>
+        <span class="font-bold text-color">{{ deltaLabel() }}</span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-muted-color">{{ 'Available after count' | translate }}</span>
+        <span class="font-bold text-color">{{ availableAfterLabel() }}</span>
+      </div>
+      @if (preview(); as p) {
+        <small class="text-xs text-muted-color">
+          {{ 'Recorded at the moment you save.' | translate }}
+        </small>
+        @if (showValuationNote()) {
+          <small class="text-xs text-muted-color">
+            {{
+              'The increase is valued at the current average cost; the average cost does not change.'
+                | translate
+            }}
+          </small>
+        }
+      } @else {
+        <small class="text-xs text-muted-color">
+          {{ 'Enter the physical quantity to see the preview.' | translate }}
+        </small>
+      }
+    </div>
+
+    <!-- Warning Message if negative available -->
+    @if (preview(); as p) {
+      @if (p.negativeAvailable) {
+        <p-message severity="warn" class="w-full">
+          {{
+            negativeAvailableKey
+              | translate
+                : {
+                    value: (p.availableAfter | number: '1.0-4' : 'vi'),
+                    unit: item()?.stockUnitName,
+                  }
+          }}
+        </p-message>
+      }
+    }
+  </form>
+
+  <ng-template #footer>
+    <div class="flex items-center justify-end gap-2 w-full">
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="'Save stock count' | translate"
+        icon="pi pi-check"
+        [loading]="service.saving()"
+        [disabled]="!canSave()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>
