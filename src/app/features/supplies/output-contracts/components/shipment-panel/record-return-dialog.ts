@@ -12,6 +12,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   FormArray,
   FormControl,
@@ -20,7 +21,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   BuyerReturnReason,
   BuyerShipmentLineResponse as BuyerShipmentLineDto,
@@ -85,6 +86,7 @@ function withinKept(kept: number): ValidatorFn {
 export class RecordReturnDialog {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
   private readonly modalToast = inject(ModalActionToastService);
   private saveAttempt = 0;
   readonly context = input.required<ContractContext>();
@@ -97,12 +99,22 @@ export class RecordReturnDialog {
   protected readonly saving = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly nothingEntered = signal(false);
-  protected readonly reasons: readonly { value: BuyerReturnReason; label: string }[] = [
-    { value: 'Quality', label: 'Quality below the contract' },
-    { value: 'PesticideResidue', label: 'Pesticide residue' },
-    { value: 'WrongSpecification', label: 'Wrong specification' },
-    { value: 'Other', label: 'Other' },
-  ];
+  /** Emits once translations are loaded and on language changes, so the reasons recompute. */
+  private readonly translations = toSignal(this.translate.stream('Return reason'));
+  /** Reasons with translated labels, which the list also reads out to screen readers. */
+  protected readonly reasons = computed(() => {
+    this.translations();
+    const reasons: { value: BuyerReturnReason; key: string }[] = [
+      { value: 'Quality', key: 'Quality below the contract' },
+      { value: 'PesticideResidue', key: 'Pesticide residue' },
+      { value: 'WrongSpecification', key: 'Wrong specification' },
+      { value: 'Other', key: 'Other' },
+    ];
+    return reasons.map(({ value, key }) => ({
+      value,
+      label: String(this.translate.instant(key)),
+    }));
+  });
   protected readonly lines = computed<ReturnableLine[]>(() =>
     (this.shipment()?.lines ?? [])
       .map((line) => ({

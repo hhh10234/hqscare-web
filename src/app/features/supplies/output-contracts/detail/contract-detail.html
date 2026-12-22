@@ -249,7 +249,7 @@
           <app-shipment-panel
             [context]="ctx"
             [rowVersion]="contract()?.rowVersion ?? ''"
-            (changed)="refreshSummary()"
+            (changed)="refreshDelivery()"
             (scheduled)="onCompleted($event)"
           />
         }

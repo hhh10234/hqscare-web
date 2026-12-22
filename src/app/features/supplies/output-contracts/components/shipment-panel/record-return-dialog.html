@@ -45,17 +45,14 @@
             <p-select
               inputId="return-reason"
               formControlName="reasonGroup"
-              [options]="[...reasons]"
+              [options]="reasons()"
               optionValue="value"
               optionLabel="label"
               appendTo="body"
               [placeholder]="'Choose a reason' | translate"
               [invalid]="form.controls.reasonGroup.touched && form.controls.reasonGroup.invalid"
               class="w-full"
-            >
-              <ng-template #item let-option>{{ option.label | translate }}</ng-template>
-              <ng-template #selectedItem let-option>{{ option.label | translate }}</ng-template>
-            </p-select>
+            />
             @if (form.controls.reasonGroup.touched && form.controls.reasonGroup.invalid) {
               <p-message severity="error" variant="simple" size="small">{{
                 'This field is required.' | translate

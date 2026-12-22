@@ -9,7 +9,8 @@
     </h2>
     @if (current.expectedYieldKg) {
       <p class="m-0 mt-1 text-sm">
-        <span class="font-semibold">{{ current.expectedYieldKg | number: '1.0-4' }} kg</span> ·
+        <span class="font-semibold">{{ current.expectedYieldKg | number: '1.0-4' : 'vi' }} kg</span>
+        ·
         {{ 'Harvest period' | translate }}
         {{ current.expectedHarvestFrom | date: 'dd/MM/yyyy' }} –
         {{ current.expectedHarvestTo | date: 'dd/MM/yyyy' }}

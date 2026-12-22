@@ -1,3 +1,5 @@
+import { registerLocaleData } from '@angular/common';
+import localeVi from '@angular/common/locales/vi';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CropSeasonDetailResponse as CropSeasonDetailDto } from '@api/models/crop-season-detail-response';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
@@ -12,6 +14,8 @@ const season: CropSeasonDetailDto = {
   endDate: '2027-03-31',
   rowVersion: 'RV',
 };
+
+registerLocaleData(localeVi, 'vi');
 
 describe('CropSeasonExpectedYield', () => {
   const service = { setExpectedYield: vi.fn<CropSeasonService['setExpectedYield']>() };

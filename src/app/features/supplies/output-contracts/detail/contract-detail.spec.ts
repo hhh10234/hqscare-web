@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { By } from '@angular/platform-browser';
 import { provideTranslateService } from '@ngx-translate/core';
 import { EMPTY_LOOKUPS } from '../models/contract-lookups.model';
+import { ShipmentPanel } from '../components/shipment-panel/shipment-panel';
 import { OutputContractsService } from '../services/output-contracts.service';
 import { ContractDetail } from './contract-detail';
 
@@ -53,6 +55,7 @@ describe('Contract workspace reads', () => {
     listAmendments: vi.fn<OutputContractsService['listAmendments']>(),
     listAttachments: vi.fn<OutputContractsService['listAttachments']>(),
     adjustments: vi.fn<OutputContractsService['adjustments']>(),
+    listShipments: vi.fn<OutputContractsService['listShipments']>(),
   };
 
   beforeEach(() => {
@@ -83,6 +86,7 @@ describe('Contract workspace reads', () => {
     service.listAmendments.mockResolvedValue(empty);
     service.listAttachments.mockResolvedValue(empty);
     service.adjustments.mockResolvedValue([]);
+    service.listShipments.mockResolvedValue([]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'contracts/:id', component: ContractDetail }]),
@@ -122,6 +126,31 @@ describe('Contract workspace reads', () => {
     expect(
       Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
     ).not.toContainEqual(expect.stringMatching(/^(?:Refresh|Reload record|Retry)$/i));
+  });
+
+  it('shows the shipped quantity of each delivery after a shipment is recorded', async () => {
+    const tranche = { sequence: 1, quantity: 100, deadline: '2099-12-31', shippedQuantity: 0 };
+    const scheduled = (
+      shippedQuantity: number,
+    ): Awaited<ReturnType<OutputContractsService['getContract']>> => ({
+      ...contract,
+      items: [{ ...contract.items[0], deliveryTranches: [{ ...tranche, shippedQuantity }] }],
+    });
+    service.getContract.mockResolvedValue(scheduled(0));
+    const harness = await RouterTestingHarness.create();
+    const detail = await harness.navigateByUrl('/contracts/' + id, ContractDetail);
+    await harness.fixture.whenStable();
+    detail['selectTab']('shipments');
+    await harness.fixture.whenStable();
+    const panel = harness.fixture.debugElement.query(By.directive(ShipmentPanel));
+    const host: HTMLElement = panel.nativeElement;
+    expect(host.textContent).toMatch(/0\s*\/\s*100/);
+
+    service.getContract.mockResolvedValue(scheduled(60));
+    panel.triggerEventHandler('changed');
+    await harness.fixture.whenStable();
+    expect(host.textContent).toMatch(/60\s*\/\s*100/);
+    expect(service.fulfillmentSummary).toHaveBeenCalledTimes(2);
   });
 
   it.each([

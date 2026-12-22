@@ -372,6 +372,27 @@ export class ContractDetail {
   }
 
   /**
+   * Reloads the contract with the progress summary after a shipment or a return, because the
+   * delivery schedule on the contract shows how much of each delivery was shipped.
+   * @returns {Promise<void>} Completion of both requests.
+   */
+  protected async refreshDelivery(): Promise<void> {
+    const id = this.contractId();
+    if (!id) return;
+    try {
+      const [contract, summary] = await Promise.all([
+        this.service.getContract({ id }),
+        this.service.fulfillmentSummary({ id }),
+      ]);
+      if (this.destroy.destroyed || id !== this.contractId()) return;
+      this.contract.set(contract);
+      this.summary.set(summary);
+    } catch {
+      // The panel already reported its own success; stale progress is refreshed on next load.
+    }
+  }
+
+  /**
    * Loads catalogs and orchards used to label rows.
    * @returns {Promise<void>} Completion of the lookup request.
    */
