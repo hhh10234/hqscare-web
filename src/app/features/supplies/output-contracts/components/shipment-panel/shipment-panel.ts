@@ -10,9 +10,8 @@ import {
   output,
   signal,
   untracked,
-  WritableSignal,
 } from '@angular/core';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import {
   BuyerReturnReason,
   BuyerReturnResponse as BuyerReturnDto,
@@ -31,6 +30,10 @@ import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
+import {
+  DocumentViewerDialog,
+  ViewedFile,
+} from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -40,8 +43,6 @@ import {
 import {
   isViewable,
   saveBlob,
-  VIEW_BLOCKED_KEY,
-  viewFile,
 } from '@app/features/supplies/output-contracts/utils/file-download.util';
 import { DeliveryScheduleDialog } from './delivery-schedule-dialog';
 import { RecordReturnDialog } from './record-return-dialog';
@@ -69,6 +70,7 @@ export const RETURN_REASON_LABELS: Record<BuyerReturnReason, string> = {
     Message,
     Tag,
     Tooltip,
+    DocumentViewerDialog,
     DeliveryScheduleDialog,
     RecordReturnDialog,
     RecordShipmentDialog,
@@ -79,7 +81,6 @@ export const RETURN_REASON_LABELS: Record<BuyerReturnReason, string> = {
 export class ShipmentPanel {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
-  private readonly translate = inject(TranslateService);
   private sequence = 0;
   readonly context = input.required<ContractContext>();
   /** Row version of the contract, sent back when its delivery schedule changes. */
@@ -94,7 +95,7 @@ export class ShipmentPanel {
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly downloading = signal<string | null>(null);
-  protected readonly viewing = signal<string | null>(null);
+  protected readonly viewed = signal<ViewedFile | null>(null);
   protected readonly recording = signal(false);
   protected readonly returning = signal<BuyerShipmentDto | null>(null);
   protected readonly scheduling = signal<OutputContractItemDto | null>(null);
@@ -209,55 +210,37 @@ export class ShipmentPanel {
   }
 
   /**
+   * Opens a PDF or picture of a shipment in the viewer.
+   * @param document - Shipment document.
+   * @returns {void}
+   */
+  protected view(document: ShipmentDocumentDto): void {
+    this.viewed.set({
+      attachmentId: document.attachmentId,
+      fileName: document.fileName,
+      kind: 'Delivery note',
+    });
+  }
+
+  /**
    * Downloads one document of a shipment.
    * @param document - Shipment document.
    * @returns {Promise<void>} Completion of the download.
    */
-  protected download(document: ShipmentDocumentDto): Promise<void> {
-    return this.open(document, this.downloading, async (load) => {
-      const blob = await load();
-      if (!this.destroy.destroyed) saveBlob(blob, document.fileName);
-    });
-  }
-
-  /**
-   * Shows one PDF or image document of a shipment in a new tab.
-   * @param document - Shipment document.
-   * @returns {Promise<void>} Completion of the request.
-   */
-  protected view(document: ShipmentDocumentDto): Promise<void> {
-    return this.open(document, this.viewing, async (load) => {
-      if (!(await viewFile(document.fileName, this.translate.instant('Loading…'), load)))
-        this.error.set({ key: VIEW_BLOCKED_KEY, fields: {}, conflict: false });
-    });
-  }
-
-  /**
-   * Reads one shipment document for a download or a view and reports a failure in the panel.
-   * @param document - Shipment document.
-   * @param busy - Signal that marks the document of the running action.
-   * @param use - Uses the file through the given loader.
-   * @returns {Promise<void>} Completion of the action.
-   */
-  private async open(
-    document: ShipmentDocumentDto,
-    busy: WritableSignal<string | null>,
-    use: (load: () => Promise<Blob>) => Promise<void>,
-  ): Promise<void> {
-    if (this.downloading() || this.viewing()) return;
-    busy.set(document.attachmentId);
+  protected async download(document: ShipmentDocumentDto): Promise<void> {
+    if (this.downloading()) return;
+    this.downloading.set(document.attachmentId);
     this.error.set(null);
     try {
-      await use(() =>
-        this.service.downloadAttachment({
-          id: this.context().contractId,
-          attachmentId: document.attachmentId,
-        }),
-      );
+      const blob = await this.service.downloadAttachment({
+        id: this.context().contractId,
+        attachmentId: document.attachmentId,
+      });
+      if (!this.destroy.destroyed) saveBlob(blob, document.fileName);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.error.set(featureError(error));
     } finally {
-      if (!this.destroy.destroyed) busy.set(null);
+      if (!this.destroy.destroyed) this.downloading.set(null);
     }
   }
 }

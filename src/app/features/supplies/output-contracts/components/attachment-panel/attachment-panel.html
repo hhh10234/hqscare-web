@@ -77,8 +77,6 @@
             variant="outlined"
             size="small"
             [ariaLabel]="'View {{name}}' | translate: { name: row.fileName }"
-            [loading]="viewing() === row.id"
-            [disabled]="downloading() !== null || viewing() !== null"
             (onClick)="view(row)"
             [pTooltip]="'View {{name}}' | translate: { name: row.fileName }"
             tooltipEvent="both"
@@ -92,7 +90,7 @@
           size="small"
           [ariaLabel]="'Download {{name}}' | translate: { name: row.fileName }"
           [loading]="downloading() === row.id"
-          [disabled]="downloading() !== null || viewing() !== null"
+          [disabled]="downloading() !== null"
           (onClick)="download(row)"
           [pTooltip]="'Download {{name}}' | translate: { name: row.fileName }"
           tooltipEvent="both"
@@ -102,3 +100,5 @@
     </app-table>
   }
 </div>
+
+<app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />
