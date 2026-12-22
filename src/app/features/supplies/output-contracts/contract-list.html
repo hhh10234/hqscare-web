@@ -82,6 +82,7 @@
           { kind: 'custom', key: 'actions', name: ('Actions' | translate), align: 'end' },
         ]"
         rowKey="id"
+        cardsBelow="md"
         [loading]="loading()"
         [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
         [ariaLabel]="'Output contracts' | translate"
