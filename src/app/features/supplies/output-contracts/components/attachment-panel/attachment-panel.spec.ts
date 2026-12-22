@@ -18,7 +18,7 @@ class AttachmentPanelHarness extends AttachmentPanel {
     rows: this.rows,
     error: this.error,
     downloading: this.downloading,
-    viewing: this.viewing,
+    viewed: this.viewed,
     download: this.download.bind(this),
     view: this.view.bind(this),
   };
@@ -70,10 +70,7 @@ describe('AttachmentPanel', () => {
     });
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   /**
    * Stubs the browser save and records the file names offered by anchor clicks.
@@ -234,32 +231,15 @@ describe('AttachmentPanel', () => {
     expect(root.querySelectorAll('tbody .pi-eye')).toHaveLength(1);
   });
 
-  it('views the stored file and explains a missing file or a blocked tab', async () => {
-    const tab = {
-      opener: null,
-      document: { title: '', body: { textContent: '' } },
-      location: { replace: vi.fn() },
-      close: vi.fn(),
-    };
-    const open = vi.fn<() => typeof tab | null>().mockReturnValue(tab);
-    vi.stubGlobal('open', open);
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:view');
+  it('opens the viewer with what the list knows about the file', async () => {
     const panel = await create();
-    await panel.view(row);
-    expect(service.downloadAttachment).toHaveBeenCalledWith({
-      id: context.contractId,
+    panel.view(row);
+    expect(panel.viewed()).toEqual({
       attachmentId: row.id,
+      fileName: 'Hợp đồng.pdf',
+      kind: 'Commercial contract',
+      size: 2048,
+      uploadedAt: '2026-11-20T02:00:00Z',
     });
-    expect(tab.location.replace).toHaveBeenCalledWith('blob:view');
-    expect(panel.viewing()).toBeNull();
-
-    service.downloadAttachment.mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
-    await panel.view(row);
-    expect(tab.close).toHaveBeenCalledOnce();
-    expect(panel.error()?.key).toBe('This file is no longer available.');
-
-    open.mockReturnValue(null);
-    await panel.view(row);
-    expect(panel.error()?.key).toContain('The browser blocked the new tab.');
   });
 });

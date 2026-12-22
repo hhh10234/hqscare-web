@@ -10,17 +10,20 @@ import {
   input,
   signal,
   untracked,
-  WritableSignal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { AttachmentMetadataResponse as AttachmentMetadataDto } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
+import {
+  DocumentViewerDialog,
+  ViewedFile,
+} from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -32,14 +35,13 @@ import {
   formatFileSize,
   isViewable,
   saveBlob,
-  VIEW_BLOCKED_KEY,
-  viewFile,
 } from '@app/features/supplies/output-contracts/utils/file-download.util';
 
 @Component({
   selector: 'app-attachment-panel',
   imports: [
     Tooltip,
+    DocumentViewerDialog,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
@@ -55,13 +57,12 @@ import {
 export class AttachmentPanel {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
-  private readonly translate = inject(TranslateService);
   private sequence = 0;
   readonly context = input.required<ContractContext>();
   protected readonly rows = signal<AttachmentMetadataDto[]>([]);
   protected readonly loading = signal(false);
   protected readonly downloading = signal<string | null>(null);
-  protected readonly viewing = signal<string | null>(null);
+  protected readonly viewed = signal<ViewedFile | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly kindLabel = attachmentKindLabel;
@@ -102,52 +103,36 @@ export class AttachmentPanel {
   }
 
   /**
+   * Opens a PDF or picture in the viewer.
+   * @param row - Attachment to view.
+   * @returns {void}
+   */
+  protected view(row: AttachmentMetadataDto): void {
+    this.viewed.set({
+      attachmentId: row.id,
+      fileName: row.fileName,
+      kind: attachmentKindLabel(row.documentKind),
+      size: row.fileSize,
+      uploadedAt: row.uploadedAt,
+    });
+  }
+
+  /**
    * Downloads one attachment and saves it under its original file name.
    * @param row - Attachment to download.
    * @returns {Promise<void>} Completion of the download.
    */
-  protected download(row: AttachmentMetadataDto): Promise<void> {
-    return this.open(row, this.downloading, async (load) => {
-      const blob = await load();
-      if (!this.destroy.destroyed) saveBlob(blob, row.fileName);
-    });
-  }
-
-  /**
-   * Shows one PDF or image attachment in a new tab.
-   * @param row - Attachment to view.
-   * @returns {Promise<void>} Completion of the request.
-   */
-  protected view(row: AttachmentMetadataDto): Promise<void> {
-    return this.open(row, this.viewing, async (load) => {
-      if (!(await viewFile(row.fileName, this.translate.instant('Loading…'), load)))
-        this.error.set({ key: VIEW_BLOCKED_KEY, fields: {}, conflict: false });
-    });
-  }
-
-  /**
-   * Reads one attachment for a download or a view and reports a failure in the panel.
-   * @param row - Attachment to read.
-   * @param busy - Signal that marks the row of the running action.
-   * @param use - Uses the file through the given loader.
-   * @returns {Promise<void>} Completion of the action.
-   */
-  private async open(
-    row: AttachmentMetadataDto,
-    busy: WritableSignal<string | null>,
-    use: (load: () => Promise<Blob>) => Promise<void>,
-  ): Promise<void> {
-    if (this.downloading() || this.viewing()) return;
-    busy.set(row.id);
+  protected async download(row: AttachmentMetadataDto): Promise<void> {
+    if (this.downloading()) return;
+    this.downloading.set(row.id);
     this.loadFailed.set(false);
     this.error.set(null);
     try {
-      await use(() =>
-        this.service.downloadAttachment({
-          id: this.context().contractId,
-          attachmentId: row.id,
-        }),
-      );
+      const blob = await this.service.downloadAttachment({
+        id: this.context().contractId,
+        attachmentId: row.id,
+      });
+      if (!this.destroy.destroyed) saveBlob(blob, row.fileName);
     } catch (error: unknown) {
       if (this.destroy.destroyed) return;
       // Blob error bodies are not parsed; a 404 means the file or its stored content is gone.
@@ -157,7 +142,7 @@ export class AttachmentPanel {
           : featureError(error),
       );
     } finally {
-      if (!this.destroy.destroyed) busy.set(null);
+      if (!this.destroy.destroyed) this.downloading.set(null);
     }
   }
 }

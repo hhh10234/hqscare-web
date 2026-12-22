@@ -10,7 +10,6 @@ import {
   output,
   signal,
   untracked,
-  WritableSignal,
 } from '@angular/core';
 import {
   FormArray,
@@ -20,7 +19,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslatePipe } from '@ngx-translate/core';
 import { SettlementStatementResponse as SettlementStatementDto } from '@api/models';
 import {
   SettlementStatementContent,
@@ -38,6 +37,10 @@ import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import {
+  DocumentViewerDialog,
+  ViewedFile,
+} from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -47,8 +50,6 @@ import {
 import {
   isViewable,
   saveBlob,
-  VIEW_BLOCKED_KEY,
-  viewFile,
 } from '@app/features/supplies/output-contracts/utils/file-download.util';
 
 type OtherDeductionForm = FormGroup<{
@@ -74,6 +75,7 @@ type OtherDeductionForm = FormGroup<{
     Tag,
     Textarea,
     SettlementStatementContent,
+    DocumentViewerDialog,
   ],
   templateUrl: './statement-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -81,7 +83,6 @@ type OtherDeductionForm = FormGroup<{
 export class StatementDialog {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
-  private readonly translate = inject(TranslateService);
   private readonly modalToast = inject(ModalActionToastService);
   private saveAttempt = 0;
   readonly context = input.required<ContractContext>();
@@ -94,7 +95,7 @@ export class StatementDialog {
 
   protected readonly saving = signal(false);
   protected readonly downloading = signal(false);
-  protected readonly viewing = signal(false);
+  protected readonly viewed = signal<ViewedFile | null>(null);
   protected readonly viewable = isViewable;
   protected readonly error = signal<FeatureError | null>(null);
   /** Input advances the cooperative chose not to deduct in this statement. */
@@ -278,50 +279,38 @@ export class StatementDialog {
   }
 
   /**
+   * Opens the payment receipt of a paid statement in the viewer.
+   * @returns {void}
+   */
+  protected viewReceipt(): void {
+    const statement = this.statement();
+    if (!statement?.paymentAttachmentId || !statement.paymentAttachmentFileName) return;
+    this.viewed.set({
+      attachmentId: statement.paymentAttachmentId,
+      fileName: statement.paymentAttachmentFileName,
+      kind: 'Payment receipt',
+    });
+  }
+
+  /**
    * Downloads the payment receipt of a paid statement.
    * @returns {Promise<void>} Completion of the download.
    */
-  protected downloadReceipt(): Promise<void> {
-    return this.openReceipt(this.downloading, async (fileName, load) => {
-      const blob = await load();
-      if (!this.destroy.destroyed) saveBlob(blob, fileName);
-    });
-  }
-
-  /**
-   * Shows the payment receipt of a paid statement in a new tab.
-   * @returns {Promise<void>} Completion of the request.
-   */
-  protected viewReceipt(): Promise<void> {
-    return this.openReceipt(this.viewing, async (fileName, load) => {
-      if (!(await viewFile(fileName, this.translate.instant('Loading…'), load)))
-        this.error.set({ key: VIEW_BLOCKED_KEY, fields: {}, conflict: false });
-    });
-  }
-
-  /**
-   * Reads the payment receipt for a download or a view and reports a failure in the dialog.
-   * @param busy - Signal that marks the running action.
-   * @param use - Uses the file through its name and the given loader.
-   * @returns {Promise<void>} Completion of the action.
-   */
-  private async openReceipt(
-    busy: WritableSignal<boolean>,
-    use: (fileName: string, load: () => Promise<Blob>) => Promise<void>,
-  ): Promise<void> {
+  protected async downloadReceipt(): Promise<void> {
     const statement = this.statement();
-    const attachmentId = statement?.paymentAttachmentId;
-    if (!statement || !attachmentId || this.downloading() || this.viewing()) return;
-    busy.set(true);
+    if (!statement?.paymentAttachmentId || this.downloading()) return;
+    this.downloading.set(true);
     this.error.set(null);
     try {
-      await use(statement.paymentAttachmentFileName ?? 'receipt', () =>
-        this.service.downloadAttachment({ id: this.context().contractId, attachmentId }),
-      );
+      const blob = await this.service.downloadAttachment({
+        id: this.context().contractId,
+        attachmentId: statement.paymentAttachmentId,
+      });
+      if (!this.destroy.destroyed) saveBlob(blob, statement.paymentAttachmentFileName ?? 'receipt');
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.error.set(featureError(error));
     } finally {
-      if (!this.destroy.destroyed) busy.set(false);
+      if (!this.destroy.destroyed) this.downloading.set(false);
     }
   }
 

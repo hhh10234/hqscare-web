@@ -177,8 +177,6 @@
                 [outlined]="true"
                 size="small"
                 [label]="'View payment receipt' | translate"
-                [loading]="viewing()"
-                [disabled]="downloading()"
                 (onClick)="viewReceipt()"
               />
             }
@@ -189,7 +187,6 @@
               size="small"
               [label]="'Download payment receipt' | translate"
               [loading]="downloading()"
-              [disabled]="viewing()"
               (onClick)="downloadReceipt()"
             />
           </div>
@@ -248,3 +245,5 @@
     </div>
   }
 </p-dialog>
+
+<app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />
