@@ -18,7 +18,9 @@ class AttachmentPanelHarness extends AttachmentPanel {
     rows: this.rows,
     error: this.error,
     downloading: this.downloading,
+    viewing: this.viewing,
     download: this.download.bind(this),
+    view: this.view.bind(this),
   };
 }
 
@@ -68,7 +70,10 @@ describe('AttachmentPanel', () => {
     });
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   /**
    * Stubs the browser save and records the file names offered by anchor clicks.
@@ -159,7 +164,7 @@ describe('AttachmentPanel', () => {
     expect(preview.textContent?.trim()).toBe(fileName);
     expect(preview.parentElement?.querySelector('p-tag')?.textContent).toContain('Primary');
     expect(tableRow?.querySelector('[title]')).toBeNull();
-    const downloadButton = tableRow?.querySelector('button');
+    const downloadButton = tableRow?.querySelector<HTMLButtonElement>('button:has(.pi-download)');
     expect(downloadButton?.disabled).toBe(false);
     expect(downloadButton?.closest('td')).not.toBe(preview.closest('td'));
     downloadButton?.click();
@@ -178,8 +183,9 @@ describe('AttachmentPanel', () => {
     fixture.componentRef.setInput('context', context);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
-    await vi.waitFor(() => expect(root.querySelector('app-table tbody button')).not.toBeNull());
-    root.querySelector<HTMLButtonElement>('app-table tbody button')?.click();
+    const action = 'app-table tbody button:has(.pi-download)';
+    await vi.waitFor(() => expect(root.querySelector(action)).not.toBeNull());
+    root.querySelector<HTMLButtonElement>(action)?.click();
     await fixture.whenStable();
     expect(service.downloadAttachment).toHaveBeenCalledTimes(1);
     expect(service.listAttachments).toHaveBeenCalledTimes(1);
@@ -206,5 +212,54 @@ describe('AttachmentPanel', () => {
     await panel.download(row);
     expect(save).toEqual([]);
     expect(panel.error()?.key).toBe('This file is no longer available.');
+  });
+
+  it('offers a view for PDF and image files and only a download for Word files', async () => {
+    service.listAttachments.mockResolvedValue({
+      items: [row, { ...row, id: 'word', fileName: 'Phụ lục.docx' }],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 100,
+        totalCount: 2,
+        totalPages: 1,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    });
+    const fixture = TestBed.createComponent(AttachmentPanel);
+    fixture.componentRef.setInput('context', context);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(root.querySelectorAll('tbody .pi-download')).toHaveLength(2));
+    expect(root.querySelectorAll('tbody .pi-eye')).toHaveLength(1);
+  });
+
+  it('views the stored file and explains a missing file or a blocked tab', async () => {
+    const tab = {
+      opener: null,
+      document: { title: '', body: { textContent: '' } },
+      location: { replace: vi.fn() },
+      close: vi.fn(),
+    };
+    const open = vi.fn<() => typeof tab | null>().mockReturnValue(tab);
+    vi.stubGlobal('open', open);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:view');
+    const panel = await create();
+    await panel.view(row);
+    expect(service.downloadAttachment).toHaveBeenCalledWith({
+      id: context.contractId,
+      attachmentId: row.id,
+    });
+    expect(tab.location.replace).toHaveBeenCalledWith('blob:view');
+    expect(panel.viewing()).toBeNull();
+
+    service.downloadAttachment.mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
+    await panel.view(row);
+    expect(tab.close).toHaveBeenCalledOnce();
+    expect(panel.error()?.key).toBe('This file is no longer available.');
+
+    open.mockReturnValue(null);
+    await panel.view(row);
+    expect(panel.error()?.key).toContain('The browser blocked the new tab.');
   });
 });

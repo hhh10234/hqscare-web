@@ -169,7 +169,19 @@
         }
 
         @if (s.paymentAttachmentId) {
-          <div>
+          <div class="flex flex-wrap gap-2">
+            @if (viewable(s.paymentAttachmentFileName)) {
+              <p-button
+                icon="pi pi-eye"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [label]="'View payment receipt' | translate"
+                [loading]="viewing()"
+                [disabled]="downloading()"
+                (onClick)="viewReceipt()"
+              />
+            }
             <p-button
               icon="pi pi-download"
               severity="secondary"
@@ -177,6 +189,7 @@
               size="small"
               [label]="'Download payment receipt' | translate"
               [loading]="downloading()"
+              [disabled]="viewing()"
               (onClick)="downloadReceipt()"
             />
           </div>
