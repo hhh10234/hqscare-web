@@ -139,7 +139,7 @@
           </h3>
           <p class="m-0 mt-1 text-xs text-muted-color">
             {{
-              'Allocate a supply request only after its registration is closed. Once closed, orchards can no longer submit or change commitments for it.'
+              'Allocate a supply request only after its registration is closed. Once closed, orchards can no longer submit, change or withdraw commitments for it.'
                 | translate
             }}
           </p>
@@ -449,7 +449,7 @@
         <p class="m-0 text-sm">
           <span
             [textContent]="
-              'Close registration of {{code}}? Orchards can no longer submit or change commitments for it; those who committed keep their commitment.'
+              'Close registration of {{code}}? Orchards can no longer submit, change or withdraw commitments for it; those who committed keep their commitment.'
                 | translate: { code: request.requestCode }
             "
           ></span>

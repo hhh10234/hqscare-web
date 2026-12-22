@@ -326,7 +326,9 @@ function translateChanges(changes: string, translate: NotificationTranslator): s
   if (changes === REQUEST_CLOSED)
     return translate('the request is closed and accepts no more commitments');
   if (changes === REGISTRATION_CLOSED)
-    return translate('registration is closed; commitments can no longer be added or changed');
+    return translate(
+      'registration is closed; commitments can no longer be added, changed or withdrawn',
+    );
   return changes
     .split('; ')
     .map((item) => {
