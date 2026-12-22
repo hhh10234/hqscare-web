@@ -50,15 +50,6 @@ type OtherDeductionForm = FormGroup<{
   amount: FormControl<string>;
 }>;
 
-/** File extensions of the payment receipts the server accepts. */
-const RECEIPT_EXTENSIONS: Readonly<Record<string, string>> = {
-  'application/pdf': '.pdf',
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
-};
-
 /** Shows one statement; a draft can be edited and issued, an unpaid one can be cancelled. */
 @Component({
   selector: 'app-statement-dialog',
@@ -291,8 +282,7 @@ export class StatementDialog {
         id: this.context().contractId,
         attachmentId: statement.paymentAttachmentId,
       });
-      if (!this.destroy.destroyed)
-        saveBlob(blob, (statement.statementNumber ?? 'bk') + (RECEIPT_EXTENSIONS[blob.type] ?? ''));
+      if (!this.destroy.destroyed) saveBlob(blob, statement.paymentAttachmentFileName ?? 'receipt');
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.error.set(featureError(error));
     } finally {

@@ -21,6 +21,7 @@ export interface SettlementStatementResponse {
   orchardName: string;
   outstandingBalance: number;
   payableAmount: number;
+  paymentAttachmentFileName: (string | null);
   paymentAttachmentId: (string | null);
   paymentDate: (string | null);
   paymentMethod: (null | SettlementPaymentMethod);

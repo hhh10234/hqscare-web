@@ -40,6 +40,7 @@ const draft: SettlementStatementDto = {
   paymentMethod: null,
   paymentReference: null,
   paymentAttachmentId: null,
+  paymentAttachmentFileName: null,
   rowVersion: 'RV-DRAFT',
   lines: [
     {
@@ -106,6 +107,7 @@ describe('Orchard settlement', () => {
     issueStatements: vi.fn<OutputContractsService['issueStatements']>(),
     cancelStatement: vi.fn<OutputContractsService['cancelStatement']>(),
     recordPayment: vi.fn<OutputContractsService['recordPayment']>(),
+    downloadAttachment: vi.fn<OutputContractsService['downloadAttachment']>(),
   };
   const mutation = { id: 'x', payableAmount: 0, statementNumber: null, status: 'Issued' } as const;
 
@@ -272,5 +274,33 @@ describe('Orchard settlement', () => {
       },
     });
     expect(dialog.statement()).toBeNull();
+  });
+
+  it('saves the payment receipt under its uploaded name although the server sends plain bytes', async () => {
+    service.downloadAttachment.mockResolvedValue(
+      new Blob(['receipt'], { type: 'application/octet-stream' }),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:receipt');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    const paid: SettlementStatementDto = {
+      ...confirmed,
+      status: 'Paid',
+      paymentAttachmentId: 'receipt',
+      paymentAttachmentFileName: 'uy-nhiem-chi.jpg',
+    };
+    const fixture = await render(StatementDialog, { context, statement: paid });
+    await fixture.componentInstance['downloadReceipt']();
+    expect(service.downloadAttachment).toHaveBeenCalledWith({
+      id: 'contract',
+      attachmentId: 'receipt',
+    });
+    expect(saved).toEqual(['uy-nhiem-chi.jpg']);
+    vi.restoreAllMocks();
   });
 });
