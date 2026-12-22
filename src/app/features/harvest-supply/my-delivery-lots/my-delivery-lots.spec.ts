@@ -438,6 +438,19 @@ describe('MyDeliveryLots PHI delivery', () => {
         requestDate: '2026-12-12',
         responseInformation: 'Accepted',
         status: 'Open',
+        responseStatus: 'Accepted',
+      },
+      {
+        id: 'supp-unanswered',
+        contractItemId: 'contract-a',
+        memberOrchardId: 'orchard',
+        additionalQuantity: 5,
+        deliveryDeadline: '2026-12-25',
+        notes: null,
+        requestDate: '2026-12-12',
+        responseInformation: 'Not answered',
+        status: 'Open',
+        responseStatus: 'Pending',
       },
     ]);
     page.form.patchValue({

@@ -27,6 +27,8 @@ const contract = {
       agreedUnitPrice: 12000,
       deliveryDeadline: '2026-12-31',
       quantityDeliveredToBuyer: 0,
+      tolerancePercent: 0,
+      deliveryTranches: [],
     },
   ],
 } satisfies Awaited<ReturnType<OutputContractsService['getContract']>>;

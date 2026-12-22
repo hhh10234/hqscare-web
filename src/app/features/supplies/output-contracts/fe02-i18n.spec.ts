@@ -1,3 +1,4 @@
+import { STATEMENT_STATUS_LABELS } from '@core/components/settlement-statement/settlement-statement';
 import { BACKEND_ERROR_MESSAGES } from '@core/http/constants/http-error.constants';
 import {
   allocationWarningLabel,
@@ -5,6 +6,8 @@ import {
   lotStatusLabel,
   supplyStatusLabel,
 } from './utils/contract-format.util';
+import { OUTPUT_EVENT_LABELS } from '@app/features/notifications/utils/output-notification-text.util';
+import { RETURN_REASON_LABELS } from './components/shipment-panel/shipment-panel';
 
 interface FileSystem {
   readFileSync: (file: string, encoding: string) => string;
@@ -52,6 +55,11 @@ describe('FE-02 Vietnamese resources', () => {
       'Supply requests',
       'My delivery lots',
       'Supply progress',
+      'Supply capacity',
+      'My settlement statements',
+      ...Object.values(STATEMENT_STATUS_LABELS),
+      ...Object.values(RETURN_REASON_LABELS),
+      ...OUTPUT_EVENT_LABELS.values(),
       ...['Open', 'Completed', 'Other'].map(contractStatusLabel),
       ...['Draft', 'Published'].map(supplyStatusLabel),
       ...['Delivered', 'Inspected'].map(lotStatusLabel),
@@ -64,6 +72,10 @@ describe('FE-02 Vietnamese resources', () => {
       ...templates('src/app/features/harvest-supply/my-supply-contributions'),
       ...templates('src/app/features/harvest-supply/my-delivery-lots'),
       ...templates('src/app/features/harvest-supply/supply-requests'),
+      ...templates('src/app/features/harvest-supply/my-settlements'),
+      ...templates('src/app/features/supplies/supply-capacity'),
+      ...templates('src/app/core/components/settlement-statement'),
+      'src/app/features/crop-seasons/components/crop-season-expected-yield.html',
     ];
     expect(files.length).toBeGreaterThan(8);
     for (const file of files) {

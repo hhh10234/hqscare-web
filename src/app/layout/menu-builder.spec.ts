@@ -19,6 +19,7 @@ describe('menu-builder', () => {
     ['orchards', '/member-management/member-orchards'],
     ['orchardOwners', '/member-management/orchard-owners'],
     ['inputCampaigns', '/supplies/input-campaigns'],
+    ['supplyCapacity', '/supplies/supply-capacity'],
     ['outputContracts', '/supplies/output-contracts'],
     ['crops', '/catalogs/crops'],
     ['units', '/catalogs/units'],
@@ -77,7 +78,7 @@ describe('menu-builder', () => {
     ]);
     expect(destinations).toEqual(cooperativeDestinations);
     expect(items.filter((item) => item.items).map((item) => item.items?.length)).toEqual([
-      3, 2, 2, 3,
+      3, 2, 3, 3,
     ]);
     expect(items).toHaveLength(8);
 
@@ -129,7 +130,7 @@ describe('menu-builder', () => {
     if (userRole === 'CooperativeRepresentative') {
       expect(links).toEqual(cooperativeDestinations.map(([, route]) => route));
     } else if (userRole === 'OrchardOwner') {
-      expect(links).toHaveLength(27);
+      expect(links).toHaveLength(28);
       expect(links).toContain('/notifications');
       expect(links).not.toContain('/member-management/member-orchards');
     } else {
@@ -771,6 +772,7 @@ describe('menu-builder', () => {
       ['supplyBoard', '/harvest-supply/supply-requests'],
       ['myDeliveryLots', '/harvest-supply/my-delivery-lots'],
       ['mySupplyContributions', '/harvest-supply/my-supply-contributions'],
+      ['mySettlements', '/harvest-supply/my-settlements'],
       ['orchardLaborCosts', '/cost-management/labor-costs'],
       ['orchardOperationalExpenses', '/cost-management/operational-expenses'],
       ['orchardCostSummary', '/cost-management/cost-summary'],
@@ -784,7 +786,7 @@ describe('menu-builder', () => {
       ['profile', '/profile'],
     ];
 
-    it('uses the six groups and all 27 enabled destinations in order without orchard context', () => {
+    it('uses the six groups and all 28 enabled destinations in order without orchard context', () => {
       const select = vi.fn();
       const toggle = vi.fn();
       const menu = buildMenuItems(
@@ -820,7 +822,7 @@ describe('menu-builder', () => {
         'Monitoring & Reports',
         'Catalogs & Protocols',
       ]);
-      expect(groups.map(({ items }) => items?.length)).toEqual([4, 4, 5, 3, 3, 3]);
+      expect(groups.map(({ items }) => items?.length)).toEqual([4, 4, 6, 3, 3, 3]);
       expect(groups.every(({ expanded, routerLink }) => !expanded && !routerLink)).toBe(true);
       const links = menu.flatMap((item) => item.items ?? [item]);
       expect(links.map(({ id, routerLink }) => [id, routerLink])).toEqual(expected);

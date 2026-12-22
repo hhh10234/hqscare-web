@@ -43,6 +43,8 @@ const contractItem: OutputContractItemDto = {
   agreedUnitPrice: 50000,
   deliveryDeadline: '2099-12-31',
   quantityDeliveredToBuyer: 0,
+  tolerancePercent: 0,
+  deliveryTranches: [],
 };
 const published: SupplyRequestDetailDto = {
   id: '20000000-0000-4000-8000-000000000002',

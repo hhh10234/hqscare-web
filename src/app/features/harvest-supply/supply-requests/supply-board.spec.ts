@@ -13,6 +13,7 @@ import { SupplyBoard } from './supply-board';
 
 class SupplyBoardHarness extends SupplyBoard {
   readonly testing = {
+    confirmYield: this.confirmYield,
     requests: this.requests,
     activeCommitments: this.activeCommitments,
     commitments: this.commitments,
@@ -79,6 +80,7 @@ const commitment: OutputCommitmentDetailDto = {
   needsReconfirmation: false,
   acceptedQualityCriteria: 'Grade A',
   acceptedMemberPurchasePrice: 42000,
+  acceptedServiceFeePerUnit: 0,
 };
 
 const toast = vi.fn();
@@ -155,9 +157,65 @@ describe('SupplyBoard', () => {
     board.form.controls.quantity.setValue('55.5');
     board.form.controls.notes.setValue(' Early harvest ');
     await board.save();
-    expect(service['submitCommitments']).toHaveBeenCalledWith(orchardId, [
-      { supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest', termsVersion: 1 },
+    expect(service['submitCommitments']).toHaveBeenCalledWith(
+      orchardId,
+      [{ supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest', termsVersion: 1 }],
+      false,
+    );
+  });
+
+  it('asks before committing above the expected yield, then sends the confirmation', async () => {
+    const board = await create();
+    const option = board.option(request, 0);
+    if (!option) throw new Error('missing option');
+    service['submitCommitments']?.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { errorCode: 'OutputCommitment.AboveExpectedYield', status: 409 },
+      }),
+    );
+    board.open({ kind: 'submit', item: option });
+    await board.save();
+    expect(board.confirmYield()).toBe(true);
+    expect(board.action()?.kind).toBe('submit');
+    expect(toast).not.toHaveBeenCalled();
+    await board.save(true);
+    expect(service['submitCommitments']).toHaveBeenLastCalledWith(
+      orchardId,
+      expect.any(Array),
+      true,
+    );
+    expect(board.confirmYield()).toBe(false);
+    expect(board.action()).toBeNull();
+  });
+
+  it('shows the price and service fee of an allocation before the owner answers it', async () => {
+    service['allocations']?.mockResolvedValue([
+      {
+        id: 'allocation',
+        supplyRequestItemId: request.items[0]?.id,
+        requestCode: request.requestCode,
+        fruitTypeName: 'Mango',
+        varietyName: null,
+        grade: null,
+        unitCode: 'KG',
+        allocatedQuantity: 40,
+        acceptedQuantity: 0,
+        memberPurchasePrice: 42000,
+        serviceFeePerUnit: 1500,
+        responseStatus: 'Pending',
+        responseDeadline: '2026-12-24',
+        deliveryDeadline: '2026-12-30',
+        pendingAdjustmentQuantity: null,
+      },
     ]);
+    const fixture = TestBed.createComponent(SupplyBoard);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const card = root.querySelector('[aria-labelledby="supply-pending-heading"]');
+    expect(card?.textContent).toContain('Member purchase price');
+    expect(card?.textContent).toContain('42,000 VND/KG');
+    expect(card?.textContent).toContain('1,500 VND/KG');
   });
 
   it('names the product and grade of an item for the owner', async () => {
@@ -289,10 +347,29 @@ describe('SupplyBoard', () => {
         termsVersion: 2,
         quantity: null,
         rowVersion: awaiting.rowVersion,
+        confirmAboveExpectedYield: false,
       });
       expect(service['visibleRequests']).toHaveBeenCalledTimes(2);
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ key: 'New terms confirmed.' }));
       expect(board.action()).toBeNull();
+    });
+
+    it('lets the owner withdraw after a terms change even with an accepted allocation', async () => {
+      service['visibleRequests']?.mockResolvedValue([changed]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      service['allocations']?.mockResolvedValue([
+        {
+          supplyRequestItemId: awaiting.supplyRequestItemId,
+          acceptedQuantity: 40,
+          responseStatus: 'Accepted',
+          pendingAdjustmentQuantity: null,
+        },
+      ]);
+      const fixture = TestBed.createComponent(SupplyBoard);
+      await fixture.whenStable();
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('Withdraw');
+      expect(text).not.toContain('Revise');
     });
 
     it('sends a changed quantity together with the confirmation', async () => {
@@ -308,6 +385,7 @@ describe('SupplyBoard', () => {
         termsVersion: 2,
         quantity: 30,
         rowVersion: awaiting.rowVersion,
+        confirmAboveExpectedYield: false,
       });
     });
 
