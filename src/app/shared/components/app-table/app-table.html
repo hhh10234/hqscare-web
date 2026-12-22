@@ -48,6 +48,7 @@
     } @else if (rowInteractive()) {
       <tr
         tabindex="0"
+        [attr.role]="cardsBelow() ? 'row' : null"
         class="cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
         [class]="resolveRowClass(rowData)"
         (click)="onRowClick($event, rowData)"
@@ -56,7 +57,7 @@
         <ng-container *ngTemplateOutlet="bodyCells; context: { row: rowData, index: rowIndex }" />
       </tr>
     } @else {
-      <tr [class]="resolveRowClass(rowData)">
+      <tr [attr.role]="cardsBelow() ? 'row' : null" [class]="resolveRowClass(rowData)">
         <ng-container *ngTemplateOutlet="bodyCells; context: { row: rowData, index: rowIndex }" />
       </tr>
     }
@@ -85,10 +86,17 @@
   </ng-template>
 
   <ng-template #bodyCells let-row="row" let-rowIndex="index">
-    <td class="app-table-ordinal whitespace-nowrap text-center tabular-nums">
+    <td
+      class="app-table-ordinal whitespace-nowrap text-center tabular-nums"
+      [attr.role]="cardsBelow() ? 'cell' : null"
+      [attr.data-card-cell]="cardsBelow() ? 'ordinal' : null"
+    >
       {{ displayedRowOffset() + (dataRowNumbers()?.[rowIndex] ?? rowIndex + 1) }}
     </td>
     @for (col of validatedColumns(); track getColumnKey(col)) {
+      @let cardPart = cardCell(col, $first);
+      @let cardLabel =
+        cardPart === 'field' ? (col.translateName ? (col.name | translate) : col.name) : null;
       <ng-template #cellContent>
         @if (getCustomTemplate(col); as customTmpl) {
           <ng-container
@@ -111,6 +119,9 @@
           class="whitespace-nowrap border-b border-[color:var(--p-datatable-body-cell-border-color)] p-[var(--p-datatable-body-cell-sm-padding)] font-normal"
           [class]="resolveBodyClasses(col)"
           [style.width]="col.width"
+          [attr.role]="cardPart ? 'rowheader' : null"
+          [attr.data-card-cell]="cardPart"
+          [attr.data-card-label]="cardLabel"
           [attr.data-app-table-ignore-row]="col.excludeFromRowActivation ? '' : null"
         >
           <ng-container *ngTemplateOutlet="cellContent" />
@@ -120,6 +131,9 @@
           class="whitespace-nowrap"
           [class]="resolveBodyClasses(col)"
           [style.width]="col.width"
+          [attr.role]="cardPart ? 'cell' : null"
+          [attr.data-card-cell]="cardPart"
+          [attr.data-card-label]="cardLabel"
           [attr.data-app-table-ignore-row]="col.excludeFromRowActivation ? '' : null"
         >
           <ng-container *ngTemplateOutlet="cellContent" />
