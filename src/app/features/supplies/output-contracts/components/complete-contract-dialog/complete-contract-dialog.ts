@@ -13,15 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import {
-  AbstractControl,
-  FormControl,
-  FormRecord,
-  ReactiveFormsModule,
-  ValidationErrors,
-  ValidatorFn,
-  Validators,
-} from '@angular/forms';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
   OutputContractDetailResponse as OutputContractDetailDto,
@@ -30,57 +22,35 @@ import {
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
-import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
+import { Tag } from 'primeng/tag';
 import { CONTRACT_DOCUMENT_MAX_BYTES } from '../contract-create';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import { formatFileSize } from '@app/features/supplies/output-contracts/utils/file-download.util';
 
-/** One contract item as shown in the completion form. */
+/** One contract item as shown when the contract is ended. */
 export interface CompletionLine {
   readonly contractItemId: string;
   readonly label: string;
   readonly unit: string;
   readonly required: number;
-  readonly accepted: number;
+  /** Delivery tolerance in percent (GBR-147). */
+  readonly tolerance: number;
+  /** Shipped to the buyer minus what the buyer returned. */
+  readonly shipped: number;
   readonly pending: number;
 }
 
 /**
- * Default quantity handed to the buyer: the accepted quantity, capped at the contract quantity
- * because surplus is kept by the cooperative unless the user enters it on purpose.
- * @param line - Contract item with required and accepted totals.
- * @returns {number} Prefilled buyer quantity.
+ * Whether an item is still below the quantity the contract can be completed with (GBR-147).
+ * @param line - Contract item with its net shipped quantity.
+ * @returns {boolean} True when more has to be shipped.
  */
-export function defaultBuyerQuantity(line: Pick<CompletionLine, 'accepted' | 'required'>): number {
-  return Math.min(line.accepted, line.required);
-}
-
-/**
- * Tells whether an entered buyer quantity is above the contract quantity of its item.
- * @param value - Raw input value.
- * @param required - Contract quantity of the item.
- * @returns {boolean} True when the parsed value exceeds the contract quantity.
- */
-export function aboveContractQuantity(value: string, required: number): boolean {
-  const parsed = parseDecimal(value);
-  return parsed !== null && parsed > required;
-}
-
-/**
- * Rejects a quantity above the accepted quantity of its item.
- * @param max - Accepted quantity.
- * @returns {ValidatorFn} Validator returning `exceedsAccepted`.
- */
-function atMost(max: number): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const value = parseDecimal(control.value);
-    return value !== null && value > max ? { exceedsAccepted: true } : null;
-  };
+export function isShort(line: Pick<CompletionLine, 'required' | 'tolerance' | 'shipped'>): boolean {
+  return line.shipped * 100 < line.required * (100 - line.tolerance);
 }
 
 @Component({
@@ -93,8 +63,8 @@ function atMost(max: number): ValidatorFn {
     DatePicker,
     Dialog,
     ModalFocus,
-    InputText,
     Message,
+    Tag,
   ],
   templateUrl: './complete-contract-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -120,87 +90,31 @@ export class CompleteContractDialog {
   protected readonly uploadError = signal<string | null>(null);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly size = formatFileSize;
-  protected readonly quantities = new FormRecord<FormControl<string>>({});
   protected readonly handoverDate = new FormControl<Date | null>(this.today, {
     validators: [Validators.required],
   });
+  protected readonly short = isShort;
   protected readonly hasPending = computed(() => this.lines().some((line) => line.pending > 0));
-  protected readonly hasShortItems = computed(() =>
-    this.lines().some((line) => line.accepted < line.required),
-  );
+  protected readonly hasShortItems = computed(() => this.lines().some(isShort));
 
   constructor() {
     effect(() => {
       if (!this.visible()) return;
       this.saveAttempt++;
-      const lines = this.lines();
-      untracked(() => this.reset(lines));
+      untracked(() => this.reset());
     });
   }
 
   /**
-   * Builds a validated non-nullable quantity control prefilled with the default buyer quantity.
-   * @param line - Contract item with required and accepted totals.
-   * @returns {FormControl<string>} Configured quantity form control.
-   */
-  private buildQuantityControl(line: CompletionLine): FormControl<string> {
-    const accepted = line.accepted;
-    return new FormControl(String(defaultBuyerQuantity(line)), {
-      nonNullable: true,
-      validators: [
-        Validators.required,
-        decimalValidator({ scale: 4, allowZero: true }),
-        atMost(accepted),
-      ],
-    });
-  }
-
-  /**
-   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity capped at the contract quantity.
-   * @param lines - Contract items with accepted totals.
+   * Clears the form each time the dialog opens.
    * @returns {void}
    */
-  private reset(lines: readonly CompletionLine[]): void {
-    const validIds = new Set(lines.map((line) => line.contractItemId));
-    for (const key of Object.keys(this.quantities.controls)) {
-      if (!validIds.has(key)) this.quantities.removeControl(key);
-    }
-    for (const line of lines) {
-      const existing = this.quantities.controls[line.contractItemId];
-      if (existing) {
-        existing.setValidators([
-          Validators.required,
-          decimalValidator({ scale: 4, allowZero: true }),
-          atMost(line.accepted),
-        ]);
-        existing.reset(String(defaultBuyerQuantity(line)));
-        existing.updateValueAndValidity({ emitEvent: false });
-      } else {
-        this.quantities.addControl(line.contractItemId, this.buildQuantityControl(line));
-      }
-    }
+  private reset(): void {
     this.handoverDate.setValue(this.today);
     this.uploads.set([]);
     this.primaryId.set(null);
     this.uploadError.set(null);
     this.error.set(null);
-  }
-
-  protected readonly aboveContract = aboveContractQuantity;
-
-  /**
-   * Returns the quantity control of a contract item, lazily registering it if present in `lines()`.
-   * @param contractItemId - Contract item UUID.
-   * @returns {FormControl<string>} Quantity control.
-   */
-  protected quantity(contractItemId: string): FormControl<string> {
-    const existing = this.quantities.controls[contractItemId];
-    if (existing) return existing;
-    const line = this.lines().find((item) => item.contractItemId === contractItemId);
-    if (!line) throw new Error('Unknown contract item.');
-    const created = this.buildQuantityControl(line);
-    this.quantities.addControl(contractItemId, created);
-    return created;
   }
 
   /**
@@ -261,14 +175,13 @@ export class CompleteContractDialog {
    */
   protected async submit(): Promise<void> {
     if (this.saving() || this.uploading()) return;
-    this.quantities.markAllAsTouched();
     this.handoverDate.markAsTouched();
     const uploads = this.uploads();
     if (!uploads.length) {
       this.uploadError.set('Attach at least one final delivery receipt.');
       return;
     }
-    if (this.quantities.invalid || this.handoverDate.invalid) return;
+    if (this.handoverDate.invalid || this.hasPending() || this.hasShortItems()) return;
     const contractId = this.contractId();
     const attempt = ++this.saveAttempt;
     const ownsSession = this.service.captureMutationScope?.();
@@ -287,10 +200,6 @@ export class CompleteContractDialog {
         body: {
           rowVersion: this.rowVersion(),
           handoverDate: formatLocalDate(this.handoverDate.value),
-          buyerDeliveries: this.lines().map((line) => ({
-            contractItemId: line.contractItemId,
-            quantity: parseDecimal(this.quantity(line.contractItemId).value),
-          })),
           finalUploadIds: uploads.map((upload) => upload.id),
           primaryFinalUploadId: this.primaryId() ?? uploads[0]?.id ?? null,
           uploadRowVersions: Object.fromEntries(

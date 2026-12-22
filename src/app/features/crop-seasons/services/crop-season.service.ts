@@ -18,6 +18,8 @@ import { cropSeasonsGetPublishedSeasonProductionSummary } from '@api/fn/crop-sea
 import { cropSeasonsGetSeasonProductionSummaryPreview } from '@api/fn/crop-seasons/crop-seasons-get-season-production-summary-preview';
 import { cropSeasonsGetSeasonalCarePlan } from '@api/fn/crop-seasons/crop-seasons-get-seasonal-care-plan';
 import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
+import { cropSeasonsSetExpectedYield } from '@api/fn/crop-seasons/crop-seasons-set-expected-yield';
+import { SetExpectedYieldRequest } from '@api/models/set-expected-yield-request';
 import { cropSeasonsRename } from '@api/fn/crop-seasons/crop-seasons-rename';
 import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review-stage';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
@@ -718,6 +720,26 @@ export class CropSeasonService {
   ): Promise<CropSeasonResult<void>> {
     return this.runMutation(
       () => this.api.invoke(cropSeasonsUpdate, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Sets or removes the expected yield of an active season (UC-100).
+   * @param id - Season identifier.
+   * @param body - Yield in kilograms, harvest period and row version.
+   * @param owns - Whether the editor is still current.
+   * @returns {Promise<CropSeasonResult<void>>} Classified mutation outcome.
+   */
+  setExpectedYield(
+    id: string,
+    body: SetExpectedYieldRequest,
+    owns: () => boolean,
+  ): Promise<CropSeasonResult<void>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(cropSeasonsSetExpectedYield, { id, body }, buildFeatureHttpContext(owns)),
       undefined,
       owns,
     );

@@ -151,6 +151,17 @@
             </p-message>
           }
         </div>
+        <div class="flex flex-col gap-2 md:col-span-3">
+          <label for="amend-penalty">{{ 'Penalty terms' | translate }}</label>
+          <textarea
+            pTextarea
+            id="amend-penalty"
+            formControlName="penaltyTerms"
+            [placeholder]="'Copy the penalty terms of the agreement, if any' | translate"
+            rows="2"
+            maxlength="2000"
+          ></textarea>
+        </div>
       </fieldset>
 
       <section class="flex flex-col gap-3" aria-labelledby="amend-items-heading">
@@ -167,6 +178,14 @@
             (onClick)="addItem()"
           />
         </div>
+        @if (hasSchedule()) {
+          <p class="m-0 text-sm text-muted-color">
+            {{
+              'Changing the quantity or moving the deadline of an item earlier removes its delivery schedule. Enter the schedule again afterwards.'
+                | translate
+            }}
+          </p>
+        }
         <ol class="m-0 flex list-none flex-col gap-3 p-0">
           @for (
             item of form.controls.items.controls;
@@ -406,6 +425,23 @@
                 ) {
                   <p-message severity="error" variant="simple" size="small">{{
                     'Enter a nonnegative VND price with at most two decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-tolerance-' + i">{{ 'Tolerance (%)' | translate }}</label>
+                <input
+                  pInputText
+                  [id]="'amend-tolerance-' + i"
+                  [formControl]="item.controls.tolerancePercent"
+                  [placeholder]="'0'"
+                  inputmode="decimal"
+                />
+                @if (
+                  item.controls.tolerancePercent.touched && item.controls.tolerancePercent.invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a tolerance from 0 to 20 percent.' | translate
                   }}</p-message>
                 }
               </div>

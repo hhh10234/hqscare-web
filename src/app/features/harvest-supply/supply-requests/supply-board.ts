@@ -90,6 +90,8 @@ export class SupplyBoard {
   protected readonly allocations = signal<OrchardAllocationDto[]>([]);
   protected readonly supplementary = signal<SupplementaryRequestDetailDto[]>([]);
   protected readonly answer = signal<OfferAnswer | null>(null);
+  /** The server asked to confirm commitments above the expected yield (MSG-132). */
+  protected readonly confirmYield = signal(false);
   /** Failure of the accept or decline dialog, shown inside it. */
   protected readonly answerError = signal<FeatureError | null>(null);
   protected readonly answerReason = new FormControl('', {
@@ -167,6 +169,7 @@ export class SupplyBoard {
       label: request.requestCode,
       unitCode: item.unitCode,
       memberPurchasePrice: item.memberPurchasePrice,
+      serviceFeePerUnit: item.serviceFeePerUnit,
       termsVersion: item.termsVersion,
     };
   }
@@ -294,6 +297,7 @@ export class SupplyBoard {
    */
   protected open(action: CommitmentAction): void {
     this.modalAttempt++;
+    this.confirmYield.set(false);
     const quantity =
       action.kind === 'submit' ? action.item.quantityNeeded : action.commitment.committedQuantity;
     this.form.reset({
@@ -315,9 +319,10 @@ export class SupplyBoard {
 
   /**
    * Sends the submit, revise or withdraw request of the open dialog.
+   * @param confirmAboveExpectedYield - True after the owner accepted going above the expected yield.
    * @returns {Promise<void>} Completion of the request.
    */
-  protected async save(): Promise<void> {
+  protected async save(confirmAboveExpectedYield = false): Promise<void> {
     const action = this.action();
     const orchardId = this.orchardId;
     if (!action || !orchardId || this.saving()) return;
@@ -340,16 +345,21 @@ export class SupplyBoard {
     /** @returns Whether this failure still belongs to the open modal. */
     const owns = (): boolean => ownsScope() && this.action() === targetAtSubmit;
     this.saving.set(true);
+    this.confirmYield.set(false);
     try {
       if (action.kind === 'submit') {
-        await this.service.submitCommitments(orchardId, [
-          {
-            supplyRequestItemId: action.item.id,
-            quantity: parseDecimal(quantity.value),
-            notes: notes.value.trim() || null,
-            termsVersion: action.item.termsVersion,
-          },
-        ]);
+        await this.service.submitCommitments(
+          orchardId,
+          [
+            {
+              supplyRequestItemId: action.item.id,
+              quantity: parseDecimal(quantity.value),
+              notes: notes.value.trim() || null,
+              termsVersion: action.item.termsVersion,
+            },
+          ],
+          confirmAboveExpectedYield,
+        );
         void this.modalToast.show({
           key: 'Commitment submitted.',
           severity: 'success',
@@ -362,6 +372,7 @@ export class SupplyBoard {
           reason: reason.value.trim() || null,
           rowVersion: action.commitment.rowVersion,
           termsVersion: action.item.termsVersion,
+          confirmAboveExpectedYield,
         });
         void this.modalToast.show({
           key: 'Commitment revised.',
@@ -385,6 +396,7 @@ export class SupplyBoard {
           termsVersion: action.item.termsVersion ?? action.commitment.currentTermsVersion,
           quantity: next === action.commitment.committedQuantity ? null : next,
           rowVersion: action.commitment.rowVersion,
+          confirmAboveExpectedYield,
         });
         void this.modalToast.show({
           key: 'New terms confirmed.',
@@ -409,6 +421,13 @@ export class SupplyBoard {
       await this.load();
     } catch (error: unknown) {
       if (!owns()) return;
+      if (
+        extractProblemDetails(error)?.errorCode ===
+        API_ERROR_CODES.OutputCommitment_AboveExpectedYield
+      ) {
+        this.confirmYield.set(true);
+        return;
+      }
       const failure = featureError(error);
       if (extractProblemDetails(error)?.errorCode === API_ERROR_CODES.OutputCommitment_TermsChanged)
         await this.reloadOpenItem(action);

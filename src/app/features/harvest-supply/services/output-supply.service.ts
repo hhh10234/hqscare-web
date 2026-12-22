@@ -1,4 +1,6 @@
 import { AuthService } from '@core/auth/auth.service';
+import { settlementStatementsGetOrchardList } from '@api/fn/settlement-statements/settlement-statements-get-orchard-list';
+import { settlementStatementsRespond } from '@api/fn/settlement-statements/settlement-statements-respond';
 import { Injectable, inject, Injector } from '@angular/core';
 import { harvestRecordsGetList } from '@api/fn/harvest-records/harvest-records-get-list';
 import { deliveryLotsGetById } from '@api/fn/delivery-lots/delivery-lots-get-by-id';
@@ -24,11 +26,14 @@ import {
   HarvestRecordResponse as HarvestRecordDto,
   OfferResultResponse as OfferResponseResultDto,
   OrchardAllocationResponse as OrchardAllocationDto,
+  OrchardSettlementStatementResponse as OrchardSettlementStatementDto,
   OrchardSupplyContributionResponse as OrchardSupplyContributionDto,
   OutputCommitmentDetailResponse as OutputCommitmentDetailDto,
   ReconfirmCommitmentRequest as ReconfirmCommitmentBody,
   RespondToReceiptRequest as RespondToReceiptBody,
+  RespondToStatementRequest as RespondToStatementBody,
   ReviseCommitmentRequest as ReviseCommitmentBody,
+  SettlementMutationResponse as SettlementMutationDto,
   SubmitCommitmentItem,
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplementaryResponseBody,
@@ -135,13 +140,19 @@ export class OutputSupplyService {
    * Submits new commitments for one or more supply request items (UC-025).
    * @param orchardId - Owner orchard UUID.
    * @param items - Items with committed quantity and notes.
+   * @param confirmAboveExpectedYield - Whether the owner accepted going above the expected yield.
    * @returns {Promise<CommitmentBatchResultDto>} Created commitments.
    */
   submitCommitments(
     orchardId: string,
     items: SubmitCommitmentItem[],
+    confirmAboveExpectedYield = false,
   ): Promise<CommitmentBatchResultDto> {
-    return this.api.invoke(commitmentsSubmit, { orchardId, body: { items } }, this.context());
+    return this.api.invoke(
+      commitmentsSubmit,
+      { orchardId, body: { items, confirmAboveExpectedYield } },
+      this.context(),
+    );
   }
 
   /**
@@ -374,6 +385,36 @@ export class OutputSupplyService {
         this.context(),
       ),
     );
+  }
+
+  /**
+   * Reads the settlement statements the cooperative issued to the owner's orchard (UC-098).
+   * @param orchardId - Owner orchard UUID.
+   * @returns {Promise<OrchardSettlementStatementDto[]>} Issued, answered, paid and cancelled statements.
+   */
+  settlementStatements(orchardId: string): Promise<OrchardSettlementStatementDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        settlementStatementsGetOrchardList,
+        { orchardId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Confirms or disputes a statement issued to the owner's orchard (UC-098).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Statement UUID.
+   * @param body - Action, dispute reason and row version.
+   * @returns {Promise<SettlementMutationDto>} Statement state after the answer.
+   */
+  respondToStatement(
+    orchardId: string,
+    id: string,
+    body: RespondToStatementBody,
+  ): Promise<SettlementMutationDto> {
+    return this.api.invoke(settlementStatementsRespond, { orchardId, id, body }, this.context());
   }
 
   /**

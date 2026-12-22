@@ -45,6 +45,8 @@ import { SupplyRequestPanel } from '../components/supply-request-panel/supply-re
 import { AllocationPanel } from '../components/allocation-panel/allocation-panel';
 import { DeliveryLotPanel } from '../components/delivery-lot-panel/delivery-lot-panel';
 import { SupplementaryPanel } from '../components/supplementary-panel/supplementary-panel';
+import { ShipmentPanel } from '../components/shipment-panel/shipment-panel';
+import { SettlementPanel } from '../components/settlement-panel/settlement-panel';
 import { ContributionPanel } from '../components/contribution-panel/contribution-panel';
 import { AttachmentPanel } from '../components/attachment-panel/attachment-panel';
 import {
@@ -60,7 +62,15 @@ import { AmendmentHistoryPanel } from '../components/amendment-history-panel/ame
 
 /** Tabs of the contract workspace, in display order. */
 export type ContractTab =
-  'supply' | 'commitments' | 'allocation' | 'lots' | 'inspection' | 'supplementary' | 'records';
+  | 'supply'
+  | 'commitments'
+  | 'allocation'
+  | 'lots'
+  | 'inspection'
+  | 'supplementary'
+  | 'shipments'
+  | 'settlement'
+  | 'records';
 
 /** Reference records grouped under the records tab. */
 export type ContractRecord = 'contributions' | 'attachments' | 'history';
@@ -82,6 +92,8 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
   { value: 'lots', label: 'Lots', step: 4 },
   { value: 'inspection', label: 'Receiving and inspection', step: 5 },
   { value: 'supplementary', label: 'Supplementary', step: 6 },
+  { value: 'shipments', label: 'Buyer shipments', step: 7 },
+  { value: 'settlement', label: 'Orchard settlement', step: 8 },
   { value: 'records', label: 'Records', step: null },
 ];
 
@@ -107,6 +119,8 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
     AllocationPanel,
     DeliveryLotPanel,
     SupplementaryPanel,
+    ShipmentPanel,
+    SettlementPanel,
     ContributionPanel,
     AttachmentPanel,
     CompleteContractDialog,
@@ -198,6 +212,7 @@ export class ContractDetail {
     return {
       contractId: id,
       open: contract.status === 'Open',
+      ended: contract.status === 'Completed' || contract.status === 'ClosedShort',
       items: contract.items ?? [],
       lookups: this.lookups(),
     };
@@ -228,14 +243,15 @@ export class ContractDetail {
     this.progressRows().some((row) => row.pendingInspectionQuantity > 0),
   );
 
-  /** Contract items with their accepted totals, for the completion form. */
+  /** Contract items with their net shipped totals, for the completion and closing forms. */
   protected readonly completionLines = computed<CompletionLine[]>(() =>
     this.progressRows().map((row) => ({
       contractItemId: row.contractItemId,
       label: row.label,
       unit: row.unit,
       required: row.requiredQuantity,
-      accepted: row.totalAccepted,
+      tolerance: row.tolerancePercent ?? 0,
+      shipped: (row.totalShipped ?? 0) - (row.totalReturned ?? 0),
       pending: row.pendingInspectionQuantity,
     })),
   );

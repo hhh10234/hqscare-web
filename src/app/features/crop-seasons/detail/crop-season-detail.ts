@@ -47,6 +47,7 @@ import {
   CROP_SEASON_SKELETON_ROWS,
 } from '@core/crop-seasons/constants/crop-season.constants';
 import { CropSeasonCarePlan } from '../components/crop-season-care-plan';
+import { CropSeasonExpectedYield } from '../components/crop-season-expected-yield';
 import { CropSeasonProductionSummary } from './crop-season-production-summary';
 import { CropSeasonStageReviewDialog } from '../components/crop-season-stage-review-dialog';
 import { PhiEvidence } from './phi-evidence/phi-evidence';
@@ -95,6 +96,7 @@ type CarePlanDateControlsGroup = FormGroup<Record<string, FormControl<Date | nul
     Tag,
     AppFormLabelComponent,
     CropSeasonCarePlan,
+    CropSeasonExpectedYield,
     CropSeasonProductionSummary,
     CropSeasonStageReviewDialog,
     PhiEvidence,
@@ -940,6 +942,15 @@ export class CropSeasonDetail implements HasUnsavedChanges {
         this.applyingCarePlan.set(false);
       }
     }
+  }
+
+  /**
+   * Reloads the season after its expected yield changed.
+   *
+   * @returns {Promise<void>} Completes once the refresh finishes or is discarded.
+   */
+  protected onExpectedYieldSaved(): Promise<void> {
+    return this.refreshSeasonDetailOnly(this.routeId(), this.loadGeneration);
   }
 
   /**

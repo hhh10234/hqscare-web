@@ -162,6 +162,13 @@
               }}
             </span>
           }
+          @if (item.serviceFeePerUnit) {
+            <span class="block text-xs text-muted-color">
+              {{ 'Service fee' | translate }}: {{ item.serviceFeePerUnit | number: '1.0-2' }} VND/{{
+                unitLabel(item.contractItemId)
+              }}
+            </span>
+          }
         </ng-template>
         <ng-template appTableCell="responseDeadline" [appTableCellType]="request.items" let-item>
           {{ item.responseDeadline | date: 'dd/MM/yyyy' }}
@@ -336,6 +343,33 @@
               ) {
                 <p-message severity="error" variant="simple" size="small" role="alert">{{
                   'Enter a positive price lower than the member purchase price, with at most two decimals.'
+                    | translate
+                }}</p-message>
+              }
+            </div>
+            <div class="flex flex-col gap-2">
+              <label [for]="'sr-fee-' + i">{{ 'Service fee per unit (VND)' | translate }}</label>
+              <input
+                pInputText
+                [id]="'sr-fee-' + i"
+                formControlName="serviceFeePerUnit"
+                inputmode="decimal"
+                [placeholder]="'0'"
+                [invalid]="
+                  row.controls.serviceFeePerUnit.touched &&
+                  (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
+                "
+              />
+              <small class="text-muted-color">{{
+                'Deducted per sold unit when the cooperative pays the orchard. Enter 0 for no fee.'
+                  | translate
+              }}</small>
+              @if (
+                row.controls.serviceFeePerUnit.touched &&
+                (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
+              ) {
+                <p-message severity="error" variant="simple" size="small" role="alert">{{
+                  'Enter a fee from 0 up to the member purchase price, with at most two decimals.'
                     | translate
                 }}</p-message>
               }
@@ -604,6 +638,35 @@
                   ) {
                     <p-message severity="error" variant="simple" size="small" role="alert">{{
                       'Enter a positive price lower than the member purchase price, with at most two decimals.'
+                        | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2">
+                  <label [for]="'sc-fee-' + i">{{
+                    'Service fee per unit (VND)' | translate
+                  }}</label>
+                  <input
+                    pInputText
+                    [id]="'sc-fee-' + i"
+                    formControlName="serviceFeePerUnit"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="
+                      row.controls.serviceFeePerUnit.touched &&
+                      (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
+                    "
+                  />
+                  <small class="text-muted-color">{{
+                    'Deducted per sold unit when the cooperative pays the orchard. Enter 0 for no fee.'
+                      | translate
+                  }}</small>
+                  @if (
+                    row.controls.serviceFeePerUnit.touched &&
+                    (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      'Enter a fee from 0 up to the member purchase price, with at most two decimals.'
                         | translate
                     }}</p-message>
                   }

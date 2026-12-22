@@ -89,6 +89,34 @@
                     <dd class="m-0">{{ offer.acceptedQuantity | number: '1.0-4' }}</dd>
                   </div>
                 }
+                @if (
+                  offer.memberPurchasePrice !== null && offer.memberPurchasePrice !== undefined
+                ) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Member purchase price' | translate }}:</dt>
+                    <dd class="m-0 font-semibold">
+                      {{ offer.memberPurchasePrice | number: '1.0-2' }} VND/{{ offer.unitCode }}
+                    </dd>
+                  </div>
+                }
+                @if (offer.downgradedMemberPrice) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">
+                      {{ 'Substandard purchase price' | translate }}:
+                    </dt>
+                    <dd class="m-0">
+                      {{ offer.downgradedMemberPrice | number: '1.0-2' }} VND/{{ offer.unitCode }}
+                    </dd>
+                  </div>
+                }
+                @if (offer.serviceFeePerUnit) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Service fee' | translate }}:</dt>
+                    <dd class="m-0">
+                      {{ offer.serviceFeePerUnit | number: '1.0-2' }} VND/{{ offer.unitCode }}
+                    </dd>
+                  </div>
+                }
                 <div class="flex gap-1">
                   <dt class="text-muted-color">{{ 'Answer by' | translate }}:</dt>
                   <dd class="m-0">{{ offer.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
@@ -245,6 +273,14 @@
                     </dd>
                   </div>
                 }
+                @if (item.serviceFeePerUnit) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Service fee' | translate }}:</dt>
+                    <dd class="m-0">
+                      {{ item.serviceFeePerUnit | number: '1.0-2' }} VND/{{ item.unitCode }}
+                    </dd>
+                  </div>
+                }
                 <div class="flex gap-1">
                   <dt class="text-muted-color">{{ 'Respond by' | translate }}:</dt>
                   <dd class="m-0">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
@@ -325,11 +361,11 @@
                     />
                   }
                   @if (
-                    !acceptedAllocations().has(item.id) &&
-                    (mine.needsReconfirmation ||
-                      (request.status !== 'Closed' &&
-                        !request.registrationClosedAt &&
-                        canRespond(item.responseDeadline)))
+                    mine.needsReconfirmation ||
+                    (!acceptedAllocations().has(item.id) &&
+                      request.status !== 'Closed' &&
+                      !request.registrationClosedAt &&
+                      canRespond(item.responseDeadline))
                   ) {
                     <p-button
                       icon="pi pi-undo"
@@ -453,6 +489,12 @@
               }}
             </p>
           }
+          @if (current.item.serviceFeePerUnit) {
+            <p class="m-0 text-muted-color">
+              {{ 'Service fee' | translate }}:
+              {{ current.item.serviceFeePerUnit | number: '1.0-2' }} VND/{{ current.item.unitCode }}
+            </p>
+          }
         </div>
         @if (current.kind === 'reconfirm') {
           <div class="rounded-lg border border-surface px-4 py-3 text-sm">
@@ -467,6 +509,14 @@
               <p class="m-0 text-muted-color">
                 {{ 'Member purchase price' | translate }}:
                 {{ current.commitment.acceptedMemberPurchasePrice | number: '1.0-2' }} VND/{{
+                  current.item.unitCode
+                }}
+              </p>
+            }
+            @if (current.commitment.acceptedServiceFeePerUnit) {
+              <p class="m-0 text-muted-color">
+                {{ 'Service fee' | translate }}:
+                {{ current.commitment.acceptedServiceFeePerUnit | number: '1.0-2' }} VND/{{
                   current.item.unitCode
                 }}
               </p>
@@ -548,6 +598,23 @@
               maxlength="500"
             />
           </div>
+        }
+        @if (confirmYield()) {
+          <p-message severity="warn" size="small">
+            <span class="flex flex-wrap items-center gap-3">
+              {{
+                'Your commitments would be above the expected yield still available. Confirm to continue.'
+                  | translate
+              }}
+              <p-button
+                severity="warn"
+                size="small"
+                [label]="'Commit anyway' | translate"
+                [loading]="saving()"
+                (onClick)="save(true)"
+              />
+            </span>
+          </p-message>
         }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">

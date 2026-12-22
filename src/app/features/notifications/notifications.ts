@@ -50,6 +50,7 @@ import {
   isNotificationEventTypeMapped,
   isNotificationPageRetryableError,
 } from './utils/notification-page-presentation.util';
+import { outputNotificationText } from './utils/output-notification-text.util';
 
 /**
  * Generates synthetic safe branch projection matching notification reference record type in DEV-ONLY sample mode.
@@ -772,6 +773,18 @@ export class Notifications implements OnInit, OnDestroy {
    */
   getEventTypeName(eventType: string | null | undefined): string {
     return getNotificationEventTypeName(eventType);
+  }
+
+  /**
+   * Text of a notification; output coordination sentences are translated from the stored English.
+   *
+   * @param {{ eventType?: string | null; content: string }} item - Notification row.
+   * @returns {string} Text to display.
+   */
+  getContent(item: { readonly eventType?: string | null; readonly content: string }): string {
+    return outputNotificationText(item.eventType, item.content, (key, params) =>
+      String(this.translate.instant(key, params)),
+    );
   }
 
   /**

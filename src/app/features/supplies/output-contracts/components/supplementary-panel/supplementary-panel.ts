@@ -52,6 +52,9 @@ import {
   contractItemLabel,
   labelOf,
   LOOKUP_PAGE_SIZE,
+  StatusSeverity,
+  supplementaryResponseLabel,
+  supplementaryResponseSeverity,
   supplementaryStatusLabel,
   supplementaryStatusSeverity,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
@@ -94,6 +97,7 @@ export class SupplementaryPanel {
   private readonly modalToast = inject(ModalActionToastService);
   private modalAttempt = 0;
   private sequence = 0;
+  private readonly localToday = formatLocalDate(new Date()) ?? '';
   readonly context = input.required<ContractContext>();
   /** Fulfillment summary used to find short items. */
   readonly summary = input<FulfillmentSummaryDto | null>(null);
@@ -382,6 +386,24 @@ export class SupplementaryPanel {
       ctx.items.find((i) => i.id === contractItemId),
       ctx.lookups,
     );
+  }
+
+  /**
+   * Translation key of the orchard's answer.
+   * @param request - Supplementary request.
+   * @returns {string} English i18n key.
+   */
+  protected responseLabel(request: SupplementaryRequestDetailDto): string {
+    return supplementaryResponseLabel(request, this.localToday);
+  }
+
+  /**
+   * Tag severity of the orchard's answer.
+   * @param request - Supplementary request.
+   * @returns {StatusSeverity} Badge severity.
+   */
+  protected responseSeverity(request: SupplementaryRequestDetailDto): StatusSeverity {
+    return supplementaryResponseSeverity(this.responseLabel(request));
   }
 
   /**

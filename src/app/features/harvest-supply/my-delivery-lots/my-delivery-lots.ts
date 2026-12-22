@@ -238,7 +238,7 @@ export class MyDeliveryLots {
   private readonly translations = toSignal(this.translate.stream('Supplementary request'));
 
   /**
-   * Open supplementary requests that match the contract item of the chosen supply item. Each option
+   * Accepted supplementary requests that match the contract item of the chosen supply item. Each option
    * carries a translated `label`, which the select also uses as the option's accessible name.
    */
   protected readonly supplementaryOptions = computed(() => {
@@ -246,7 +246,12 @@ export class MyDeliveryLots {
     const item = this.items().find((i) => i.id === this.selectedItemId());
     if (!item) return [];
     return this.supplementary()
-      .filter((s) => s.status === 'Open' && s.contractItemId === item.contractItemId)
+      .filter(
+        (s) =>
+          s.status === 'Open' &&
+          s.responseStatus === 'Accepted' &&
+          s.contractItemId === item.contractItemId,
+      )
       .map((s) => ({
         id: s.id,
         label: String(

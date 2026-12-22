@@ -1,0 +1,142 @@
+<p-dialog
+  [header]="'Delivery schedule' | translate"
+  [visible]="!!item()"
+  [appModalFocus]="!!item()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-2xl mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (item(); as target) {
+    <form [formGroup]="form" (ngSubmit)="save()" class="app-dialog-shell min-w-0" novalidate>
+      <div class="app-dialog-body flex min-w-0 flex-col gap-4">
+        <p class="m-0 text-sm">
+          <span class="font-medium">{{ label() }}</span> ·
+          {{ target.requiredQuantity | number: '1.0-4' }} {{ unit() }} ·
+          <span
+            [textContent]="
+              'Deliver by {{date}}'
+                | translate: { date: (target.deliveryDeadline | date: 'dd/MM/yyyy') }
+            "
+          ></span>
+        </p>
+        <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="rows">
+          @for (row of rows.controls; track row; let i = $index) {
+            <li
+              [formGroupName]="i"
+              class="grid items-start gap-3 rounded-lg border border-surface p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+            >
+              <div class="flex flex-col gap-2">
+                <label [for]="'tranche-qty-' + i"
+                  >{{ 'Delivery {{index}}' | translate: { index: i + 1 } }} ({{ unit() }}) *</label
+                >
+                <input
+                  pInputText
+                  [id]="'tranche-qty-' + i"
+                  formControlName="quantity"
+                  inputmode="decimal"
+                  placeholder="0"
+                  [invalid]="row.controls.quantity.touched && row.controls.quantity.invalid"
+                />
+                @if (row.controls.quantity.touched && row.controls.quantity.invalid) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a positive quantity with at most four decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'tranche-date-' + i">{{ 'Deadline' | translate }} *</label>
+                <p-datepicker
+                  [inputId]="'tranche-date-' + i"
+                  formControlName="deadline"
+                  dateFormat="dd/mm/yy"
+                  appendTo="body"
+                  [maxDate]="maxDate()"
+                  [showIcon]="true"
+                  class="w-full"
+                />
+                @if (row.controls.deadline.touched && row.controls.deadline.invalid) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'This field is required.' | translate
+                  }}</p-message>
+                }
+              </div>
+              @if (i < locked()) {
+                <span class="self-center text-xs text-muted-color"
+                  ><i class="pi pi-lock mr-1" aria-hidden="true"></i
+                  >{{ 'Shipped in full' | translate }}</span
+                >
+              } @else {
+                <p-button
+                  class="self-center"
+                  icon="pi pi-trash"
+                  severity="danger"
+                  [text]="true"
+                  [ariaLabel]="'Remove delivery {{index}}' | translate: { index: i + 1 }"
+                  (onClick)="remove(i)"
+                />
+              }
+            </li>
+          } @empty {
+            <li class="text-sm text-muted-color">
+              {{ 'One delivery by the deadline of the item.' | translate }}
+            </li>
+          }
+        </ol>
+        <div>
+          <p-button
+            icon="pi pi-plus"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            [label]="'Add delivery' | translate"
+            (onClick)="add()"
+          />
+        </div>
+        @if (rows.length && difference() !== 0) {
+          <p-message severity="warn" size="small">
+            <span
+              [textContent]="
+                (difference() > 0
+                  ? 'The deliveries are {{qty}} {{unit}} short of the contract quantity.'
+                  : 'The deliveries are {{qty}} {{unit}} above the contract quantity.'
+                )
+                  | translate
+                    : {
+                        qty: ((difference() > 0 ? difference() : -difference()) | number: '1.0-4'),
+                        unit: unit(),
+                      }
+              "
+            ></span>
+          </p-message>
+        }
+        @if (!ordered()) {
+          <p-message severity="error" size="small">{{
+            'Each delivery deadline must be later than the one before it.' | translate
+          }}</p-message>
+        }
+        @if (error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Save' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

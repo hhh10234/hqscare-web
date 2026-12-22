@@ -16,6 +16,7 @@ import {
   AdjustmentDecisionBody,
   AllocationBatchResultResponse as AllocationBatchResultDto,
   AllocationPreviewResponse as AllocationPreviewDto,
+  BuyerShipmentResponse as BuyerShipmentDto,
   CommitmentAdjustmentResponse as CommitmentAdjustmentDto,
   CommitmentAdjustmentResultResponse as CommitmentAdjustmentResultDto,
   ContractCommitmentSummaryResponse as ContractCommitmentSummaryDto,
@@ -32,9 +33,14 @@ import {
   PaginatedListOfOrchardCommitmentDetailResponse as PaginatedListOfOrchardCommitmentDetailDto,
   PaginatedListOfSupplementaryRequestDetailResponse as PaginatedListOfSupplementaryRequestDetailDto,
   PaginatedListOfSupplyRequestDetailResponse as PaginatedListOfSupplyRequestDetailDto,
+  SettlementMutationResponse as SettlementMutationDto,
+  SettlementStatementResponse as SettlementStatementDto,
+  ShipmentMutationResponse as ShipmentMutationDto,
+  ShipmentProposalResponse as ShipmentProposalDto,
   StagedContractUploadReceipt,
   SupplementaryBatchResultResponse as SupplementaryBatchResultDto,
   SupplementaryRequestDetailResponse,
+  SupplyCapacityResponse as SupplyCapacityDto,
   SupplyRequestMutationResponse as SupplyRequestMutationDto,
 } from '@api/models';
 import { offerResponsesCloseRegistration } from '@api/fn/offer-responses/offer-responses-close-registration';
@@ -162,6 +168,54 @@ import {
   gradeSuggestionsGet,
   GradeSuggestionsGet$Params,
 } from '@api/fn/grade-suggestions/grade-suggestions-get';
+import {
+  buyerShipmentsGetProposal,
+  BuyerShipmentsGetProposal$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-get-proposal';
+import {
+  buyerShipmentsGetList,
+  BuyerShipmentsGetList$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-get-list';
+import {
+  buyerShipmentsRecord,
+  BuyerShipmentsRecord$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-record';
+import {
+  buyerShipmentsRecordReturn,
+  BuyerShipmentsRecordReturn$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-record-return';
+import {
+  outputContractsSetDeliverySchedule,
+  OutputContractsSetDeliverySchedule$Params,
+} from '@api/fn/output-contracts/output-contracts-set-delivery-schedule';
+import {
+  settlementStatementsGetList,
+  SettlementStatementsGetList$Params,
+} from '@api/fn/settlement-statements/settlement-statements-get-list';
+import {
+  settlementStatementsPrepare,
+  SettlementStatementsPrepare$Params,
+} from '@api/fn/settlement-statements/settlement-statements-prepare';
+import {
+  settlementStatementsUpdateDeductions,
+  SettlementStatementsUpdateDeductions$Params,
+} from '@api/fn/settlement-statements/settlement-statements-update-deductions';
+import {
+  settlementStatementsIssue,
+  SettlementStatementsIssue$Params,
+} from '@api/fn/settlement-statements/settlement-statements-issue';
+import {
+  settlementStatementsCancel,
+  SettlementStatementsCancel$Params,
+} from '@api/fn/settlement-statements/settlement-statements-cancel';
+import {
+  settlementStatementsRecordPayment,
+  SettlementStatementsRecordPayment$Params,
+} from '@api/fn/settlement-statements/settlement-statements-record-payment';
+import {
+  supplyCapacityGet,
+  SupplyCapacityGet$Params,
+} from '@api/fn/supply-capacity/supply-capacity-get';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
@@ -303,6 +357,146 @@ export class OutputContractsService {
       { body: { file, purpose: 'Amendment', targetContractId: contractId } },
       this.context(),
     );
+  }
+
+  /**
+   * Splits the required quantity of one contract item into delivery tranches (UC-101).
+   * @param params - Contract and item IDs, tranches and row version.
+   * @returns {Promise<OutputContractDetailDto>} Contract with its new schedule.
+   */
+  setDeliverySchedule(
+    params: OutputContractsSetDeliverySchedule$Params,
+  ): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsSetDeliverySchedule, params, this.context());
+  }
+
+  /**
+   * Reads the accepted quantity still in stock per lot with a proposed first-in-first-out split (UC-095).
+   * @param params - Contract ID.
+   * @returns {Promise<ShipmentProposalDto>} Proposal per contract item.
+   */
+  shipmentProposal(params: BuyerShipmentsGetProposal$Params): Promise<ShipmentProposalDto> {
+    return this.api.invoke(buyerShipmentsGetProposal, params, this.context());
+  }
+
+  /**
+   * Reads the shipments sent to the buyer with their returns and documents (UC-095, UC-096).
+   * @param params - Contract ID.
+   * @returns {Promise<BuyerShipmentDto[]>} Shipments, newest first.
+   */
+  listShipments(params: BuyerShipmentsGetList$Params): Promise<BuyerShipmentDto[]> {
+    return this.api.invoke(buyerShipmentsGetList, params, this.context());
+  }
+
+  /**
+   * Stages one delivery note of a shipment (UC-095).
+   * @param file - Selected PDF, image, DOCX or XLSX file.
+   * @param contractId - Contract the document belongs to.
+   * @returns {Promise<StagedContractUploadReceipt>} Staging receipt with ID and row version.
+   */
+  uploadShipmentDocument(file: Blob, contractId: string): Promise<StagedContractUploadReceipt> {
+    return this.api.invoke(
+      contractDocumentUploadsUpload,
+      { body: { file, purpose: 'BuyerShipment', targetContractId: contractId } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Records one shipment to the buyer (UC-095).
+   * @param params - Contract ID and shipment body.
+   * @returns {Promise<ShipmentMutationDto>} Recorded shipment.
+   */
+  recordShipment(params: BuyerShipmentsRecord$Params): Promise<ShipmentMutationDto> {
+    return this.api.invoke(buyerShipmentsRecord, params, this.context());
+  }
+
+  /**
+   * Records goods the buyer returned from one shipment (UC-096).
+   * @param params - Contract and shipment IDs with the return body.
+   * @returns {Promise<ShipmentMutationDto>} Shipment with the return.
+   */
+  recordReturn(params: BuyerShipmentsRecordReturn$Params): Promise<ShipmentMutationDto> {
+    return this.api.invoke(buyerShipmentsRecordReturn, params, this.context());
+  }
+
+  /**
+   * Reads the settlement statements of an ended contract (UC-097).
+   * @param params - Contract ID.
+   * @returns {Promise<SettlementStatementDto[]>} Statements of every orchard.
+   */
+  listStatements(params: SettlementStatementsGetList$Params): Promise<SettlementStatementDto[]> {
+    return this.api.invoke(settlementStatementsGetList, params, this.context());
+  }
+
+  /**
+   * Calculates a draft statement for every orchard that has something to settle (UC-097).
+   * @param params - Contract ID.
+   * @returns {Promise<void>} Completion of the calculation.
+   */
+  prepareStatements(params: SettlementStatementsPrepare$Params): Promise<void> {
+    return this.api.invoke(settlementStatementsPrepare, params, this.context());
+  }
+
+  /**
+   * Changes the deductions of a draft statement (UC-097 Alt).
+   * @param params - Contract and statement IDs with the deduction body.
+   * @returns {Promise<SettlementMutationDto>} Recalculated statement.
+   */
+  updateDeductions(
+    params: SettlementStatementsUpdateDeductions$Params,
+  ): Promise<SettlementMutationDto> {
+    return this.api.invoke(settlementStatementsUpdateDeductions, params, this.context());
+  }
+
+  /**
+   * Issues draft statements to their orchards (UC-097).
+   * @param params - Contract ID and the drafts to issue.
+   * @returns {Promise<SettlementMutationDto[]>} Issued statements with their numbers.
+   */
+  issueStatements(params: SettlementStatementsIssue$Params): Promise<SettlementMutationDto[]> {
+    return this.api.invoke(settlementStatementsIssue, params, this.context());
+  }
+
+  /**
+   * Cancels an issued statement that is not paid (UC-097 Alt).
+   * @param params - Contract and statement IDs with the reason.
+   * @returns {Promise<SettlementMutationDto>} Cancelled statement.
+   */
+  cancelStatement(params: SettlementStatementsCancel$Params): Promise<SettlementMutationDto> {
+    return this.api.invoke(settlementStatementsCancel, params, this.context());
+  }
+
+  /**
+   * Stages the receipt of a payment to an orchard (UC-099).
+   * @param file - Selected PDF, image, DOCX or XLSX file.
+   * @param contractId - Contract the document belongs to.
+   * @returns {Promise<StagedContractUploadReceipt>} Staging receipt with ID and row version.
+   */
+  uploadPaymentReceipt(file: Blob, contractId: string): Promise<StagedContractUploadReceipt> {
+    return this.api.invoke(
+      contractDocumentUploadsUpload,
+      { body: { file, purpose: 'SettlementPayment', targetContractId: contractId } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Records the payment of a confirmed statement (UC-099).
+   * @param params - Contract and statement IDs with the payment body.
+   * @returns {Promise<SettlementMutationDto>} Paid statement.
+   */
+  recordPayment(params: SettlementStatementsRecordPayment$Params): Promise<SettlementMutationDto> {
+    return this.api.invoke(settlementStatementsRecordPayment, params, this.context());
+  }
+
+  /**
+   * Reads expected yield, commitments and deliveries per month (UC-100).
+   * @param params - Fruit type, optional variety and period.
+   * @returns {Promise<SupplyCapacityDto>} Capacity per month in kilograms.
+   */
+  supplyCapacity(params: SupplyCapacityGet$Params): Promise<SupplyCapacityDto> {
+    return this.api.invoke(supplyCapacityGet, params, this.context());
   }
 
   /**
