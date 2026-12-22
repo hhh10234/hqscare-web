@@ -86,6 +86,7 @@
           { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
         ]"
         rowKey="id"
+        cardsBelow="lg"
         [loading]="loading()"
         [loadingMode]="requests().length ? 'overlay' : 'skeleton'"
         [ariaLabel]="'Supplementary requests' | translate"
