@@ -148,6 +148,7 @@ describe('SupplyRequestPanel', () => {
             quantityNeeded: 120,
             memberPurchasePrice: null,
             downgradedMemberPrice: null,
+            serviceFeePerUnit: null,
             qualityCriteria: null,
             responseDeadline: null,
           },

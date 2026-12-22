@@ -21,11 +21,11 @@
           | translate
       }}</p-message>
 
-      <fieldset class="min-w-0 grid gap-4 md:grid-cols-3" aria-labelledby="amend-terms-heading">
-        <legend id="amend-terms-heading" class="m-0 font-semibold md:col-span-3">
+      <fieldset class="min-w-0 grid gap-4 md:grid-cols-2" aria-labelledby="amend-terms-heading">
+        <legend id="amend-terms-heading" class="m-0 font-semibold md:col-span-2">
           {{ 'Commercial terms' | translate }}
         </legend>
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-2 md:col-span-2">
           <label for="amend-buyer">{{ 'Buyer' | translate }} *</label>
           @let buyerNameError = serverError(form.controls.buyerName);
           <input
@@ -126,7 +126,7 @@
             }}</p-message>
           }
         </div>
-        <div class="flex flex-col gap-2 md:col-span-3">
+        <div class="flex flex-col gap-2 md:col-span-2">
           <label for="amend-notes">{{ 'Notes' | translate }}</label>
           @let notesError = serverError(form.controls.notes);
           <textarea
@@ -151,7 +151,7 @@
             </p-message>
           }
         </div>
-        <div class="flex flex-col gap-2 md:col-span-3">
+        <div class="flex flex-col gap-2 md:col-span-2">
           <label for="amend-penalty">{{ 'Penalty terms' | translate }}</label>
           <textarea
             pTextarea

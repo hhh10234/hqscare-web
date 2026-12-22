@@ -10,6 +10,7 @@ import {
 } from '@api/models';
 import { Select } from 'primeng/select';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
+import { SupplyItemOption } from '../utils/supply-format.util';
 import { MyDeliveryLots } from './my-delivery-lots';
 
 @Component({
@@ -33,6 +34,7 @@ class MyDeliveryLotsHarness extends MyDeliveryLots {
     harvestLoading: this.harvestLoading,
     supplementary: this.supplementary,
     items: this.items,
+    deliverableItems: this.deliverableItems,
     supplementaryOptions: this.supplementaryOptions,
     toggle: this.toggle.bind(this),
     close: this.close.bind(this),
@@ -121,6 +123,7 @@ describe('MyDeliveryLots PHI delivery', () => {
       { id: 'season-1', zoneId: 'zone-1' },
       { id: 'season-2', zoneId: 'zone-2' },
     ]),
+    allocations: vi.fn().mockResolvedValue([]),
     supplementaryRequests: vi.fn().mockResolvedValue([]),
     harvests: vi.fn(),
     createDeliveryLot: vi.fn().mockResolvedValue({ lotCode: 'LOT-01' }),
@@ -165,6 +168,40 @@ describe('MyDeliveryLots PHI delivery', () => {
       rowVersion: 'token',
     });
     expect(page.disputing()).toBeNull();
+  });
+
+  it('offers only items with an accepted quota or an accepted supplementary request', async () => {
+    service.allocations.mockResolvedValueOnce([
+      { supplyRequestItemId: 'accepted', acceptedQuantity: 60 },
+      { supplyRequestItemId: 'pending', acceptedQuantity: 0 },
+    ]);
+    service.supplementaryRequests.mockResolvedValueOnce([
+      { status: 'Open', responseStatus: 'Accepted', contractItemId: 'extra-item' },
+      { status: 'Open', responseStatus: 'Pending', contractItemId: 'unanswered-item' },
+    ]);
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    const item = (id: string, contractItemId = id): SupplyItemOption => ({
+      id,
+      contractItemId,
+      requestCode: 'TB-01',
+      quantityNeeded: 100,
+      qualityCriteria: 'Grade A',
+      responseDeadline: '2026-12-20',
+      deliveryDeadline: '2026-12-31',
+      product: id,
+      grade: null,
+      label: id,
+      unitCode: 'KG',
+    });
+    page.items.set([
+      item('accepted'),
+      item('pending'),
+      item('extra', 'extra-item'),
+      item('unanswered', 'unanswered-item'),
+    ]);
+    expect(page.deliverableItems().map((i) => i.id)).toEqual(['accepted', 'extra']);
   });
 
   it('shows harvest dates as day/month/year in the harvest selector', async () => {

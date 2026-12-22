@@ -134,6 +134,7 @@ describe('MyDeliveryLots harvest limit', () => {
       deliveryLot: vi.fn(),
       visibleRequests: vi.fn().mockResolvedValue([request('KG')]),
       cropSeasons: vi.fn().mockResolvedValue([season]),
+      allocations: vi.fn().mockResolvedValue([]),
       supplementaryRequests: vi.fn().mockResolvedValue([]),
       harvests: vi.fn().mockResolvedValue([harvest]),
       createDeliveryLot: vi.fn().mockResolvedValue({ lotCode: 'LOT-02' }),
