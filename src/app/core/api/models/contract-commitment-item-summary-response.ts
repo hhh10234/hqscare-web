@@ -5,6 +5,7 @@ export interface ContractCommitmentItemSummaryResponse {
   awaitingReconfirmationQuantity: number;
   contractItemId: string;
   isProvisional: boolean;
+  participatingOrchards: number;
   requiredQuantity: number;
   shortage: number;
   surplus: number;

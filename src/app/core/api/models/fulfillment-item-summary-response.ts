@@ -8,10 +8,15 @@ export interface FulfillmentItemSummaryResponse {
   pendingInspectionQuantity: number;
   remainingQuantity: number;
   requiredQuantity: number;
+  tolerancePercent?: number;
   totalAccepted: number;
   totalAllocated: number;
   totalCommitted: number;
   totalDelivered: number;
+  totalReceived?: number;
   totalRejected: number;
+  totalReturned?: number;
+  totalShipped?: number;
+  totalShrinkage?: number;
   unitId: string;
 }
