@@ -364,4 +364,37 @@ describe('Shipments to the buyer', () => {
     expect(root.querySelectorAll('button .pi-eye')).toHaveLength(1);
     expect(root.querySelectorAll('li button .pi-download')).toHaveLength(2);
   });
+
+  it('takes out a delivery note only while the contract is open and then shows why', async () => {
+    service.listShipments.mockResolvedValue([
+      {
+        ...shipment,
+        documents: [
+          { attachmentId: 'note', fileName: 'phieu-giao.pdf', contentType: 'application/pdf' },
+          {
+            attachmentId: 'gone',
+            fileName: 'nham.pdf',
+            contentType: 'application/pdf',
+            removedAt: '2026-12-24T02:00:00Z',
+            removalReason: 'Phiếu của xe khác',
+          },
+        ],
+      },
+    ]);
+    const fixture = await render(ShipmentPanel, { context, rowVersion: 'RV' });
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('Phiếu của xe khác');
+    expect(root.querySelectorAll('li button .pi-download')).toHaveLength(1);
+    const trash = root.querySelectorAll('li button .pi-trash');
+    expect(trash).toHaveLength(1);
+    trash[0]?.closest('button')?.click();
+    expect(fixture.componentInstance['removing']()).toEqual({
+      attachmentId: 'note',
+      fileName: 'phieu-giao.pdf',
+      kind: 'BuyerShipment',
+    });
+    fixture.componentRef.setInput('context', { ...context, open: false, ended: true });
+    await fixture.whenStable();
+    expect(root.querySelectorAll('li button .pi-trash')).toHaveLength(0);
+  });
 });
