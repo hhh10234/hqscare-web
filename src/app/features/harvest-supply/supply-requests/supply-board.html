@@ -52,7 +52,7 @@
         </h2>
         <p class="m-0 text-sm text-muted-color">
           {{
-            'Accept to deliver this quantity, or decline with a reason. You have 2 days; after that the offer lapses.'
+            'Accept to deliver this quantity, or decline with a reason. You have 2 days; after that, contact the cooperative if you still want to deliver.'
               | translate
           }}
         </p>
@@ -128,20 +128,24 @@
               </dl>
             </div>
             <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-              <p-button
-                icon="pi pi-check"
-                size="small"
-                [label]="'Accept' | translate"
-                (onClick)="openAnswer({ kind: 'allocation', decision: 'Accept', offer })"
-              />
-              <p-button
-                icon="pi pi-times"
-                severity="danger"
-                [outlined]="true"
-                size="small"
-                [label]="'Decline' | translate"
-                (onClick)="openAnswer({ kind: 'allocation', decision: 'Decline', offer })"
-              />
+              @if (lapsed(offer)) {
+                <p-tag severity="danger" [rounded]="true" [value]="'Answer expired' | translate" />
+              } @else {
+                <p-button
+                  icon="pi pi-check"
+                  size="small"
+                  [label]="'Accept' | translate"
+                  (onClick)="openAnswer({ kind: 'allocation', decision: 'Accept', offer })"
+                />
+                <p-button
+                  icon="pi pi-times"
+                  severity="danger"
+                  [outlined]="true"
+                  size="small"
+                  [label]="'Decline' | translate"
+                  (onClick)="openAnswer({ kind: 'allocation', decision: 'Decline', offer })"
+                />
+              }
             </div>
           </li>
         }
@@ -156,7 +160,11 @@
                   [rounded]="true"
                   [value]="'Supplementary request' | translate"
                 />
-                {{ contractItemLabel(offer.contractItemId) }}
+                @if (contractItem(offer.contractItemId); as item) {
+                  {{ productLabel(item) }}
+                } @else {
+                  —
+                }
               </p>
               <p class="m-0 whitespace-pre-line text-sm text-muted-color">
                 {{ offer.responseInformation }}
@@ -166,6 +174,7 @@
                   <dt class="text-muted-color">{{ 'Additional quantity' | translate }}:</dt>
                   <dd class="m-0 font-semibold">
                     {{ offer.additionalQuantity | number: '1.0-4' }}
+                    {{ contractItem(offer.contractItemId)?.unitCode }}
                   </dd>
                 </div>
                 <div class="flex gap-1">
@@ -179,20 +188,24 @@
               </dl>
             </div>
             <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-              <p-button
-                icon="pi pi-check"
-                size="small"
-                [label]="'Accept' | translate"
-                (onClick)="openAnswer({ kind: 'supplementary', decision: 'Accept', offer })"
-              />
-              <p-button
-                icon="pi pi-times"
-                severity="danger"
-                [outlined]="true"
-                size="small"
-                [label]="'Decline' | translate"
-                (onClick)="openAnswer({ kind: 'supplementary', decision: 'Decline', offer })"
-              />
+              @if (lapsed(offer)) {
+                <p-tag severity="danger" [rounded]="true" [value]="'Answer expired' | translate" />
+              } @else {
+                <p-button
+                  icon="pi pi-check"
+                  size="small"
+                  [label]="'Accept' | translate"
+                  (onClick)="openAnswer({ kind: 'supplementary', decision: 'Accept', offer })"
+                />
+                <p-button
+                  icon="pi pi-times"
+                  severity="danger"
+                  [outlined]="true"
+                  size="small"
+                  [label]="'Decline' | translate"
+                  (onClick)="openAnswer({ kind: 'supplementary', decision: 'Decline', offer })"
+                />
+              }
             </div>
           </li>
         }
@@ -543,7 +556,7 @@
           <p class="m-0">
             <span
               [textContent]="
-                'Withdraw your commitment of {{qty}}? You can commit again before the deadline.'
+                withdrawQuestion(current)
                   | translate: { qty: (current.commitment.committedQuantity | number: '1.0-4') }
               "
             ></span>
@@ -567,8 +580,16 @@
             />
             @if (form.controls.quantity.touched && form.controls.quantity.invalid) {
               <p-message severity="error" variant="simple" size="small" role="alert">{{
-                'Enter a positive quantity with at most four decimal places.' | translate
+                (current.kind === 'adjust'
+                  ? 'Enter a nonnegative quantity with at most four decimal places.'
+                  : 'Enter a positive quantity with at most four decimal places.'
+                ) | translate
               }}</p-message>
+            }
+            @if (current.kind === 'adjust') {
+              <small class="text-muted-color">{{
+                'Enter 0 if your orchard can no longer deliver.' | translate
+              }}</small>
             }
           </div>
           @if (current.kind !== 'reconfirm' && current.kind !== 'adjust') {
@@ -694,7 +715,11 @@
                       ((current.kind === 'allocation'
                         ? current.offer.allocatedQuantity
                         : current.offer.additionalQuantity
-                      ) | number: '1.0-4'),
+                      ) | number: '1.0-4') +
+                      ' ' +
+                      (current.kind === 'allocation'
+                        ? current.offer.unitCode
+                        : (contractItem(current.offer.contractItemId)?.unitCode ?? '')),
                     date: (current.offer.deliveryDeadline | date: 'dd/MM/yyyy'),
                   }
           "

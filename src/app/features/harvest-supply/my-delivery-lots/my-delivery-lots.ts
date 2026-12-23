@@ -42,6 +42,7 @@ import { Textarea } from 'primeng/textarea';
 import { Tooltip } from 'primeng/tooltip';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
 import {
+  isOnOrBefore,
   lotStatusLabel,
   lotStatusSeverity,
   massUnitFactor,
@@ -251,7 +252,7 @@ export class MyDeliveryLots {
     const quotas = this.quotas();
     const extra = new Set(
       this.supplementary()
-        .filter((s) => s.status === 'Open' && s.responseStatus === 'Accepted')
+        .filter((s) => this.deliverable(s))
         .map((s) => s.contractItemId),
     );
     const editedId = this.editing()?.supplyRequestItemId;
@@ -276,17 +277,12 @@ export class MyDeliveryLots {
     const item = this.items().find((i) => i.id === this.selectedItemId());
     if (!item) return [];
     return this.supplementary()
-      .filter(
-        (s) =>
-          s.status === 'Open' &&
-          s.responseStatus === 'Accepted' &&
-          s.contractItemId === item.contractItemId,
-      )
+      .filter((s) => this.deliverable(s) && s.contractItemId === item.contractItemId)
       .map((s) => ({
         id: s.id,
         label: String(
           this.translate.instant('Supplementary {{qty}} by {{date}}', {
-            qty: formatNumber(s.additionalQuantity, this.locale, '1.0-4'),
+            qty: `${formatNumber(s.additionalQuantity, this.locale, '1.0-4')} ${item.unitCode ?? ''}`.trim(),
             date: formatDate(s.deliveryDeadline, 'dd/MM/yyyy', this.locale),
           }),
         ),
@@ -325,6 +321,19 @@ export class MyDeliveryLots {
       void this.loadHarvests();
     });
     void this.load();
+  }
+
+  /**
+   * Whether a lot can still be recorded for a supplementary request (UC-028, step 1.1).
+   * @param request - Supplementary request of the orchard.
+   * @returns {boolean} True for an accepted, open request until its delivery deadline.
+   */
+  private deliverable(request: SupplementaryRequestDetailDto): boolean {
+    return (
+      request.status === 'Open' &&
+      request.responseStatus === 'Accepted' &&
+      isOnOrBefore(request.deliveryDeadline, this.today)
+    );
   }
 
   /**
@@ -731,9 +740,12 @@ export class MyDeliveryLots {
         confirmAboveAllocation,
       });
       return String(
-        this.translate.instant('Delivery lot {{code}} recorded. It now waits for inspection.', {
-          code: created.lotCode,
-        }),
+        this.translate.instant(
+          'Delivery lot {{code}} recorded. It now waits for weighing at the cooperative.',
+          {
+            code: created.lotCode,
+          },
+        ),
       );
     });
   }
