@@ -4,4 +4,5 @@
 export interface SupplementaryResponseBody {
   action: (string | null);
   reason: (string | null);
+  rowVersion: string;
 }
