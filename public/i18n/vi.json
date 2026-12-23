@@ -5508,5 +5508,7 @@
   "Statement cancelled. The orchard has been notified.": "Đã hủy bảng kê và báo cho vườn.",
   "Statement confirmed. The cooperative will pay you.": "Đã xác nhận bảng kê. HTX sẽ trả tiền cho vườn.",
   "Dispute sent to the cooperative.": "Đã gửi phản hồi cho HTX.",
-  "View supply capacity": "Xem năng lực cung ứng"
+  "View supply capacity": "Xem năng lực cung ứng",
+  "Quota {{quota}} {{unit}} · delivered {{delivered}} · accepted {{accepted}}": "Chỉ tiêu {{quota}} {{unit}} · đã giao {{delivered}} · đạt chuẩn {{accepted}}",
+  "For a supplementary request only": "Chỉ giao theo yêu cầu bổ sung"
 }

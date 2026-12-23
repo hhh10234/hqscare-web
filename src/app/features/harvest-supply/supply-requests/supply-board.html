@@ -395,7 +395,10 @@
                 <p-tag
                   severity="secondary"
                   [rounded]="true"
-                  [value]="'Response closed' | translate"
+                  [value]="
+                    (request.registrationClosedAt ? 'Registration closed' : 'Response closed')
+                      | translate
+                  "
                 />
               }
             </div>
@@ -460,7 +463,7 @@
               | translate
           }}</p-message>
         }
-        <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
+        <div id="commit-terms" class="rounded-lg bg-emphasis px-4 py-3 text-sm">
           @if (current.kind === 'reconfirm') {
             <p class="m-0 text-xs font-medium text-muted-color">{{ 'New terms' | translate }}</p>
           }
@@ -475,8 +478,13 @@
           <p class="m-0 text-muted-color">
             {{ 'Quantity needed' | translate }}:
             {{ current.item.quantityNeeded | number: '1.0-4' }}
-            {{ current.item.unitCode }} · {{ 'Respond by' | translate }}:
-            {{ current.item.responseDeadline | date: 'dd/MM/yyyy' }}
+            {{ current.item.unitCode }}
+          </p>
+          <p class="m-0 text-muted-color">
+            {{ 'Respond by' | translate }}:
+            {{ current.item.responseDeadline | date: 'dd/MM/yyyy' }} ·
+            {{ 'Deliver by' | translate }}:
+            {{ current.item.deliveryDeadline | date: 'dd/MM/yyyy' }}
           </p>
           @if (
             current.item.memberPurchasePrice !== null &&
@@ -485,6 +493,14 @@
             <p class="m-0 text-muted-color">
               {{ 'Member purchase price' | translate }}:
               {{ current.item.memberPurchasePrice | number: '1.0-2' }} VND/{{
+                current.item.unitCode
+              }}
+            </p>
+          }
+          @if (current.item.downgradedMemberPrice) {
+            <p class="m-0 text-muted-color">
+              {{ 'Substandard purchase price' | translate }}:
+              {{ current.item.downgradedMemberPrice | number: '1.0-2' }} VND/{{
                 current.item.unitCode
               }}
             </p>

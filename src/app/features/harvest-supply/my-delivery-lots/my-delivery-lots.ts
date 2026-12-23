@@ -47,6 +47,7 @@ import {
   massUnitFactor,
   REASON_VALIDATORS,
   SupplyItemOption,
+  SupplyItemQuota,
   supplyItemOptions,
 } from '../utils/supply-format.util';
 
@@ -89,8 +90,11 @@ export class MyDeliveryLots {
   private orchardId: string | null = null;
   protected readonly lots = signal<DeliveryLotDetailDto[]>([]);
   protected readonly items = signal<SupplyItemOption[]>([]);
-  /** Supply request items whose quota the orchard accepted. */
-  private readonly allocatedItemIds = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Accepted quotas by supply request item. A quota of an ended contract takes no more lots, so it is
+   * left out (UC-028 step 2).
+   */
+  protected readonly quotas = signal<ReadonlyMap<string, SupplyItemQuota>>(new Map());
   protected readonly seasons = signal<CropSeasonSummaryDto[]>([]);
   protected readonly supplementary = signal<SupplementaryRequestDetailDto[]>([]);
   protected readonly loading = signal(false);
@@ -244,7 +248,7 @@ export class MyDeliveryLots {
    * is still open. A lot being edited keeps its own item.
    */
   protected readonly deliverableItems = computed(() => {
-    const allocated = this.allocatedItemIds();
+    const quotas = this.quotas();
     const extra = new Set(
       this.supplementary()
         .filter((s) => s.status === 'Open' && s.responseStatus === 'Accepted')
@@ -252,8 +256,15 @@ export class MyDeliveryLots {
     );
     const editedId = this.editing()?.supplyRequestItemId;
     return this.items().filter(
-      (item) => allocated.has(item.id) || extra.has(item.contractItemId) || item.id === editedId,
+      (item) => quotas.has(item.id) || extra.has(item.contractItemId) || item.id === editedId,
     );
+  });
+
+  /** Quota of the chosen item with its unit; null before a choice or without a quota. */
+  protected readonly selectedQuota = computed(() => {
+    const item = this.items().find((i) => i.id === this.selectedItemId());
+    const quota = item && this.quotas().get(item.id);
+    return quota ? { ...quota, unitCode: item.unitCode ?? '' } : null;
   });
 
   /**
@@ -351,9 +362,18 @@ export class MyDeliveryLots {
         ),
       );
       this.items.set(supplyItemOptions(requests));
-      this.allocatedItemIds.set(
-        new Set(
-          allocations.filter((a) => a.acceptedQuantity > 0).map((a) => a.supplyRequestItemId),
+      this.quotas.set(
+        new Map(
+          allocations
+            .filter((a) => a.acceptedQuantity > 0 && a.contractOpen !== false)
+            .map((a) => [
+              a.supplyRequestItemId,
+              {
+                quota: a.acceptedQuantity,
+                delivered: a.deliveredQuantity ?? 0,
+                accepted: a.inspectedAcceptedQuantity ?? 0,
+              },
+            ]),
         ),
       );
       this.seasons.set(seasons);

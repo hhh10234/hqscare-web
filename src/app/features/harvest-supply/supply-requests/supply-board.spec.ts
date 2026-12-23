@@ -282,6 +282,20 @@ describe('SupplyBoard', () => {
     ]);
   });
 
+  it('says the registration was closed when the response deadline has not passed', async () => {
+    service['visibleRequests']?.mockResolvedValue([
+      { ...request, registrationClosedAt: '2026-11-25T02:00:00Z' },
+    ]);
+    const fixture = TestBed.createComponent(SupplyBoard);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent).toContain('SR-01');
+    });
+    const row: string = fixture.nativeElement.querySelector('article li').textContent;
+    expect(row).toContain('Registration closed');
+    expect(row).not.toContain('Response closed');
+  });
+
   it('passes the member purchase price and unit to the commit dialog', async () => {
     const board = await create();
     const option = board.option(request, 0);
@@ -316,6 +330,35 @@ describe('SupplyBoard', () => {
       expect(text).toContain('Confirm new terms');
       expect(text).toContain('Revise');
       expect(text).toContain('Withdraw');
+    });
+
+    it('compares every new term: quantity, criteria, prices, fee and both deadlines', async () => {
+      service['visibleRequests']?.mockResolvedValue([
+        {
+          ...changed,
+          items: changed.items.map((i) => ({
+            ...i,
+            memberPurchasePrice: 41000,
+            downgradedMemberPrice: 15000,
+            serviceFeePerUnit: 500,
+          })),
+        },
+      ]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      const fixture = TestBed.createComponent(SupplyBoard);
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Confirm new terms');
+      });
+      const buttons: HTMLButtonElement[] = [...fixture.nativeElement.querySelectorAll('button')];
+      buttons.find((button) => button.textContent?.includes('Confirm new terms'))?.click();
+      await fixture.whenStable();
+      const terms = document.querySelector('#commit-terms')?.textContent ?? '';
+      expect(terms).toContain('Substandard purchase price');
+      expect(terms).toContain('15,000');
+      expect(terms).toContain('Deliver by');
+      expect(terms).toContain('31/12/2099');
+      expect(terms).toContain('01/12/2099');
     });
 
     it('keeps confirm and withdraw available after the response deadline', async () => {
