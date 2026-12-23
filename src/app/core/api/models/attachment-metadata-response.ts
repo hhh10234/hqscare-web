@@ -8,5 +8,8 @@ export interface AttachmentMetadataResponse {
   fileSize: number;
   id: string;
   isPrimary: boolean;
+  removalReason?: (string | null);
+  removedAt?: (string | null);
+  removedByName?: (string | null);
   uploadedAt: string;
 }
