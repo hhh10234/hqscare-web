@@ -46,6 +46,15 @@
               <p-message severity="error" variant="simple" size="small">{{
                 'This field is required.' | translate
               }}</p-message>
+            } @else if (tooEarly()) {
+              <p-message severity="error" variant="simple" size="small"
+                ><span
+                  [textContent]="
+                    'Choose {{date}} or later: the last of these lots reached the cooperative that day.'
+                      | translate: { date: (lastArrival() | date: 'dd/MM/yyyy') }
+                  "
+                ></span
+              ></p-message>
             }
           </div>
         </div>
