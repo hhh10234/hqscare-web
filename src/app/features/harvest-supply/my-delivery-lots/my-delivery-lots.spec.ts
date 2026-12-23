@@ -35,6 +35,7 @@ class MyDeliveryLotsHarness extends MyDeliveryLots {
     supplementary: this.supplementary,
     items: this.items,
     deliverableItems: this.deliverableItems,
+    quotas: this.quotas,
     supplementaryOptions: this.supplementaryOptions,
     toggle: this.toggle.bind(this),
     close: this.close.bind(this),
@@ -172,8 +173,9 @@ describe('MyDeliveryLots PHI delivery', () => {
 
   it('offers only items with an accepted quota or an accepted supplementary request', async () => {
     service.allocations.mockResolvedValueOnce([
-      { supplyRequestItemId: 'accepted', acceptedQuantity: 60 },
-      { supplyRequestItemId: 'pending', acceptedQuantity: 0 },
+      { supplyRequestItemId: 'accepted', acceptedQuantity: 60, contractOpen: true },
+      { supplyRequestItemId: 'pending', acceptedQuantity: 0, contractOpen: true },
+      { supplyRequestItemId: 'ended', acceptedQuantity: 40, contractOpen: false },
     ]);
     service.supplementaryRequests.mockResolvedValueOnce([
       { status: 'Open', responseStatus: 'Accepted', contractItemId: 'extra-item' },
@@ -198,10 +200,48 @@ describe('MyDeliveryLots PHI delivery', () => {
     page.items.set([
       item('accepted'),
       item('pending'),
+      item('ended'),
       item('extra', 'extra-item'),
       item('unanswered', 'unanswered-item'),
     ]);
     expect(page.deliverableItems().map((i) => i.id)).toEqual(['accepted', 'extra']);
+  });
+
+  it('shows the quota, delivered and accepted quantities of the chosen item', async () => {
+    service.allocations.mockResolvedValueOnce([
+      {
+        supplyRequestItemId: 'accepted',
+        acceptedQuantity: 1500,
+        deliveredQuantity: 610,
+        inspectedAcceptedQuantity: 580,
+        contractOpen: true,
+      },
+    ]);
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    page.items.set([
+      {
+        id: 'accepted',
+        contractItemId: 'accepted-item',
+        requestCode: 'TB-01',
+        quantityNeeded: 2000,
+        qualityCriteria: 'Grade A',
+        responseDeadline: '2026-12-20',
+        deliveryDeadline: '2026-12-31',
+        product: 'Pomelo',
+        grade: null,
+        label: 'TB-01 · Pomelo',
+        unitCode: 'KG',
+      },
+    ]);
+    expect(page.quotas().get('accepted')).toEqual({ quota: 1500, delivered: 610, accepted: 580 });
+    page.open();
+    await fixture.whenStable();
+    expect(document.querySelector('#lot-item-quota')).toBeNull();
+    page.form.controls.supplyRequestItemId.setValue('accepted');
+    await fixture.whenStable();
+    expect(document.querySelector('#lot-item-quota')?.textContent?.trim()).not.toBe('');
   });
 
   it('shows harvest dates as day/month/year in the harvest selector', async () => {

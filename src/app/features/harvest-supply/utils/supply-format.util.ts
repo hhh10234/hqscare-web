@@ -47,10 +47,21 @@ export interface SupplyItemOption {
   readonly unitCode?: string;
   /** Price the cooperative pays members per unit, when set. */
   readonly memberPurchasePrice?: number | null;
+  /** Price the cooperative pays for fruit below the contract grade, when it buys such fruit. */
+  readonly downgradedMemberPrice?: number | null;
   /** Service fee the cooperative deducts per sold unit. */
   readonly serviceFeePerUnit?: number;
   /** Version of the item terms the owner is looking at, sent back when committing. */
   readonly termsVersion?: number;
+}
+
+/** Quota an orchard accepted for one supply request item, with what it has delivered so far. */
+export interface SupplyItemQuota {
+  readonly quota: number;
+  /** Delivered quantity, cancelled lots excluded. */
+  readonly delivered: number;
+  /** Part of the delivered quantity that passed inspection. */
+  readonly accepted: number;
 }
 
 /**
