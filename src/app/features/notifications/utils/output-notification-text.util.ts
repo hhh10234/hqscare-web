@@ -25,6 +25,8 @@ export const OUTPUT_EVENT_LABELS: ReadonlyMap<string, string> = new Map([
   ['AllocationDeclined', 'Allocation declined by orchard'],
   ['AllocationResponseReminder', 'Allocation answer reminder'],
   ['SupplementaryRequested', 'New supplementary request'],
+  ['SupplementaryChanged', 'Supplementary request changed'],
+  ['SupplementaryClosed', 'Supplementary request closed'],
   ['SupplementaryAccepted', 'Supplementary request accepted'],
   ['SupplementaryDeclined', 'Supplementary request declined'],
   ['SupplementaryResponseReminder', 'Supplementary answer reminder'],
@@ -72,6 +74,16 @@ const SENTENCES: readonly TextTemplate[] = [
     pattern:
       /^Additional supply has been requested from your orchard\. Please respond within 2 days\.$/,
     key: 'The cooperative asks your orchard for more fruit. Answer within 2 days.',
+  },
+  {
+    pattern:
+      /^The supplementary request to your orchard has changed: (?<qty>[\d.]+) (?<unit>\S+) to deliver by (?<date>[\d/]+)\. Please respond within 2 days\.$/,
+    key: 'The cooperative changed its supplementary request: {{qty}} {{unit}}, deliver by {{date}}. Answer within 2 days.',
+  },
+  {
+    pattern:
+      /^The cooperative has closed its supplementary request to your orchard; no more fruit is needed for it\.$/,
+    key: 'The cooperative closed its supplementary request. You need not deliver any more for it.',
   },
   {
     pattern: /^A supplementary request awaits your response by (?<date>[\d/]+)\.$/,

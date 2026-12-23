@@ -178,8 +178,24 @@ describe('MyDeliveryLots PHI delivery', () => {
       { supplyRequestItemId: 'ended', acceptedQuantity: 40, contractOpen: false },
     ]);
     service.supplementaryRequests.mockResolvedValueOnce([
-      { status: 'Open', responseStatus: 'Accepted', contractItemId: 'extra-item' },
-      { status: 'Open', responseStatus: 'Pending', contractItemId: 'unanswered-item' },
+      {
+        status: 'Open',
+        responseStatus: 'Accepted',
+        contractItemId: 'extra-item',
+        deliveryDeadline: '2099-12-25',
+      },
+      {
+        status: 'Open',
+        responseStatus: 'Pending',
+        contractItemId: 'unanswered-item',
+        deliveryDeadline: '2099-12-25',
+      },
+      {
+        status: 'Open',
+        responseStatus: 'Accepted',
+        contractItemId: 'late-item',
+        deliveryDeadline: '2026-01-01',
+      },
     ]);
     const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
     await fixture.whenStable();
@@ -203,6 +219,7 @@ describe('MyDeliveryLots PHI delivery', () => {
       item('ended'),
       item('extra', 'extra-item'),
       item('unanswered', 'unanswered-item'),
+      item('late', 'late-item'),
     ]);
     expect(page.deliverableItems().map((i) => i.id)).toEqual(['accepted', 'extra']);
   });
@@ -510,7 +527,7 @@ describe('MyDeliveryLots PHI delivery', () => {
         contractItemId: 'contract-a',
         memberOrchardId: 'orchard',
         additionalQuantity: 5,
-        deliveryDeadline: '2026-12-25',
+        deliveryDeadline: '2099-12-25',
         notes: null,
         requestDate: '2026-12-12',
         responseInformation: 'Accepted',
@@ -522,7 +539,7 @@ describe('MyDeliveryLots PHI delivery', () => {
         contractItemId: 'contract-a',
         memberOrchardId: 'orchard',
         additionalQuantity: 5,
-        deliveryDeadline: '2026-12-25',
+        deliveryDeadline: '2099-12-25',
         notes: null,
         requestDate: '2026-12-12',
         responseInformation: 'Not answered',
@@ -538,6 +555,10 @@ describe('MyDeliveryLots PHI delivery', () => {
       deliveryInformation: 'Carrier',
     });
     expect(page.supplementaryOptions().map((option) => option.id)).toEqual(['supp-a']);
+    page.supplementary.update((rows) =>
+      rows.map((row) => ({ ...row, deliveryDeadline: '2026-01-01' })),
+    );
+    expect(page.supplementaryOptions()).toEqual([]);
     page.form.controls.supplementaryRequestId.markAsDirty();
     page.form.controls.supplementaryRequestId.markAsTouched();
     page.form.controls.supplyRequestItemId.setValue('item-b');

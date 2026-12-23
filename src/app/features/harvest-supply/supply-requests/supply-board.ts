@@ -16,6 +16,7 @@ import {
   OutputCommitmentDetailResponse as OutputCommitmentDetailDto,
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
+  SupplyRequestItemResponse as SupplyRequestItemDto,
 } from '@api/models';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
@@ -99,13 +100,23 @@ export class SupplyBoard {
     validators: [Validators.maxLength(500)],
   });
 
-  /** Allocations still waiting for the owner's answer. */
+  /** Allocations of open contracts without an answer; one past its answer period stays until its delivery deadline. */
   protected readonly pendingAllocations = computed(() =>
-    this.allocations().filter((a) => a.responseStatus === 'Pending'),
+    this.allocations().filter(
+      (a) =>
+        a.responseStatus === 'Pending' &&
+        a.contractOpen !== false &&
+        (!this.lapsed(a) || isOnOrBefore(a.deliveryDeadline, this.today)),
+    ),
   );
-  /** Supplementary requests still waiting for the owner's answer. */
+  /** Open supplementary requests without an answer; the cooperative or the end of the contract closes them. */
   protected readonly pendingSupplementary = computed(() =>
-    this.supplementary().filter((r) => r.responseStatus === 'Pending'),
+    this.supplementary().filter(
+      (r) =>
+        r.responseStatus === 'Pending' &&
+        r.status === 'Open' &&
+        (!this.lapsed(r) || isOnOrBefore(r.deliveryDeadline, this.today)),
+    ),
   );
   /** Accepted allocations keyed by supply request item: these commitments change only by adjustment request. */
   protected readonly acceptedAllocations = computed(() => {
@@ -217,16 +228,39 @@ export class SupplyBoard {
   }
 
   /**
-   * Labels the product of a contract item from the supply requests the owner sees.
+   * Finds a contract item in the supply requests the owner sees.
    * @param contractItemId - Contract item UUID.
-   * @returns {string} Product label, or a dash when unknown.
+   * @returns {SupplyRequestItemDto | null} Item with its product, unit and price, or null when unknown.
    */
-  protected contractItemLabel(contractItemId: string): string {
+  protected contractItem(contractItemId: string): SupplyRequestItemDto | null {
     for (const request of this.requests()) {
       const item = request.items.find((i) => i.contractItemId === contractItemId);
-      if (item) return productLabel(item);
+      if (item) return item;
     }
-    return '—';
+    return null;
+  }
+
+  /**
+   * Whether the owner can no longer answer an offer.
+   * @param offer - Allocation or supplementary request awaiting an answer.
+   * @returns {boolean} True after the last answer day.
+   */
+  protected lapsed(offer: { readonly responseDeadline?: string | null }): boolean {
+    return !!offer.responseDeadline && !isOnOrBefore(offer.responseDeadline, this.today);
+  }
+
+  /**
+   * Question of the withdraw dialog; it promises a second chance only while registration is open.
+   * @param action - Withdraw action of the open dialog.
+   * @returns {string} English i18n key.
+   */
+  protected withdrawQuestion(action: CommitmentAction): string {
+    const request = this.requests().find((r) => r.items.some((i) => i.id === action.item.id));
+    return request?.status !== 'Closed' &&
+      !request?.registrationClosedAt &&
+      this.canRespond(action.item.responseDeadline)
+      ? 'Withdraw your commitment of {{qty}}? You can commit again before the deadline.'
+      : 'Withdraw your commitment of {{qty}}? Registration has ended, so you cannot commit again. Your quota for this product is cancelled too.';
   }
 
   /**
@@ -275,6 +309,7 @@ export class SupplyBoard {
         await this.service.respondToSupplementary(orchardId, answer.offer.id, {
           action: answer.decision,
           reason: reason || null,
+          rowVersion: answer.offer.rowVersion ?? '',
         });
       if (this.destroy.destroyed) return;
       this.answer.set(null);
@@ -285,9 +320,29 @@ export class SupplyBoard {
       });
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.answerError.set(featureError(error));
+      if (this.destroy.destroyed) return;
+      const failure = featureError(error);
+      this.answerError.set(failure);
+      if (failure?.conflict) await this.reloadAnswer(answer);
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Reloads the board and shows the current terms of the offer in the open dialog, so the owner answers what they read.
+   * @param answer - Answer refused because the offer changed on the server.
+   * @returns {Promise<void>} Completion of the reload.
+   */
+  private async reloadAnswer(answer: OfferAnswer): Promise<void> {
+    await this.load();
+    if (this.answer() !== answer) return;
+    if (answer.kind === 'allocation') {
+      const offer = this.pendingAllocations().find((a) => a.id === answer.offer.id);
+      if (offer) this.answer.set({ ...answer, offer });
+    } else {
+      const offer = this.pendingSupplementary().find((r) => r.id === answer.offer.id);
+      if (offer) this.answer.set({ ...answer, offer });
     }
   }
 
@@ -301,6 +356,11 @@ export class SupplyBoard {
     this.confirmYield.set(false);
     const quantity =
       action.kind === 'submit' ? action.item.quantityNeeded : action.commitment.committedQuantity;
+    // An orchard that can no longer deliver asks to lower its commitment to zero (UC-094).
+    this.form.controls.quantity.setValidators([
+      Validators.required,
+      decimalValidator({ scale: 4, allowZero: action.kind === 'adjust' }),
+    ]);
     this.form.reset({
       quantity: String(quantity),
       notes: action.kind === 'submit' ? '' : (action.commitment.notes ?? ''),

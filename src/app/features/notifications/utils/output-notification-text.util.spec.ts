@@ -42,6 +42,16 @@ describe('outputNotificationText', () => {
       'Chỉ tiêu phân bổ đang chờ vườn trả lời, hạn 24/12/2026.',
     ],
     [
+      'SupplementaryChanged',
+      'The supplementary request to your orchard has changed: 1500.5 kg to deliver by 31/12/2026. Please respond within 2 days.',
+      'HTX đã sửa yêu cầu bổ sung: 1.500,5 kg, giao trước 31/12/2026. Hãy trả lời trong 2 ngày.',
+    ],
+    [
+      'SupplementaryClosed',
+      'The cooperative has closed its supplementary request to your orchard; no more fruit is needed for it.',
+      'HTX đã đóng yêu cầu bổ sung. Vườn không cần giao thêm cho yêu cầu này.',
+    ],
+    [
       'DeliveryLotReceived',
       'Delivery lot LG.01-A was received with 980.25 (declared 1000).',
       'Lô LG.01-A đã cân: 980,25 (khai báo 1.000).',

@@ -8,6 +8,7 @@ import {
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
+import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
 import { SupplyBoard } from './supply-board';
 
@@ -30,6 +31,7 @@ class SupplyBoardHarness extends SupplyBoard {
     acceptedAllocations: this.acceptedAllocations,
     answerReason: this.answerReason,
     answer: this.answer,
+    answerError: this.answerError,
     openAnswer: this.openAnswer.bind(this),
     sendAnswer: this.sendAnswer.bind(this),
   };
@@ -487,9 +489,9 @@ describe('SupplyBoard', () => {
       allocatedQuantity: 30,
       acceptedQuantity: 0,
       responseStatus: 'Pending',
-      responseDeadline: '2026-12-22',
+      responseDeadline: '2099-12-22',
       declineReason: null,
-      deliveryDeadline: '2026-12-30',
+      deliveryDeadline: '2099-12-30',
       commitmentId: commitment.id,
       committedQuantity: 40,
       pendingAdjustmentQuantity: null,
@@ -500,13 +502,14 @@ describe('SupplyBoard', () => {
       contractItemId: request.items[0]?.contractItemId ?? '',
       memberOrchardId: orchardId,
       additionalQuantity: 5,
-      deliveryDeadline: '2026-12-28',
+      deliveryDeadline: '2099-12-28',
       notes: null,
       requestDate: '2026-12-20',
       responseInformation: 'Warehouse A',
       responseStatus: 'Pending',
-      responseDeadline: '2026-12-22',
+      responseDeadline: '2099-12-22',
       status: 'Open',
+      rowVersion: 'AAAAAAAAB9Q=',
     };
 
     it('lists pending offers and accepts an allocation with its row version', async () => {
@@ -538,7 +541,76 @@ describe('SupplyBoard', () => {
       expect(service['respondToSupplementary']).toHaveBeenCalledWith(orchardId, supplementary.id, {
         action: 'Decline',
         reason: 'No fruit left',
+        rowVersion: supplementary.rowVersion,
       });
+    });
+
+    it('hides offers that ended and takes away the answer buttons once the period is over', async () => {
+      const day = 86_400_000;
+      const yesterday = formatLocalDate(new Date(Date.now() - day)) ?? '';
+      service['allocations']?.mockResolvedValue([
+        { ...allocation, id: 'ended', contractOpen: false },
+        { ...allocation, id: 'late', contractOpen: true, responseDeadline: yesterday },
+      ]);
+      service['supplementaryRequests']?.mockResolvedValue([
+        { ...supplementary, id: 'closed', status: 'Closed' },
+        { ...supplementary, id: 'open' },
+        { ...supplementary, id: 'over', responseDeadline: yesterday, deliveryDeadline: yesterday },
+      ]);
+      const fixture = TestBed.createComponent(SupplyBoard);
+      await fixture.whenStable();
+      const root: HTMLElement = fixture.nativeElement;
+      await vi.waitFor(() => expect(root.textContent).toContain('Waiting for your answer'));
+      const offers = Array.from(
+        root.querySelectorAll('[aria-labelledby="supply-pending-heading"] li'),
+      );
+      expect(offers).toHaveLength(2);
+      expect(offers[0]?.textContent).toContain('Answer expired');
+      expect(offers[0]?.querySelectorAll('button')).toHaveLength(0);
+      expect(offers[1]?.querySelectorAll('button')).toHaveLength(2);
+      expect(offers[1]?.textContent).toContain('5 KG');
+    });
+
+    it('shows the corrected request when the answer was given to older terms', async () => {
+      const corrected = { ...supplementary, additionalQuantity: 9, rowVersion: 'AAAAAAAAB9U=' };
+      service['supplementaryRequests']?.mockResolvedValueOnce([supplementary]);
+      service['supplementaryRequests']?.mockResolvedValue([corrected]);
+      service['respondToSupplementary']?.mockRejectedValueOnce(
+        new HttpErrorResponse({
+          status: 409,
+          error: { errorCode: 'Common.ConcurrencyConflict', status: 409 },
+        }),
+      );
+      const board = await create();
+      await vi.waitFor(() => expect(board.pendingSupplementary()).toHaveLength(1));
+      board.openAnswer({ kind: 'supplementary', decision: 'Accept', offer: supplementary });
+      await board.sendAnswer();
+      expect(board.answer()?.offer).toEqual(corrected);
+      expect(board.answerError()).not.toBeNull();
+      await board.sendAnswer();
+      expect(service['respondToSupplementary']).toHaveBeenLastCalledWith(
+        orchardId,
+        supplementary.id,
+        { action: 'Accept', reason: null, rowVersion: corrected.rowVersion },
+      );
+    });
+
+    it('lets the owner ask to lower the commitment to zero', async () => {
+      const board = await create();
+      const option = board.option(request, 0);
+      if (!option) throw new Error('missing option');
+      board.open({ kind: 'adjust', item: option, commitment });
+      board.form.setValue({ quantity: '0', notes: '', reason: 'Storm' });
+      await board.save();
+      expect(service['requestAdjustment']).toHaveBeenCalledWith(orchardId, commitment.id, {
+        requestedQuantity: 0,
+        reason: 'Storm',
+        rowVersion: commitment.rowVersion,
+      });
+      board.open({ kind: 'submit', item: option });
+      board.form.controls.quantity.setValue('0');
+      await board.save();
+      expect(service['submitCommitments']).not.toHaveBeenCalled();
     });
 
     it('asks for an adjustment instead of revising once the quota is accepted', async () => {
