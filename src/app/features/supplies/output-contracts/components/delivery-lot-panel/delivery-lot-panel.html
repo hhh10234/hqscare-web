@@ -425,35 +425,35 @@
               maxlength="100"
             />
           </div>
-          <div class="flex flex-col gap-2">
-            <label for="qc-reason"
-              >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label
+        <div class="flex flex-col gap-2">
+          <label for="qc-reason"
+            >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label
+          >
+          <textarea
+            pTextarea
+            id="qc-reason"
+            formControlName="rejectionReason"
+            rows="2"
+            [placeholder]="'Enter rejection reason...' | translate"
+            [invalid]="reasonInvalid()"
+            [attr.aria-required]="needsReason() ? true : null"
+            [attr.aria-invalid]="reasonInvalid() ? true : null"
+            [attr.aria-describedby]="reasonInvalid() ? 'qc-reason-error' : null"
+            maxlength="500"
+          ></textarea>
+          @if (reasonInvalid()) {
+            <p-message
+              id="qc-reason-error"
+              severity="error"
+              variant="simple"
+              size="small"
+              role="alert"
+              >{{
+                'Enter the rejection reason when part of the lot is rejected.' | translate
+              }}</p-message
             >
-            <textarea
-              pTextarea
-              id="qc-reason"
-              formControlName="rejectionReason"
-              rows="2"
-              [placeholder]="'Enter rejection reason...' | translate"
-              [invalid]="reasonInvalid()"
-              [attr.aria-required]="needsReason() ? true : null"
-              [attr.aria-invalid]="reasonInvalid() ? true : null"
-              [attr.aria-describedby]="reasonInvalid() ? 'qc-reason-error' : null"
-              maxlength="500"
-            ></textarea>
-            @if (reasonInvalid()) {
-              <p-message
-                id="qc-reason-error"
-                severity="error"
-                variant="simple"
-                size="small"
-                role="alert"
-                >{{
-                  'Enter the rejection reason when part of the lot is rejected.' | translate
-                }}</p-message
-              >
-            }
-          </div>
+          }
+        </div>
         </div>
         @if (correcting()) {
           <div class="flex flex-col gap-2">

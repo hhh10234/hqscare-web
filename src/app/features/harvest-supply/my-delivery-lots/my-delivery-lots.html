@@ -395,6 +395,7 @@
                 [options]="harvestOptions()"
                 optionLabel="label"
                 optionValue="id"
+                optionDisabled="disabled"
                 appendTo="body"
                 [placeholder]="'Choose a harvest record' | translate"
                 [showClear]="true"
@@ -419,6 +420,12 @@
                   role="alert"
                   >{{ 'Choose a harvest record.' | translate }}</p-message
                 >
+              }
+              @if (harvestUnitMismatch()) {
+                <p-message severity="warn" size="small">{{
+                  'This item is not measured in kg, quintals or tonnes, so it cannot be delivered from a harvest record.'
+                    | translate
+                }}</p-message>
               }
               @if (harvestError()) {
                 <p-message severity="error">{{
@@ -464,6 +471,15 @@
             <p-message severity="error" variant="simple" size="small" role="alert">{{
               'Enter a positive quantity with at most four decimal places.' | translate
             }}</p-message>
+          } @else if (quantityExceedsHarvest()) {
+            <p-message severity="error" variant="simple" size="small" role="alert"
+              ><span
+                [textContent]="
+                  'More than the harvest record has left: at most {{qty}}.'
+                    | translate: { qty: (harvestAvailable() | number: '1.0-4') }
+                "
+              ></span
+            ></p-message>
           }
         </div>
         <div class="flex flex-col gap-2">
