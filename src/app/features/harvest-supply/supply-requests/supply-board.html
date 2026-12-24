@@ -73,7 +73,7 @@
       <ul class="m-0 flex list-none flex-col p-0">
         @for (item of request.items; track item.id; let i = $index) {
           <li
-            class="grid gap-4 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[1fr_auto]"
+            class="grid gap-4 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_auto]"
           >
             <div class="min-w-0">
               <p class="m-0 font-medium">{{ productLabel(item) }}</p>
@@ -108,7 +108,7 @@
                 </div>
               </dl>
             </div>
-            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+            <div class="flex flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end">
               @if (activeCommitments().get(item.id); as mine) {
                 <p-tag
                   severity="success"
@@ -118,28 +118,41 @@
                       | translate: { qty: (mine.committedQuantity | number: '1.0-4') }
                   "
                 />
-                @if (
-                  request.status !== 'Closed' &&
-                    canRespond(item.responseDeadline) &&
-                    option(request, i);
-                  as opt
-                ) {
-                  <p-button
-                    icon="pi pi-pencil"
-                    severity="secondary"
-                    [outlined]="true"
-                    size="small"
-                    [label]="'Revise' | translate"
-                    (onClick)="open({ kind: 'revise', item: opt, commitment: mine })"
-                  />
-                  <p-button
-                    icon="pi pi-undo"
-                    severity="danger"
-                    [text]="true"
-                    size="small"
-                    [label]="'Withdraw' | translate"
-                    (onClick)="open({ kind: 'withdraw', item: opt, commitment: mine })"
-                  />
+                @if (mine.needsReconfirmation) {
+                  <p-tag severity="warn" [rounded]="true" [value]="'Terms changed' | translate" />
+                }
+                @if (option(request, i); as opt) {
+                  @if (mine.needsReconfirmation) {
+                    <p-button
+                      icon="pi pi-check-circle"
+                      size="small"
+                      [label]="'Confirm new terms' | translate"
+                      (onClick)="open({ kind: 'reconfirm', item: opt, commitment: mine })"
+                    />
+                  }
+                  @if (request.status !== 'Closed' && canRespond(item.responseDeadline)) {
+                    <p-button
+                      icon="pi pi-pencil"
+                      severity="secondary"
+                      [outlined]="true"
+                      size="small"
+                      [label]="'Revise' | translate"
+                      (onClick)="open({ kind: 'revise', item: opt, commitment: mine })"
+                    />
+                  }
+                  @if (
+                    mine.needsReconfirmation ||
+                    (request.status !== 'Closed' && canRespond(item.responseDeadline))
+                  ) {
+                    <p-button
+                      icon="pi pi-undo"
+                      severity="danger"
+                      [text]="true"
+                      size="small"
+                      [label]="'Withdraw' | translate"
+                      (onClick)="open({ kind: 'withdraw', item: opt, commitment: mine })"
+                    />
+                  }
                 }
               } @else if (request.status !== 'Closed' && canRespond(item.responseDeadline)) {
                 @if (option(request, i); as opt) {
@@ -183,7 +196,9 @@
       ? 'Withdraw commitment'
       : action()?.kind === 'revise'
         ? 'Revise commitment'
-        : 'Commit volume'
+        : action()?.kind === 'reconfirm'
+          ? 'Confirm new terms'
+          : 'Commit volume'
     ) | translate
   "
   [visible]="!!action()"
@@ -204,7 +219,16 @@
       novalidate
     >
       <div class="app-dialog-body flex flex-col gap-4">
+        @if (current.kind === 'reconfirm') {
+          <p-message severity="warn" size="small">{{
+            'The cooperative changed the terms of this item. Compare them and confirm to keep delivering.'
+              | translate
+          }}</p-message>
+        }
         <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
+          @if (current.kind === 'reconfirm') {
+            <p class="m-0 text-xs font-medium text-muted-color">{{ 'New terms' | translate }}</p>
+          }
           <p class="m-0 font-mono font-semibold">{{ current.item.requestCode }}</p>
           <p class="m-0 font-medium">{{ current.item.product }}</p>
           <p class="m-0">
@@ -231,6 +255,25 @@
             </p>
           }
         </div>
+        @if (current.kind === 'reconfirm') {
+          <div class="rounded-lg border border-surface px-4 py-3 text-sm">
+            <p class="m-0 text-xs font-medium text-muted-color">
+              {{ 'Terms you accepted' | translate }}
+            </p>
+            <p class="m-0">{{ current.commitment.acceptedQualityCriteria ?? '—' }}</p>
+            @if (
+              current.commitment.acceptedMemberPurchasePrice !== null &&
+              current.commitment.acceptedMemberPurchasePrice !== undefined
+            ) {
+              <p class="m-0 text-muted-color">
+                {{ 'Member purchase price' | translate }}:
+                {{ current.commitment.acceptedMemberPurchasePrice | number: '1.0-2' }} VND/{{
+                  current.item.unitCode
+                }}
+              </p>
+            }
+          </div>
+        }
         @if (current.kind === 'withdraw') {
           <p class="m-0">
             <span
@@ -257,19 +300,21 @@
               }}</p-message>
             }
           </div>
-          <div class="flex flex-col gap-2">
-            <label for="commit-notes">{{ 'Notes' | translate }}</label>
-            <textarea
-              pTextarea
-              id="commit-notes"
-              formControlName="notes"
-              [placeholder]="'Enter notes...' | translate"
-              rows="2"
-              maxlength="500"
-            ></textarea>
-          </div>
+          @if (current.kind !== 'reconfirm') {
+            <div class="flex flex-col gap-2">
+              <label for="commit-notes">{{ 'Notes' | translate }}</label>
+              <textarea
+                pTextarea
+                id="commit-notes"
+                formControlName="notes"
+                [placeholder]="'Enter notes...' | translate"
+                rows="2"
+                maxlength="500"
+              ></textarea>
+            </div>
+          }
         }
-        @if (current.kind !== 'submit') {
+        @if (current.kind === 'revise' || current.kind === 'withdraw') {
           <div class="flex flex-col gap-2">
             <label for="commit-reason">{{ 'Reason' | translate }}</label>
             <input
@@ -300,7 +345,14 @@
                 : 'pi pi-check'
           "
           [severity]="current.kind === 'withdraw' ? 'danger' : 'primary'"
-          [label]="(current.kind === 'withdraw' ? 'Withdraw' : 'Save') | translate"
+          [label]="
+            (current.kind === 'withdraw'
+              ? 'Withdraw'
+              : current.kind === 'reconfirm'
+                ? 'Confirm new terms'
+                : 'Save'
+            ) | translate
+          "
           [loading]="saving()"
         />
       </div>

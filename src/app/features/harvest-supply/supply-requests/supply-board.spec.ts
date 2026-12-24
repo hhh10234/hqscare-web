@@ -1,3 +1,5 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import {
@@ -15,6 +17,7 @@ class SupplyBoardHarness extends SupplyBoard {
     shownRequests: this.shownRequests,
     noOrchard: this.noOrchard,
     form: this.form,
+    action: this.action,
     load: this.load.bind(this),
     option: this.option.bind(this),
     open: this.open.bind(this),
@@ -37,6 +40,7 @@ const request: SupplyRequestDetailDto = {
       contractItemId: '50000000-0000-4000-8000-000000000005',
       quantityNeeded: 100,
       qualityCriteria: 'Grade A',
+      termsVersion: 1,
       responseDeadline: '2099-12-01',
       deliveryDeadline: '2099-12-31',
       fruitTypeId: 'f0000000-0000-4000-8000-00000000000f',
@@ -61,7 +65,14 @@ const commitment: OutputCommitmentDetailDto = {
   notes: null,
   deletedAt: null,
   rowVersion: 'AAAAAAAAB9I=',
+  acceptedTermsVersion: 1,
+  currentTermsVersion: 1,
+  needsReconfirmation: false,
+  acceptedQualityCriteria: 'Grade A',
+  acceptedMemberPurchasePrice: 42000,
 };
+
+const toast = vi.fn();
 
 describe('SupplyBoard', () => {
   let service: Record<string, ReturnType<typeof vi.fn>>;
@@ -74,11 +85,14 @@ describe('SupplyBoard', () => {
       submitCommitments: vi.fn().mockResolvedValue({ items: [] }),
       reviseCommitment: vi.fn().mockResolvedValue({}),
       withdrawCommitment: vi.fn().mockResolvedValue({}),
+      reconfirmCommitment: vi.fn().mockResolvedValue({}),
     };
+    toast.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService({ lang: 'en' }),
         { provide: OutputSupplyService, useValue: service },
+        { provide: ModalActionToastService, useValue: { show: toast } },
       ],
     });
   });
@@ -128,7 +142,7 @@ describe('SupplyBoard', () => {
     board.form.controls.notes.setValue(' Early harvest ');
     await board.save();
     expect(service['submitCommitments']).toHaveBeenCalledWith(orchardId, [
-      { supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest' },
+      { supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest', termsVersion: 1 },
     ]);
   });
 
@@ -201,5 +215,126 @@ describe('SupplyBoard', () => {
     const option = board.option(request, 0);
     expect(option?.memberPurchasePrice).toBe(42000);
     expect(option?.unitCode).toBe('KG');
+  });
+
+  describe('terms reconfirmation (UC-090)', () => {
+    const changed: SupplyRequestDetailDto = {
+      ...request,
+      items: request.items.map((i) => ({
+        ...i,
+        termsVersion: 2,
+        qualityCriteria: 'Grade A, brix >= 12',
+      })),
+    };
+    const awaiting: OutputCommitmentDetailDto = {
+      ...commitment,
+      currentTermsVersion: 2,
+      needsReconfirmation: true,
+    };
+
+    it('shows the changed-terms tag with confirm, revise and withdraw actions', async () => {
+      service['visibleRequests']?.mockResolvedValue([changed]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      const fixture = TestBed.createComponent(SupplyBoard);
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Terms changed');
+      });
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('Confirm new terms');
+      expect(text).toContain('Revise');
+      expect(text).toContain('Withdraw');
+    });
+
+    it('keeps confirm and withdraw available after the response deadline', async () => {
+      const late: SupplyRequestDetailDto = {
+        ...changed,
+        items: changed.items.map((i) => ({ ...i, responseDeadline: '2000-01-01' })),
+      };
+      service['visibleRequests']?.mockResolvedValue([late]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      const fixture = TestBed.createComponent(SupplyBoard);
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('Confirm new terms');
+      });
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('Withdraw');
+      expect(text).not.toContain('Revise');
+    });
+
+    it('confirms the new terms with the item version and reloads the board', async () => {
+      service['visibleRequests']?.mockResolvedValue([changed]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      const board = await create();
+      const option = board.option(changed, 0);
+      if (!option) throw new Error('missing option');
+      board.open({ kind: 'reconfirm', item: option, commitment: awaiting });
+      await board.save();
+      expect(service['reconfirmCommitment']).toHaveBeenCalledWith(orchardId, awaiting.id, {
+        termsVersion: 2,
+        quantity: null,
+        rowVersion: awaiting.rowVersion,
+      });
+      expect(service['visibleRequests']).toHaveBeenCalledTimes(2);
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ key: 'New terms confirmed.' }));
+      expect(board.action()).toBeNull();
+    });
+
+    it('sends a changed quantity together with the confirmation', async () => {
+      service['visibleRequests']?.mockResolvedValue([changed]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      const board = await create();
+      const option = board.option(changed, 0);
+      if (!option) throw new Error('missing option');
+      board.open({ kind: 'reconfirm', item: option, commitment: awaiting });
+      board.form.controls.quantity.setValue('30');
+      await board.save();
+      expect(service['reconfirmCommitment']).toHaveBeenCalledWith(orchardId, awaiting.id, {
+        termsVersion: 2,
+        quantity: 30,
+        rowVersion: awaiting.rowVersion,
+      });
+    });
+
+    it('revises with the version of the item on screen', async () => {
+      service['commitments']?.mockResolvedValue([commitment]);
+      const board = await create();
+      const option = board.option(request, 0);
+      if (!option) throw new Error('missing option');
+      board.open({ kind: 'revise', item: option, commitment });
+      board.form.controls.quantity.setValue('45');
+      await board.save();
+      expect(service['reviseCommitment']).toHaveBeenCalledWith(
+        orchardId,
+        commitment.id,
+        expect.objectContaining({ quantity: 45, termsVersion: 1 }),
+      );
+    });
+
+    it('reloads and keeps the dialog open with the new terms when they changed meanwhile', async () => {
+      const board = await create();
+      const option = board.option(request, 0);
+      if (!option) throw new Error('missing option');
+      board.open({ kind: 'submit', item: option });
+      service['submitCommitments']?.mockRejectedValue(
+        new HttpErrorResponse({
+          status: 409,
+          error: { errorCode: 'OutputCommitment.TermsChanged', status: 409 },
+        }),
+      );
+      service['visibleRequests']?.mockResolvedValue([changed]);
+      await board.save();
+      expect(service['visibleRequests']).toHaveBeenCalledTimes(2);
+      const open = board.action();
+      expect(open?.kind).toBe('submit');
+      expect(open?.item.termsVersion).toBe(2);
+      expect(open?.item.qualityCriteria).toBe('Grade A, brix >= 12');
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'The terms have just changed. The page was reloaded; review them and submit again.',
+        }),
+      );
+    });
   });
 });

@@ -60,6 +60,8 @@ export interface AllocationRow {
   readonly contractItemId: string;
   readonly memberOrchardId: string;
   readonly committed: number | null;
+  /** Whether the orchard's commitment awaits reconfirmation of changed terms. */
+  readonly needsReconfirmation: boolean;
   readonly control: FormControl<string>;
 }
 
@@ -279,7 +281,13 @@ export class AllocationPanel {
       this.supplyRequests.set(requests.filter((r) => r.outputContractId === id));
       this.rows.set(
         commitments.map((c) =>
-          this.row(c.supplyRequestItemId, c.contractItemId, c.memberOrchardId, c.committedQuantity),
+          this.row(
+            c.supplyRequestItemId,
+            c.contractItemId,
+            c.memberOrchardId,
+            c.committedQuantity,
+            c.needsReconfirmation,
+          ),
         ),
       );
       this.preview.set(null);
@@ -299,6 +307,7 @@ export class AllocationPanel {
    * @param contractItemId - Contract item UUID.
    * @param memberOrchardId - Orchard UUID.
    * @param committed - Committed quantity, or null when the orchard did not commit.
+   * @param needsReconfirmation - Whether the commitment awaits reconfirmation of changed terms.
    * @returns {AllocationRow} Editable row.
    */
   private row(
@@ -306,6 +315,7 @@ export class AllocationPanel {
     contractItemId: string,
     memberOrchardId: string,
     committed: number | null,
+    needsReconfirmation = false,
   ): AllocationRow {
     const current = this.currentAllocation(contractItemId, memberOrchardId);
     const start = current > 0 ? current : (committed ?? 0);
@@ -325,6 +335,7 @@ export class AllocationPanel {
       contractItemId,
       memberOrchardId,
       committed,
+      needsReconfirmation,
       control,
     };
   }

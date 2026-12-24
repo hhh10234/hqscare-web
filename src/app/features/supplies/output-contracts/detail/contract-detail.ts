@@ -31,11 +31,15 @@ import { ContractLookups, EMPTY_LOOKUPS } from '../models/contract-lookups.model
 import { ContractContext } from '../models/contract-context.model';
 import { OutputContractsService } from '../services/output-contracts.service';
 import {
+  collectPages,
   contractItemLabel,
   contractStatusLabel,
   contractStatusSeverity,
+  LOOKUP_PAGE_SIZE,
+  needsSupplyRequestUpdate,
   shortLabelOf,
   progressPercent,
+  termsChangedItemIds,
 } from '../utils/contract-format.util';
 import { SupplyRequestPanel } from '../components/supply-request-panel/supply-request-panel';
 import { AllocationPanel } from '../components/allocation-panel/allocation-panel';
@@ -134,6 +138,8 @@ export class ContractDetail {
   protected readonly amending = signal(false);
   /** Number of amendments; the history tab only appears once the contract has been amended. */
   protected readonly amendmentCount = signal(0);
+  /** Shown after an amendment changed terms of items that published supply requests carry. */
+  protected readonly supplyRequestReminder = signal(false);
   protected readonly tabs = WORKSPACE_TABS;
   /** Emits once translations are loaded and on language changes, so translated labels recompute. */
   private readonly translations = toSignal(this.translate.stream('Records'));
@@ -290,6 +296,37 @@ export class ContractDetail {
   protected onCompleted(detail: OutputContractDetailDto): void {
     this.contract.set(detail);
     void this.load();
+  }
+
+  /**
+   * Shows the amended contract and reminds the cooperative to review supply requests that carry
+   * items whose criteria, grade or required quantity changed (they do not follow automatically).
+   * @param detail - Amended contract.
+   * @returns {Promise<void>} Completion of the reminder check.
+   */
+  protected async onAmended(detail: OutputContractDetailDto): Promise<void> {
+    const changed = termsChangedItemIds(this.contract()?.items ?? [], detail.items ?? []);
+    this.onCompleted(detail);
+    this.supplyRequestReminder.set(false);
+    if (!changed.size || !detail.id) return;
+    try {
+      const requests = await collectPages((pageNumber) =>
+        this.service.listSupplyRequests({ pageNumber, pageSize: LOOKUP_PAGE_SIZE }),
+      );
+      if (this.destroy.destroyed) return;
+      this.supplyRequestReminder.set(needsSupplyRequestUpdate(changed, detail.id, requests));
+    } catch {
+      // The reminder is a hint only; the amendment itself already succeeded.
+    }
+  }
+
+  /**
+   * Opens the supply requests tab from the amendment reminder.
+   * @returns {void}
+   */
+  protected openSupplyRequests(): void {
+    this.supplyRequestReminder.set(false);
+    this.tab.set('supply');
   }
 
   /**
