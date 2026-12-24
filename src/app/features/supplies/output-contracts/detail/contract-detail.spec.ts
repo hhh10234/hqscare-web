@@ -164,7 +164,10 @@ describe('Contract workspace reads', () => {
       const harness = await RouterTestingHarness.create();
       const detail = await harness.navigateByUrl('/contracts/' + id, ContractDetail);
       await harness.fixture.whenStable();
-      detail['selectTab'](tab);
+      if (tab === 'contributions' || tab === 'attachments') {
+        detail['selectTab']('records');
+        detail['record'].set(tab);
+      } else detail['selectTab'](tab);
       await harness.fixture.whenStable();
       const root = harness.routeNativeElement?.querySelector(selector);
       if (!root) throw new Error('Missing ' + selector);
