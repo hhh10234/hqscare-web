@@ -9,6 +9,7 @@ export interface SupplyRequestDetailResponse {
   notes: (string | null);
   outputContractId: string;
   publishedDate: (string | null);
+  registrationClosedAt?: (string | null);
   requestCode: string;
   rowVersion: string;
   status: SupplyRequestStatus;

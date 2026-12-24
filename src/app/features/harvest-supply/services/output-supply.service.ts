@@ -5,8 +5,15 @@ import { deliveryLotsGetById } from '@api/fn/delivery-lots/delivery-lots-get-by-
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import { offerResponsesGetOrchardAllocations } from '@api/fn/offer-responses/offer-responses-get-orchard-allocations';
+import { offerResponsesRespondToAllocation } from '@api/fn/offer-responses/offer-responses-respond-to-allocation';
+import { offerResponsesRespondToSupplementary } from '@api/fn/offer-responses/offer-responses-respond-to-supplementary';
+import { offerResponsesRequestAdjustment } from '@api/fn/offer-responses/offer-responses-request-adjustment';
 import {
+  AdjustmentRequestBody,
+  AllocationResponseBody,
   CancelDeliveryLotRequest as CancelDeliveryLotBody,
+  CommitmentAdjustmentResultResponse as CommitmentAdjustmentResultDto,
   CommitmentBatchResultResponse as CommitmentBatchResultDto,
   CommitmentMutationResponse as CommitmentMutationDto,
   CreateDeliveryLotRequest as CreateDeliveryLotBody,
@@ -15,6 +22,8 @@ import {
   DeliveryLotDetailResponse as DeliveryLotDetailDto,
   DeliveryLotMutationResponse as DeliveryLotMutationDto,
   HarvestRecordResponse as HarvestRecordDto,
+  OfferResultResponse as OfferResponseResultDto,
+  OrchardAllocationResponse as OrchardAllocationDto,
   OrchardSupplyContributionResponse as OrchardSupplyContributionDto,
   OutputCommitmentDetailResponse as OutputCommitmentDetailDto,
   ReconfirmCommitmentRequest as ReconfirmCommitmentBody,
@@ -22,6 +31,7 @@ import {
   ReviseCommitmentRequest as ReviseCommitmentBody,
   SubmitCommitmentItem,
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
+  SupplementaryResponseBody,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
   UnitResponse as UnitDto,
   UpdateDeliveryLotRequest as UpdateDeliveryLotBody,
@@ -269,6 +279,72 @@ export class OutputSupplyService {
    */
   respondToReceipt(id: string, body: RespondToReceiptBody): Promise<DeliveryLotMutationDto> {
     return this.api.invoke(deliveryLotsRespondToReceipt, { id, body }, this.context());
+  }
+
+  /**
+   * Reads the allocations of the owner's orchard with their answer state (UC-092).
+   * @param orchardId - Owner orchard UUID.
+   * @returns {Promise<OrchardAllocationDto[]>} Allocations.
+   */
+  allocations(orchardId: string): Promise<OrchardAllocationDto[]> {
+    return this.api.invoke(offerResponsesGetOrchardAllocations, { orchardId }, this.context());
+  }
+
+  /**
+   * Accepts or declines an allocation offered to the owner's orchard (UC-092).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Allocation UUID.
+   * @param body - Action, decline reason and row version.
+   * @returns {Promise<OfferResponseResultDto>} Answer state.
+   */
+  respondToAllocation(
+    orchardId: string,
+    id: string,
+    body: AllocationResponseBody,
+  ): Promise<OfferResponseResultDto> {
+    return this.api.invoke(
+      offerResponsesRespondToAllocation,
+      { orchardId, id, body },
+      this.context(),
+    );
+  }
+
+  /**
+   * Accepts or declines a supplementary request sent to the owner's orchard (UC-093).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Supplementary request UUID.
+   * @param body - Action and decline reason.
+   * @returns {Promise<OfferResponseResultDto>} Answer state.
+   */
+  respondToSupplementary(
+    orchardId: string,
+    id: string,
+    body: SupplementaryResponseBody,
+  ): Promise<OfferResponseResultDto> {
+    return this.api.invoke(
+      offerResponsesRespondToSupplementary,
+      { orchardId, id, body },
+      this.context(),
+    );
+  }
+
+  /**
+   * Asks the cooperative to lower a commitment whose allocation was accepted (UC-094).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Commitment UUID.
+   * @param body - Requested quantity, reason and row version.
+   * @returns {Promise<CommitmentAdjustmentResultDto>} Created request.
+   */
+  requestAdjustment(
+    orchardId: string,
+    id: string,
+    body: AdjustmentRequestBody,
+  ): Promise<CommitmentAdjustmentResultDto> {
+    return this.api.invoke(
+      offerResponsesRequestAdjustment,
+      { orchardId, id, body },
+      this.context(),
+    );
   }
 
   /**

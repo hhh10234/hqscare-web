@@ -3,7 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import {
+  OrchardAllocationResponse as OrchardAllocationDto,
   OutputCommitmentDetailResponse as OutputCommitmentDetailDto,
+  SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
@@ -22,6 +24,13 @@ class SupplyBoardHarness extends SupplyBoard {
     option: this.option.bind(this),
     open: this.open.bind(this),
     save: this.save.bind(this),
+    pendingAllocations: this.pendingAllocations,
+    pendingSupplementary: this.pendingSupplementary,
+    acceptedAllocations: this.acceptedAllocations,
+    answerReason: this.answerReason,
+    answer: this.answer,
+    openAnswer: this.openAnswer.bind(this),
+    sendAnswer: this.sendAnswer.bind(this),
   };
 }
 
@@ -86,6 +95,11 @@ describe('SupplyBoard', () => {
       reviseCommitment: vi.fn().mockResolvedValue({}),
       withdrawCommitment: vi.fn().mockResolvedValue({}),
       reconfirmCommitment: vi.fn().mockResolvedValue({}),
+      allocations: vi.fn().mockResolvedValue([]),
+      supplementaryRequests: vi.fn().mockResolvedValue([]),
+      respondToAllocation: vi.fn().mockResolvedValue({}),
+      respondToSupplementary: vi.fn().mockResolvedValue({}),
+      requestAdjustment: vi.fn().mockResolvedValue({}),
     };
     toast.mockClear();
     TestBed.configureTestingModule({
@@ -335,6 +349,97 @@ describe('SupplyBoard', () => {
           key: 'The terms have just changed. The page was reloaded; review them and submit again.',
         }),
       );
+    });
+  });
+
+  describe('offer answers (AMENDMENT-v0.8)', () => {
+    const allocation: OrchardAllocationDto = {
+      id: '50000000-0000-4000-8000-000000000005',
+      supplyRequestItemId: request.items[0]?.id ?? '',
+      outputContractId: request.outputContractId,
+      contractCode: 'HD-01',
+      requestCode: 'SR-01',
+      fruitTypeName: 'Mango',
+      varietyName: null,
+      grade: null,
+      unitCode: 'kg',
+      allocatedQuantity: 30,
+      acceptedQuantity: 0,
+      responseStatus: 'Pending',
+      responseDeadline: '2026-12-22',
+      declineReason: null,
+      deliveryDeadline: '2026-12-30',
+      commitmentId: commitment.id,
+      committedQuantity: 40,
+      pendingAdjustmentQuantity: null,
+      rowVersion: 'AAAAAAAAB9M=',
+    };
+    const supplementary: SupplementaryRequestDetailDto = {
+      id: '60000000-0000-4000-8000-000000000006',
+      contractItemId: request.items[0]?.contractItemId ?? '',
+      memberOrchardId: orchardId,
+      additionalQuantity: 5,
+      deliveryDeadline: '2026-12-28',
+      notes: null,
+      requestDate: '2026-12-20',
+      responseInformation: 'Warehouse A',
+      responseStatus: 'Pending',
+      responseDeadline: '2026-12-22',
+      status: 'Open',
+    };
+
+    it('lists pending offers and accepts an allocation with its row version', async () => {
+      service['allocations']?.mockResolvedValue([allocation]);
+      service['supplementaryRequests']?.mockResolvedValue([
+        supplementary,
+        { ...supplementary, id: 'other', memberOrchardId: 'someone-else' },
+      ]);
+      const board = await create();
+      await vi.waitFor(() => expect(board.pendingAllocations()).toHaveLength(1));
+      expect(board.pendingSupplementary()).toHaveLength(1);
+      board.openAnswer({ kind: 'allocation', decision: 'Accept', offer: allocation });
+      await board.sendAnswer();
+      expect(service['respondToAllocation']).toHaveBeenCalledWith(orchardId, allocation.id, {
+        action: 'Accept',
+        reason: null,
+        rowVersion: allocation.rowVersion,
+      });
+      expect(toast).toHaveBeenCalledWith(expect.objectContaining({ key: 'Offer accepted.' }));
+    });
+
+    it('needs a reason to decline a supplementary request', async () => {
+      const board = await create();
+      board.openAnswer({ kind: 'supplementary', decision: 'Decline', offer: supplementary });
+      await board.sendAnswer();
+      expect(service['respondToSupplementary']).not.toHaveBeenCalled();
+      board.answerReason.setValue(' No fruit left ');
+      await board.sendAnswer();
+      expect(service['respondToSupplementary']).toHaveBeenCalledWith(orchardId, supplementary.id, {
+        action: 'Decline',
+        reason: 'No fruit left',
+      });
+    });
+
+    it('asks for an adjustment instead of revising once the quota is accepted', async () => {
+      service['commitments']?.mockResolvedValue([commitment]);
+      service['allocations']?.mockResolvedValue([
+        { ...allocation, responseStatus: 'Accepted', acceptedQuantity: 30 },
+      ]);
+      const board = await create();
+      await vi.waitFor(() => expect(board.acceptedAllocations().size).toBe(1));
+      const option = board.option(request, 0);
+      if (!option) throw new Error('missing option');
+      board.open({ kind: 'adjust', item: option, commitment });
+      board.form.controls.quantity.setValue('25');
+      await board.save();
+      expect(service['requestAdjustment']).not.toHaveBeenCalled();
+      board.form.controls.reason.setValue(' Hail ');
+      await board.save();
+      expect(service['requestAdjustment']).toHaveBeenCalledWith(orchardId, commitment.id, {
+        requestedQuantity: 25,
+        reason: 'Hail',
+        rowVersion: commitment.rowVersion,
+      });
     });
   });
 });
