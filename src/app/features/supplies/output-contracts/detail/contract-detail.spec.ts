@@ -50,6 +50,7 @@ describe('Contract workspace reads', () => {
     listSupplementaryRequests: vi.fn<OutputContractsService['listSupplementaryRequests']>(),
     listAmendments: vi.fn<OutputContractsService['listAmendments']>(),
     listAttachments: vi.fn<OutputContractsService['listAttachments']>(),
+    adjustments: vi.fn<OutputContractsService['adjustments']>(),
   };
 
   beforeEach(() => {
@@ -79,6 +80,7 @@ describe('Contract workspace reads', () => {
     service.listSupplementaryRequests.mockResolvedValue(empty);
     service.listAmendments.mockResolvedValue(empty);
     service.listAttachments.mockResolvedValue(empty);
+    service.adjustments.mockResolvedValue([]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'contracts/:id', component: ContractDetail }]),
