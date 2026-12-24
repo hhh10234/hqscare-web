@@ -151,6 +151,31 @@ describe('SupplyRequestPanel', () => {
     });
   });
 
+  it('only accepts a response deadline between the current one and the delivery deadline', async () => {
+    const panel = await create();
+    panel.openChange(published);
+    const deadline = panel.changeForm.controls.items.at(0).controls.responseDeadline;
+    panel.changeForm.controls.reason.setValue('Extend');
+
+    deadline.setValue(new Date(2100, 0, 1));
+    expect(deadline.hasError('deadlineOutOfRange')).toBe(true);
+    deadline.setValue(new Date(2099, 10, 30));
+    expect(deadline.hasError('deadlineOutOfRange')).toBe(true);
+    await panel.saveChange();
+    expect(service['changeSupplyRequest']).not.toHaveBeenCalled();
+
+    deadline.setValue(new Date(2099, 11, 31));
+    expect(deadline.valid).toBe(true);
+    await panel.saveChange();
+    expect(service['changeSupplyRequest']).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          items: [expect.objectContaining({ responseDeadline: '2099-12-31' })],
+        }),
+      }),
+    );
+  });
+
   it('does not send a change without edits or without a reason', async () => {
     const panel = await create();
     panel.openChange(published);

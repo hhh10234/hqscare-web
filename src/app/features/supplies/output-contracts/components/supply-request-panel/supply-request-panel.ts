@@ -93,6 +93,28 @@ function responseBeforeDelivery(): ValidatorFn {
   };
 }
 
+/** Allowed response deadlines of a published item: from `min` up to its delivery deadline `max`. */
+interface DeadlineBounds {
+  min: Date;
+  max: Date | null;
+}
+
+/**
+ * Keeps a changed response deadline inside the range a published item accepts.
+ * @param bounds - Earliest and latest allowed day.
+ * @returns {ValidatorFn} Control validator reporting `deadlineOutOfRange`.
+ */
+function deadlineInRange(bounds: DeadlineBounds): ValidatorFn {
+  return (control) => {
+    const value: unknown = control.value;
+    if (!(value instanceof Date)) return null;
+    const day = formatLocalDate(value) ?? '';
+    const min = formatLocalDate(bounds.min) ?? '';
+    const max = bounds.max ? (formatLocalDate(bounds.max) ?? '') : '';
+    return day < min || (max !== '' && day > max) ? { deadlineOutOfRange: true } : null;
+  };
+}
+
 @Component({
   selector: 'app-supply-request-panel',
   imports: [
@@ -129,6 +151,8 @@ export class SupplyRequestPanel {
   protected readonly editing = signal<SupplyRequestDetailDto | 'new' | null>(null);
   protected readonly publishing = signal<SupplyRequestDetailDto | null>(null);
   protected readonly changing = signal<SupplyRequestDetailDto | null>(null);
+  /** Allowed response deadline range of each item in the change dialog, by item index. */
+  protected readonly changeBounds = signal<DeadlineBounds[]>([]);
   protected readonly closing = signal<SupplyRequestDetailDto | null>(null);
   protected readonly saving = signal(false);
   protected readonly formTick = signal(0);
@@ -467,7 +491,10 @@ export class SupplyRequestPanel {
     this.modalAttempt++;
     this.changeForm.reset();
     this.changeForm.controls.items.clear();
-    for (const item of request.items) {
+    const bounds = request.items.map((item) => this.deadlineBounds(item));
+    this.changeBounds.set(bounds);
+    for (const [index, item] of request.items.entries()) {
+      const range = bounds[index] ?? { min: this.today, max: null };
       this.changeForm.controls.items.push(
         new FormGroup({
           quantityNeeded: new FormControl(numberText(item.quantityNeeded), {
@@ -482,15 +509,27 @@ export class SupplyRequestPanel {
             nonNullable: true,
             validators: [Validators.required, Validators.maxLength(1000)],
           }),
-          responseDeadline: new FormControl<Date | null>(
-            parseLocalDate(item.responseDeadline),
+          responseDeadline: new FormControl<Date | null>(parseLocalDate(item.responseDeadline), [
             Validators.required,
-          ),
+            deadlineInRange(range),
+          ]),
         }),
       );
     }
     this.dialogError.set(null);
     this.changing.set(request);
+  }
+
+  /**
+   * Range a published response deadline may move to: never earlier than today or the current
+   * deadline (it can only be extended) and never later than the item's delivery deadline.
+   * @param item - Published item.
+   * @returns {DeadlineBounds} Earliest and latest allowed day.
+   */
+  private deadlineBounds(item: SupplyRequestItemDto): DeadlineBounds {
+    const current = parseLocalDate(item.responseDeadline);
+    const min = current && current > this.today ? current : this.today;
+    return { min, max: parseLocalDate(item.deliveryDeadline) };
   }
 
   /**
