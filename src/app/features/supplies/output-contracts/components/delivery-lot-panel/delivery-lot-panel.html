@@ -2,19 +2,23 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <p class="m-0 max-w-2xl text-sm text-muted-color">
       {{
-        'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
-          | translate
+        (queue()
+          ? 'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
+          : 'Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.'
+        ) | translate
       }}
     </p>
-    <app-filter
-      [fields]="filterFields"
-      [initialValues]="{ status: status() }"
-      [syncInitialValues]="true"
-      [showSort]="false"
-      [showApply]="false"
-      [showReset]="false"
-      (valuesChange)="onStatusFilterChange($event)"
-    />
+    @if (!queue()) {
+      <app-filter
+        [fields]="filterFields"
+        [initialValues]="{ status: status() }"
+        [syncInitialValues]="true"
+        [showSort]="false"
+        [showApply]="false"
+        [showReset]="false"
+        (valuesChange)="onStatusFilterChange($event)"
+      />
+    }
   </div>
 
   @if (error(); as failure) {
@@ -32,7 +36,64 @@
     }
   }
 
-  @if (!error() || lots().length) {
+  @if (queue()) {
+    <ul class="m-0 flex list-none flex-col gap-3 p-0">
+      @for (lot of lots(); track lot.id) {
+        <li
+          class="flex flex-col gap-3 rounded-lg border border-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono font-semibold">{{ lot.lotCode }}</span>
+              <p-tag
+                [value]="statusLabel(lot.status) | translate"
+                [severity]="statusSeverity(lot.status)"
+                [rounded]="true"
+              />
+              <app-phi-assessment
+                [assessment]="lot.phiAssessment"
+                [legacyWarning]="lot.hasPhiWarning === true"
+                [legacyDetails]="lot.phiWarningDetails"
+                [compact]="true"
+              />
+              @if (lot.supplementaryRequestId) {
+                <p-tag
+                  [value]="'Supplementary' | translate"
+                  severity="secondary"
+                  [rounded]="true"
+                />
+              }
+            </div>
+            <p class="m-0 mt-1 text-sm text-muted-color">
+              {{ orchardLabel(lot.memberOrchardId) }} · {{ itemLabel(lot.contractItemId) }} ·
+              <span class="font-medium text-color"
+                >{{ lot.deliveredQuantity | number: '1.0-4' }}
+                {{ unitLabel(lot.contractItemId) }}</span
+              >
+              · {{ lot.deliveryDate | date: 'dd/MM/yyyy' }}
+            </p>
+            @if (lot.deliveryTripReference) {
+              <p class="m-0 mt-1 text-xs text-muted-color">
+                {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
+              </p>
+            }
+          </div>
+          <p-button
+            icon="pi pi-check-square"
+            class="shrink-0"
+            [label]="'Inspect' | translate"
+            (onClick)="startInspection(lot)"
+          />
+        </li>
+      } @empty {
+        <li
+          class="rounded-lg border border-dashed border-surface px-4 py-8 text-center text-sm text-muted-color"
+        >
+          {{ (loading() ? 'Loading…' : 'No lot is awaiting inspection.') | translate }}
+        </li>
+      }
+    </ul>
+  } @else if (!error() || lots().length) {
     <app-table
       [data]="lots()"
       [columns]="[
@@ -364,35 +425,35 @@
               maxlength="100"
             />
           </div>
-        </div>
-        <div class="flex flex-col gap-2">
-          <label for="qc-reason"
-            >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label
-          >
-          <textarea
-            pTextarea
-            id="qc-reason"
-            formControlName="rejectionReason"
-            rows="2"
-            [placeholder]="'Enter rejection reason...' | translate"
-            [invalid]="reasonInvalid()"
-            [attr.aria-required]="needsReason() ? true : null"
-            [attr.aria-invalid]="reasonInvalid() ? true : null"
-            [attr.aria-describedby]="reasonInvalid() ? 'qc-reason-error' : null"
-            maxlength="500"
-          ></textarea>
-          @if (reasonInvalid()) {
-            <p-message
-              id="qc-reason-error"
-              severity="error"
-              variant="simple"
-              size="small"
-              role="alert"
-              >{{
-                'Enter the rejection reason when part of the lot is rejected.' | translate
-              }}</p-message
+          <div class="flex flex-col gap-2">
+            <label for="qc-reason"
+              >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label
             >
-          }
+            <textarea
+              pTextarea
+              id="qc-reason"
+              formControlName="rejectionReason"
+              rows="2"
+              [placeholder]="'Enter rejection reason...' | translate"
+              [invalid]="reasonInvalid()"
+              [attr.aria-required]="needsReason() ? true : null"
+              [attr.aria-invalid]="reasonInvalid() ? true : null"
+              [attr.aria-describedby]="reasonInvalid() ? 'qc-reason-error' : null"
+              maxlength="500"
+            ></textarea>
+            @if (reasonInvalid()) {
+              <p-message
+                id="qc-reason-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                role="alert"
+                >{{
+                  'Enter the rejection reason when part of the lot is rejected.' | translate
+                }}</p-message
+              >
+            }
+          </div>
         </div>
         @if (correcting()) {
           <div class="flex flex-col gap-2">
