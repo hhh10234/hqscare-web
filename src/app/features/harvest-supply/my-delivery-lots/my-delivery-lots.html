@@ -66,6 +66,13 @@
         },
         {
           kind: 'custom',
+          key: 'weighed',
+          name: ('Weighed' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
           key: 'accepted',
           name: ('Accepted' | translate),
           align: 'end',
@@ -118,6 +125,13 @@
       <ng-template appTableCell="delivered" [appTableCellType]="lots()" let-lot>
         {{ lot.deliveredQuantity | number: '1.0-4' }}
       </ng-template>
+      <ng-template appTableCell="weighed" [appTableCellType]="lots()" let-lot>
+        {{
+          lot.receivedQuantity === null || lot.receivedQuantity === undefined
+            ? '—'
+            : (lot.receivedQuantity | number: '1.0-4')
+        }}
+      </ng-template>
       <ng-template appTableCell="accepted" [appTableCellType]="lots()" let-lot>
         {{ lot.acceptedQuantity === null ? '—' : (lot.acceptedQuantity | number: '1.0-4') }}
       </ng-template>
@@ -130,6 +144,29 @@
           [severity]="statusSeverity(lot.status)"
           [rounded]="true"
         />
+        @if (lot.status === 'Received' && !lot.receiptAcknowledgedAt && !lot.receiptDisputeReason) {
+          <div class="mt-2 flex flex-col items-start gap-1 whitespace-nowrap">
+            <p-button
+              icon="pi pi-check"
+              size="small"
+              [outlined]="true"
+              [label]="'Agree' | translate"
+              [pTooltip]="'Agree with the weighed quantity' | translate"
+              tooltipPosition="top"
+              [disabled]="saving()"
+              (onClick)="acknowledgeReceipt(lot)"
+            />
+            <p-button
+              icon="pi pi-exclamation-circle"
+              severity="danger"
+              [text]="true"
+              size="small"
+              [label]="'Dispute' | translate"
+              [disabled]="saving()"
+              (onClick)="openDispute(lot)"
+            />
+          </div>
+        }
       </ng-template>
       <ng-template appTableCell="actions" [appTableCellType]="lots()" let-lot>
         @if (lot.status === 'Delivered') {
@@ -198,7 +235,73 @@
               </dt>
               <dd class="m-0 whitespace-pre-line">{{ lot.deliveryInformation }}</dd>
             </div>
+            @if (lot.receivedQuantity !== null && lot.receivedQuantity !== undefined) {
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Shrinkage' | translate }}</dt>
+                <dd class="m-0">{{ lot.shrinkage ?? 0 | number: '1.0-4' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Weighed at' | translate }}</dt>
+                <dd class="m-0">{{ lot.receivedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Your response' | translate }}</dt>
+                <dd class="m-0">
+                  {{
+                    (lot.receiptDisputeReason
+                      ? 'Disputed'
+                      : lot.receiptAcknowledgedAt
+                        ? 'Agreed'
+                        : 'Not answered'
+                    ) | translate
+                  }}
+                </dd>
+              </div>
+              @if (lot.weighingNote) {
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-xs text-muted-color">{{ 'Weighing note' | translate }}</dt>
+                  <dd class="m-0 whitespace-pre-line">{{ lot.weighingNote }}</dd>
+                </div>
+              }
+              @if (lot.receiptDisputeReason) {
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-xs text-muted-color">{{ 'Dispute reason' | translate }}</dt>
+                  <dd class="m-0 whitespace-pre-line">{{ lot.receiptDisputeReason }}</dd>
+                </div>
+              }
+            }
             @if (lot.status === 'Inspected') {
+              @if ((lot.rejectedQuantity ?? 0) > 0) {
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-xs text-muted-color">
+                    {{ 'Rejected quantity handling' | translate }}
+                  </dt>
+                  @if (lot.returnedQuantity === null || lot.returnedQuantity === undefined) {
+                    <dd class="m-0 text-muted-color">
+                      {{ 'Not recorded (old data)' | translate }}
+                    </dd>
+                  } @else {
+                    <dd
+                      class="m-0"
+                      [textContent]="
+                        'Bought at substandard price {{downgraded}} · returned {{returned}} · destroyed {{destroyed}}'
+                          | translate
+                            : {
+                                downgraded: (lot.downgradedQuantity ?? 0 | number: '1.0-4'),
+                                returned: (lot.returnedQuantity | number: '1.0-4'),
+                                destroyed: (lot.destroyedQuantity ?? 0 | number: '1.0-4'),
+                              }
+                      "
+                    ></dd>
+                  }
+                </div>
+              }
+              @if (lot.destructionReason) {
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-xs text-muted-color">{{ 'Destruction reason' | translate }}</dt>
+                  <dd class="m-0 whitespace-pre-line">{{ lot.destructionReason }}</dd>
+                </div>
+              }
               <div>
                 <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
                 <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
@@ -228,10 +331,19 @@
                 <dt class="text-xs text-muted-color">{{ 'Reason' | translate }}</dt>
                 <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
               </div>
+            } @else if (lot.status === 'Received') {
+              @if (!lot.receiptAcknowledgedAt && !lot.receiptDisputeReason) {
+                <p class="m-0 text-muted-color sm:col-span-2 lg:col-span-3">
+                  {{
+                    'The cooperative weighed this lot and will inspect it next. Agree with the weighing or dispute it.'
+                      | translate
+                  }}
+                </p>
+              }
             } @else {
               <p class="m-0 text-muted-color sm:col-span-2 lg:col-span-3">
                 {{
-                  'The cooperative has not inspected this lot yet. You can still edit or cancel it.'
+                  'The cooperative has not received this lot yet. You can still edit or cancel it.'
                     | translate
                 }}
               </p>
@@ -630,6 +742,74 @@
           [label]="'Cancel lot' | translate"
           [loading]="saving()"
           (onClick)="cancelLot()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>
+
+<p-dialog
+  [header]="'Dispute the weighing' | translate"
+  [visible]="!!disputing()"
+  [appModalFocus]="!!disputing()"
+  [focusOnShow]="false"
+  (visibleChange)="!$event && !saving() ? disputing.set(null) : null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (disputing(); as lot) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4">
+        <p class="m-0">
+          <span
+            [textContent]="
+              'Lot {{code}}: you declared {{declared}}, the cooperative weighed {{weighed}}.'
+                | translate
+                  : {
+                      code: lot.lotCode,
+                      declared: (lot.deliveredQuantity | number: '1.0-4'),
+                      weighed: (lot.receivedQuantity | number: '1.0-4'),
+                    }
+            "
+          ></span>
+        </p>
+        <div class="flex flex-col gap-2">
+          <label for="lot-dispute-reason">{{ 'Why do you disagree?' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="lot-dispute-reason"
+            [formControl]="disputeReason"
+            rows="3"
+            [placeholder]="'Enter reason...' | translate"
+            [invalid]="disputeReason.touched && disputeReason.invalid"
+            maxlength="500"
+          ></textarea>
+          @if (disputeReason.touched && disputeReason.invalid) {
+            <p-message severity="error" variant="simple" size="small" role="alert">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Back' | translate"
+          [disabled]="saving()"
+          (onClick)="disputing.set(null)"
+        />
+        <p-button
+          icon="pi pi-send"
+          severity="danger"
+          [label]="'Send dispute' | translate"
+          [loading]="saving()"
+          (onClick)="disputeReceipt()"
         />
       </div>
     </div>

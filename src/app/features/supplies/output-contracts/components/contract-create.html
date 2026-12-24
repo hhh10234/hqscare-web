@@ -439,7 +439,13 @@
                         (item.controls.grade.touched && item.controls.grade.invalid) ||
                         !!serverError(item.controls.grade)
                       "
+                      [attr.list]="'grade-options-' + itemKey"
                     />
+                    <datalist [id]="'grade-options-' + itemKey">
+                      @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
+                        <option [value]="name"></option>
+                      }
+                    </datalist>
                     @if (serverError(item.controls.grade); as key) {
                       <p-message
                         [id]="'grade-' + itemKey + '-server-error'"
