@@ -36,6 +36,12 @@ class DeliveryLotPanelHarness extends DeliveryLotPanel {
     inspect: this.inspect.bind(this),
     startCorrection: this.startCorrection.bind(this),
     correcting: this.correcting,
+    receiptForm: this.receiptForm,
+    receiving: this.receiving,
+    needsNote: this.needsNote,
+    hasDowngradedPrice: this.hasDowngradedPrice,
+    startReceipt: this.startReceipt.bind(this),
+    receive: this.receive.bind(this),
   };
 }
 
@@ -55,7 +61,10 @@ const lot: DeliveryLotDetailDto = {
   cancelledAt: null,
   cancellationReason: null,
   deliveredAt: '2026-11-20T02:00:00Z',
-  status: 'Delivered',
+  status: 'Received',
+  receivedQuantity: 10,
+  receivedAt: '2026-11-20T03:00:00Z',
+  weighingNote: null,
   acceptedQuantity: null,
   rejectedQuantity: null,
   qualityResult: null,
@@ -112,7 +121,27 @@ describe('DeliveryLotPanel', () => {
     getDeliveryLot: ReturnType<typeof vi.fn>;
     inspectDeliveryLot: ReturnType<typeof vi.fn>;
     correctInspection: ReturnType<typeof vi.fn>;
+    listSupplyRequests: ReturnType<typeof vi.fn>;
+    receiveDeliveryLot: ReturnType<typeof vi.fn>;
+    correctReceipt: ReturnType<typeof vi.fn>;
   };
+
+  /**
+   * Builds a supply request page whose single item carries the given substandard price.
+   * @param price - Substandard purchase price of the lot's item, or null.
+   * @returns {object} Page of supply requests.
+   */
+  function supplyRequests(price: number | null): object {
+    return {
+      items: [
+        {
+          outputContractId: context.contractId,
+          items: [{ id: lot.supplyRequestItemId, downgradedMemberPrice: price }],
+        },
+      ],
+      metadata: { ...page.metadata },
+    };
+  }
 
   beforeEach(() => {
     service = {
@@ -122,6 +151,9 @@ describe('DeliveryLotPanel', () => {
         .fn()
         .mockResolvedValue({ id: lot.id, acceptedQuantity: 7.5, rejectedQuantity: 2.5 }),
       correctInspection: vi.fn().mockResolvedValue({ id: lot.id }),
+      listSupplyRequests: vi.fn().mockResolvedValue(supplyRequests(null)),
+      receiveDeliveryLot: vi.fn().mockResolvedValue({ id: lot.id }),
+      correctReceipt: vi.fn().mockResolvedValue({ id: lot.id }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -255,6 +287,7 @@ describe('DeliveryLotPanel', () => {
     ];
     expect(options.map((option) => option.textContent?.trim())).toEqual([
       'All statuses',
+      'Awaiting receipt',
       'Awaiting inspection',
       'Inspected',
       'Lot cancelled',
@@ -307,16 +340,115 @@ describe('DeliveryLotPanel', () => {
     await vi.waitFor(() => expect(panel.lots().map((l) => l.lotCode)).toEqual(['LOT-01']));
   });
 
-  it('loads only lots awaiting inspection in the inspection queue', async () => {
+  it('keeps only lots awaiting receipt or inspection in the queue', async () => {
+    service.listDeliveryLots.mockResolvedValue({
+      ...page,
+      items: [
+        { ...lot, id: 'a', status: 'Delivered' },
+        { ...lot, id: 'b', status: 'Received' },
+        { ...lot, id: 'c', status: 'Inspected' },
+        { ...lot, id: 'd', status: 'Cancelled' },
+      ],
+    });
     const fixture = TestBed.createComponent(DeliveryLotPanelHarness);
     fixture.componentRef.setInput('context', context);
     fixture.componentRef.setInput('queue', true);
     fixture.detectChanges();
     await vi.waitFor(() =>
       expect(service.listDeliveryLots).toHaveBeenCalledWith(
-        expect.objectContaining({ itemId: context.items[0]?.id, status: 'Delivered' }),
+        expect.objectContaining({ itemId: context.items[0]?.id, status: undefined }),
       ),
     );
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.lots().map((l) => l.id)).toEqual(['a', 'b']));
+  });
+
+  it('does not open the inspection of a lot that is not weighed yet', async () => {
+    const panel = await create();
+    service.getDeliveryLot.mockResolvedValueOnce({ ...lot, status: 'Delivered' });
+    await panel.startInspection(lot);
+    expect(panel.inspecting()).toBeNull();
+  });
+
+  it('weighs a lot and asks for a note only above a 5% difference', async () => {
+    const delivered = { ...lot, status: 'Delivered' as const, receivedQuantity: null };
+    service.getDeliveryLot.mockResolvedValue(delivered);
+    const panel = await create();
+    await panel.startReceipt(delivered);
+    expect(panel.receiving()).toEqual(delivered);
+    expect(panel.receiptForm.controls.receivedQuantity.value).toBe('10');
+    panel.receiptForm.patchValue({ receivedQuantity: '9.5' });
+    expect(panel.needsNote()).toBe(false);
+    panel.receiptForm.patchValue({ receivedQuantity: '9.4' });
+    expect(panel.needsNote()).toBe(true);
+    await panel.receive();
+    expect(service.receiveDeliveryLot).not.toHaveBeenCalled();
+    panel.receiptForm.patchValue({ weighingNote: ' Wet crates ' });
+    await panel.receive();
+    expect(service.receiveDeliveryLot).toHaveBeenCalledWith({
+      id: lot.id,
+      body: { rowVersion: lot.rowVersion, receivedQuantity: 9.4, weighingNote: 'Wet crates' },
+    });
+    expect(panel.receiving()).toBeNull();
+  });
+
+  it('corrects a weighing only with a reason', async () => {
+    const panel = await create();
+    await panel.startReceipt(lot, true);
+    panel.receiptForm.patchValue({ receivedQuantity: '9.8' });
+    await panel.receive();
+    expect(service.correctReceipt).not.toHaveBeenCalled();
+    panel.receiptForm.patchValue({ correctionReason: ' Scale fixed ' });
+    await panel.receive();
+    expect(service.correctReceipt).toHaveBeenCalledWith({
+      id: lot.id,
+      body: {
+        rowVersion: lot.rowVersion,
+        receivedQuantity: 9.8,
+        weighingNote: null,
+        reason: 'Scale fixed',
+      },
+    });
+  });
+
+  it('inspects the weighed quantity and requires the rejected part to be split', async () => {
+    const weighed = { ...lot, receivedQuantity: 9 };
+    service.getDeliveryLot.mockResolvedValue(weighed);
+    service.listSupplyRequests.mockResolvedValue(supplyRequests(9000));
+    const panel = await create();
+    await panel.startInspection(weighed);
+    expect(panel.hasDowngradedPrice()).toBe(true);
+    expect(panel.form.controls.acceptedQuantity.value).toBe('9');
+    panel.form.patchValue({
+      acceptedQuantity: '6',
+      qualityResult: 'Small',
+      rejectionReason: 'Size',
+    });
+    panel.balanceRejected();
+    expect(panel.form.controls.returnedQuantity.value).toBe('3');
+    panel.form.patchValue({
+      downgradedQuantity: '1',
+      returnedQuantity: '1',
+      destroyedQuantity: '0',
+    });
+    await panel.inspect();
+    expect(service.inspectDeliveryLot).not.toHaveBeenCalled();
+    panel.form.patchValue({ destroyedQuantity: '1' });
+    await panel.inspect();
+    expect(service.inspectDeliveryLot).not.toHaveBeenCalled();
+    panel.form.patchValue({ destructionReason: ' Rotten ' });
+    await panel.inspect();
+    expect(service.inspectDeliveryLot).toHaveBeenCalledWith({
+      id: lot.id,
+      body: expect.objectContaining({
+        acceptedQuantity: 6,
+        rejectedQuantity: 3,
+        downgradedQuantity: 1,
+        returnedQuantity: 1,
+        destroyedQuantity: 1,
+        destructionReason: 'Rotten',
+      }),
+    });
   });
 
   it('does not submit when accepted plus rejected differs from the delivered quantity', async () => {
@@ -452,6 +584,7 @@ describe('DeliveryLotPanel', () => {
       rejectedQuantity: '2.5',
       qualityResult: ' Bruised skin ',
       rejectionReason: ' Bruises ',
+      returnedQuantity: '2.5',
     });
     await panel.inspect();
     expect(service.getDeliveryLot).toHaveBeenCalledWith({ id: lot.id });
@@ -464,6 +597,10 @@ describe('DeliveryLotPanel', () => {
         qualityResult: 'Bruised skin',
         grade: null,
         rejectionReason: 'Bruises',
+        downgradedQuantity: 0,
+        returnedQuantity: 2.5,
+        destroyedQuantity: 0,
+        destructionReason: null,
       },
     });
     expect(panel.inspecting()).toBeNull();
@@ -549,7 +686,8 @@ describe('DeliveryLotPanel', () => {
     expect(panel.form.controls.rejectedQuantity.value).toBe('2');
     await panel.inspect();
     expect(service.correctInspection).not.toHaveBeenCalled();
-    panel.form.patchValue({ acceptedQuantity: '9', rejectedQuantity: '1' });
+    expect(panel.form.controls.returnedQuantity.value).toBe('2');
+    panel.form.patchValue({ acceptedQuantity: '9', rejectedQuantity: '1', returnedQuantity: '1' });
     panel.form.controls.correctionReason.setValue(' Weighing error ');
     await panel.inspect();
     expect(service.inspectDeliveryLot).not.toHaveBeenCalled();
@@ -560,8 +698,12 @@ describe('DeliveryLotPanel', () => {
         acceptedQuantity: 9,
         rejectedQuantity: 1,
         qualityResult: 'Good',
-        grade: 'A',
+        grade: null,
         rejectionReason: 'Small fruit',
+        downgradedQuantity: 0,
+        returnedQuantity: 1,
+        destroyedQuantity: 0,
+        destructionReason: null,
         reason: 'Weighing error',
       },
     });

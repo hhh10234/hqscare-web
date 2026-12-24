@@ -3,8 +3,8 @@
     <p class="m-0 max-w-2xl text-sm text-muted-color">
       {{
         (queue()
-          ? 'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
-          : 'Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.'
+          ? 'Step 1: weigh each delivered lot. Step 2: inspect the weighed quantity. Only accepted quantity counts toward the contract.'
+          : 'Every delivery lot of the contract with its inspection result. Lots awaiting receipt or inspection are handled in the Inspection tab.'
         ) | translate
       }}
     </p>
@@ -77,19 +77,70 @@
                 {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
               </p>
             }
+            @if (lot.status === 'Received') {
+              <p class="m-0 mt-1 text-sm">
+                <span
+                  [textContent]="
+                    'Weighed {{qty}} (shrinkage {{shrinkage}})'
+                      | translate
+                        : {
+                            qty: (lot.receivedQuantity | number: '1.0-4'),
+                            shrinkage: (lot.shrinkage ?? 0 | number: '1.0-4'),
+                          }
+                  "
+                ></span>
+                @if (lot.receiptDisputeReason) {
+                  <p-tag
+                    class="ml-2"
+                    [value]="'Owner disputes the weighing' | translate"
+                    severity="danger"
+                    [rounded]="true"
+                  />
+                } @else if (lot.receiptAcknowledgedAt) {
+                  <p-tag
+                    class="ml-2"
+                    [value]="'Owner agreed' | translate"
+                    severity="success"
+                    [rounded]="true"
+                  />
+                }
+              </p>
+              @if (lot.receiptDisputeReason) {
+                <p class="m-0 mt-1 whitespace-pre-line text-xs text-muted-color">
+                  {{ 'Owner says' | translate }}: {{ lot.receiptDisputeReason }}
+                </p>
+              }
+            }
           </div>
-          <p-button
-            icon="pi pi-check-square"
-            class="shrink-0"
-            [label]="'Inspect' | translate"
-            (onClick)="startInspection(lot)"
-          />
+          @if (lot.status === 'Delivered') {
+            <p-button
+              icon="pi pi-box"
+              class="shrink-0"
+              [label]="'Receive and weigh' | translate"
+              (onClick)="startReceipt(lot)"
+            />
+          } @else {
+            <div class="flex shrink-0 gap-2">
+              <p-button
+                icon="pi pi-pencil"
+                severity="secondary"
+                [outlined]="true"
+                [label]="'Correct weighing' | translate"
+                (onClick)="startReceipt(lot, true)"
+              />
+              <p-button
+                icon="pi pi-check-square"
+                [label]="'Inspect' | translate"
+                (onClick)="startInspection(lot)"
+              />
+            </div>
+          }
         </li>
       } @empty {
         <li
           class="rounded-lg border border-dashed border-surface px-4 py-8 text-center text-sm text-muted-color"
         >
-          {{ (loading() ? 'Loading…' : 'No lot is awaiting inspection.') | translate }}
+          {{ (loading() ? 'Loading…' : 'No lot is awaiting receipt or inspection.') | translate }}
         </li>
       }
     </ul>
@@ -185,6 +236,17 @@
         @if (lot.status === 'Delivered') {
           <p-button
             variant="outlined"
+            icon="pi pi-box"
+            size="small"
+            (onClick)="startReceipt(lot)"
+            [ariaLabel]="'Receive and weigh' | translate"
+            [pTooltip]="'Receive and weigh' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
+          />
+        } @else if (lot.status === 'Received') {
+          <p-button
+            variant="outlined"
             icon="pi pi-check-square"
             size="small"
             (onClick)="startInspection(lot)"
@@ -254,10 +316,61 @@
                 <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
               </div>
             } @else {
+              @if (lot.receivedQuantity !== null && lot.receivedQuantity !== undefined) {
+                <div>
+                  <dt class="text-xs text-muted-color">{{ 'Weighed' | translate }}</dt>
+                  <dd class="m-0">{{ lot.receivedQuantity | number: '1.0-4' }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-muted-color">{{ 'Shrinkage' | translate }}</dt>
+                  <dd class="m-0">{{ lot.shrinkage ?? 0 | number: '1.0-4' }}</dd>
+                </div>
+                @if (lot.weighingNote) {
+                  <div class="sm:col-span-2">
+                    <dt class="text-xs text-muted-color">
+                      {{ 'Weighing note' | translate }}
+                    </dt>
+                    <dd class="m-0 whitespace-pre-line">{{ lot.weighingNote }}</dd>
+                  </div>
+                }
+              }
               <div>
                 <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
                 <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
               </div>
+              @if ((lot.rejectedQuantity ?? 0) > 0) {
+                <div class="sm:col-span-2 lg:col-span-3">
+                  <dt class="text-xs text-muted-color">
+                    {{ 'Rejected quantity handling' | translate }}
+                  </dt>
+                  @if (lot.returnedQuantity === null || lot.returnedQuantity === undefined) {
+                    <dd class="m-0 text-muted-color">
+                      {{ 'Not recorded (old data)' | translate }}
+                    </dd>
+                  } @else {
+                    <dd
+                      class="m-0"
+                      [textContent]="
+                        'Bought at substandard price {{downgraded}} · returned {{returned}} · destroyed {{destroyed}}'
+                          | translate
+                            : {
+                                downgraded: (lot.downgradedQuantity ?? 0 | number: '1.0-4'),
+                                returned: (lot.returnedQuantity | number: '1.0-4'),
+                                destroyed: (lot.destroyedQuantity ?? 0 | number: '1.0-4'),
+                              }
+                      "
+                    ></dd>
+                  }
+                </div>
+              }
+              @if (lot.destructionReason) {
+                <div class="sm:col-span-2 lg:col-span-4">
+                  <dt class="text-xs text-muted-color">
+                    {{ 'Destruction reason' | translate }}
+                  </dt>
+                  <dd class="m-0 whitespace-pre-line">{{ lot.destructionReason }}</dd>
+                </div>
+              }
               <div>
                 <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
                 <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
@@ -337,6 +450,12 @@
               "
             ></span>
           </p>
+          @if (lot.receivedQuantity !== null && lot.receivedQuantity !== undefined) {
+            <p class="m-0 font-medium">
+              {{ 'Weighed quantity to inspect' | translate }}:
+              {{ inspectionBase() | number: '1.0-4' }}
+            </p>
+          }
           <p class="m-0 mt-2 whitespace-pre-line">{{ lot.deliveryInformation }}</p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
@@ -393,7 +512,7 @@
           !balanced()
         ) {
           <p-message severity="error" variant="simple" size="small" role="alert">{{
-            'Accepted plus rejected must equal the delivered quantity exactly (at most four decimal places).'
+            'Accepted plus rejected must equal the weighed quantity exactly (at most four decimal places).'
               | translate
           }}</p-message>
         }
@@ -414,17 +533,10 @@
             }}</p-message>
           }
         </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="flex flex-col gap-2">
-            <label for="qc-grade">{{ 'Grade' | translate }}</label>
-            <input
-              pInputText
-              id="qc-grade"
-              formControlName="grade"
-              [placeholder]="'Optional' | translate"
-              maxlength="100"
-            />
-          </div>
+        <p class="m-0 text-sm">
+          <span class="text-muted-color">{{ 'Grade of the accepted quantity' | translate }}:</span>
+          {{ inspectionGrade() ?? '—' }}
+        </p>
         <div class="flex flex-col gap-2">
           <label for="qc-reason"
             >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label
@@ -454,7 +566,76 @@
             >
           }
         </div>
-        </div>
+        @if (needsReason()) {
+          <fieldset class="m-0 flex flex-col gap-3 rounded-lg border border-surface p-3">
+            <legend class="px-1 text-sm font-medium">
+              {{ 'Handling of the rejected quantity' | translate }} *
+            </legend>
+            <div class="grid gap-4 sm:grid-cols-3">
+              <div class="flex flex-col gap-2">
+                <label for="qc-downgraded">{{ 'Buy at substandard price' | translate }}</label>
+                <input
+                  pInputText
+                  id="qc-downgraded"
+                  formControlName="downgradedQuantity"
+                  inputmode="decimal"
+                  [placeholder]="'0'"
+                  [readonly]="!hasDowngradedPrice()"
+                />
+                @if (!hasDowngradedPrice()) {
+                  <small class="text-muted-color">{{
+                    'This item has no substandard purchase price.' | translate
+                  }}</small>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label for="qc-returned">{{ 'Return to the orchard' | translate }}</label>
+                <input
+                  pInputText
+                  id="qc-returned"
+                  formControlName="returnedQuantity"
+                  inputmode="decimal"
+                  [placeholder]="'0'"
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <label for="qc-destroyed">{{ 'Destroy' | translate }}</label>
+                <input
+                  pInputText
+                  id="qc-destroyed"
+                  formControlName="destroyedQuantity"
+                  inputmode="decimal"
+                  [placeholder]="'0'"
+                />
+              </div>
+            </div>
+            @if (!dispositionOk()) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'The three parts must add up to the rejected quantity.' | translate
+              }}</p-message>
+            }
+            @if (needsDestructionReason()) {
+              <div class="flex flex-col gap-2">
+                <label for="qc-destruction">{{ 'Destruction reason' | translate }} *</label>
+                <textarea
+                  pTextarea
+                  id="qc-destruction"
+                  formControlName="destructionReason"
+                  rows="2"
+                  maxlength="500"
+                ></textarea>
+                @if (
+                  form.controls.destructionReason.touched &&
+                  !form.controls.destructionReason.value.trim()
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter why the fruit is destroyed.' | translate
+                  }}</p-message>
+                }
+              </div>
+            }
+          </fieldset>
+        }
         @if (correcting()) {
           <div class="flex flex-col gap-2">
             <label for="qc-correction">{{ 'Reason for the correction' | translate }} *</label>
@@ -502,6 +683,146 @@
           [label]="(correcting() ? 'Save correction' : 'Record inspection') | translate"
           [loading]="saving()"
           [disabled]="!inspectionPermitted()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>
+
+<p-dialog
+  [header]="(correctingReceipt() ? 'Correct weighing' : 'Receive and weigh lot') | translate"
+  [visible]="!!receiving()"
+  [appModalFocus]="!!receiving()"
+  [focusOnShow]="false"
+  (visibleChange)="closeReceipt($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-xl mx-4"
+>
+  @if (receiving(); as lot) {
+    <form
+      [formGroup]="receiptForm"
+      (ngSubmit)="receive()"
+      class="app-dialog-form flex flex-col gap-4"
+      novalidate
+    >
+      <div class="app-dialog-body flex flex-col gap-4">
+        <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
+          <p class="m-0">
+            <span class="font-mono font-semibold">{{ lot.lotCode }}</span> ·
+            {{ orchardLabel(lot.memberOrchardId) }}
+          </p>
+          <p class="m-0 text-muted-color">
+            <span
+              [textContent]="
+                'Delivered {{qty}} on {{date}}'
+                  | translate
+                    : {
+                        qty: (lot.deliveredQuantity | number: '1.0-4'),
+                        date: (lot.deliveryDate | date: 'dd/MM/yyyy'),
+                      }
+              "
+            ></span>
+          </p>
+          <p class="m-0 mt-2 whitespace-pre-line">{{ lot.deliveryInformation }}</p>
+          @if (lot.receiptDisputeReason) {
+            <p class="m-0 mt-2 whitespace-pre-line text-red-600 dark:text-red-400">
+              {{ 'Owner says' | translate }}: {{ lot.receiptDisputeReason }}
+            </p>
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="rc-quantity">{{ 'Weighed quantity' | translate }} *</label>
+          <input
+            pInputText
+            id="rc-quantity"
+            formControlName="receivedQuantity"
+            inputmode="decimal"
+          />
+          @if (
+            receiptForm.controls.receivedQuantity.touched &&
+            receiptForm.controls.receivedQuantity.invalid
+          ) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a quantity greater than zero with at most four decimal places.' | translate
+            }}</p-message>
+          }
+          @if (draftShrinkage(); as shrinkage) {
+            <small class="text-muted-color"
+              >{{ 'Shrinkage' | translate }}: {{ shrinkage | number: '1.0-4' }}</small
+            >
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="rc-note"
+            >{{ 'Weighing note' | translate }}{{ needsNote() ? ' *' : '' }}</label
+          >
+          <textarea
+            pTextarea
+            id="rc-note"
+            formControlName="weighingNote"
+            rows="2"
+            maxlength="500"
+          ></textarea>
+          @if (needsNote()) {
+            <small class="text-muted-color">{{
+              'The weighed quantity differs from the declared one by more than 5%; explain why.'
+                | translate
+            }}</small>
+          }
+          @if (
+            receiptForm.controls.weighingNote.touched &&
+            needsNote() &&
+            !receiptForm.controls.weighingNote.value.trim()
+          ) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a weighing note.' | translate
+            }}</p-message>
+          }
+        </div>
+        @if (correctingReceipt()) {
+          <div class="flex flex-col gap-2">
+            <label for="rc-reason">{{ 'Reason for the weighing correction' | translate }} *</label>
+            <textarea
+              pTextarea
+              id="rc-reason"
+              formControlName="correctionReason"
+              rows="2"
+              maxlength="500"
+            ></textarea>
+            @if (
+              receiptForm.controls.correctionReason.touched &&
+              receiptForm.controls.correctionReason.invalid
+            ) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a reason of at most 500 characters.' | translate
+              }}</p-message>
+            }
+          </div>
+        }
+        <p-message severity="info" size="small">{{
+          'The orchard owner is notified of the weighed quantity and can agree or dispute it.'
+            | translate
+        }}</p-message>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="closeReceipt(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="(correctingReceipt() ? 'Save correction' : 'Record receipt') | translate"
+          [loading]="saving()"
+          [disabled]="!lot.rowVersion"
         />
       </div>
     </form>

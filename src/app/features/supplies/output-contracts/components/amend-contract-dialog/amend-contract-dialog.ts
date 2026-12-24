@@ -61,6 +61,7 @@ import {
   REASON_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 import { formatFileSize } from '@app/features/supplies/output-contracts/utils/file-download.util';
+import { gradeSuggestions } from '@app/features/supplies/output-contracts/utils/grade-suggestions.util';
 
 type AmendItemForm = FormGroup<{
   id: FormControl<string | null>;
@@ -156,6 +157,10 @@ export class AmendContractDialog {
   protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
   /** Contract items already used by a supply or supplementary request: product and unit locked. */
   protected readonly inUse = signal<ReadonlySet<string>>(new Set());
+  /** Grade names already used for each variety, offered while typing the grade. */
+  protected readonly grades = gradeSuggestions((varietyId) =>
+    this.service.gradeSuggestions({ varietyId }),
+  );
   protected readonly appendix = signal<StagedContractUploadReceipt | null>(null);
   protected readonly uploading = signal(false);
   protected readonly uploadError = signal<string | null>(null);
@@ -319,6 +324,8 @@ export class AmendContractDialog {
       ),
     });
     item.controls.fruitTypeId.valueChanges.subscribe(() => item.controls.varietyId.setValue(null));
+    item.controls.varietyId.valueChanges.subscribe((id) => void this.grades.load(id));
+    void this.grades.load(item.controls.varietyId.value);
     return item;
   }
 
