@@ -408,6 +408,7 @@ export type { ProtocolScopeType } from './models/protocol-scope-type';
 export type { PublishedSeasonSummaryResponse } from './models/published-season-summary-response';
 export type { PublishSupplyRequestBody } from './models/publish-supply-request-body';
 export type { PurchaseItemInput } from './models/purchase-item-input';
+export type { ReconfirmCommitmentRequest } from './models/reconfirm-commitment-request';
 export type { RecordHarvestRequest } from './models/record-harvest-request';
 export type { RecordHarvestResponse } from './models/record-harvest-response';
 export type { RecordMaterialStockReceiptRequest } from './models/record-material-stock-receipt-request';
