@@ -13,9 +13,13 @@
   }
   @if (!compact()) {
     @if (assessment(); as result) {
-      <p class="m-0">{{ 'Actual harvest date' | translate }} · {{ result.harvestDate ?? '—' }}</p>
       <p class="m-0">
-        {{ 'Earliest safe harvest date' | translate }} · {{ result.earliestSafeHarvestDate ?? '—' }}
+        {{ 'Actual harvest date' | translate }} ·
+        {{ (result.harvestDate | date: 'dd/MM/yyyy') ?? '—' }}
+      </p>
+      <p class="m-0">
+        {{ 'Earliest safe harvest date' | translate }} ·
+        {{ (result.earliestSafeHarvestDate | date: 'dd/MM/yyyy') ?? '—' }}
       </p>
       @if (result.status === 'Compliant' && !result.applications.length) {
         <p class="m-0">{{ 'Verified pesticide non-use' | translate }}</p>
@@ -24,11 +28,11 @@
         <div class="rounded-md border border-surface p-2">
           <p class="m-0">
             {{ 'Actual application date' | translate }} ·
-            {{ application.actualApplicationDate ?? '—' }}
+            {{ (application.actualApplicationDate | date: 'dd/MM/yyyy') ?? '—' }}
           </p>
           <p class="m-0">
             {{ 'Safe harvest date for this application' | translate }} ·
-            {{ application.earliestSafeHarvestDate ?? '—' }}
+            {{ (application.earliestSafeHarvestDate | date: 'dd/MM/yyyy') ?? '—' }}
           </p>
           <p class="m-0">
             {{ 'PHI (days)' | translate }} · {{ application.preHarvestIntervalDays ?? '—' }}

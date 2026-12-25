@@ -15,6 +15,7 @@ import { TableModule } from 'primeng/table';
 import { AppTableTextComponent } from './app-table-text';
 import { AppTableCellDirective } from './directives/table-cell.directive';
 import {
+  AppTableCardsBelow,
   AppTableCellContext,
   AppTableColumn,
   RowKeyFn,
@@ -46,6 +47,7 @@ import {
   host: {
     class: 'block w-full min-w-0 max-w-full',
     '[attr.data-loading-mode]': 'loading() ? loadingMode() : null',
+    '[attr.data-cards-below]': 'cardsBelow() ?? null',
   },
 })
 export class AppTableComponent<T> {
@@ -106,6 +108,13 @@ export class AppTableComponent<T> {
 
   /** Enables pointer and keyboard activation for data rows. */
   public readonly rowInteractive = input(false);
+
+  /**
+   * Table width under which each row is stacked as a card, so no column hides behind a sideways
+   * scroll. The first column becomes the card title and a column keyed `actions` its footer.
+   * Unset keeps the scrolling table at every width.
+   */
+  public readonly cardsBelow = input<AppTableCardsBelow>();
 
   /** Emits the activated record without consuming events from nested controls. */
   public readonly rowActivate = output<T>();
@@ -312,6 +321,18 @@ export class AppTableComponent<T> {
     return this.templateMap().get(
       col.kind === 'custom' ? (col.cellTemplateKey ?? col.key) : getColumnKey(col),
     );
+  }
+
+  /**
+   * Places a cell inside the stacked card shown on narrow screens.
+   * @param col - The column definition.
+   * @param first - Whether the column is the first one.
+   * @returns {'title' | 'field' | 'actions' | null} The card part, or null when the table never stacks.
+   */
+  protected cardCell(col: AppTableColumn<T>, first: boolean): 'title' | 'field' | 'actions' | null {
+    if (!this.cardsBelow()) return null;
+    if (first) return 'title';
+    return getColumnKey(col) === 'actions' ? 'actions' : 'field';
   }
 
   /**
