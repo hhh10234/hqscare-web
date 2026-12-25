@@ -100,6 +100,7 @@ describe('MyDeliveryLots', () => {
       visibleRequests: vi.fn().mockResolvedValue([]),
       cropSeasons: vi.fn().mockResolvedValue([season]),
       harvests: vi.fn().mockResolvedValue([harvest]),
+      allocations: vi.fn().mockResolvedValue([]),
       supplementaryRequests: vi.fn().mockResolvedValue([]),
       createDeliveryLot: vi.fn().mockResolvedValue({ id: 'new', lotCode: 'LOT-02' }),
       updateDeliveryLot: vi.fn().mockResolvedValue({}),

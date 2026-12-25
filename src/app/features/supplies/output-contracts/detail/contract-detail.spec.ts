@@ -27,6 +27,8 @@ const contract = {
       agreedUnitPrice: 12000,
       deliveryDeadline: '2026-12-31',
       quantityDeliveredToBuyer: 0,
+      tolerancePercent: 0,
+      deliveryTranches: [],
     },
   ],
 } satisfies Awaited<ReturnType<OutputContractsService['getContract']>>;
@@ -51,6 +53,7 @@ describe('Contract workspace reads', () => {
     listAmendments: vi.fn<OutputContractsService['listAmendments']>(),
     listAttachments: vi.fn<OutputContractsService['listAttachments']>(),
     adjustments: vi.fn<OutputContractsService['adjustments']>(),
+    listShipments: vi.fn<OutputContractsService['listShipments']>(),
   };
 
   beforeEach(() => {
@@ -81,6 +84,7 @@ describe('Contract workspace reads', () => {
     service.listAmendments.mockResolvedValue(empty);
     service.listAttachments.mockResolvedValue(empty);
     service.adjustments.mockResolvedValue([]);
+    service.listShipments.mockResolvedValue([]);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'contracts/:id', component: ContractDetail }]),

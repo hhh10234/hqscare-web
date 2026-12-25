@@ -79,6 +79,7 @@ const commitment: OutputCommitmentDetailDto = {
   needsReconfirmation: false,
   acceptedQualityCriteria: 'Grade A',
   acceptedMemberPurchasePrice: 42000,
+  acceptedServiceFeePerUnit: 0,
 };
 
 const toast = vi.fn();
@@ -158,6 +159,35 @@ describe('SupplyBoard', () => {
     expect(service['submitCommitments']).toHaveBeenCalledWith(orchardId, [
       { supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest', termsVersion: 1 },
     ]);
+  });
+
+  it('shows the price and service fee of an allocation before the owner answers it', async () => {
+    service['allocations']?.mockResolvedValue([
+      {
+        id: 'allocation',
+        supplyRequestItemId: request.items[0]?.id,
+        requestCode: request.requestCode,
+        fruitTypeName: 'Mango',
+        varietyName: null,
+        grade: null,
+        unitCode: 'KG',
+        allocatedQuantity: 40,
+        acceptedQuantity: 0,
+        memberPurchasePrice: 42000,
+        serviceFeePerUnit: 1500,
+        responseStatus: 'Pending',
+        responseDeadline: '2026-12-24',
+        deliveryDeadline: '2026-12-30',
+        pendingAdjustmentQuantity: null,
+      },
+    ]);
+    const fixture = TestBed.createComponent(SupplyBoard);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const card = root.querySelector('[aria-labelledby="supply-pending-heading"]');
+    expect(card?.textContent).toContain('Member purchase price');
+    expect(card?.textContent).toContain('42,000 VND/KG');
+    expect(card?.textContent).toContain('1,500 VND/KG');
   });
 
   it('names the product and grade of an item for the owner', async () => {
@@ -293,6 +323,24 @@ describe('SupplyBoard', () => {
       expect(service['visibleRequests']).toHaveBeenCalledTimes(2);
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ key: 'New terms confirmed.' }));
       expect(board.action()).toBeNull();
+    });
+
+    it('lets the owner withdraw after a terms change even with an accepted allocation', async () => {
+      service['visibleRequests']?.mockResolvedValue([changed]);
+      service['commitments']?.mockResolvedValue([awaiting]);
+      service['allocations']?.mockResolvedValue([
+        {
+          supplyRequestItemId: awaiting.supplyRequestItemId,
+          acceptedQuantity: 40,
+          responseStatus: 'Accepted',
+          pendingAdjustmentQuantity: null,
+        },
+      ]);
+      const fixture = TestBed.createComponent(SupplyBoard);
+      await fixture.whenStable();
+      const text: string = fixture.nativeElement.textContent;
+      expect(text).toContain('Withdraw');
+      expect(text).not.toContain('Revise');
     });
 
     it('sends a changed quantity together with the confirmation', async () => {
