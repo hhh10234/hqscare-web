@@ -303,4 +303,22 @@ describe('Orchard settlement', () => {
     expect(saved).toEqual(['uy-nhiem-chi.jpg']);
     vi.restoreAllMocks();
   });
+
+  it('offers to view a receipt picture but not a Word receipt', async () => {
+    const paid: SettlementStatementDto = {
+      ...confirmed,
+      status: 'Paid',
+      paymentAttachmentId: 'receipt',
+      paymentAttachmentFileName: 'uy-nhiem-chi.jpg',
+    };
+    const picture = await render(StatementDialog, { context, statement: paid });
+    expect(document.body.textContent).toContain('View payment receipt');
+    picture.destroy();
+    await render(StatementDialog, {
+      context,
+      statement: { ...paid, paymentAttachmentFileName: 'uy-nhiem-chi.docx' },
+    });
+    expect(document.body.textContent).toContain('Download payment receipt');
+    expect(document.body.textContent).not.toContain('View payment receipt');
+  });
 });

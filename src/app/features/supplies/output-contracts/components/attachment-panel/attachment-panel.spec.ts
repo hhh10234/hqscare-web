@@ -18,7 +18,9 @@ class AttachmentPanelHarness extends AttachmentPanel {
     rows: this.rows,
     error: this.error,
     downloading: this.downloading,
+    viewed: this.viewed,
     download: this.download.bind(this),
+    view: this.view.bind(this),
   };
 }
 
@@ -159,7 +161,7 @@ describe('AttachmentPanel', () => {
     expect(preview.textContent?.trim()).toBe(fileName);
     expect(preview.parentElement?.querySelector('p-tag')?.textContent).toContain('Primary');
     expect(tableRow?.querySelector('[title]')).toBeNull();
-    const downloadButton = tableRow?.querySelector('button');
+    const downloadButton = tableRow?.querySelector<HTMLButtonElement>('button:has(.pi-download)');
     expect(downloadButton?.disabled).toBe(false);
     expect(downloadButton?.closest('td')).not.toBe(preview.closest('td'));
     downloadButton?.click();
@@ -178,8 +180,9 @@ describe('AttachmentPanel', () => {
     fixture.componentRef.setInput('context', context);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
-    await vi.waitFor(() => expect(root.querySelector('app-table tbody button')).not.toBeNull());
-    root.querySelector<HTMLButtonElement>('app-table tbody button')?.click();
+    const action = 'app-table tbody button:has(.pi-download)';
+    await vi.waitFor(() => expect(root.querySelector(action)).not.toBeNull());
+    root.querySelector<HTMLButtonElement>(action)?.click();
     await fixture.whenStable();
     expect(service.downloadAttachment).toHaveBeenCalledTimes(1);
     expect(service.listAttachments).toHaveBeenCalledTimes(1);
@@ -206,5 +209,37 @@ describe('AttachmentPanel', () => {
     await panel.download(row);
     expect(save).toEqual([]);
     expect(panel.error()?.key).toBe('This file is no longer available.');
+  });
+
+  it('offers a view for PDF and image files and only a download for Word files', async () => {
+    service.listAttachments.mockResolvedValue({
+      items: [row, { ...row, id: 'word', fileName: 'Phụ lục.docx' }],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 100,
+        totalCount: 2,
+        totalPages: 1,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    });
+    const fixture = TestBed.createComponent(AttachmentPanel);
+    fixture.componentRef.setInput('context', context);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(root.querySelectorAll('tbody .pi-download')).toHaveLength(2));
+    expect(root.querySelectorAll('tbody .pi-eye')).toHaveLength(1);
+  });
+
+  it('opens the viewer with what the list knows about the file', async () => {
+    const panel = await create();
+    panel.view(row);
+    expect(panel.viewed()).toEqual({
+      attachmentId: row.id,
+      fileName: 'Hợp đồng.pdf',
+      kind: 'Commercial contract',
+      size: 2048,
+      uploadedAt: '2026-11-20T02:00:00Z',
+    });
   });
 });

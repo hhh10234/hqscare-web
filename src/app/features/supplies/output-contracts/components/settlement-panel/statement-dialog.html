@@ -169,7 +169,17 @@
         }
 
         @if (s.paymentAttachmentId) {
-          <div>
+          <div class="flex flex-wrap gap-2">
+            @if (viewable(s.paymentAttachmentFileName)) {
+              <p-button
+                icon="pi pi-eye"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [label]="'View payment receipt' | translate"
+                (onClick)="viewReceipt()"
+              />
+            }
             <p-button
               icon="pi pi-download"
               severity="secondary"
@@ -235,3 +245,5 @@
     </div>
   }
 </p-dialog>
+
+<app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />

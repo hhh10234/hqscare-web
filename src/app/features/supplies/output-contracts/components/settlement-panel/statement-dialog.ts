@@ -37,13 +37,20 @@ import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import {
+  DocumentViewerDialog,
+  ViewedFile,
+} from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
   notBlank,
   REASON_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
-import { saveBlob } from '@app/features/supplies/output-contracts/utils/file-download.util';
+import {
+  isViewable,
+  saveBlob,
+} from '@app/features/supplies/output-contracts/utils/file-download.util';
 
 type OtherDeductionForm = FormGroup<{
   description: FormControl<string>;
@@ -68,6 +75,7 @@ type OtherDeductionForm = FormGroup<{
     Tag,
     Textarea,
     SettlementStatementContent,
+    DocumentViewerDialog,
   ],
   templateUrl: './statement-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -87,6 +95,8 @@ export class StatementDialog {
 
   protected readonly saving = signal(false);
   protected readonly downloading = signal(false);
+  protected readonly viewed = signal<ViewedFile | null>(null);
+  protected readonly viewable = isViewable;
   protected readonly error = signal<FeatureError | null>(null);
   /** Input advances the cooperative chose not to deduct in this statement. */
   protected readonly excluded = signal<ReadonlySet<string>>(new Set());
@@ -266,6 +276,20 @@ export class StatementDialog {
       'Statement cancelled. The orchard has been notified.',
       true,
     );
+  }
+
+  /**
+   * Opens the payment receipt of a paid statement in the viewer.
+   * @returns {void}
+   */
+  protected viewReceipt(): void {
+    const statement = this.statement();
+    if (!statement?.paymentAttachmentId || !statement.paymentAttachmentFileName) return;
+    this.viewed.set({
+      attachmentId: statement.paymentAttachmentId,
+      fileName: statement.paymentAttachmentFileName,
+      kind: 'Payment receipt',
+    });
   }
 
   /**

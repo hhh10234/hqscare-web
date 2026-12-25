@@ -14,6 +14,32 @@ export function saveBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** Types the browser can show itself, by the file extension the server checked on upload. */
+const VIEWABLE_TYPES: ReadonlyMap<string, string> = new Map([
+  ['pdf', 'application/pdf'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+]);
+
+/**
+ * Finds the type a file is shown with.
+ * @param fileName - Original file name.
+ * @returns {string | undefined} MIME type, or undefined when the browser cannot show the file.
+ */
+export function viewableType(fileName: string): string | undefined {
+  return VIEWABLE_TYPES.get(/\.([a-z]+)$/i.exec(fileName)?.[1]?.toLowerCase() ?? '');
+}
+
+/**
+ * Tells whether a file can be viewed in the browser; Word and Excel files can only be downloaded.
+ * @param fileName - Original file name.
+ * @returns {boolean} True for PDF, JPG and PNG files.
+ */
+export function isViewable(fileName: string | null): boolean {
+  return !!fileName && viewableType(fileName) !== undefined;
+}
+
 /**
  * Formats a byte count for display.
  * @param bytes - Size in bytes.
