@@ -4,6 +4,7 @@
 export interface OutputCommitmentDetailResponse {
   acceptedMemberPurchasePrice: (number | null);
   acceptedQualityCriteria: (string | null);
+  acceptedServiceFeePerUnit: number;
   acceptedTermsVersion: number;
   commitmentDate: string;
   committedAt: string;

@@ -13,6 +13,7 @@ export interface SupplyRequestItemResponse {
   qualityCriteria: string;
   quantityNeeded: number;
   responseDeadline: string;
+  serviceFeePerUnit?: number;
   termsVersion: number;
   unitCode: string;
   unitId: string;

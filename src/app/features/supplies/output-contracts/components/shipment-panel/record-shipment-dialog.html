@@ -1,0 +1,267 @@
+<p-dialog
+  [header]="'Record shipment' | translate"
+  [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-3xl mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (visible()) {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="app-dialog-shell min-w-0" novalidate>
+      <div class="app-dialog-body flex min-w-0 flex-col gap-5">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label for="shipment-code">{{ 'Shipment code' | translate }} *</label>
+            <input
+              pInputText
+              id="shipment-code"
+              formControlName="shipmentCode"
+              maxlength="50"
+              autocomplete="off"
+              [placeholder]="'Enter shipment code' | translate"
+              [invalid]="form.controls.shipmentCode.touched && form.controls.shipmentCode.invalid"
+            />
+            @if (form.controls.shipmentCode.touched && form.controls.shipmentCode.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'This field is required.' | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="shipment-date">{{ 'Shipment date' | translate }} *</label>
+            <p-datepicker
+              inputId="shipment-date"
+              formControlName="shipmentDate"
+              dateFormat="dd/mm/yy"
+              appendTo="body"
+              [maxDate]="today"
+              [showIcon]="true"
+              class="w-full"
+            />
+            @if (form.controls.shipmentDate.touched && form.controls.shipmentDate.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'This field is required.' | translate
+              }}</p-message>
+            }
+          </div>
+        </div>
+
+        <section class="flex flex-col gap-3" aria-labelledby="shipment-lots-heading">
+          <div>
+            <h3 id="shipment-lots-heading" class="m-0 text-sm font-semibold">
+              {{ 'Lots to ship' | translate }}
+            </h3>
+            <p class="m-0 mt-1 text-xs text-muted-color">
+              {{
+                'Proposed from the oldest lots first. Change a quantity, or leave it empty to skip the lot.'
+                  | translate
+              }}
+            </p>
+          </div>
+          @if (loadError(); as failure) {
+            <div class="flex flex-wrap items-center gap-3">
+              <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+              <p-button
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [label]="'Retry' | translate"
+                (onClick)="load()"
+              />
+            </div>
+          }
+          @if (loading()) {
+            <p class="m-0 text-sm text-muted-color">{{ 'Loading…' | translate }}</p>
+          }
+          <div formArrayName="quantities" class="flex flex-col gap-3">
+            @for (group of groups(); track group.contractItemId; let g = $index) {
+              <div class="flex flex-col gap-2 rounded-lg border border-surface p-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <span class="font-medium">{{ itemLabel(group.contractItemId) }}</span>
+                  <span class="text-xs text-muted-color">
+                    <span
+                      [textContent]="
+                        'Contract {{required}} (±{{tolerance}}%) · shipped {{shipped}} · remaining {{remaining}} {{unit}}'
+                          | translate
+                            : {
+                                required: (group.requiredQuantity | number: '1.0-4'),
+                                tolerance: group.tolerancePercent,
+                                shipped: (group.netShippedQuantity | number: '1.0-4'),
+                                remaining: (group.remainingQuantity | number: '1.0-4'),
+                                unit: unitLabel(group.contractItemId),
+                              }
+                      "
+                    ></span>
+                  </span>
+                </div>
+                @for (line of group.lines; track line.deliveryLotId) {
+                  @let control = form.controls.quantities.at(line.index);
+                  <div class="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                    <label [for]="'ship-qty-' + line.index" class="min-w-0 text-sm">
+                      <span class="font-mono font-medium">{{ line.lotCode }}</span> ·
+                      {{ line.orchardName }}
+                      <span class="block text-xs text-muted-color">
+                        {{ line.deliveryDate | date: 'dd/MM/yyyy' }} ·
+                        <span
+                          [textContent]="
+                            'In stock {{qty}}'
+                              | translate: { qty: (line.unshippedQuantity | number: '1.0-4') }
+                          "
+                        ></span>
+                      </span>
+                    </label>
+                    <div class="flex flex-col gap-1">
+                      <input
+                        pInputText
+                        [id]="'ship-qty-' + line.index"
+                        [formControlName]="line.index"
+                        inputmode="decimal"
+                        placeholder="0"
+                        class="w-full text-end"
+                        [invalid]="control.invalid"
+                      />
+                      @if (control.hasError('aboveUnshipped')) {
+                        <p-message severity="error" variant="simple" size="small">{{
+                          'Above the stock of this lot.' | translate
+                        }}</p-message>
+                      } @else if (control.invalid) {
+                        <p-message severity="error" variant="simple" size="small">{{
+                          'Enter a nonnegative quantity with at most four decimal places.'
+                            | translate
+                        }}</p-message>
+                      }
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="m-0 text-sm text-muted-color">
+                    {{ 'No accepted quantity in stock for this item.' | translate }}
+                  </p>
+                }
+                @if (group.lines.length) {
+                  <p class="m-0 border-t border-surface pt-2 text-end text-sm">
+                    <span
+                      [textContent]="
+                        'This shipment: {{qty}} {{unit}}'
+                          | translate
+                            : {
+                                qty: (entered()[g] | number: '1.0-4'),
+                                unit: unitLabel(group.contractItemId),
+                              }
+                      "
+                    ></span>
+                  </p>
+                }
+              </div>
+            }
+          </div>
+          @if (nothingEntered()) {
+            <p-message severity="error" size="small">{{
+              'Enter a quantity for at least one lot.' | translate
+            }}</p-message>
+          }
+        </section>
+
+        <div class="flex flex-col gap-2">
+          <label for="shipment-note">{{ 'Note' | translate }}</label>
+          <textarea
+            pTextarea
+            id="shipment-note"
+            formControlName="note"
+            rows="2"
+            maxlength="500"
+            [placeholder]="'Enter notes...' | translate"
+          ></textarea>
+        </div>
+
+        <section class="flex min-w-0 flex-col gap-2" aria-labelledby="shipment-docs-heading">
+          <h3 id="shipment-docs-heading" class="m-0 text-sm font-semibold">
+            {{ 'Delivery notes' | translate }}
+          </h3>
+          <div>
+            <label
+              for="shipment-doc-input"
+              class="p-button p-button-secondary p-button-outlined p-button-sm cursor-pointer"
+              [class.p-disabled]="uploading() || saving()"
+              ><i class="pi pi-upload mr-2" aria-hidden="true"></i
+              >{{ (uploading() ? 'Uploading…' : 'Attach documents') | translate }}</label
+            >
+            <input
+              id="shipment-doc-input"
+              type="file"
+              class="sr-only"
+              multiple
+              accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx"
+              [disabled]="uploading() || saving()"
+              (change)="upload($event)"
+            />
+          </div>
+          @if (uploadError(); as key) {
+            <p-message severity="error" size="small">{{ key | translate }}</p-message>
+          }
+          @for (upload of uploads(); track upload.id) {
+            <div
+              class="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-surface px-3 py-2 text-sm"
+            >
+              <span class="min-w-0 truncate font-medium" [title]="upload.originalFileName">{{
+                upload.originalFileName
+              }}</span>
+              <span class="flex shrink-0 items-center gap-2 text-xs text-muted-color">
+                {{ size(upload.fileSize) }}
+                <p-button
+                  icon="pi pi-times"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  [ariaLabel]="'Remove {{name}}' | translate: { name: upload.originalFileName }"
+                  [disabled]="saving()"
+                  (onClick)="removeUpload(upload.id)"
+                />
+              </span>
+            </div>
+          }
+        </section>
+
+        @if (confirmAbove()) {
+          <p-message severity="warn" size="small">
+            <span class="flex flex-wrap items-center gap-3">
+              {{
+                'This shipment takes an item above the contract quantity and its tolerance. Confirm to continue.'
+                  | translate
+              }}
+              <p-button
+                severity="warn"
+                size="small"
+                [label]="'Record anyway' | translate"
+                [loading]="saving()"
+                (onClick)="submit(true)"
+              />
+            </span>
+          </p-message>
+        }
+        @if (error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Record shipment' | translate"
+          [loading]="saving()"
+          [disabled]="uploading() || loading() || !groups().length"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

@@ -2,8 +2,10 @@ import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@ang
 import {
   OutputContractItemResponse as OutputContractItemDto,
   PaginationMetadata,
+  SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
+import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { ContractLookups, LookupOption } from '../models/contract-lookups.model';
 
 /** Page size used when reading whole lookup lists (backend maximum is 100). */
@@ -23,6 +25,19 @@ export function notBlank(control: AbstractControl): ValidationErrors | null {
 
 /** Validators of a mandatory reason: not blank, at most 500 characters. */
 export const REASON_VALIDATORS: ValidatorFn[] = [notBlank, Validators.maxLength(REASON_MAX_LENGTH)];
+
+/** Largest delivery tolerance of a contract item, in percent (GBR-147). */
+export const MAX_TOLERANCE_PERCENT = 20;
+
+/** Validators of a delivery tolerance: a percentage from 0 to 20 with at most two decimals. */
+export const TOLERANCE_VALIDATORS: ValidatorFn[] = [
+  Validators.required,
+  decimalValidator({ scale: 2, allowZero: true }),
+  (control) => {
+    const value = parseDecimal(String(control.value ?? ''));
+    return value !== null && value > MAX_TOLERANCE_PERCENT ? { max: true } : null;
+  },
+];
 
 /** Upper bound of pages read for one lookup list, to keep a runaway list bounded. */
 export const LOOKUP_MAX_PAGES = 20;
@@ -254,4 +269,31 @@ export function needsSupplyRequestUpdate(
       (request.status === 'Published' || request.status === 'Closed') &&
       request.items.some((item) => changed.has(item.contractItemId)),
   );
+}
+
+/**
+ * Translation key of an orchard's answer to a supplementary request (GBR-143).
+ * @param request - Supplementary request with its answer and deadline.
+ * @param today - Current local day as `yyyy-MM-dd`.
+ * @returns {string} English i18n key; an unanswered request past its deadline reads as expired.
+ */
+export function supplementaryResponseLabel(
+  request: Pick<SupplementaryRequestDetailDto, 'responseStatus' | 'responseDeadline'>,
+  today: string,
+): string {
+  if (request.responseStatus === 'Accepted') return 'Orchard accepted';
+  if (request.responseStatus === 'Declined') return 'Orchard declined';
+  const deadline = request.responseDeadline?.slice(0, 10);
+  return deadline && deadline < today ? 'Answer expired' : 'Awaiting answer';
+}
+
+/**
+ * Tag severity of an orchard's answer to a supplementary request.
+ * @param label - Key returned by {@link supplementaryResponseLabel}.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryResponseSeverity(label: string): StatusSeverity {
+  if (label === 'Orchard accepted') return 'success';
+  if (label === 'Awaiting answer') return 'warn';
+  return 'danger';
 }

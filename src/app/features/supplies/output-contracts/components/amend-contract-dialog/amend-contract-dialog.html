@@ -21,11 +21,11 @@
           | translate
       }}</p-message>
 
-      <fieldset class="min-w-0 grid gap-4 md:grid-cols-3" aria-labelledby="amend-terms-heading">
-        <legend id="amend-terms-heading" class="m-0 font-semibold md:col-span-3">
+      <fieldset class="min-w-0 grid gap-4 md:grid-cols-2" aria-labelledby="amend-terms-heading">
+        <legend id="amend-terms-heading" class="m-0 font-semibold md:col-span-2">
           {{ 'Commercial terms' | translate }}
         </legend>
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-2 md:col-span-2">
           <label for="amend-buyer">{{ 'Buyer' | translate }} *</label>
           @let buyerNameError = serverError(form.controls.buyerName);
           <input
@@ -126,7 +126,7 @@
             }}</p-message>
           }
         </div>
-        <div class="flex flex-col gap-2 md:col-span-3">
+        <div class="flex flex-col gap-2 md:col-span-2">
           <label for="amend-notes">{{ 'Notes' | translate }}</label>
           @let notesError = serverError(form.controls.notes);
           <textarea
@@ -150,6 +150,17 @@
               {{ notesError | translate }}
             </p-message>
           }
+        </div>
+        <div class="flex flex-col gap-2 md:col-span-2">
+          <label for="amend-penalty">{{ 'Penalty terms' | translate }}</label>
+          <textarea
+            pTextarea
+            id="amend-penalty"
+            formControlName="penaltyTerms"
+            [placeholder]="'Copy the penalty terms of the agreement, if any' | translate"
+            rows="2"
+            maxlength="2000"
+          ></textarea>
         </div>
       </fieldset>
 
@@ -406,6 +417,23 @@
                 ) {
                   <p-message severity="error" variant="simple" size="small">{{
                     'Enter a nonnegative VND price with at most two decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-tolerance-' + i">{{ 'Tolerance (%)' | translate }}</label>
+                <input
+                  pInputText
+                  [id]="'amend-tolerance-' + i"
+                  [formControl]="item.controls.tolerancePercent"
+                  [placeholder]="'0'"
+                  inputmode="decimal"
+                />
+                @if (
+                  item.controls.tolerancePercent.touched && item.controls.tolerancePercent.invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a tolerance from 0 to 20 percent.' | translate
                   }}</p-message>
                 }
               </div>

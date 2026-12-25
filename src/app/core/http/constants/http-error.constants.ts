@@ -57,6 +57,8 @@ const EXPIRY_BEFORE_SIGNING_MESSAGE = 'The expiry date cannot be before the sign
 const INVALID_REGISTRATION_PERIOD_MESSAGE = 'Registration must start on or before its deadline.';
 const FORBIDDEN_MESSAGE = 'You do not have permission to perform this action.';
 const FINAL_DELIVERY_RECEIPT_REQUIRED_MESSAGE = 'Attach at least one final delivery receipt.';
+const SHIPMENT_INVALID_MESSAGE =
+  'Enter the shipment details and a quantity above zero for at least one lot.';
 const ALLOCATION_ROW_COUNT_MESSAGE = 'Select between one and 100 allocation rows.';
 
 /**
@@ -105,16 +107,12 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.OutputContract_UploadRowVersions_InvalidValue]: ATTACHMENT_CONFLICT_MESSAGE,
   [API_ERROR_CODES.ContractItem_NotFound]: 'The contract item was not found.',
   [API_ERROR_CODES.OutputContract_ContractCompletionConditionsNotMet]:
-    'The contract cannot be completed yet: every item needs enough accepted quantity and no lot may await inspection.',
-  [API_ERROR_CODES.OutputContract_BuyerDeliveryExceedsAcceptedQuantity]:
-    'The quantity cannot exceed the accepted quantity.',
+    'The contract cannot be completed yet: every item must be shipped in full and no lot may await inspection.',
   [API_ERROR_CODES.OutputContract_FinalHandoverDocumentRequired]:
     FINAL_DELIVERY_RECEIPT_REQUIRED_MESSAGE,
   [API_ERROR_CODES.OutputContract_FinalUploadIds_Required]: FINAL_DELIVERY_RECEIPT_REQUIRED_MESSAGE,
   [API_ERROR_CODES.OutputContract_HandoverDate_InFuture]:
     'The handover date cannot be in the future.',
-  [API_ERROR_CODES.OutputContract_BuyerDeliveries_InvalidValue]:
-    'Enter a non-negative quantity with at most four decimal places.',
   // FE-02 contract closure (AMENDMENT-v0.5 §1).
   [API_ERROR_CODES.OutputContract_ContractNotOpen]:
     'This contract has been closed short or cancelled and can no longer change.',
@@ -122,10 +120,31 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'A delivery lot is still awaiting inspection. Inspect it before closing the contract.',
   [API_ERROR_CODES.OutputContract_ContractHasDeliveryLots]:
     'This contract already has delivery lots. Close it short instead of cancelling.',
-  [API_ERROR_CODES.OutputContract_BuyerDeliveriesMismatch]:
-    'Enter the quantity delivered to the buyer for every contract item.',
   [API_ERROR_CODES.OutputContract_Reason_Required]: OUTPUT_REASON_LENGTH_MESSAGE,
   [API_ERROR_CODES.OutputContract_Reason_TooLong]: OUTPUT_REASON_LENGTH_MESSAGE,
+  // Shipments to the buyer, and returns (UC-095, UC-096).
+  [API_ERROR_CODES.BuyerShipment_AboveTolerance]:
+    'This shipment takes an item above the contract quantity and its tolerance. Confirm to continue.',
+  [API_ERROR_CODES.BuyerShipment_CodeAlreadyExists]:
+    'This shipment code is already used in this contract.',
+  [API_ERROR_CODES.BuyerShipment_DateInvalid]:
+    'The date cannot be in the future, and a return cannot be earlier than its shipment.',
+  [API_ERROR_CODES.BuyerShipment_ExceedsUnshipped]:
+    'The quantity is above what is still in stock from this lot. Reload and enter it again.',
+  [API_ERROR_CODES.BuyerShipment_LinesInvalid]: SHIPMENT_INVALID_MESSAGE,
+  [API_ERROR_CODES.BuyerShipment_Shipment_InvalidValue]: SHIPMENT_INVALID_MESSAGE,
+  [API_ERROR_CODES.BuyerShipment_Return_InvalidValue]: SHIPMENT_INVALID_MESSAGE,
+  [API_ERROR_CODES.BuyerShipment_NotFound]: 'The shipment was not found.',
+  [API_ERROR_CODES.BuyerShipment_ReturnExceedsShipped]:
+    'The returned quantity is above what is left of this shipment line.',
+  [API_ERROR_CODES.BuyerShipment_ReturnPeriodEnded]:
+    'Returns can only be recorded within 30 days after the contract ended.',
+  [API_ERROR_CODES.OutputContract_PenaltyTerms_TooLong]:
+    'Enter penalty terms of at most 2000 characters.',
+  [API_ERROR_CODES.DeliveryLot_AcceptedBelowShipped]:
+    'The accepted quantity cannot be lower than what was already shipped to the buyer.',
+  [API_ERROR_CODES.SupplyRequestItem_ServiceFeeInvalid]:
+    'Enter a fee from 0 up to the member purchase price, with at most two decimals.',
   // FE-02 changes after publishing (AMENDMENT-v0.5 §2–§6).
   [API_ERROR_CODES.OutputContract_NoChanges]:
     'Nothing was changed. Edit the contract or attach an appendix before saving.',

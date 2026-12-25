@@ -59,6 +59,7 @@ import {
   collectPages,
   LOOKUP_PAGE_SIZE,
   REASON_VALIDATORS,
+  TOLERANCE_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 import { formatFileSize } from '@app/features/supplies/output-contracts/utils/file-download.util';
 import { gradeSuggestions } from '@app/features/supplies/output-contracts/utils/grade-suggestions.util';
@@ -73,6 +74,7 @@ type AmendItemForm = FormGroup<{
   requiredQuantity: FormControl<string>;
   agreedUnitPrice: FormControl<string>;
   deliveryDeadline: FormControl<Date | null>;
+  tolerancePercent: FormControl<string>;
 }>;
 
 /**
@@ -176,6 +178,10 @@ export class AmendContractDialog {
       signingDate: new FormControl<Date | null>(null, Validators.required),
       expiryDate: new FormControl<Date | null>(null, Validators.required),
       notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
+      penaltyTerms: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.maxLength(2000)],
+      }),
       items: new FormArray<AmendItemForm>([]),
       reason: new FormControl('', { nonNullable: true, validators: REASON_VALIDATORS }),
     },
@@ -314,6 +320,10 @@ export class AmendContractDialog {
           notBelowAccepted(accepted),
         ],
       }),
+      tolerancePercent: new FormControl(numberText(seed?.tolerancePercent ?? 0), {
+        nonNullable: true,
+        validators: TOLERANCE_VALIDATORS,
+      }),
       agreedUnitPrice: new FormControl(numberText(seed?.agreedUnitPrice), {
         nonNullable: true,
         validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
@@ -341,6 +351,7 @@ export class AmendContractDialog {
       signingDate: parseLocalDate(contract.signingDate),
       expiryDate: parseLocalDate(contract.expiryDate),
       notes: contract.notes ?? '',
+      penaltyTerms: contract.penaltyTerms ?? '',
       reason: '',
     });
     this.form.controls.items.clear();
@@ -477,6 +488,7 @@ export class AmendContractDialog {
       grade: item.grade.trim() || null,
       requiredQuantity: parseDecimal(item.requiredQuantity),
       agreedUnitPrice: parseDecimal(item.agreedUnitPrice),
+      tolerancePercent: parseDecimal(item.tolerancePercent) ?? 0,
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),
     }));
     const kept = new Set(items.map((i) => i.id));
@@ -504,6 +516,7 @@ export class AmendContractDialog {
           signingDate: formatLocalDate(value.signingDate),
           expiryDate: formatLocalDate(value.expiryDate),
           notes: value.notes.trim() || null,
+          penaltyTerms: value.penaltyTerms.trim() || null,
           items,
           removedItemIds,
           reason: value.reason.trim(),

@@ -39,6 +39,7 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
 import { ContractLookups, EMPTY_LOOKUPS, LookupOption } from '../models/contract-lookups.model';
+import { TOLERANCE_VALIDATORS } from '../utils/contract-format.util';
 import { OutputContractsService } from '../services/output-contracts.service';
 import { gradeSuggestions } from '@app/features/supplies/output-contracts/utils/grade-suggestions.util';
 
@@ -57,6 +58,7 @@ type ItemForm = FormGroup<{
   requiredQuantity: FormControl<string>;
   agreedUnitPrice: FormControl<string>;
   deliveryDeadline: FormControl<Date | null>;
+  tolerancePercent: FormControl<string>;
 }>;
 
 /**
@@ -146,6 +148,10 @@ export class ContractCreate implements HasUnsavedChanges {
       signingDate: new FormControl<Date | null>(null, Validators.required),
       expiryDate: new FormControl<Date | null>(null, Validators.required),
       notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
+      penaltyTerms: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.maxLength(2000)],
+      }),
       items: new FormArray<ItemForm>([]),
     },
     { validators: expiryAfterSigning() },
@@ -284,6 +290,10 @@ export class ContractCreate implements HasUnsavedChanges {
         validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
       }),
       deliveryDeadline: new FormControl<Date | null>(null, Validators.required),
+      tolerancePercent: new FormControl('0', {
+        nonNullable: true,
+        validators: TOLERANCE_VALIDATORS,
+      }),
     });
     this.itemKeys.set(item, this.nextItemKey++);
     item.controls.fruitTypeId.valueChanges
@@ -398,6 +408,7 @@ export class ContractCreate implements HasUnsavedChanges {
       requiredQuantity: parseDecimal(item.requiredQuantity),
       agreedUnitPrice: parseDecimal(item.agreedUnitPrice),
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),
+      tolerancePercent: parseDecimal(item.tolerancePercent) ?? 0,
     }));
     const documents = this.documents();
     const attempt = ++this.saveAttempt;
@@ -420,6 +431,7 @@ export class ContractCreate implements HasUnsavedChanges {
           signingDate: formatLocalDate(value.signingDate),
           expiryDate: formatLocalDate(value.expiryDate),
           notes: value.notes.trim() || null,
+          penaltyTerms: value.penaltyTerms.trim() || null,
           items,
           commercialUploadIds: documents.map((doc) => doc.id),
           uploadRowVersions: Object.fromEntries(documents.map((doc) => [doc.id, doc.rowVersion])),

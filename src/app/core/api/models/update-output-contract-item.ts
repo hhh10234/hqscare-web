@@ -9,6 +9,7 @@ export interface UpdateOutputContractItem {
   id: (string | null);
   qualityCriteria: string;
   requiredQuantity: (number | null);
+  tolerancePercent?: number;
   unitId: (string | null);
   varietyId: (string | null);
 }

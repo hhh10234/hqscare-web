@@ -80,12 +80,28 @@
             <dd class="m-0 font-medium">{{ row.totalDelivered | number: '1.0-4' }}</dd>
           </div>
           <div>
+            <dt class="text-xs text-muted-color">{{ 'Weighed' | translate }}</dt>
+            <dd class="m-0 font-medium">{{ row.totalReceived | number: '1.0-4' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-muted-color">{{ 'Shrinkage' | translate }}</dt>
+            <dd class="m-0 font-medium">{{ row.totalShrinkage | number: '1.0-4' }}</dd>
+          </div>
+          <div>
             <dt class="text-xs text-muted-color">{{ 'Awaiting inspection' | translate }}</dt>
             <dd class="m-0 font-medium">{{ row.pendingInspectionQuantity | number: '1.0-4' }}</dd>
           </div>
           <div>
             <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
             <dd class="m-0 font-medium">{{ row.totalRejected | number: '1.0-4' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-muted-color">{{ 'Sold to the buyer' | translate }}</dt>
+            <dd class="m-0 font-medium">{{ row.totalShipped | number: '1.0-4' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-muted-color">{{ 'Buyer returned' | translate }}</dt>
+            <dd class="m-0 font-medium">{{ row.totalReturned | number: '1.0-4' }}</dd>
           </div>
         </dl>
       </article>
@@ -117,11 +133,18 @@
         <li class="flex flex-col gap-1 border-b border-surface px-5 py-4 last:border-b-0">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-medium">{{ itemLabel(s.contractItemId) }}</span>
-            <p-tag
-              [value]="supplementaryLabel(s.status) | translate"
-              [severity]="supplementarySeverity(s.status)"
-              [rounded]="true"
-            />
+            <span class="flex items-center gap-2">
+              <p-tag
+                [value]="responseLabel(s) | translate"
+                [severity]="responseSeverity(s)"
+                [rounded]="true"
+              />
+              <p-tag
+                [value]="supplementaryLabel(s.status) | translate"
+                [severity]="supplementarySeverity(s.status)"
+                [rounded]="true"
+              />
+            </span>
           </div>
           <p class="m-0 text-sm">
             <span

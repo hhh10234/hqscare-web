@@ -8,6 +8,7 @@ export interface UpdateOutputContractRequest {
   expiryDate: (string | null);
   items: Array<UpdateOutputContractItem>;
   notes: (string | null);
+  penaltyTerms?: (string | null);
   reason: (string | null);
   removedItemIds: Array<string>;
   rowVersion: string;
