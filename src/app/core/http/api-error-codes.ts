@@ -5136,6 +5136,12 @@ export const API_ERROR_CODES = {
    */
   OutputContract_DeliveryLotAwaitingInspection: 'OutputContract.DeliveryLotAwaitingInspection',
   /**
+   * The delivery schedule input is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most four decimals.
+   */
+  OutputContract_DeliverySchedule_InvalidValue: 'OutputContract.DeliverySchedule.InvalidValue',
+  /**
    * Expiry date must not precede signing date.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Expiry is earlier than signing.
@@ -6783,6 +6789,12 @@ export const API_ERROR_CODES = {
    */
   SupplierDelivery_ReceivedQuantityMustBePositive:
     'SupplierDelivery.ReceivedQuantityMustBePositive',
+  /**
+   * The supply capacity filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The fruit type or period is missing, an identifier is empty, the period ends before it starts or covers more than 24 months.
+   */
+  SupplyCapacity_Filter_InvalidValue: 'SupplyCapacity.Filter.InvalidValue',
   /**
    * The substandard purchase price must be positive, have at most two decimals and be below the member purchase price.
    * HTTP 400 | Default location hint: errorCode
@@ -9631,6 +9643,7 @@ export const VALIDATION_ERROR_CODES = {
   OutputContract_ContractCode_Required: 'OutputContract.ContractCode.Required',
   OutputContract_ContractCode_TooLong: 'OutputContract.ContractCode.TooLong',
   OutputContract_DeliveryDeadline_InPast: 'OutputContract.DeliveryDeadline.InPast',
+  OutputContract_DeliverySchedule_InvalidValue: 'OutputContract.DeliverySchedule.InvalidValue',
   OutputContract_ExpiryDate_PrecedesSigning: 'OutputContract.ExpiryDate.PrecedesSigning',
   OutputContract_ExpiryDate_Required: 'OutputContract.ExpiryDate.Required',
   OutputContract_FinalUploadIds_InvalidValue: 'OutputContract.FinalUploadIds.InvalidValue',
@@ -9766,6 +9779,7 @@ export const VALIDATION_ERROR_CODES = {
   SupplierDelivery_Note_TooLong: 'SupplierDelivery.Note.TooLong',
   SupplierDelivery_ReceivedQuantity_OutOfRange: 'SupplierDelivery.ReceivedQuantity.OutOfRange',
   SupplierDelivery_ReceivedQuantity_Required: 'SupplierDelivery.ReceivedQuantity.Required',
+  SupplyCapacity_Filter_InvalidValue: 'SupplyCapacity.Filter.InvalidValue',
   SupplyRequestItem_ResponseDeadline_ExceedsDelivery:
     'SupplyRequestItem.ResponseDeadline.ExceedsDelivery',
   Unit_Code_Required: 'Unit.Code.Required',
