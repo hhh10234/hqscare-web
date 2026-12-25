@@ -13,6 +13,7 @@ import { SupplyBoard } from './supply-board';
 
 class SupplyBoardHarness extends SupplyBoard {
   readonly testing = {
+    confirmYield: this.confirmYield,
     requests: this.requests,
     activeCommitments: this.activeCommitments,
     commitments: this.commitments,
@@ -156,9 +157,36 @@ describe('SupplyBoard', () => {
     board.form.controls.quantity.setValue('55.5');
     board.form.controls.notes.setValue(' Early harvest ');
     await board.save();
-    expect(service['submitCommitments']).toHaveBeenCalledWith(orchardId, [
-      { supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest', termsVersion: 1 },
-    ]);
+    expect(service['submitCommitments']).toHaveBeenCalledWith(
+      orchardId,
+      [{ supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest', termsVersion: 1 }],
+      false,
+    );
+  });
+
+  it('asks before committing above the expected yield, then sends the confirmation', async () => {
+    const board = await create();
+    const option = board.option(request, 0);
+    if (!option) throw new Error('missing option');
+    service['submitCommitments']?.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { errorCode: 'OutputCommitment.AboveExpectedYield', status: 409 },
+      }),
+    );
+    board.open({ kind: 'submit', item: option });
+    await board.save();
+    expect(board.confirmYield()).toBe(true);
+    expect(board.action()?.kind).toBe('submit');
+    expect(toast).not.toHaveBeenCalled();
+    await board.save(true);
+    expect(service['submitCommitments']).toHaveBeenLastCalledWith(
+      orchardId,
+      expect.any(Array),
+      true,
+    );
+    expect(board.confirmYield()).toBe(false);
+    expect(board.action()).toBeNull();
   });
 
   it('shows the price and service fee of an allocation before the owner answers it', async () => {
@@ -319,6 +347,7 @@ describe('SupplyBoard', () => {
         termsVersion: 2,
         quantity: null,
         rowVersion: awaiting.rowVersion,
+        confirmAboveExpectedYield: false,
       });
       expect(service['visibleRequests']).toHaveBeenCalledTimes(2);
       expect(toast).toHaveBeenCalledWith(expect.objectContaining({ key: 'New terms confirmed.' }));
@@ -356,6 +385,7 @@ describe('SupplyBoard', () => {
         termsVersion: 2,
         quantity: 30,
         rowVersion: awaiting.rowVersion,
+        confirmAboveExpectedYield: false,
       });
     });
 

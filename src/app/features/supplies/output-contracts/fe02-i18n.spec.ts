@@ -55,6 +55,7 @@ describe('FE-02 Vietnamese resources', () => {
       'Supply requests',
       'My delivery lots',
       'Supply progress',
+      'Supply capacity',
       'My settlement statements',
       ...Object.values(STATEMENT_STATUS_LABELS),
       ...Object.values(RETURN_REASON_LABELS),
@@ -72,7 +73,9 @@ describe('FE-02 Vietnamese resources', () => {
       ...templates('src/app/features/harvest-supply/my-delivery-lots'),
       ...templates('src/app/features/harvest-supply/supply-requests'),
       ...templates('src/app/features/harvest-supply/my-settlements'),
+      ...templates('src/app/features/supplies/supply-capacity'),
       ...templates('src/app/core/components/settlement-statement'),
+      'src/app/features/crop-seasons/components/crop-season-expected-yield.html',
     ];
     expect(files.length).toBeGreaterThan(8);
     for (const file of files) {
