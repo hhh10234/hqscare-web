@@ -140,13 +140,19 @@ export class OutputSupplyService {
    * Submits new commitments for one or more supply request items (UC-025).
    * @param orchardId - Owner orchard UUID.
    * @param items - Items with committed quantity and notes.
+   * @param confirmAboveExpectedYield - Whether the owner accepted going above the expected yield.
    * @returns {Promise<CommitmentBatchResultDto>} Created commitments.
    */
   submitCommitments(
     orchardId: string,
     items: SubmitCommitmentItem[],
+    confirmAboveExpectedYield = false,
   ): Promise<CommitmentBatchResultDto> {
-    return this.api.invoke(commitmentsSubmit, { orchardId, body: { items } }, this.context());
+    return this.api.invoke(
+      commitmentsSubmit,
+      { orchardId, body: { items, confirmAboveExpectedYield } },
+      this.context(),
+    );
   }
 
   /**

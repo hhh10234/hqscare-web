@@ -246,7 +246,12 @@
           <app-supplementary-panel [context]="ctx" [summary]="summary()" />
         }
         @case ('shipments') {
-          <app-shipment-panel [context]="ctx" (changed)="refreshDelivery()" />
+          <app-shipment-panel
+            [context]="ctx"
+            [rowVersion]="contract()?.rowVersion ?? ''"
+            (changed)="refreshDelivery()"
+            (scheduled)="onCompleted($event)"
+          />
         }
         @case ('settlement') {
           <app-settlement-panel [context]="ctx" />

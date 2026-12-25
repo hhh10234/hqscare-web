@@ -1,0 +1,232 @@
+<section class="flex min-w-0 flex-col gap-5" aria-labelledby="supply-capacity-heading">
+  <header class="flex min-w-0 gap-4">
+    <span
+      class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+      aria-hidden="true"
+      ><i class="pi pi-chart-bar text-xl"></i
+    ></span>
+    <div>
+      <h1 id="supply-capacity-heading" class="text-2xl font-semibold tracking-tight">
+        {{ 'Supply capacity' | translate }}
+      </h1>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted-color">
+        {{
+          'What member orchards expect to harvest per month, minus what they already promised or delivered. Use it before signing a contract. Quantities are in kilograms.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  <form
+    [formGroup]="form"
+    (ngSubmit)="load()"
+    class="grid items-end gap-4 rounded-xl border border-surface bg-surface-0 p-4 dark:bg-surface-900 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]"
+    novalidate
+  >
+    <div class="flex flex-col gap-2">
+      <label for="capacity-fruit">{{ 'Fruit type' | translate }} *</label>
+      <p-select
+        inputId="capacity-fruit"
+        formControlName="fruitTypeId"
+        [options]="fruitTypes()"
+        optionLabel="label"
+        optionValue="id"
+        [filter]="true"
+        appendTo="body"
+        [placeholder]="'Choose a fruit type' | translate"
+        class="w-full"
+      />
+    </div>
+    <div class="flex flex-col gap-2">
+      <label for="capacity-variety">{{ 'Variety' | translate }}</label>
+      <p-select
+        inputId="capacity-variety"
+        formControlName="varietyId"
+        [options]="varieties()"
+        optionLabel="label"
+        optionValue="id"
+        [showClear]="true"
+        appendTo="body"
+        [placeholder]="'All varieties' | translate"
+        class="w-full"
+      />
+    </div>
+    <div class="flex flex-col gap-2">
+      <label for="capacity-from">{{ 'From month' | translate }} *</label>
+      <p-datepicker
+        inputId="capacity-from"
+        formControlName="from"
+        view="month"
+        dateFormat="mm/yy"
+        appendTo="body"
+        [showIcon]="true"
+        class="w-full"
+      />
+    </div>
+    <div class="flex flex-col gap-2">
+      <label for="capacity-to">{{ 'To month' | translate }} *</label>
+      <p-datepicker
+        inputId="capacity-to"
+        formControlName="to"
+        view="month"
+        dateFormat="mm/yy"
+        appendTo="body"
+        [showIcon]="true"
+        class="w-full"
+      />
+    </div>
+    <p-button
+      type="submit"
+      icon="pi pi-search"
+      [label]="'View' | translate"
+      [loading]="loading()"
+      [disabled]="form.invalid || periodInvalid()"
+    />
+  </form>
+  @if (periodInvalid()) {
+    <p-message severity="error" size="small">{{
+      'Choose a period of 1 to 24 months.' | translate
+    }}</p-message>
+  }
+  @if (error(); as failure) {
+    <div class="flex flex-wrap items-center gap-3">
+      <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+      <p-button
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [label]="'Retry' | translate"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+    </div>
+  }
+
+  @if (result(); as capacity) {
+    @if (!capacity.hasExpectedYield) {
+      <p-message severity="info" size="small">{{
+        'No orchard has entered an expected yield for this fruit yet. Owners enter it in their crop season.'
+          | translate
+      }}</p-message>
+    }
+    @if (capacity.hasUnconvertible) {
+      <p-message severity="warn" size="small">{{
+        'Some commitments or lots use a unit that cannot be converted to kilograms and are not counted.'
+          | translate
+      }}</p-message>
+    }
+    <app-table
+      [data]="months()"
+      [columns]="[
+        {
+          kind: 'custom',
+          key: 'month',
+          name: ('Month' | translate),
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'expected',
+          name: ('Expected harvest' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'committed',
+          name: ('Still to deliver' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'delivered',
+          name: ('Delivered' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'available',
+          name: ('Still available' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'orchards',
+          name: ('Orchards' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+      ]"
+      [rowKey]="monthKey"
+      [expandedRowKey]="expanded()"
+      [rowDetailTemplate]="orchardRows"
+      [loading]="loading()"
+      loadingMode="overlay"
+      [ariaLabel]="'Supply capacity' | translate"
+      [emptyMessage]="'No data for this period.' | translate"
+    >
+      <ng-template appTableCell="month" [appTableCellType]="months()" let-row>
+        <span class="font-medium">{{ row.month | date: 'MM/yyyy' }}</span>
+      </ng-template>
+      <ng-template appTableCell="expected" [appTableCellType]="months()" let-row>
+        {{ row.expectedKg | number: '1.0-2' }}
+      </ng-template>
+      <ng-template appTableCell="committed" [appTableCellType]="months()" let-row>
+        {{ row.committedKg | number: '1.0-2' }}
+      </ng-template>
+      <ng-template appTableCell="delivered" [appTableCellType]="months()" let-row>
+        {{ row.deliveredKg | number: '1.0-2' }}
+      </ng-template>
+      <ng-template appTableCell="available" [appTableCellType]="months()" let-row>
+        <span class="font-semibold">{{ row.availableKg | number: '1.0-2' }}</span>
+        @if (row.availableKg < 0) {
+          <p-tag
+            class="ml-2"
+            severity="danger"
+            [rounded]="true"
+            [value]="'Promised too much' | translate"
+          />
+        }
+      </ng-template>
+      <ng-template appTableCell="orchards" [appTableCellType]="months()" let-row>
+        @if (row.orchards.length) {
+          <p-button
+            [icon]="expanded() === row.month ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+            iconPos="right"
+            severity="secondary"
+            [text]="true"
+            size="small"
+            [label]="'{{count}} orchards' | translate: { count: row.orchards.length }"
+            (onClick)="toggle(row.month)"
+          />
+        } @else {
+          —
+        }
+      </ng-template>
+      <ng-template #orchardRows>
+        @if (expandedMonth(); as month) {
+          <ul class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+            @for (orchard of month.orchards; track orchard.memberOrchardId) {
+              <li class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <span class="font-medium">{{ orchard.orchardName }}</span>
+                <span class="text-muted-color">
+                  {{ 'Expected harvest' | translate }} {{ orchard.expectedKg | number: '1.0-2' }} ·
+                  {{ 'Still to deliver' | translate }} {{ orchard.committedKg | number: '1.0-2' }} ·
+                  {{ 'Delivered' | translate }} {{ orchard.deliveredKg | number: '1.0-2' }} ·
+                  <span class="font-medium text-color"
+                    >{{ 'Still available' | translate }}
+                    {{ orchard.availableKg | number: '1.0-2' }}</span
+                  >
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </ng-template>
+    </app-table>
+  }
+</section>
