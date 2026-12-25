@@ -8,4 +8,5 @@ export interface ChangeSupplyRequestItem {
   qualityCriteria: (string | null);
   quantityNeeded: (number | null);
   responseDeadline: (string | null);
+  serviceFeePerUnit?: (number | null);
 }

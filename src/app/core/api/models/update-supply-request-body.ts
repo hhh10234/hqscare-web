@@ -5,5 +5,6 @@ import { UpdateSupplyRequestItem } from '../models/update-supply-request-item';
 export interface UpdateSupplyRequestBody {
   items: Array<UpdateSupplyRequestItem>;
   notes: (string | null);
+  removedItemIds?: (Array<string> | null);
   rowVersion: string;
 }

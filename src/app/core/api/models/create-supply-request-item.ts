@@ -9,4 +9,5 @@ export interface CreateSupplyRequestItem {
   qualityCriteria: string;
   quantityNeeded: (number | null);
   responseDeadline: (string | null);
+  serviceFeePerUnit?: number;
 }
