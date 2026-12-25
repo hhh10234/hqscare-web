@@ -16,6 +16,7 @@ import {
   AdjustmentDecisionBody,
   AllocationBatchResultResponse as AllocationBatchResultDto,
   AllocationPreviewResponse as AllocationPreviewDto,
+  BuyerShipmentResponse as BuyerShipmentDto,
   CommitmentAdjustmentResponse as CommitmentAdjustmentDto,
   CommitmentAdjustmentResultResponse as CommitmentAdjustmentResultDto,
   ContractCommitmentSummaryResponse as ContractCommitmentSummaryDto,
@@ -32,6 +33,8 @@ import {
   PaginatedListOfOrchardCommitmentDetailResponse as PaginatedListOfOrchardCommitmentDetailDto,
   PaginatedListOfSupplementaryRequestDetailResponse as PaginatedListOfSupplementaryRequestDetailDto,
   PaginatedListOfSupplyRequestDetailResponse as PaginatedListOfSupplyRequestDetailDto,
+  ShipmentMutationResponse as ShipmentMutationDto,
+  ShipmentProposalResponse as ShipmentProposalDto,
   StagedContractUploadReceipt,
   SupplementaryBatchResultResponse as SupplementaryBatchResultDto,
   SupplementaryRequestDetailResponse,
@@ -162,6 +165,22 @@ import {
   gradeSuggestionsGet,
   GradeSuggestionsGet$Params,
 } from '@api/fn/grade-suggestions/grade-suggestions-get';
+import {
+  buyerShipmentsGetProposal,
+  BuyerShipmentsGetProposal$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-get-proposal';
+import {
+  buyerShipmentsGetList,
+  BuyerShipmentsGetList$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-get-list';
+import {
+  buyerShipmentsRecord,
+  BuyerShipmentsRecord$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-record';
+import {
+  buyerShipmentsRecordReturn,
+  BuyerShipmentsRecordReturn$Params,
+} from '@api/fn/buyer-shipments/buyer-shipments-record-return';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
@@ -303,6 +322,56 @@ export class OutputContractsService {
       { body: { file, purpose: 'Amendment', targetContractId: contractId } },
       this.context(),
     );
+  }
+
+  /**
+   * Reads the accepted quantity still in stock per lot with a proposed first-in-first-out split (UC-095).
+   * @param params - Contract ID.
+   * @returns {Promise<ShipmentProposalDto>} Proposal per contract item.
+   */
+  shipmentProposal(params: BuyerShipmentsGetProposal$Params): Promise<ShipmentProposalDto> {
+    return this.api.invoke(buyerShipmentsGetProposal, params, this.context());
+  }
+
+  /**
+   * Reads the shipments sent to the buyer with their returns and documents (UC-095, UC-096).
+   * @param params - Contract ID.
+   * @returns {Promise<BuyerShipmentDto[]>} Shipments, newest first.
+   */
+  listShipments(params: BuyerShipmentsGetList$Params): Promise<BuyerShipmentDto[]> {
+    return this.api.invoke(buyerShipmentsGetList, params, this.context());
+  }
+
+  /**
+   * Stages one delivery note of a shipment (UC-095).
+   * @param file - Selected PDF, image, DOCX or XLSX file.
+   * @param contractId - Contract the document belongs to.
+   * @returns {Promise<StagedContractUploadReceipt>} Staging receipt with ID and row version.
+   */
+  uploadShipmentDocument(file: Blob, contractId: string): Promise<StagedContractUploadReceipt> {
+    return this.api.invoke(
+      contractDocumentUploadsUpload,
+      { body: { file, purpose: 'BuyerShipment', targetContractId: contractId } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Records one shipment to the buyer (UC-095).
+   * @param params - Contract ID and shipment body.
+   * @returns {Promise<ShipmentMutationDto>} Recorded shipment.
+   */
+  recordShipment(params: BuyerShipmentsRecord$Params): Promise<ShipmentMutationDto> {
+    return this.api.invoke(buyerShipmentsRecord, params, this.context());
+  }
+
+  /**
+   * Records goods the buyer returned from one shipment (UC-096).
+   * @param params - Contract and shipment IDs with the return body.
+   * @returns {Promise<ShipmentMutationDto>} Shipment with the return.
+   */
+  recordReturn(params: BuyerShipmentsRecordReturn$Params): Promise<ShipmentMutationDto> {
+    return this.api.invoke(buyerShipmentsRecordReturn, params, this.context());
   }
 
   /**

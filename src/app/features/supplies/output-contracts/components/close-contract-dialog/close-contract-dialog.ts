@@ -15,15 +15,7 @@ import {
   untracked,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import {
-  AbstractControl,
-  FormControl,
-  FormRecord,
-  ReactiveFormsModule,
-  ValidationErrors,
-  ValidatorFn,
-  Validators,
-} from '@angular/forms';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
   OutputContractDetailResponse as OutputContractDetailDto,
@@ -32,11 +24,9 @@ import {
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
-import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Textarea } from 'primeng/textarea';
 import { CONTRACT_DOCUMENT_MAX_BYTES } from '@app/features/supplies/output-contracts/components/contract-create';
@@ -46,29 +36,13 @@ import {
   notBlank,
   REASON_MAX_LENGTH,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
-import {
-  aboveContractQuantity,
-  CompletionLine,
-  defaultBuyerQuantity,
-} from '../complete-contract-dialog/complete-contract-dialog';
+import { CompletionLine } from '../complete-contract-dialog/complete-contract-dialog';
 
 /** How an open contract is ended: close short (UC-031 Alt 1.1) or cancel (Alt 1.2). */
 export type CloseContractMode = 'closeShort' | 'cancel';
 
 /** Maximum length of the closure reason (AMENDMENT-v0.5 §0). */
 export const CLOSURE_REASON_MAX_LENGTH = REASON_MAX_LENGTH;
-
-/**
- * Rejects a quantity above the accepted quantity of its item.
- * @param max - Accepted quantity.
- * @returns {ValidatorFn} Validator returning `exceedsAccepted`.
- */
-function atMost(max: number): ValidatorFn {
-  return (control: AbstractControl): ValidationErrors | null => {
-    const value = parseDecimal(control.value);
-    return value !== null && value > max ? { exceedsAccepted: true } : null;
-  };
-}
 
 @Component({
   selector: 'app-close-contract-dialog',
@@ -80,7 +54,6 @@ function atMost(max: number): ValidatorFn {
     DatePicker,
     Dialog,
     ModalFocus,
-    InputText,
     Message,
     Textarea,
   ],
@@ -115,32 +88,16 @@ export class CloseContractDialog {
     nonNullable: true,
     validators: [notBlank, Validators.maxLength(CLOSURE_REASON_MAX_LENGTH)],
   });
-  protected readonly quantities = new FormRecord<FormControl<string>>({});
   protected readonly handoverDate = new FormControl<Date | null>(this.today, {
     validators: [Validators.required],
   });
 
   constructor() {
-    // The dialog body renders while hidden, so a control must exist for every line even before opening.
     effect(() => {
-      const lines = this.lines();
-      const open = this.visible();
-      if (open) this.saveAttempt++;
-      untracked(() => (open ? this.reset(lines) : this.syncControls(lines)));
+      if (!this.visible()) return;
+      this.saveAttempt++;
+      untracked(() => this.reset());
     });
-  }
-
-  protected readonly aboveContract = aboveContractQuantity;
-
-  /**
-   * Returns the buyer quantity control of a contract item.
-   * @param contractItemId - Contract item UUID.
-   * @returns {FormControl<string>} Quantity control.
-   */
-  protected quantity(contractItemId: string): FormControl<string> {
-    const control = this.quantities.controls[contractItemId];
-    if (!control) throw new Error('Unknown contract item.');
-    return control;
   }
 
   /**
@@ -202,14 +159,9 @@ export class CloseContractDialog {
   protected async submit(): Promise<void> {
     if (this.saving() || this.uploading()) return;
     this.reason.markAsTouched();
-    this.quantities.markAllAsTouched();
     this.handoverDate.markAsTouched();
     if (this.reason.invalid) return;
-    if (
-      this.closeShort() &&
-      (this.hasPending() || this.quantities.invalid || this.handoverDate.invalid)
-    )
-      return;
+    if (this.closeShort() && (this.hasPending() || this.handoverDate.invalid)) return;
     const contractId = this.contractId();
     const attempt = ++this.saveAttempt;
     const ownsSession = this.service.captureMutationScope?.();
@@ -245,7 +197,7 @@ export class CloseContractDialog {
   }
 
   /**
-   * Sends the close-short request with buyer quantities and optional receipts.
+   * Sends the close-short request with optional receipts.
    * @returns {Promise<OutputContractDetailDto>} The contract in Closed Short status.
    */
   private sendCloseShort(): Promise<OutputContractDetailDto> {
@@ -256,10 +208,6 @@ export class CloseContractDialog {
         rowVersion: this.rowVersion(),
         reason: this.reason.value.trim(),
         handoverDate: formatLocalDate(this.handoverDate.value),
-        buyerDeliveries: this.lines().map((line) => ({
-          contractItemId: line.contractItemId,
-          quantity: parseDecimal(this.quantity(line.contractItemId).value),
-        })),
         finalUploadIds: uploads.map((upload) => upload.id),
         primaryFinalUploadId: uploads.length ? (this.primaryId() ?? uploads[0]?.id ?? null) : null,
         uploadRowVersions: Object.fromEntries(
@@ -281,52 +229,15 @@ export class CloseContractDialog {
   }
 
   /**
-   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity capped at the contract quantity.
-   * @param lines - Contract items with accepted totals.
+   * Clears the form each time the dialog opens.
    * @returns {void}
    */
-  private reset(lines: readonly CompletionLine[]): void {
-    for (const key of Object.keys(this.quantities.controls)) this.quantities.removeControl(key);
-    for (const line of lines)
-      this.quantities.addControl(line.contractItemId, this.quantityControl(line));
+  private reset(): void {
     this.reason.reset('');
     this.handoverDate.setValue(this.today);
     this.uploads.set([]);
     this.primaryId.set(null);
     this.uploadError.set(null);
     this.error.set(null);
-  }
-
-  /**
-   * Keeps one quantity control per contract item while the dialog is closed, keeping existing values.
-   * @param lines - Contract items with accepted totals.
-   * @returns {void}
-   */
-  private syncControls(lines: readonly CompletionLine[]): void {
-    const ids = new Set(lines.map((line) => line.contractItemId));
-    for (const key of Object.keys(this.quantities.controls)) {
-      if (!ids.has(key)) this.quantities.removeControl(key);
-    }
-    for (const line of lines) {
-      if (!this.quantities.controls[line.contractItemId]) {
-        this.quantities.addControl(line.contractItemId, this.quantityControl(line));
-      }
-    }
-  }
-
-  /**
-   * Creates the buyer quantity control of one item, prefilled with its accepted quantity capped at the contract quantity.
-   * @param line - Contract item with accepted total.
-   * @returns {FormControl<string>} Quantity control.
-   */
-  private quantityControl(line: CompletionLine): FormControl<string> {
-    return new FormControl(String(defaultBuyerQuantity(line)), {
-      nonNullable: true,
-      validators: [
-        Validators.required,
-        decimalValidator({ scale: 4, allowZero: true }),
-        atMost(line.accepted),
-      ],
-    });
   }
 }

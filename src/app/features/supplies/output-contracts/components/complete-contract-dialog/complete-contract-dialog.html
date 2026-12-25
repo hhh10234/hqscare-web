@@ -27,7 +27,7 @@
         }
         @if (hasShortItems()) {
           <p-message severity="warn" size="small">{{
-            'Some items do not have enough accepted quantity yet.' | translate
+            'Some items are not shipped in full yet. Record the shipments first.' | translate
           }}</p-message>
         }
         @if (hasShortItems() || hasPending()) {
@@ -120,45 +120,32 @@
 
         <section class="flex flex-col gap-2" aria-labelledby="buyer-quantities-heading">
           <h3 id="buyer-quantities-heading" class="m-0 text-sm font-semibold">
-            {{ 'Quantity delivered to buyer' | translate }}
+            {{ 'Delivered to the buyer' | translate }}
           </h3>
-          @for (line of lines(); track line.contractItemId) {
-            <div class="grid items-start gap-2 sm:grid-cols-[1fr_12rem]">
-              <div class="min-w-0 text-sm">
-                <label class="font-medium" [for]="'buyer-qty-' + line.contractItemId">{{
-                  line.label
-                }}</label>
-                <p class="m-0 text-xs text-muted-color">
-                  {{ 'Accepted' | translate }} {{ line.accepted | number: '1.0-4' }} /
-                  {{ line.required | number: '1.0-4' }} {{ line.unit }}
-                </p>
-              </div>
-              <div class="flex flex-col gap-1">
-                <input
-                  pInputText
-                  [id]="'buyer-qty-' + line.contractItemId"
-                  inputmode="decimal"
-                  [placeholder]="'0'"
-                  [formControl]="quantity(line.contractItemId)"
-                />
-                @if (
-                  quantity(line.contractItemId).touched && quantity(line.contractItemId).invalid
-                ) {
-                  <p-message severity="error" variant="simple" size="small">{{
-                    (quantity(line.contractItemId).hasError('exceedsAccepted')
-                      ? 'The quantity cannot exceed the accepted quantity.'
-                      : 'Enter a non-negative quantity with at most four decimal places.'
-                    ) | translate
-                  }}</p-message>
-                } @else if (aboveContract(quantity(line.contractItemId).value, line.required)) {
-                  <p-message severity="warn" variant="simple" size="small">{{
-                    'Above the contract quantity. Check that the buyer takes the surplus.'
-                      | translate
-                  }}</p-message>
-                }
-              </div>
-            </div>
-          }
+          <p class="m-0 text-xs text-muted-color">
+            {{ 'Taken from the recorded shipments, minus what the buyer returned.' | translate }}
+          </p>
+          <ul class="m-0 flex list-none flex-col gap-2 p-0">
+            @for (line of lines(); track line.contractItemId) {
+              <li
+                class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface px-3 py-2 text-sm"
+              >
+                <span class="min-w-0 font-medium">{{ line.label }}</span>
+                <span class="flex items-center gap-2 whitespace-nowrap">
+                  <span
+                    ><span class="font-semibold">{{ line.shipped | number: '1.0-4' }}</span> /
+                    {{ line.required | number: '1.0-4' }} {{ line.unit }}</span
+                  >
+                  @if (line.tolerance > 0) {
+                    <span class="text-xs text-muted-color">±{{ line.tolerance }}%</span>
+                  }
+                  @if (short(line)) {
+                    <p-tag severity="warn" [rounded]="true" [value]="'Not enough' | translate" />
+                  }
+                </span>
+              </li>
+            }
+          </ul>
         </section>
 
         <div class="flex flex-col gap-2 sm:max-w-xs">
@@ -198,7 +185,7 @@
           [label]="'Complete contract' | translate"
           icon="pi pi-check"
           [loading]="saving()"
-          [disabled]="uploading()"
+          [disabled]="uploading() || hasPending() || hasShortItems()"
           (onClick)="submit()"
         />
       </div>

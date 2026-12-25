@@ -9,6 +9,8 @@ export interface ContractContext {
   readonly contractId: string;
   /** Whether the contract is still Open (mutations are allowed). */
   readonly open: boolean;
+  /** Whether the contract was completed or closed short, so orchards can be settled (UC-097). */
+  readonly ended?: boolean;
   /** Contract items with commercial terms. */
   readonly items: readonly OutputContractItemDto[];
   /** Catalogs and orchards used to label rows. */
