@@ -1,0 +1,122 @@
+<p-dialog
+  [header]="'Record payment' | translate"
+  [visible]="!!statement()"
+  [appModalFocus]="!!statement()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-lg mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (statement(); as s) {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="app-dialog-shell min-w-0" novalidate>
+      <div class="app-dialog-body flex min-w-0 flex-col gap-4">
+        <div class="rounded-lg bg-emphasis px-4 py-3">
+          <p class="m-0 text-sm">
+            {{ s.orchardName }} · <span class="font-mono">{{ s.statementNumber }}</span>
+          </p>
+          <p class="m-0 mt-1 text-lg font-semibold">{{ s.payableAmount | number: '1.0-0' }} VND</p>
+        </div>
+        <p class="m-0 text-sm text-muted-color">
+          {{ 'Pay the orchard outside the system, then record it here.' | translate }}
+        </p>
+        <div class="flex flex-col gap-2">
+          <label for="payment-date">{{ 'Payment date' | translate }} *</label>
+          <p-datepicker
+            inputId="payment-date"
+            formControlName="paymentDate"
+            dateFormat="dd/mm/yy"
+            appendTo="body"
+            [minDate]="minDate()"
+            [maxDate]="today"
+            [showIcon]="true"
+            class="w-full"
+          />
+          @if (form.controls.paymentDate.touched && form.controls.paymentDate.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'This field is required.' | translate
+            }}</p-message>
+          }
+        </div>
+        <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend class="mb-2">{{ 'Payment method' | translate }} *</legend>
+          <div class="flex flex-wrap gap-4">
+            @for (method of methods; track method.value) {
+              <span class="flex items-center gap-2">
+                <p-radiobutton
+                  [inputId]="'payment-' + method.value"
+                  formControlName="method"
+                  [value]="method.value"
+                />
+                <label [for]="'payment-' + method.value">{{ method.label | translate }}</label>
+              </span>
+            }
+          </div>
+        </fieldset>
+        <div class="flex flex-col gap-2">
+          <label for="payment-reference">{{ 'Transfer or receipt number' | translate }} *</label>
+          <input
+            pInputText
+            id="payment-reference"
+            formControlName="reference"
+            maxlength="100"
+            autocomplete="off"
+            [placeholder]="'Enter the transfer or receipt number' | translate"
+            [invalid]="form.controls.reference.touched && form.controls.reference.invalid"
+          />
+          @if (form.controls.reference.touched && form.controls.reference.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'This field is required.' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-3">
+            <label
+              for="payment-receipt-input"
+              class="p-button p-button-secondary p-button-outlined p-button-sm cursor-pointer"
+              [class.p-disabled]="uploading() || saving()"
+              ><i class="pi pi-upload mr-2" aria-hidden="true"></i
+              >{{ (uploading() ? 'Uploading…' : 'Attach payment receipt') | translate }}</label
+            >
+            <input
+              id="payment-receipt-input"
+              type="file"
+              class="sr-only"
+              accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx"
+              [disabled]="uploading() || saving()"
+              (change)="upload($event)"
+            />
+            @if (receipt(); as file) {
+              <span class="min-w-0 truncate text-sm">{{ file.originalFileName }}</span>
+            }
+          </div>
+          @if (uploadError(); as key) {
+            <p-message severity="error" size="small">{{ key | translate }}</p-message>
+          }
+        </div>
+        @if (error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Record payment' | translate"
+          [loading]="saving()"
+          [disabled]="uploading()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

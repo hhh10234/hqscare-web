@@ -1,0 +1,187 @@
+<div class="flex flex-col gap-4 p-1 sm:p-2">
+  <p class="m-0 max-w-2xl text-sm text-muted-color">
+    {{
+      'Each orchard gets one statement: goods sold at the agreed price, minus input advances and the service fee.'
+        | translate
+    }}
+  </p>
+
+  @if (!context().ended) {
+    <p-message severity="info" size="small">{{
+      'Statements can only be prepared after the contract is completed or closed short.' | translate
+    }}</p-message>
+  } @else {
+    <div class="flex flex-wrap gap-2">
+      <p-button
+        icon="pi pi-calculator"
+        [outlined]="drafts().length > 0"
+        [severity]="drafts().length ? 'secondary' : 'primary'"
+        [label]="'Prepare statements' | translate"
+        [loading]="saving() && !issuing()"
+        [disabled]="loading()"
+        (onClick)="prepare()"
+      />
+      @if (drafts().length) {
+        <p-button
+          icon="pi pi-send"
+          [label]="'Issue {{count}} drafts' | translate: { count: drafts().length }"
+          [disabled]="loading() || saving()"
+          (onClick)="issuing.set(true)"
+        />
+      }
+    </div>
+
+    @if (error(); as failure) {
+      <div class="flex flex-wrap items-center gap-3">
+        <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        @if (loadFailed()) {
+          <p-button
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            [label]="'Retry' | translate"
+            [disabled]="loading()"
+            (onClick)="load()"
+          />
+        }
+      </div>
+    }
+
+    @if (!error() || statements().length) {
+      <app-table
+        [data]="statements()"
+        [columns]="[
+          { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
+          {
+            kind: 'custom',
+            key: 'number',
+            name: ('Statement number' | translate),
+            bodyClass: 'whitespace-nowrap',
+          },
+          {
+            kind: 'custom',
+            key: 'payable',
+            name: ('Orchard receives' | translate),
+            align: 'end',
+            bodyClass: 'whitespace-nowrap',
+          },
+          { kind: 'custom', key: 'status', name: ('Status' | translate) },
+          {
+            kind: 'custom',
+            key: 'actions',
+            name: ('Actions' | translate),
+            align: 'end',
+            bodyClass: 'whitespace-nowrap',
+          },
+        ]"
+        rowKey="id"
+        [loading]="loading()"
+        [loadingMode]="statements().length ? 'overlay' : 'skeleton'"
+        [ariaLabel]="'Settlement statements' | translate"
+        [emptyMessage]="'No statement yet. Prepare the statements to start.' | translate"
+      >
+        <ng-template appTableCell="orchard" [appTableCellType]="statements()" let-row>
+          <app-table-text class="font-medium" size="name" [value]="row.orchardName" />
+        </ng-template>
+        <ng-template appTableCell="number" [appTableCellType]="statements()" let-row>
+          <span class="font-mono">{{ row.statementNumber ?? '—' }}</span>
+          @if (row.kind === 'Adjustment') {
+            <span class="block text-xs text-muted-color">{{
+              'Adjustment for returned goods' | translate
+            }}</span>
+          }
+        </ng-template>
+        <ng-template appTableCell="payable" [appTableCellType]="statements()" let-row>
+          <span class="font-medium">{{ row.payableAmount | number: '1.0-0' }} VND</span>
+          @if (row.outstandingBalance > 0) {
+            <span class="block text-xs text-muted-color">
+              {{ 'Orchard still owes the cooperative' | translate }}
+              {{ row.outstandingBalance | number: '1.0-0' }} VND
+            </span>
+          }
+        </ng-template>
+        <ng-template appTableCell="status" [appTableCellType]="statements()" let-row>
+          <p-tag
+            [value]="statusLabels[row.status] | translate"
+            [severity]="statusSeverities[row.status]"
+            [rounded]="true"
+          />
+          @if (row.hasUnsettledReturns && row.status !== 'Cancelled') {
+            <span class="mt-1 block text-xs text-orange-600 dark:text-orange-400">{{
+              'Returned goods not included' | translate
+            }}</span>
+          }
+        </ng-template>
+        <ng-template appTableCell="actions" [appTableCellType]="statements()" let-row>
+          <div class="flex justify-end gap-2">
+            @if (row.status === 'Confirmed') {
+              <p-button
+                icon="pi pi-wallet"
+                size="small"
+                [label]="'Record payment' | translate"
+                (onClick)="paying.set(row)"
+              />
+            }
+            <p-button
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              [label]="(row.status === 'Draft' ? 'Review' : 'View') | translate"
+              (onClick)="openedId.set(row.id)"
+            />
+          </div>
+        </ng-template>
+      </app-table>
+    }
+  }
+</div>
+
+<p-dialog
+  [header]="'Issue statements' | translate"
+  [visible]="issuing()"
+  [appModalFocus]="issuing()"
+  [focusOnShow]="false"
+  (visibleChange)="closeIssue($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-lg mx-4"
+>
+  @if (issuing()) {
+    <div class="app-dialog-shell min-w-0">
+      <div class="app-dialog-body">
+        <p class="m-0 text-sm">
+          <span
+            [textContent]="
+              'Send {{count}} statements to the orchards? They can no longer be edited, only cancelled with a reason.'
+                | translate: { count: drafts().length }
+            "
+          ></span>
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="closeIssue(false)"
+        />
+        <p-button
+          icon="pi pi-send"
+          [label]="'Issue' | translate"
+          [loading]="saving()"
+          (onClick)="issueAll()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>
+
+<app-statement-dialog
+  [statement]="opened()"
+  [context]="context()"
+  (closed)="openedId.set(null)"
+  (changed)="load()"
+/>
+<app-statement-payment-dialog [(statement)]="paying" [context]="context()" (changed)="load()" />
