@@ -24,6 +24,10 @@ import {
   DocumentViewerDialog,
   ViewedFile,
 } from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
+import {
+  RemovableDocument,
+  RemoveDocumentDialog,
+} from '@app/features/supplies/output-contracts/components/remove-document-dialog/remove-document-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -42,6 +46,7 @@ import {
   imports: [
     Tooltip,
     DocumentViewerDialog,
+    RemoveDocumentDialog,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
@@ -63,6 +68,8 @@ export class AttachmentPanel {
   protected readonly loading = signal(false);
   protected readonly downloading = signal<string | null>(null);
   protected readonly viewed = signal<ViewedFile | null>(null);
+  /** Document chosen for removal; null keeps the dialog closed. */
+  protected readonly removing = signal<RemovableDocument | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly kindLabel = attachmentKindLabel;
@@ -100,6 +107,28 @@ export class AttachmentPanel {
     } finally {
       if (!this.destroy.destroyed && ticket === this.sequence) this.loading.set(false);
     }
+  }
+
+  /**
+   * Whether a document can be taken out: only while the contract is open, never the handover record.
+   * @param row - Attachment on screen.
+   * @returns {boolean} True for a contract document or appendix that is still there.
+   */
+  protected removable(row: AttachmentMetadataDto): boolean {
+    return this.context().open && !row.removedAt && row.documentKind !== 'FinalDeliveryReceipt';
+  }
+
+  /**
+   * Opens the removal dialog.
+   * @param row - Attachment uploaded by mistake.
+   * @returns {void}
+   */
+  protected askRemoval(row: AttachmentMetadataDto): void {
+    this.removing.set({
+      attachmentId: row.id,
+      fileName: row.fileName,
+      kind: row.documentKind === 'Amendment' ? 'Amendment' : 'Commercial',
+    });
   }
 
   /**

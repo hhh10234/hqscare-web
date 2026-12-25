@@ -1,0 +1,103 @@
+<p-dialog
+  [header]="'Take out document' | translate"
+  [visible]="!!document()"
+  [appModalFocus]="!!document()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-lg mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (document(); as current) {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="app-dialog-shell min-w-0" novalidate>
+      <div class="app-dialog-body flex min-w-0 flex-col gap-4">
+        <p class="m-0 wrap-anywhere rounded-lg bg-emphasis px-4 py-3 font-medium">
+          {{ current.fileName }}
+        </p>
+        <p class="m-0 text-sm text-muted-color">
+          {{
+            'Nobody can open this file any more. Its name, your name and the reason stay with the contract.'
+              | translate
+          }}
+        </p>
+        <div class="flex flex-col gap-2">
+          <label for="remove-document-reason">{{ 'Why is it taken out?' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="remove-document-reason"
+            formControlName="reason"
+            [placeholder]="'For example, a contract of another buyer was attached' | translate"
+            rows="2"
+            maxlength="500"
+            [invalid]="form.controls.reason.touched && form.controls.reason.invalid"
+          ></textarea>
+          @if (form.controls.reason.touched && form.controls.reason.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex min-w-0 flex-col gap-2">
+          <span id="replacement-label">{{ 'Right file (optional)' | translate }}</span>
+          <div class="flex min-w-0 flex-wrap items-center gap-3">
+            <label
+              for="replacement-input"
+              class="p-button p-button-secondary p-button-outlined p-button-sm cursor-pointer"
+              [class.p-disabled]="uploading() || saving()"
+              ><i class="pi pi-upload mr-2" aria-hidden="true"></i
+              >{{ (uploading() ? 'Uploading…' : 'Choose the right file') | translate }}</label
+            >
+            <input
+              id="replacement-input"
+              type="file"
+              class="sr-only"
+              accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx"
+              aria-describedby="replacement-label"
+              [disabled]="uploading() || saving()"
+              (change)="upload($event)"
+            />
+            @if (replacement(); as file) {
+              <span class="flex min-w-0 items-center gap-1 text-sm">
+                <span class="min-w-0 truncate">{{ file.originalFileName }}</span>
+                <p-button
+                  icon="pi pi-times"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  [ariaLabel]="'Remove {{name}}' | translate: { name: file.originalFileName }"
+                  [disabled]="saving()"
+                  (onClick)="replacement.set(null)"
+                />
+              </span>
+            }
+          </div>
+          @if (uploadError(); as key) {
+            <p-message severity="error" size="small">{{ key | translate }}</p-message>
+          }
+        </div>
+        @if (error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          [icon]="replacement() ? 'pi pi-sync' : 'pi pi-trash'"
+          [severity]="replacement() ? 'primary' : 'danger'"
+          [label]="(replacement() ? 'Replace document' : 'Take out document') | translate"
+          [loading]="saving()"
+          [disabled]="uploading()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

@@ -101,6 +101,34 @@ describe('AttachmentPanel', () => {
     return fixture.componentInstance.testing;
   }
 
+  it('offers removal only for working documents of an open contract', async () => {
+    const rows: AttachmentMetadataDto[] = [
+      row,
+      { ...row, id: 'appendix', documentKind: 'Amendment', fileName: 'phu-luc.pdf' },
+      { ...row, id: 'handover', documentKind: 'FinalDeliveryReceipt', fileName: 'ban-giao.pdf' },
+      {
+        ...row,
+        id: 'gone',
+        fileName: 'nham.pdf',
+        removedAt: '2026-12-24T02:00:00Z',
+        removedByName: 'Nguyễn Thanh Hải',
+        removalReason: 'Nhầm hợp đồng của người mua khác',
+      },
+    ];
+    service.listAttachments.mockResolvedValue({ items: rows, metadata: { hasNextPage: false } });
+    const fixture = TestBed.createComponent(AttachmentPanel);
+    fixture.componentRef.setInput('context', context);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(root.textContent).toContain('Nhầm hợp đồng của người mua khác'));
+    expect(root.textContent).toContain('Nguyễn Thanh Hải');
+    expect(root.querySelectorAll('button .pi-trash')).toHaveLength(2);
+    expect(root.querySelectorAll('button .pi-download')).toHaveLength(3);
+    fixture.componentRef.setInput('context', { ...context, open: false });
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(root.querySelectorAll('button .pi-trash')).toHaveLength(0));
+  });
+
   it('lists the attachments of the contract', async () => {
     const panel = await create();
     expect(service.listAttachments).toHaveBeenCalledWith({

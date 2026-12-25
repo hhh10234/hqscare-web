@@ -295,6 +295,9 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Only PDF, JPEG, PNG, DOCX and XLSX files are accepted.',
   [API_ERROR_CODES.Attachment_InvalidFileContent]:
     'The file content is empty or does not match its type.',
+  [API_ERROR_CODES.Attachment_AlreadyRemoved]: 'This file was already taken out.',
+  [API_ERROR_CODES.Attachment_RemovalNotAllowed]:
+    'Handover records and payment receipts cannot be taken out.',
   [API_ERROR_CODES.Attachment_UploadExpired]: 'An attached document expired. Attach it again.',
   [API_ERROR_CODES.Attachment_UploadNotFound]: 'An attached document is no longer available.',
   [API_ERROR_CODES.Attachment_UploadConflict]: ATTACHMENT_CONFLICT_MESSAGE,
@@ -359,6 +362,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.SupplementaryRequest_ResponseInformationRequired]:
     'Enter how orchards should respond (at most 500 characters).',
   [API_ERROR_CODES.SupplementaryRequest_NotFound]: 'The supplementary request was not found.',
+  [API_ERROR_CODES.SupplementaryRequest_EditHasDeliveries]:
+    'A supplementary request with delivery lots can no longer be changed.',
   [API_ERROR_CODES.SupplementaryRequest_AlreadyClosed]:
     'This supplementary request has already been closed.',
   [API_ERROR_CODES.CampaignItem_AllocationExceedsPurchasedQuantity]:

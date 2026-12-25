@@ -29,6 +29,11 @@
             <i class="pi pi-paperclip mr-1" aria-hidden="true"></i
             >{{ 'A contract appendix is attached. Open it from the Attachments tab.' | translate }}
           </p>
+        } @else if (view.amendment.appendixRemoved) {
+          <p class="m-0 mt-2 text-sm text-muted-color">
+            <i class="pi pi-paperclip mr-1" aria-hidden="true"></i
+            >{{ 'The appendix was taken out. The Attachments tab shows why.' | translate }}
+          </p>
         }
       </li>
     } @empty {
