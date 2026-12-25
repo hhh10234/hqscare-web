@@ -1,3 +1,4 @@
+import { STATEMENT_STATUS_LABELS } from '@core/components/settlement-statement/settlement-statement';
 import { BACKEND_ERROR_MESSAGES } from '@core/http/constants/http-error.constants';
 import {
   allocationWarningLabel,
@@ -54,6 +55,8 @@ describe('FE-02 Vietnamese resources', () => {
       'Supply requests',
       'My delivery lots',
       'Supply progress',
+      'My settlement statements',
+      ...Object.values(STATEMENT_STATUS_LABELS),
       ...Object.values(RETURN_REASON_LABELS),
       ...OUTPUT_EVENT_LABELS.values(),
       ...['Open', 'Completed', 'Other'].map(contractStatusLabel),
@@ -68,6 +71,8 @@ describe('FE-02 Vietnamese resources', () => {
       ...templates('src/app/features/harvest-supply/my-supply-contributions'),
       ...templates('src/app/features/harvest-supply/my-delivery-lots'),
       ...templates('src/app/features/harvest-supply/supply-requests'),
+      ...templates('src/app/features/harvest-supply/my-settlements'),
+      ...templates('src/app/core/components/settlement-statement'),
     ];
     expect(files.length).toBeGreaterThan(8);
     for (const file of files) {
