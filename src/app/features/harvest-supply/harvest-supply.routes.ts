@@ -40,6 +40,12 @@ export const OUTPUT_SUPPLY_ROUTES: Routes = [
     }),
     providers: [VIETNAMESE_NUMBERS],
   },
+  {
+    ...routeFor(ROUTE_LINKS.mySettlements, {
+      loadComponent: () => import('./my-settlements/my-settlements').then((m) => m.MySettlements),
+    }),
+    providers: [VIETNAMESE_NUMBERS],
+  },
 ];
 
 export const HARVEST_SUPPLY_ROUTE = routePrefix(ROUTES_REGISTRY.harvestSupply, [

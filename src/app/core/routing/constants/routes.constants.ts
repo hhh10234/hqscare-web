@@ -316,6 +316,14 @@ export const ROUTES_REGISTRY = defineRouteTree({
         ...orchardOwnerPage,
         displayInNav: true,
       },
+
+      mySettlements: {
+        path: 'my-settlements',
+        title: 'My settlement statements',
+        icon: 'pi pi-wallet',
+        ...orchardOwnerPage,
+        displayInNav: true,
+      },
     },
   },
   costManagement: {
@@ -556,6 +564,7 @@ export const ROUTE_LINKS = {
   supplyBoard: harvestPages.supplyBoard,
   myDeliveryLots: harvestPages.myDeliveryLots,
   mySupplyContributions: harvestPages.mySupplyContributions,
+  mySettlements: harvestPages.mySettlements,
   login: authPages.login,
   forgotPassword: authPages.forgotPassword,
   resetPassword: authPages.resetPassword,

@@ -1,0 +1,237 @@
+<p-dialog
+  [header]="'Settlement statement' | translate"
+  [visible]="!!statement()"
+  [appModalFocus]="!!statement()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-3xl mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (statement(); as s) {
+    <div class="app-dialog-shell min-w-0">
+      <div class="app-dialog-body flex min-w-0 flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="m-0">
+            <span class="font-semibold">{{ s.orchardName }}</span>
+            @if (s.statementNumber) {
+              · <span class="font-mono">{{ s.statementNumber }}</span>
+            }
+            @if (s.issuedAt) {
+              <span class="block text-xs text-muted-color">
+                {{ 'Issued on' | translate }} {{ s.issuedAt | date: 'dd/MM/yyyy' }}
+              </span>
+            }
+          </p>
+          <p-tag
+            [value]="statusLabels[s.status] | translate"
+            [severity]="statusSeverities[s.status]"
+            [rounded]="true"
+          />
+        </div>
+
+        @if (s.status === 'Disputed' && s.disputeReason) {
+          <p-message severity="error" size="small">
+            <span class="whitespace-pre-line"
+              >{{ 'Orchard says' | translate }}: {{ s.disputeReason }}</span
+            >
+            <span class="mt-1 block">{{
+              'Cancel this statement, correct the data and prepare it again.' | translate
+            }}</span>
+          </p-message>
+        }
+        @if (s.status === 'Cancelled' && s.cancellationReason) {
+          <p-message severity="secondary" size="small">
+            <span class="whitespace-pre-line"
+              >{{ 'Reason' | translate }}: {{ s.cancellationReason }}</span
+            >
+          </p-message>
+        }
+        @if (s.hasUnsettledReturns && s.status !== 'Cancelled') {
+          <p-message severity="warn" size="small">{{
+            (s.status === 'Paid'
+              ? 'The buyer returned goods after this payment. Prepare the statements again to create an adjustment.'
+              : 'The buyer returned goods after this statement was made. Cancel it and prepare a new one.'
+            ) | translate
+          }}</p-message>
+        }
+
+        <app-settlement-statement [statement]="s" [showDeductions]="s.status !== 'Draft'" />
+
+        @if (s.status === 'Draft') {
+          <form
+            [formGroup]="form"
+            (ngSubmit)="saveDeductions()"
+            class="flex flex-col gap-3 rounded-lg border border-surface p-4"
+            novalidate
+          >
+            <h3 class="m-0 text-sm font-semibold">{{ 'Deductions' | translate }}</h3>
+            @if (serviceFee(); as fee) {
+              <div class="flex justify-between gap-4 text-sm">
+                <span>{{ 'Cooperative service fee' | translate }}</span>
+                <span class="whitespace-nowrap">−{{ fee.amount | number: '1.0-0' }} VND</span>
+              </div>
+            }
+            @for (advance of inputAdvances(); track advance.id) {
+              @let lineId = advance.inputHandoverLineId ?? '';
+              <div class="flex items-center justify-between gap-4 text-sm">
+                <span class="flex min-w-0 items-center gap-2">
+                  <p-checkbox
+                    [inputId]="'advance-' + advance.id"
+                    [binary]="true"
+                    [ngModel]="!excluded().has(lineId)"
+                    [ngModelOptions]="{ standalone: true }"
+                    (ngModelChange)="toggleAdvance(lineId, $event)"
+                  />
+                  <label [for]="'advance-' + advance.id" class="min-w-0"
+                    >{{ 'Input advance' | translate }}: {{ advance.description }}</label
+                  >
+                </span>
+                <span
+                  class="whitespace-nowrap"
+                  [class.line-through]="excluded().has(lineId)"
+                  [class.text-muted-color]="excluded().has(lineId)"
+                  >−{{ advance.amount | number: '1.0-0' }} VND</span
+                >
+              </div>
+            }
+            <div class="flex flex-col gap-3" formArrayName="others">
+              @for (row of others.controls; track row; let i = $index) {
+                <div
+                  [formGroupName]="i"
+                  class="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_12rem_auto]"
+                >
+                  <div class="flex flex-col gap-1">
+                    <input
+                      pInputText
+                      formControlName="description"
+                      maxlength="200"
+                      [placeholder]="'Deduction description' | translate"
+                      [attr.aria-label]="'Deduction description' | translate"
+                      [invalid]="
+                        row.controls.description.touched && row.controls.description.invalid
+                      "
+                    />
+                  </div>
+                  <input
+                    pInputText
+                    formControlName="amount"
+                    inputmode="numeric"
+                    class="text-end"
+                    [placeholder]="'Amount (VND)' | translate"
+                    [attr.aria-label]="'Amount (VND)' | translate"
+                    [invalid]="row.controls.amount.touched && row.controls.amount.invalid"
+                  />
+                  <p-button
+                    icon="pi pi-trash"
+                    severity="danger"
+                    [text]="true"
+                    [ariaLabel]="'Remove deduction' | translate"
+                    (onClick)="removeOther(i)"
+                  />
+                  @if (row.touched && row.invalid) {
+                    <p-message
+                      class="sm:col-span-3"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{
+                        'Enter a description and a whole VND amount above zero for every deduction.'
+                          | translate
+                      }}</p-message
+                    >
+                  }
+                </div>
+              }
+            </div>
+            <div class="flex flex-wrap justify-between gap-2">
+              <p-button
+                icon="pi pi-plus"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                [label]="'Add other deduction' | translate"
+                (onClick)="addOther()"
+              />
+              <p-button
+                type="submit"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [label]="'Save and recalculate' | translate"
+                [loading]="saving()"
+                [disabled]="!form.dirty"
+              />
+            </div>
+          </form>
+        }
+
+        @if (s.paymentAttachmentId) {
+          <div>
+            <p-button
+              icon="pi pi-download"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              [label]="'Download payment receipt' | translate"
+              [loading]="downloading()"
+              (onClick)="downloadReceipt()"
+            />
+          </div>
+        }
+
+        @if (cancelling()) {
+          <div class="flex flex-col gap-2">
+            <label for="statement-cancel-reason">{{ 'Reason' | translate }} *</label>
+            <textarea
+              pTextarea
+              id="statement-cancel-reason"
+              [formControl]="reason"
+              rows="2"
+              maxlength="500"
+              [placeholder]="'Enter reason...' | translate"
+              [invalid]="reason.touched && reason.invalid"
+            ></textarea>
+            @if (reason.touched && reason.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a reason of at most 500 characters.' | translate
+              }}</p-message>
+            }
+          </div>
+        }
+        @if (error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        <p-button
+          [label]="'Close' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        @if (s.status === 'Draft') {
+          <p-button
+            icon="pi pi-send"
+            [label]="'Issue to orchard' | translate"
+            [loading]="saving()"
+            [disabled]="form.dirty"
+            (onClick)="issue()"
+          />
+        } @else if (cancellable()) {
+          <p-button
+            icon="pi pi-times"
+            severity="danger"
+            [outlined]="true"
+            [label]="'Cancel statement' | translate"
+            [loading]="saving()"
+            (onClick)="cancelling() ? cancelStatement() : cancelling.set(true)"
+          />
+        }
+      </div>
+    </div>
+  }
+</p-dialog>
