@@ -42,11 +42,13 @@ import { Textarea } from 'primeng/textarea';
 import { Tooltip } from 'primeng/tooltip';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
 import {
+  isOnOrBefore,
   lotStatusLabel,
   lotStatusSeverity,
   massUnitFactor,
   REASON_VALIDATORS,
   SupplyItemOption,
+  SupplyItemQuota,
   supplyItemOptions,
 } from '../utils/supply-format.util';
 
@@ -89,8 +91,11 @@ export class MyDeliveryLots {
   private orchardId: string | null = null;
   protected readonly lots = signal<DeliveryLotDetailDto[]>([]);
   protected readonly items = signal<SupplyItemOption[]>([]);
-  /** Supply request items whose quota the orchard accepted. */
-  private readonly allocatedItemIds = signal<ReadonlySet<string>>(new Set());
+  /**
+   * Accepted quotas by supply request item. A quota of an ended contract takes no more lots, so it is
+   * left out (UC-028 step 2).
+   */
+  protected readonly quotas = signal<ReadonlyMap<string, SupplyItemQuota>>(new Map());
   protected readonly seasons = signal<CropSeasonSummaryDto[]>([]);
   protected readonly supplementary = signal<SupplementaryRequestDetailDto[]>([]);
   protected readonly loading = signal(false);
@@ -244,16 +249,23 @@ export class MyDeliveryLots {
    * is still open. A lot being edited keeps its own item.
    */
   protected readonly deliverableItems = computed(() => {
-    const allocated = this.allocatedItemIds();
+    const quotas = this.quotas();
     const extra = new Set(
       this.supplementary()
-        .filter((s) => s.status === 'Open' && s.responseStatus === 'Accepted')
+        .filter((s) => this.deliverable(s))
         .map((s) => s.contractItemId),
     );
     const editedId = this.editing()?.supplyRequestItemId;
     return this.items().filter(
-      (item) => allocated.has(item.id) || extra.has(item.contractItemId) || item.id === editedId,
+      (item) => quotas.has(item.id) || extra.has(item.contractItemId) || item.id === editedId,
     );
+  });
+
+  /** Quota of the chosen item with its unit; null before a choice or without a quota. */
+  protected readonly selectedQuota = computed(() => {
+    const item = this.items().find((i) => i.id === this.selectedItemId());
+    const quota = item && this.quotas().get(item.id);
+    return quota ? { ...quota, unitCode: item.unitCode ?? '' } : null;
   });
 
   /**
@@ -265,17 +277,12 @@ export class MyDeliveryLots {
     const item = this.items().find((i) => i.id === this.selectedItemId());
     if (!item) return [];
     return this.supplementary()
-      .filter(
-        (s) =>
-          s.status === 'Open' &&
-          s.responseStatus === 'Accepted' &&
-          s.contractItemId === item.contractItemId,
-      )
+      .filter((s) => this.deliverable(s) && s.contractItemId === item.contractItemId)
       .map((s) => ({
         id: s.id,
         label: String(
           this.translate.instant('Supplementary {{qty}} by {{date}}', {
-            qty: formatNumber(s.additionalQuantity, this.locale, '1.0-4'),
+            qty: `${formatNumber(s.additionalQuantity, this.locale, '1.0-4')} ${item.unitCode ?? ''}`.trim(),
             date: formatDate(s.deliveryDeadline, 'dd/MM/yyyy', this.locale),
           }),
         ),
@@ -317,6 +324,19 @@ export class MyDeliveryLots {
   }
 
   /**
+   * Whether a lot can still be recorded for a supplementary request (UC-028, step 1.1).
+   * @param request - Supplementary request of the orchard.
+   * @returns {boolean} True for an accepted, open request until its delivery deadline.
+   */
+  private deliverable(request: SupplementaryRequestDetailDto): boolean {
+    return (
+      request.status === 'Open' &&
+      request.responseStatus === 'Accepted' &&
+      isOnOrBefore(request.deliveryDeadline, this.today)
+    );
+  }
+
+  /**
    * Labels the supply request item a lot delivers.
    * @param supplyRequestItemId - Supply request item UUID.
    * @returns {string} Request code with criteria, or a dash.
@@ -351,9 +371,18 @@ export class MyDeliveryLots {
         ),
       );
       this.items.set(supplyItemOptions(requests));
-      this.allocatedItemIds.set(
-        new Set(
-          allocations.filter((a) => a.acceptedQuantity > 0).map((a) => a.supplyRequestItemId),
+      this.quotas.set(
+        new Map(
+          allocations
+            .filter((a) => a.acceptedQuantity > 0 && a.contractOpen !== false)
+            .map((a) => [
+              a.supplyRequestItemId,
+              {
+                quota: a.acceptedQuantity,
+                delivered: a.deliveredQuantity ?? 0,
+                accepted: a.inspectedAcceptedQuantity ?? 0,
+              },
+            ]),
         ),
       );
       this.seasons.set(seasons);
@@ -711,9 +740,12 @@ export class MyDeliveryLots {
         confirmAboveAllocation,
       });
       return String(
-        this.translate.instant('Delivery lot {{code}} recorded. It now waits for inspection.', {
-          code: created.lotCode,
-        }),
+        this.translate.instant(
+          'Delivery lot {{code}} recorded. It now waits for weighing at the cooperative.',
+          {
+            code: created.lotCode,
+          },
+        ),
       );
     });
   }
