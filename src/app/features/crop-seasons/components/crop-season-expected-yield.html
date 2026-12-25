@@ -1,0 +1,136 @@
+@let current = season();
+<section
+  class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
+  aria-labelledby="expected-yield-heading"
+>
+  <div>
+    <h2 id="expected-yield-heading" class="m-0 text-base font-semibold">
+      {{ 'Expected yield' | translate }}
+    </h2>
+    @if (current.expectedYieldKg) {
+      <p class="m-0 mt-1 text-sm">
+        <span class="font-semibold">{{ current.expectedYieldKg | number: '1.0-4' : 'vi' }} kg</span>
+        ·
+        {{ 'Harvest period' | translate }}
+        {{ current.expectedHarvestFrom | date: 'dd/MM/yyyy' }} –
+        {{ current.expectedHarvestTo | date: 'dd/MM/yyyy' }}
+      </p>
+    } @else {
+      <p class="m-0 mt-1 text-sm text-muted-color">
+        {{
+          'Not entered yet. The cooperative uses it to know how much it can promise buyers.'
+            | translate
+        }}
+      </p>
+    }
+  </div>
+  @if (canEdit()) {
+    <p-button
+      icon="pi pi-pencil"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      [label]="(current.expectedYieldKg ? 'Edit' : 'Enter expected yield') | translate"
+      (onClick)="open()"
+    />
+  }
+</section>
+
+<p-dialog
+  [header]="'Expected yield' | translate"
+  [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-lg mx-4"
+>
+  @if (visible()) {
+    <form [formGroup]="form" (ngSubmit)="save()" class="app-dialog-shell min-w-0" novalidate>
+      <div class="app-dialog-body flex min-w-0 flex-col gap-4">
+        <div class="flex flex-col gap-2">
+          <label for="expected-yield-kg">{{ 'Expected yield (kg)' | translate }} *</label>
+          <input
+            pInputText
+            id="expected-yield-kg"
+            formControlName="expectedYieldKg"
+            inputmode="decimal"
+            placeholder="0"
+            [invalid]="
+              form.controls.expectedYieldKg.touched && form.controls.expectedYieldKg.invalid
+            "
+          />
+          @if (form.controls.expectedYieldKg.touched && form.controls.expectedYieldKg.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a positive quantity with at most four decimal places.' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label for="expected-harvest-from">{{ 'Harvest from' | translate }} *</label>
+            <p-datepicker
+              inputId="expected-harvest-from"
+              formControlName="harvestFrom"
+              dateFormat="dd/mm/yy"
+              appendTo="body"
+              [minDate]="minDate()"
+              [maxDate]="maxDate()"
+              [showIcon]="true"
+              class="w-full"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="expected-harvest-to">{{ 'Harvest to' | translate }} *</label>
+            <p-datepicker
+              inputId="expected-harvest-to"
+              formControlName="harvestTo"
+              dateFormat="dd/mm/yy"
+              appendTo="body"
+              [minDate]="minDate()"
+              [maxDate]="maxDate()"
+              [showIcon]="true"
+              class="w-full"
+            />
+          </div>
+        </div>
+        @if (
+          (form.controls.harvestFrom.touched && form.controls.harvestFrom.invalid) ||
+          (form.controls.harvestTo.touched && form.controls.harvestTo.invalid)
+        ) {
+          <p-message severity="error" variant="simple" size="small">{{
+            'Choose the harvest start and end dates.' | translate
+          }}</p-message>
+        } @else if (periodInvalid()) {
+          <p-message severity="error" variant="simple" size="small">{{
+            'The harvest cannot end before it starts.' | translate
+          }}</p-message>
+        }
+        @if (error(); as key) {
+          <p-message severity="error" size="small">{{ key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        @if (current.expectedYieldKg) {
+          <p-button
+            severity="danger"
+            [text]="true"
+            [label]="'Remove expected yield' | translate"
+            [disabled]="saving()"
+            (onClick)="clear()"
+          />
+        }
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button type="submit" [label]="'Save' | translate" [loading]="saving()" />
+      </div>
+    </form>
+  }
+</p-dialog>

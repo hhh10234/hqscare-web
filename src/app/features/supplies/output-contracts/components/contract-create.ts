@@ -20,6 +20,7 @@ import {
 } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged } from 'rxjs';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe } from '@ngx-translate/core';
 import { CreateOutputContractItem, StagedContractUploadReceipt } from '@api/models';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
@@ -135,6 +136,8 @@ export class ContractCreate implements HasUnsavedChanges {
     this.lookups().fruitTypes.filter((f) => f.active),
   );
 
+  /** Opened in a new tab, so the contract being entered is kept (UC-023 Step 2). */
+  protected readonly capacityUrl = ROUTE_LINKS.supplyCapacity.router;
   protected readonly form = new FormGroup(
     {
       contractCode: new FormControl('', {

@@ -2,6 +2,7 @@ import { ModalActionToastService } from '@core/notifications/modal-action-toast.
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -186,6 +187,11 @@ export class AmendContractDialog {
       reason: new FormControl('', { nonNullable: true, validators: REASON_VALIDATORS }),
     },
     { validators: expiryAfterSigning() },
+  );
+
+  /** Whether an item has a delivery schedule that the amendment could make invalid (UC-101). */
+  protected readonly hasSchedule = computed(() =>
+    (this.contract().items ?? []).some((item) => (item.deliveryTranches ?? []).length > 0),
   );
 
   constructor() {

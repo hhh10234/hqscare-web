@@ -40,6 +40,7 @@ import {
   StagedContractUploadReceipt,
   SupplementaryBatchResultResponse as SupplementaryBatchResultDto,
   SupplementaryRequestDetailResponse,
+  SupplyCapacityResponse as SupplyCapacityDto,
   SupplyRequestMutationResponse as SupplyRequestMutationDto,
 } from '@api/models';
 import { offerResponsesCloseRegistration } from '@api/fn/offer-responses/offer-responses-close-registration';
@@ -184,6 +185,10 @@ import {
   BuyerShipmentsRecordReturn$Params,
 } from '@api/fn/buyer-shipments/buyer-shipments-record-return';
 import {
+  outputContractsSetDeliverySchedule,
+  OutputContractsSetDeliverySchedule$Params,
+} from '@api/fn/output-contracts/output-contracts-set-delivery-schedule';
+import {
   settlementStatementsGetList,
   SettlementStatementsGetList$Params,
 } from '@api/fn/settlement-statements/settlement-statements-get-list';
@@ -207,6 +212,10 @@ import {
   settlementStatementsRecordPayment,
   SettlementStatementsRecordPayment$Params,
 } from '@api/fn/settlement-statements/settlement-statements-record-payment';
+import {
+  supplyCapacityGet,
+  SupplyCapacityGet$Params,
+} from '@api/fn/supply-capacity/supply-capacity-get';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
@@ -351,6 +360,17 @@ export class OutputContractsService {
   }
 
   /**
+   * Splits the required quantity of one contract item into delivery tranches (UC-101).
+   * @param params - Contract and item IDs, tranches and row version.
+   * @returns {Promise<OutputContractDetailDto>} Contract with its new schedule.
+   */
+  setDeliverySchedule(
+    params: OutputContractsSetDeliverySchedule$Params,
+  ): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsSetDeliverySchedule, params, this.context());
+  }
+
+  /**
    * Reads the accepted quantity still in stock per lot with a proposed first-in-first-out split (UC-095).
    * @param params - Contract ID.
    * @returns {Promise<ShipmentProposalDto>} Proposal per contract item.
@@ -468,6 +488,15 @@ export class OutputContractsService {
    */
   recordPayment(params: SettlementStatementsRecordPayment$Params): Promise<SettlementMutationDto> {
     return this.api.invoke(settlementStatementsRecordPayment, params, this.context());
+  }
+
+  /**
+   * Reads expected yield, commitments and deliveries per month (UC-100).
+   * @param params - Fruit type, optional variety and period.
+   * @returns {Promise<SupplyCapacityDto>} Capacity per month in kilograms.
+   */
+  supplyCapacity(params: SupplyCapacityGet$Params): Promise<SupplyCapacityDto> {
+    return this.api.invoke(supplyCapacityGet, params, this.context());
   }
 
   /**

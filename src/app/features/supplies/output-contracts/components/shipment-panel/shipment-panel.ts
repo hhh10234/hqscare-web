@@ -16,6 +16,9 @@ import {
   BuyerReturnReason,
   BuyerReturnResponse as BuyerReturnDto,
   BuyerShipmentResponse as BuyerShipmentDto,
+  DeliveryTrancheResponse as DeliveryTrancheDto,
+  OutputContractDetailResponse as OutputContractDetailDto,
+  OutputContractItemResponse as OutputContractItemDto,
   ShipmentDocumentResponse as ShipmentDocumentDto,
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
@@ -33,6 +36,7 @@ import {
   shortLabelOf,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 import { saveBlob } from '@app/features/supplies/output-contracts/utils/file-download.util';
+import { DeliveryScheduleDialog } from './delivery-schedule-dialog';
 import { RecordReturnDialog } from './record-return-dialog';
 import { RecordShipmentDialog } from './record-shipment-dialog';
 
@@ -44,7 +48,7 @@ export const RETURN_REASON_LABELS: Record<BuyerReturnReason, string> = {
   Other: 'Other',
 };
 
-/** Shipments to the buyer and returned goods (UC-095, UC-096). */
+/** Delivery schedule, shipments to the buyer and returned goods (UC-095, UC-096, UC-101). */
 @Component({
   selector: 'app-shipment-panel',
   imports: [
@@ -57,6 +61,7 @@ export const RETURN_REASON_LABELS: Record<BuyerReturnReason, string> = {
     Button,
     Message,
     Tag,
+    DeliveryScheduleDialog,
     RecordReturnDialog,
     RecordShipmentDialog,
   ],
@@ -68,8 +73,12 @@ export class ShipmentPanel {
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
   readonly context = input.required<ContractContext>();
+  /** Row version of the contract, sent back when its delivery schedule changes. */
+  readonly rowVersion = input.required<string>();
   /** Emits after a shipment or a return changed the shipped totals. */
   readonly changed = output<void>();
+  /** Emits the contract after its delivery schedule changed. */
+  readonly scheduled = output<OutputContractDetailDto>();
 
   protected readonly shipments = signal<BuyerShipmentDto[]>([]);
   protected readonly loading = signal(false);
@@ -78,6 +87,7 @@ export class ShipmentPanel {
   protected readonly downloading = signal<string | null>(null);
   protected readonly recording = signal(false);
   protected readonly returning = signal<BuyerShipmentDto | null>(null);
+  protected readonly scheduling = signal<OutputContractItemDto | null>(null);
   protected readonly reasonLabels = RETURN_REASON_LABELS;
   protected readonly canReturn = computed(
     () => this.context().open || this.context().ended === true,
@@ -112,6 +122,19 @@ export class ShipmentPanel {
   protected unitLabel(contractItemId: string): string {
     const ctx = this.context();
     return shortLabelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
+  }
+
+  /**
+   * Whether a tranche is past its deadline and not shipped in full.
+   * @param tranche - Delivery tranche.
+   * @returns {boolean} True when the tranche is late.
+   */
+  protected late(tranche: DeliveryTrancheDto): boolean {
+    return (
+      this.context().open &&
+      tranche.shippedQuantity < tranche.quantity &&
+      tranche.deadline.slice(0, 10) < this.today
+    );
   }
 
   /**
