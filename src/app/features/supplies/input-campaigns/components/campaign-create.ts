@@ -16,6 +16,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  OnInit,
   afterNextRender,
   computed,
   inject,
@@ -134,7 +135,7 @@ function campaignTextValidator(limit: number): ValidatorFn {
   templateUrl: './campaign-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CampaignCreate implements HasUnsavedChanges {
+export class CampaignCreate implements OnInit, HasUnsavedChanges {
   private readonly modeSelect = viewChild<Select>('modeSelect');
   private readonly body = viewChild<ElementRef<HTMLElement>>('campaignBody');
   private readonly injector = inject(Injector);

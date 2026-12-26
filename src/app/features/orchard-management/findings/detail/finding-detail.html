@@ -381,7 +381,7 @@
         ) {
           <section class="mt-3 min-w-0 rounded-lg border border-surface p-3 text-sm wrap-anywhere">
             <h3 class="m-0 text-base font-semibold">{{ 'Recent corrections' | translate }}</h3>
-            @if (d.recentCorrections == null) {
+            @if (d.recentCorrections === null || d.recentCorrections === undefined) {
               <p class="mt-2 mb-0 text-muted-color">
                 {{ 'Correction history is unavailable.' | translate }}
               </p>

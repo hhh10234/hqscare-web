@@ -15,7 +15,7 @@ import { InputProductResponse as InputProductDto } from '@api/models/input-produ
 import {
   campaignPurchaseLinks,
   campaignUnit,
-} from '@features/supplies/input-campaigns/utils/campaign-form.util';
+} from '@app/features/supplies/input-campaigns/utils/campaign-form.util';
 import { PaginationMetadata } from '@api/models/pagination-metadata';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';

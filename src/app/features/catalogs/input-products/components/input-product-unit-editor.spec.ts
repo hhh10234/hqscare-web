@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PaginatedListOfUnitNameOptionResponse } from '@api/models/paginated-list-of-unit-name-option-response';
-import { CatalogsService } from '@features/catalogs/services/catalogs.service';
+import { CatalogsService } from '@app/features/catalogs/services/catalogs.service';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductUnitDraft } from '../utils/input-product-unit.util';
