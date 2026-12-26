@@ -307,24 +307,42 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     expect(httpTesting.match(`${api}/api/auth/refresh-token`)).toHaveLength(0);
   });
 
-  it('NAV-P2: a logout server error with traceId reaches the user', async () => {
+  it('NAV-P2: remote logout failure leaves the local session cleared and shows one safe translated warning', async () => {
     establish(1, 'AT1', 'RT1');
     const done = service.logout();
     await settle();
-    httpTesting.expectOne(`${api}/api/auth/logout`).flush(
+
+    const request = httpTesting.expectOne(`${api}/api/auth/logout`);
+    expect(service.sessionState()).toBe('anonymous');
+    expect(tokenStorage.accessToken()).toBeNull();
+    expect(tokenStorage.readCookie(REFRESH_COOKIE_NAME)).toBeNull();
+    expect(tokenStorage.getSharedEpoch()).toBe(2);
+
+    request.flush(
       {
         errorCode: 'Common.UnexpectedError',
-        traceId: '0af7651916cd43dd8448eb211c80319c',
+        traceId: 'logout-trace-sentinel',
+        title: 'Raw logout title sentinel',
+        detail: 'Raw logout detail sentinel',
         status: 500,
       },
       { status: 500, statusText: 'Server Error' },
     );
     await done;
-    expect(messageMock.add).toHaveBeenCalledWith(
-      expect.objectContaining({
-        detail: expect.stringContaining('0af7651916cd43dd8448eb211c80319c'),
-      }),
-    );
+
+    expect(messageMock.add.mock.calls).toStrictEqual([
+      [
+        {
+          severity: 'warn',
+          summary: 'Lỗi đăng xuất',
+          detail: 'Đăng xuất máy chủ thất bại. Phiên cục bộ đã được xóa.',
+        },
+      ],
+    ]);
+    expect(service.sessionState()).toBe('anonymous');
+    expect(tokenStorage.accessToken()).toBeNull();
+    expect(tokenStorage.readCookie(REFRESH_COOKIE_NAME)).toBeNull();
+    expect(tokenStorage.getSharedEpoch()).toBe(2);
   });
 
   it('NAV-P3: login 403 User.AccountLockedTemporarily keeps the user on the login form', async () => {
@@ -779,7 +797,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     expect(messageMock.add).toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'error',
-        detail: expect.stringContaining('trace-403-abc'),
+        detail: expect.stringMatching(/^(?!.*trace-403-abc).+$/),
       }),
     );
   });
@@ -1126,7 +1144,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     }
   });
 
-  it('Q5: general API errors (500, 404, status 0) on protected endpoints display error toast with traceId (or network error for status 0)', async () => {
+  it('Q5: protected endpoint failures (500, 404, status 0) show safe error toasts', async () => {
     establish(1, 'AT1', 'RT1');
 
     // 1. HTTP 500
@@ -1141,7 +1159,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     expect(messageMock.add).toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'error',
-        detail: expect.stringContaining('trace-500-abc'),
+        detail: expect.stringMatching(/^(?!.*trace-500-abc).+$/),
       }),
     );
 
@@ -1159,7 +1177,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     expect(messageMock.add).toHaveBeenCalledWith(
       expect.objectContaining({
         severity: 'error',
-        detail: expect.stringContaining('trace-404-xyz'),
+        detail: expect.stringMatching(/^(?!.*trace-404-xyz).+$/),
       }),
     );
 
@@ -1512,7 +1530,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     expect(tokenStorage.getInflightMarker()).not.toBeNull();
   });
 
-  it('Q12: refresh 401 Auth.InvalidRefreshToken displays exactly 1 translated toast warning with traceId and transitions to anonymous', async () => {
+  it('Q12: refresh 401 Auth.InvalidRefreshToken shows one safe translated warning and transitions to anonymous', async () => {
     establish(1, 'AT1', 'RT1', -1000);
 
     const refreshPromise = service.refreshToken();
@@ -1538,7 +1556,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       expect.objectContaining({
         severity: 'warn',
         summary: 'Phiên đăng nhập hết hạn',
-        detail: expect.stringContaining('trace-refresh-invalid-rt'),
+        detail: expect.stringMatching(/^(?!.*trace-refresh-invalid-rt).+$/),
       }),
     );
   });
@@ -2298,7 +2316,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     }
   });
 
-  it('Q18 Case A: refresh 403 User.AccountLocked of current session terminates session and displays exactly 1 toast with traceId', async () => {
+  it('Q18 Case A: refresh 403 User.AccountLocked terminates the current session and shows one safe toast', async () => {
     establish(1, 'AT1', 'RT1', -1000);
 
     const refreshPromise = service.refreshToken();
@@ -2324,7 +2342,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       expect.objectContaining({
         severity: 'error',
         summary: 'Tài khoản bị khóa',
-        detail: expect.stringContaining('trace-lock-403'),
+        detail: expect.stringMatching(/^(?!.*trace-lock-403).+$/),
       }),
     );
     expect(tokenStorage.isRevoked()).toBe(true);

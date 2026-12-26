@@ -13,7 +13,6 @@ import { AuthService } from '@core/auth/auth.service';
 import { FeatureError } from '@core/http/utils/form-error.util';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { injectListRouteQuery } from '@core/routing/utils/list-route-query';
-import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import { FilterApplyPayload, FilterField } from '@shared/components/app-filter/models/filter.model';
@@ -26,11 +25,8 @@ import { AppTableCellDirective } from '@shared/components/app-table/directives/t
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
-import { MotionDirective } from 'primeng/motion';
-import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import { FruitTypeDialog } from './components/fruit-type-dialog/fruit-type-dialog';
-import { FruitTypePicker } from '../components/fruit-type-picker/fruit-type-picker';
 import { VarietyDialog } from './varieties/components/variety-dialog/variety-dialog';
 import { CatalogsService } from '../services/catalogs.service';
 import { catalogReadError } from '../utils/catalog-error.util';
@@ -47,8 +43,6 @@ const DEFAULT_QUERY: CropCatalogQuery = {
   pageNumber: 1,
   pageSize: CROP_CATALOG_PAGE_SIZE,
   searchTerm: '',
-  status: '',
-  fruitTypeId: '',
   filterScope: null,
 };
 
@@ -65,12 +59,9 @@ const DEFAULT_QUERY: CropCatalogQuery = {
     Button,
     ButtonDirective,
     Message,
-    MotionDirective,
-    Tag,
     Tooltip,
     CropNavigationTooltip,
     FruitTypeDialog,
-    FruitTypePicker,
     VarietyDialog,
   ],
   templateUrl: './crops.html',
@@ -89,24 +80,13 @@ export class Crops implements OnInit {
   protected readonly totalCount = signal(0);
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly pickerOpen = signal(false);
-  protected readonly pickerMounted = signal(false);
-  protected readonly draftType = signal('');
   protected readonly canWrite = computed(
     () =>
       this.auth.role() === 'CooperativeRepresentative' &&
       this.auth.sessionState() === 'authenticated',
   );
-  protected readonly appliedFilters = computed(
-    () => {
-      const { searchTerm, status, fruitTypeId, filterScope } = this.query();
-      return { searchTerm, status, fruitTypeId, filterScope };
-    },
-    { equal: (a, b) => cropCatalogFilterKey(a) === cropCatalogFilterKey(b) },
-  );
-  protected readonly filterValues = computed(() => {
-    const { searchTerm, status } = this.appliedFilters();
-    return { searchTerm, status: status || null };
+  protected readonly filterValues = computed(() => ({ searchTerm: this.query().searchTerm }), {
+    equal: (a, b) => a.searchTerm === b.searchTerm,
   });
   protected readonly fields: readonly FilterField[] = [
     {
@@ -116,18 +96,6 @@ export class Crops implements OnInit {
       labelKey: 'Search by name',
       placeholderKey: 'Search by name',
       maxLength: 100,
-    },
-    {
-      key: 'status',
-      type: 'select',
-      inputId: 'crop-catalog-status',
-      labelKey: 'Status',
-      allLabelKey: 'All statuses',
-      showClear: true,
-      options: [
-        { labelKey: 'Currently in use', value: 'Active' },
-        { labelKey: 'No longer in use', value: 'Inactive' },
-      ],
     },
   ];
   protected readonly typeColumns: readonly AppTableColumn<CropCatalogFruitTypeResponse>[] = [
@@ -143,13 +111,6 @@ export class Crops implements OnInit {
     },
     {
       kind: 'custom',
-      name: 'Status',
-      key: 'status',
-      translateName: true,
-      width: 'var(--crop-status-width)',
-    },
-    {
-      kind: 'custom',
       name: 'Actions',
       key: 'actions',
       translateName: true,
@@ -157,16 +118,12 @@ export class Crops implements OnInit {
     },
   ];
 
-  /**
-   * Reads the existing parent picker page when the filter control is opened.
-   * @param params - Generated query for the existing fruit-type picker.
-   * @returns The selected picker page from the existing catalog service.
-   */
-  protected readonly loadTypeOptions: CatalogsService['fruitTypesGetPaged'] = (params) =>
-    this.catalogs.fruitTypesGetPaged(params);
-
   ngOnInit(): void {
     this.listRoute.watch((params) => {
+      if (params.has('Status') || params.has('FruitTypeId') || params.has('VarietyStatus')) {
+        this.listRoute.update({ Status: null, FruitTypeId: null, VarietyStatus: null }, true);
+        return;
+      }
       const query = readCropCatalogQuery(params);
       const key = JSON.stringify(query);
       if (key === this.currentQueryKey) return;
@@ -174,7 +131,6 @@ export class Crops implements OnInit {
       if (filterKey !== cropCatalogFilterKey(this.query())) {
         this.totalCount.set(0);
       }
-      if (query.fruitTypeId !== this.query().fruitTypeId) this.draftType.set(query.fruitTypeId);
       this.currentQueryKey = key;
       this.query.set(query);
       this.rows.set([]);
@@ -183,16 +139,13 @@ export class Crops implements OnInit {
   }
 
   /**
-   * Applies the search and statuses with the selected fruit type and restarts parent paging.
+   * Applies the name search and restarts parent paging.
    * @param event - Applied filter values from the shared filter.
    */
   protected apply({ values }: FilterApplyPayload): void {
-    const { searchTerm, status } = values;
-    const parent = this.draftType();
+    const { searchTerm } = values;
     this.listRoute.update({
       SearchTerm: typeof searchTerm === 'string' ? searchTerm.trim() || null : null,
-      Status: status === 'Active' || status === 'Inactive' ? status : null,
-      FruitTypeId: isRecordId(parent) ? parent : null,
       FilterScope: null,
       PageNumber: null,
     });
@@ -200,11 +153,8 @@ export class Crops implements OnInit {
 
   /** Clears the filter draft and applied filters while retaining the parent page size. */
   protected reset(): void {
-    this.draftType.set('');
     this.listRoute.update({
       SearchTerm: null,
-      Status: null,
-      FruitTypeId: null,
       FilterScope: null,
       PageNumber: null,
     });
@@ -235,7 +185,6 @@ export class Crops implements OnInit {
       const { items, metadata } = await this.catalogs.cropCatalogGetFruitTypes({
         PageNumber: query.pageNumber,
         PageSize: query.pageSize,
-        FruitTypeId: query.fruitTypeId || undefined,
         ...cropCatalogReadFilters(query),
       });
       if (this.destroy.destroyed || ticket !== this.typeRequest) return;
@@ -253,21 +202,6 @@ export class Crops implements OnInit {
     } finally {
       if (!this.destroy.destroyed && ticket === this.typeRequest) this.loading.set(false);
     }
-  }
-
-  /**
-   * Reveals the picker lazily and restores focus if closing the panel from within it.
-   * @param trigger - Native disclosure button for the picker.
-   * @param panel - Container that stays mounted through the leave animation.
-   */
-  protected togglePicker(trigger: HTMLButtonElement, panel: HTMLElement): void {
-    const open = !this.pickerOpen();
-    if (open) {
-      this.pickerMounted.set(true);
-    } else if (panel.contains(panel.ownerDocument.activeElement)) {
-      trigger.focus();
-    }
-    this.pickerOpen.set(open);
   }
 
   /**

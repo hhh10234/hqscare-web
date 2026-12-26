@@ -9,6 +9,7 @@ import { CareTaskType } from '../models/care-task-type';
 import { ResourceResponse } from '../models/resource-response';
 export interface CareTaskDetailResponse {
   canSchedule?: boolean;
+  careActionName?: (string | null);
   chosenTreatment?: (string | null);
   completionHistory?: Array<CareTaskCompletionRecordResponse>;
   cropSeasonId?: (string | null);

@@ -1,3 +1,5 @@
+import { of } from 'rxjs';
+import { LanguageService } from '@core/i18n/language.service';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -115,6 +117,12 @@ describe('InventoryToolPurchaseDialog', () => {
         provideTranslateService(),
         { provide: InventoryItemService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -150,7 +158,6 @@ describe('InventoryToolPurchaseDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
   });
@@ -373,7 +380,7 @@ describe('InventoryToolPurchaseDialog', () => {
     );
   });
 
-  it('shows ToolPurchaseValueOutOfRange in the banner', async () => {
+  it('toasts ToolPurchaseValueOutOfRange without an inline alert', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -396,9 +403,14 @@ describe('InventoryToolPurchaseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual([
-      'The purchase value is out of range. Check the quantity and total amount.',
-    ]);
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: TestBed.inject(TranslateService).instant(
+          'The purchase value is out of range. Check the quantity and total amount.',
+        ),
+      }),
+    );
     expect(component['bannerSeverity']()).toBe('error');
   });
 
@@ -500,7 +512,7 @@ describe('InventoryToolPurchaseDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner with trace id on network errors', async () => {
+  it('shows one translated toast for a network error without diagnostic details', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -523,12 +535,18 @@ describe('InventoryToolPurchaseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual(["Couldn't record. Your draft is kept. Try again."]);
-    expect(component['traceId']()).toBe('trace-67890');
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: TestBed.inject(TranslateService).instant(
+        "Couldn't record. Your draft is kept. Try again.",
+      ),
+    });
+    expect(document.body.innerHTML).not.toContain('trace-67890');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
-  it('clears a previous trace id when saving again', async () => {
+  it('keeps the trace ID hidden across save attempts', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -550,7 +568,10 @@ describe('InventoryToolPurchaseDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(component['traceId']()).toBe('trace-old');
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'error', summary: expect.any(String) }),
+    );
+    expect(JSON.stringify(mockMessageService.add.mock.calls)).not.toContain('trace-old');
 
     fakeService.recordToolPurchase.mockResolvedValueOnce({
       ok: false,
@@ -565,7 +586,6 @@ describe('InventoryToolPurchaseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['traceId']()).toBeNull();
     expect(document.body.textContent).not.toContain('trace-old');
   });
 

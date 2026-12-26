@@ -2,7 +2,7 @@ export type TableAlign = 'start' | 'center' | 'end';
 
 export type TableColumnType = 'text' | 'number' | 'date' | 'boolean';
 
-export type AppTableTextSize = 'code' | 'name' | 'note';
+export type AppTableTextSize = 'code' | 'name' | 'note' | 'tag';
 
 export interface BaseTableColumn {
   readonly id?: string;

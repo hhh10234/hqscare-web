@@ -1,6 +1,11 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
+import { findingsCorrect } from '@api/fn/findings/findings-correct';
+import { findingsCancel } from '@api/fn/findings/findings-cancel';
+import { CorrectFindingRequest } from '@api/models/correct-finding-request';
+import { CancelFindingRequest } from '@api/models/cancel-finding-request';
 import { findingsAddObservation } from '@api/fn/findings/findings-add-observation';
 import { findingsCreate } from '@api/fn/findings/findings-create';
 import { findingsCreateCorrectiveTask } from '@api/fn/findings/findings-create-corrective-task';
@@ -200,6 +205,33 @@ export class FindingService {
   readonly uploadingPhotos = this._uploadingPhotos.asReadonly();
   readonly orchardState = this._orchardState.asReadonly();
   readonly orchardId = computed(() => this.context.orchardId());
+  readonly ownerEpoch = computed(() =>
+    this.authService.sessionState() === 'authenticated' &&
+    this.authService.role() === 'OrchardOwner' && this.orchardId()
+      ? this.authService.sessionEpoch()
+      : null,
+  );
+
+  /**
+   * Writes an owner correction or cancellation using the reviewed version.
+   * @param findingId - Reviewed finding identifier.
+   * @param body - Generated request for the selected action.
+   * @param owns - Whether the editor still owns the reviewed record.
+   * @returns {Promise<InspectionFindingResult<void>>} Write result without a detail payload.
+   */
+  amend(
+    findingId: string,
+    body: CorrectFindingRequest | CancelFindingRequest,
+    owns: () => boolean,
+  ): Promise<InspectionFindingResult<void>> {
+    if (this.ownerEpoch() === null || this.saving()) return Promise.resolve(discardedResult());
+    return this.runMutation((orchardId) => {
+      const context = buildFeatureHttpContext(owns);
+      return 'description' in body
+        ? this.api.invoke(findingsCorrect, { orchardId, findingId, body }, context)
+        : this.api.invoke(findingsCancel, { orchardId, findingId, body }, context);
+    }, undefined, owns);
+  }
   readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
   readonly zones = this._zones.asReadonly();
   readonly inventoryItems = this._inventoryItems.asReadonly();
@@ -1169,7 +1201,9 @@ export class FindingService {
       if (parsed.kind === 'orchardNotFound') {
         this._orchardState.set('orchardNotFound');
       }
-      return { ok: false, error: parsed };
+      return err instanceof HandledHttpError
+        ? { ok: false, error: parsed, globallyHandled: true }
+        : { ok: false, error: parsed };
     } finally {
       if (epoch === this.authService.sessionEpoch()) {
         this.pendingMutations = Math.max(0, this.pendingMutations - 1);

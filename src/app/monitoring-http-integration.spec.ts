@@ -186,7 +186,10 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       expect(productionService.summary()).toBeNull();
       expect(productionService.error()?.status).toBe(404);
       expect(productionService.error()?.errorCode).toBe(API_ERROR_CODES.CropSeason_NotFound);
-      expect(productionService.error()?.message).toContain('missing-preview-season');
+      expect(productionService.error()?.message).not.toContain('missing-preview-season');
+      expect(productionService.error()?.message).toBe(
+        'The selected crop season no longer exists. Select another one.',
+      );
       expect(productionService.loading()).toBe(false);
       expect(productionService.canPublish()).toBe(false);
     });

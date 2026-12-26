@@ -1,3 +1,7 @@
+import { MessageService } from 'primeng/api';
+import { LanguageService } from '@core/i18n/language.service';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
+import { of } from 'rxjs';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
@@ -102,6 +106,13 @@ describe('CompleteContractDialog', () => {
       providers: [
         { provide: OutputContractsService, useValue: service },
         provideTranslateService(),
+        MessageService,
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     });
   });
@@ -120,6 +131,33 @@ describe('CompleteContractDialog', () => {
     fixture.detectChanges();
     return fixture.componentInstance.testing;
   }
+
+  it('constrains the document group while retaining the full uploaded filename', async () => {
+    const name = 'proof-of-final-delivery-'.repeat(10) + '.pdf';
+    service.uploadFinalReceipt
+      .mockReset()
+      .mockResolvedValue(receipt('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name));
+    const fixture = TestBed.createComponent(CompleteContractDialog);
+    fixture.componentRef.setInput('contractId', contractId);
+    fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
+    fixture.componentRef.setInput('lines', lines);
+    fixture.componentInstance.visible.set(true);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const input = host.querySelector<HTMLInputElement>('#final-receipt-input');
+    if (!input) throw new Error('Receipt file input is missing');
+    Object.defineProperty(input, 'files', {
+      value: [new File(['receipt'], name, { type: 'application/pdf' })],
+    });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    const fieldset = host.querySelector('fieldset');
+    expect(fieldset?.classList.contains('min-w-0')).toBe(true);
+    expect(fieldset?.querySelector('legend')?.textContent).toContain('Primary document');
+    const label = fieldset?.querySelector('label');
+    expect(label?.textContent).toContain(name);
+    expect(label?.querySelector('.truncate')?.getAttribute('title')).toBe(name);
+  });
 
   it('prefills each buyer quantity with the accepted quantity', () => {
     const dialog = open();
@@ -182,23 +220,37 @@ describe('CompleteContractDialog', () => {
     expect(completed.map((detail) => detail.status)).toEqual(['Completed']);
   });
 
-  it('shows the server error and stays open when completion is rejected', async () => {
-    service.completeContract.mockRejectedValue(
-      new HttpErrorResponse({
-        status: 409,
-        error: { errorCode: 'OutputContract.ContractAlreadyCompleted' },
-      }),
-    );
-    const dialog = open();
-    await dialog.upload(
-      fileEvent([new File(['%PDF'], 'bien-ban-1.pdf', { type: 'application/pdf' })]),
-    );
-    await dialog.submit();
-    expect(completed).toEqual([]);
-    expect(dialog.error()?.key).toBe(
-      'This contract is already completed and can no longer change.',
-    );
-  });
+  it.each([false, true])(
+    'keeps the dialog open and respects global ownership (%s)',
+    async (globallyHandled) => {
+      const add = vi.spyOn(TestBed.inject(MessageService), 'add');
+      service.completeContract.mockRejectedValue(
+        globallyHandled
+          ? new HandledHttpError({ status: 403, traceId: 'contract-trace' })
+          : new HttpErrorResponse({
+              status: 409,
+              error: {
+                errorCode: 'OutputContract.ContractAlreadyCompleted',
+                traceId: 'contract-trace',
+              },
+            }),
+      );
+      const dialog = open();
+      await dialog.upload(
+        fileEvent([new File(['%PDF'], 'bien-ban-1.pdf', { type: 'application/pdf' })]),
+      );
+      await dialog.submit();
+      expect(completed).toEqual([]);
+      expect(dialog.error()).toBeNull();
+      expect(add).toHaveBeenCalledTimes(globallyHandled ? 0 : 1);
+      if (!globallyHandled) {
+        expect(add).toHaveBeenCalledWith({
+          severity: 'error',
+          summary: 'This contract is already completed and can no longer change.',
+        });
+      }
+    },
+  );
 
   it('mounts with real template while closed without throwing Unknown contract item and renders inputs when opened', () => {
     const fixture = TestBed.createComponent(CompleteContractDialog);

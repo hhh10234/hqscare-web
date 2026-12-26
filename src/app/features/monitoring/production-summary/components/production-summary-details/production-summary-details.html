@@ -132,6 +132,8 @@
     <!-- Modal Publish Confirmation Dialog -->
     <p-dialog
       [visible]="isConfirmDialogOpen()"
+      [appModalFocus]="isConfirmDialogOpen()"
+      [focusOnShow]="false"
       [modal]="true"
       [closable]="false"
       [style]="{ width: '420px', maxWidth: '90vw' }"

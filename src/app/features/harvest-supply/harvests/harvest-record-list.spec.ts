@@ -418,7 +418,7 @@ describe('HarvestRecordList', () => {
     expect(fixture.nativeElement.textContent).toContain(
       viCatalog["Couldn't load the crop season list"],
     );
-    expect(fixture.nativeElement.textContent).toContain('tr-seasons-01');
+    expect(fixture.nativeElement.outerHTML).not.toContain('tr-seasons-01');
 
     const retryBtn = fixture.debugElement.query(By.css('section p-button[icon="pi pi-refresh"]'));
     expect(retryBtn).toBeTruthy();
@@ -632,7 +632,7 @@ describe('HarvestRecordList', () => {
     );
   });
 
-  it('shows season detail and records errors with retry and trace id', async () => {
+  it('shows translated season detail and records errors with retry', async () => {
     mockOrchardState.set('ready');
     mockSelectedSeasonId.set('s-01');
     mockSeasonDetailError.set({
@@ -649,7 +649,7 @@ describe('HarvestRecordList', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain(viCatalog["Couldn't load the crop season"]);
-    expect(fixture.nativeElement.textContent).toContain('tr-detail-01');
+    expect(fixture.nativeElement.outerHTML).not.toContain('tr-detail-01');
 
     const retrySeasonBtn = fixture.debugElement.query(
       By.css('section p-button[icon="pi pi-refresh"]'),
@@ -675,7 +675,7 @@ describe('HarvestRecordList', () => {
     expect(fixture.nativeElement.textContent).toContain(
       viCatalog["Couldn't load the harvest list"],
     );
-    expect(fixture.nativeElement.textContent).toContain('tr-records-01');
+    expect(fixture.nativeElement.outerHTML).not.toContain('tr-records-01');
 
     const retryRecordsBtn = fixture.debugElement.query(
       By.css('section p-button[icon="pi pi-refresh"]'),
@@ -903,7 +903,7 @@ describe('HarvestRecordList', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain('Mùa vụ đã đóng');
-    expect(fixture.nativeElement.textContent).toContain('tr-notice-01');
+    expect(fixture.nativeElement.outerHTML).not.toContain('tr-notice-01');
 
     const noticeDe = fixture.debugElement.query(By.directive(Message));
     expect(noticeDe).toBeTruthy();

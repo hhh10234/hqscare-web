@@ -214,7 +214,6 @@ describe('OrchardZonesComponent', () => {
       'Submitted data is invalid.': 'Submitted data is invalid.',
       'An error occurred while processing the zone.':
         'An error occurred while processing the zone.',
-      ' (Trace ID: {{traceId}})': ' (Trace ID: {{traceId}})',
       'Cannot delete this zone because it contains planting rows. Please move or delete the rows first.':
         'Cannot delete this zone because it contains planting rows. Please move or delete the rows first.',
       'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.':
@@ -271,9 +270,7 @@ describe('OrchardZonesComponent', () => {
     expect(component.contextService.isError()).toBe(true);
     const errorBanner = fixture.nativeElement.querySelector('[data-testid="context-error"]');
     expect(errorBanner).toBeTruthy();
-    const traceSpan = fixture.nativeElement.querySelector('[data-testid="context-error-trace"]');
-    expect(traceSpan).toBeTruthy();
-    expect(traceSpan.textContent).toContain('TRC-ZONES-ERR');
+    expect(errorBanner.outerHTML).not.toContain('TRC-ZONES-ERR');
 
     // Now trigger retry
     mockContextState.set('READY');
@@ -698,33 +695,89 @@ describe('OrchardZonesComponent', () => {
     http.verify();
   });
 
-  it('should render HTTP 400 validation banner and field errors in dialog', async () => {
+  it.each(['create', 'edit'])('keeps mapped %s 400 errors at the editable fields', async (mode) => {
     await setupTestBed(validOrchardId);
-    fixture.detectChanges();
-
-    component.openCreateDialog();
-    zoneService.setSaveState('EDITING_DIRTY');
-    zoneService.setSaveErrorDetails(
-      'Zone validation failed',
-      'TRACE-ZONE-777',
-      {
-        zoneName: ['Zone name is required'],
+    vi.spyOn(zoneService, 'loadZones').mockResolvedValue({
+      items: [],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 12,
+        totalCount: 0,
+        totalPages: 0,
+        hasPreviousPage: false,
+        hasNextPage: false,
       },
-      ['zonePolygon.coordinates[0]: Linear ring must be closed', 'Unmapped entity rule failed'],
-    );
+    });
+    await flushInit();
+    const http = TestBed.inject(HttpTestingController);
+    const toast = vi.spyOn(TestBed.inject(MessageService), 'add');
+    if (mode === 'edit') {
+      const open = component.openEditDialog(mockZone);
+      http
+        .expectOne({ method: 'GET', url: `/api/orchards/${validOrchardId}/zones/${validZoneId}` })
+        .flush(mockZone);
+      await open;
+    } else {
+      component.openCreateDialog();
+    }
+    component.onZoneNameInput('Draft zone');
+    component.onDialogCoordinatesChange(mockCoords);
+    component.dialogIsGeometryValid.set(true);
     fixture.detectChanges();
-    await fixture.whenStable();
 
-    const banner =
-      document.querySelector('.p-dialog p-message[severity="error"]') ??
-      fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(banner).toBeTruthy();
-    expect(banner.textContent).toContain('Zone validation failed');
-    expect(banner.textContent).toContain(
-      '• zonePolygon.coordinates[0]: Linear ring must be closed',
+    const save = component.saveZoneFromDialog();
+    const collection = `/api/orchards/${validOrchardId}/zones`;
+    const request =
+      mode === 'edit'
+        ? { method: 'PUT', url: `${collection}/${validZoneId}` }
+        : { method: 'POST', url: collection };
+    http.expectOne(request).flush(
+      {
+        traceId: 'TRACE-ZONE-777',
+        detail: 'RAW-ZONE-DETAIL',
+        validationErrors: [
+          { field: 'zoneName', code: 'Common.ValidationFailed', message: 'RAW-ZONE-NAME' },
+          { field: 'zonePolygon', code: 'Zone.ZonePolygon.InvalidFormat' },
+        ],
+      },
+      { status: 400, statusText: 'Bad Request' },
     );
-    expect(banner.textContent).toContain('• Unmapped entity rule failed');
-    expect(banner.textContent).toContain(`${translate.instant('Trace ID')}: TRACE-ZONE-777`);
+    await save;
+    fixture.detectChanges();
+
+    const name = fixture.debugElement.query(By.css('input#zoneNameInput')).nativeElement;
+    const nameError = fixture.debugElement.query(By.css('#zoneNameErrors')).nativeElement;
+    const geometryError = fixture.debugElement.query(By.css('#zoneGeometryErrors')).nativeElement;
+    expect(name.getAttribute('aria-describedby')).toBe('zoneNameErrors');
+    expect(nameError.textContent).toContain(viCatalog['Submitted data is invalid.']);
+    expect(geometryError.textContent).toContain(
+      viCatalog['Zone polygon GeoJSON format is invalid.'],
+    );
+    expect(toast).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.innerHTML).not.toMatch(/TRACE-ZONE-777|RAW-ZONE-/);
+    expect(zoneService.traceId()).toBe('TRACE-ZONE-777');
+
+    name.value = '';
+    name.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.dialogZoneName()).toBe('');
+    expect(name.validity.valueMissing).toBe(true);
+    expect(component.isDialogFormValid()).toBe(false);
+    expect(name.getAttribute('aria-describedby')).toBeNull();
+    expect(fixture.debugElement.query(By.css('#zoneNameErrors'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('#zoneGeometryErrors'))).not.toBeNull();
+    expect(zoneService.fieldErrors()['zoneName']).toBeUndefined();
+
+    component.onDialogCoordinatesChange([]);
+    component.dialogIsGeometryValid.set(false);
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('#zoneGeometryErrors'))).toBeNull();
+    expect(component.isDialogFormValid()).toBe(false);
+    expect(component.isDialogOpen()).toBe(true);
+    expect(zoneService.fieldErrors()).toEqual({});
+    http.expectNone(request);
+    http.verify();
   });
 
   describe('R5-A: Session, Role, and Epoch Invalidation to Dialogs and Continuations', () => {
@@ -952,13 +1005,11 @@ describe('OrchardZonesComponent', () => {
       await component.executeDeleteZone();
       fixture.detectChanges();
 
-      const expectedTrace = translate.instant(' (Trace ID: {{traceId}})', {
-        traceId: 'trace-12345-abc',
-      });
+      const expectedTrace = 'trace-12345-abc';
       expect(messageSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          detail: expect.stringContaining(expectedTrace),
+          detail: expect.not.stringContaining(expectedTrace),
         }),
       );
       // Raw technical detail must NOT be leaked
@@ -2902,7 +2953,7 @@ describe('OrchardZonesComponent', () => {
             'Không thể xóa phân vùng này vì đang chứa hàng cây',
           );
           expect(component.deleteError()).not.toContain('Zone.CannotDeleteWithRows');
-          expect(component.deleteError()).toContain('TRC-DEL-FAIL-409');
+          expect(component.deleteError()).not.toContain('TRC-DEL-FAIL-409');
           expect(confirmCloseSpy).not.toHaveBeenCalled();
 
           // Submitting again while deleteError() is present MUST be blocked (no replay with stale rowVersion)
@@ -2962,33 +3013,43 @@ describe('OrchardZonesComponent', () => {
           component.dialogIsGeometryValid.set(true);
 
           // 1. HTTP 400 validation error (not handled by interceptor)
-          const http400 = new HttpErrorResponse({
-            status: 400,
-            error: {
+          const http = TestBed.inject(HttpTestingController);
+          const createZoneSpy = vi.spyOn(zoneService, 'createZone');
+          const save = component.saveZoneFromDialog();
+          http.expectOne({ method: 'POST', url: `/api/orchards/${validOrchardId}/zones` }).flush(
+            {
               errorCode: 'Validation.Failed',
               detail: 'Boundary.RingInvalid',
               traceId: 'TRC-400-TEST',
             },
-          });
-          vi.spyOn(zoneService, 'createZone').mockRejectedValue(http400);
-
-          await component.saveZoneFromDialog();
-          expect(toastSpy).toHaveBeenCalledWith(
-            expect.objectContaining({
-              severity: 'error',
-              detail: expect.stringContaining('TRC-400-TEST'),
-            }),
+            { status: 400, statusText: 'Bad Request' },
           );
-          expect(toastSpy.mock.calls[0][0].detail).toContain('Dữ liệu gửi lên không hợp lệ.');
-          expect(toastSpy.mock.calls[0][0].detail).not.toContain('Boundary.RingInvalid');
+
+          await save;
+          expect(toastSpy.mock.calls).toStrictEqual([
+            [
+              {
+                severity: 'error',
+                summary: 'Lỗi xác thực dữ liệu',
+                detail: 'Dữ liệu gửi lên không hợp lệ.',
+              },
+            ],
+          ]);
+          expect(JSON.stringify(toastSpy.mock.calls)).not.toMatch(
+            /Validation\.Failed|Boundary\.RingInvalid|TRC-400-TEST/,
+          );
+          expect(component.isDialogOpen()).toBe(true);
+          expect(component.dialogZoneName()).toBe('Test Zone');
+          expect(component.dialogCoordinates()).toEqual(mockCoords);
 
           toastSpy.mockClear();
 
           // 2. HandledHttpError (handled by interceptor)
           const handledErr = new HandledHttpError(new HttpErrorResponse({ status: 409 }));
-          vi.spyOn(zoneService, 'createZone').mockRejectedValue(handledErr);
+          createZoneSpy.mockRejectedValue(handledErr);
 
           await component.saveZoneFromDialog();
+          expect(createZoneSpy).toHaveBeenCalledTimes(2);
           expect(toastSpy).not.toHaveBeenCalled();
         });
 

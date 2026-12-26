@@ -1,10 +1,12 @@
 <p-dialog
   [header]="'Amend contract' | translate"
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   (visibleChange)="close($event)"
   [modal]="true"
   [closable]="!saving() && !uploading()"
-  [closeOnEscape]="!saving() && !uploading()"
+  [closeOnEscape]="false"
   styleClass="w-full max-w-5xl mx-4"
 >
   <form
@@ -19,19 +21,33 @@
           | translate
       }}</p-message>
 
-      <section class="grid gap-4 md:grid-cols-3" aria-labelledby="amend-terms-heading">
-        <h3 id="amend-terms-heading" class="m-0 font-semibold md:col-span-3">
+      <fieldset class="min-w-0 grid gap-4 md:grid-cols-3" aria-labelledby="amend-terms-heading">
+        <legend id="amend-terms-heading" class="m-0 font-semibold md:col-span-3">
           {{ 'Commercial terms' | translate }}
-        </h3>
+        </legend>
         <div class="flex flex-col gap-2">
           <label for="amend-buyer">{{ 'Buyer' | translate }} *</label>
+          @let buyerNameError = serverError(form.controls.buyerName);
           <input
             pInputText
             id="amend-buyer"
             formControlName="buyerName"
             [placeholder]="'Enter buyer name' | translate"
             maxlength="200"
+            [invalid]="!!buyerNameError"
+            [attr.aria-invalid]="buyerNameError ? true : null"
+            [attr.aria-describedby]="buyerNameError ? 'amend-buyer-server-error' : null"
           />
+          @if (buyerNameError) {
+            <p-message
+              [id]="'amend-buyer-server-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ buyerNameError | translate }}
+            </p-message>
+          }
           @if (form.controls.buyerName.touched && form.controls.buyerName.invalid) {
             <p-message severity="error" variant="simple" size="small">{{
               'Enter the buyer name (at most 200 characters).' | translate
@@ -40,6 +56,7 @@
         </div>
         <div class="flex flex-col gap-2">
           <label for="amend-signing">{{ 'Signing date' | translate }} *</label>
+          @let signingDateError = serverError(form.controls.signingDate);
           <p-datepicker
             inputId="amend-signing"
             formControlName="signingDate"
@@ -49,10 +66,30 @@
             [showIcon]="true"
             appendTo="body"
             class="w-full"
+            [invalid]="!!signingDateError"
+            [pt]="{
+              pcInputText: {
+                root: {
+                  'aria-invalid': !!signingDateError,
+                  'aria-describedby': signingDateError ? 'amend-signing-server-error' : undefined,
+                },
+              },
+            }"
           />
+          @if (signingDateError) {
+            <p-message
+              [id]="'amend-signing-server-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ signingDateError | translate }}
+            </p-message>
+          }
         </div>
         <div class="flex flex-col gap-2">
           <label for="amend-expiry">{{ 'Expiry date' | translate }} *</label>
+          @let expiryDateError = serverError(form.controls.expiryDate);
           <p-datepicker
             inputId="amend-expiry"
             formControlName="expiryDate"
@@ -63,7 +100,26 @@
             [minDate]="form.controls.signingDate.value"
             appendTo="body"
             class="w-full"
+            [invalid]="!!expiryDateError"
+            [pt]="{
+              pcInputText: {
+                root: {
+                  'aria-invalid': !!expiryDateError,
+                  'aria-describedby': expiryDateError ? 'amend-expiry-server-error' : undefined,
+                },
+              },
+            }"
           />
+          @if (expiryDateError) {
+            <p-message
+              [id]="'amend-expiry-server-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ expiryDateError | translate }}
+            </p-message>
+          }
           @if (form.controls.expiryDate.touched && form.hasError('expiryBeforeSigning')) {
             <p-message severity="error" variant="simple" size="small">{{
               'The expiry date cannot be before the signing date.' | translate
@@ -72,6 +128,7 @@
         </div>
         <div class="flex flex-col gap-2 md:col-span-3">
           <label for="amend-notes">{{ 'Notes' | translate }}</label>
+          @let notesError = serverError(form.controls.notes);
           <textarea
             pTextarea
             id="amend-notes"
@@ -79,9 +136,22 @@
             [placeholder]="'Enter notes...' | translate"
             rows="2"
             maxlength="1000"
+            [invalid]="!!notesError"
+            [attr.aria-invalid]="notesError ? true : null"
+            [attr.aria-describedby]="notesError ? 'amend-notes-server-error' : null"
           ></textarea>
+          @if (notesError) {
+            <p-message
+              [id]="'amend-notes-server-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ notesError | translate }}
+            </p-message>
+          }
         </div>
-      </section>
+      </fieldset>
 
       <section class="flex flex-col gap-3" aria-labelledby="amend-items-heading">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -97,11 +167,14 @@
             (onClick)="addItem()"
           />
         </div>
-        <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
-          @for (item of form.controls.items.controls; track item; let i = $index) {
+        <ol class="m-0 flex list-none flex-col gap-3 p-0">
+          @for (
+            item of form.controls.items.controls;
+            track item.controls.id.value ?? item;
+            let i = $index
+          ) {
             <li
               class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 xl:grid-cols-4"
-              [formGroupName]="i"
             >
               <div class="flex items-center justify-between md:col-span-2 xl:col-span-4">
                 <span class="text-sm font-semibold text-muted-color">
@@ -129,9 +202,10 @@
               </div>
               <div class="flex flex-col gap-2">
                 <label [for]="'amend-fruit-' + i">{{ 'Fruit type' | translate }} *</label>
+                @let fruitTypeIdError = serverError(item.controls.fruitTypeId);
                 <p-select
                   [inputId]="'amend-fruit-' + i"
-                  formControlName="fruitTypeId"
+                  [formControl]="item.controls.fruitTypeId"
                   [options]="fruitTypesFor(item)"
                   optionLabel="label"
                   optionValue="id"
@@ -139,13 +213,33 @@
                   appendTo="body"
                   [placeholder]="'Choose a fruit type' | translate"
                   class="w-full"
+                  [invalid]="!!fruitTypeIdError"
+                  [pt]="{
+                    label: {
+                      'aria-invalid': !!fruitTypeIdError,
+                      'aria-describedby': fruitTypeIdError
+                        ? 'amend-fruit-' + i + '-server-error'
+                        : undefined,
+                    },
+                  }"
                 />
+                @if (fruitTypeIdError) {
+                  <p-message
+                    [id]="'amend-fruit-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ fruitTypeIdError | translate }}
+                  </p-message>
+                }
               </div>
               <div class="flex flex-col gap-2">
                 <label [for]="'amend-variety-' + i">{{ 'Variety' | translate }}</label>
+                @let varietyIdError = serverError(item.controls.varietyId);
                 <p-select
                   [inputId]="'amend-variety-' + i"
-                  formControlName="varietyId"
+                  [formControl]="item.controls.varietyId"
                   [options]="varietiesFor(item)"
                   optionLabel="label"
                   optionValue="id"
@@ -153,40 +247,109 @@
                   appendTo="body"
                   [placeholder]="'Any variety' | translate"
                   class="w-full"
+                  [invalid]="!!varietyIdError"
+                  [pt]="{
+                    label: {
+                      'aria-invalid': !!varietyIdError,
+                      'aria-describedby': varietyIdError
+                        ? 'amend-variety-' + i + '-server-error'
+                        : undefined,
+                    },
+                  }"
                 />
+                @if (varietyIdError) {
+                  <p-message
+                    [id]="'amend-variety-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ varietyIdError | translate }}
+                  </p-message>
+                }
               </div>
               <div class="flex flex-col gap-2">
                 <label [for]="'amend-unit-' + i">{{ 'Unit' | translate }} *</label>
+                @let unitIdError = serverError(item.controls.unitId);
                 <p-select
                   [inputId]="'amend-unit-' + i"
-                  formControlName="unitId"
+                  [formControl]="item.controls.unitId"
                   [options]="unitsFor(item)"
                   optionLabel="label"
                   optionValue="id"
                   appendTo="body"
                   [placeholder]="'Choose a unit' | translate"
                   class="w-full"
+                  [invalid]="!!unitIdError"
+                  [pt]="{
+                    label: {
+                      'aria-invalid': !!unitIdError,
+                      'aria-describedby': unitIdError
+                        ? 'amend-unit-' + i + '-server-error'
+                        : undefined,
+                    },
+                  }"
                 />
+                @if (unitIdError) {
+                  <p-message
+                    [id]="'amend-unit-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ unitIdError | translate }}
+                  </p-message>
+                }
               </div>
               <div class="flex flex-col gap-2">
                 <label [for]="'amend-grade-' + i">{{ 'Grade' | translate }}</label>
+                @let gradeError = serverError(item.controls.grade);
                 <input
                   pInputText
                   [id]="'amend-grade-' + i"
-                  formControlName="grade"
+                  [formControl]="item.controls.grade"
                   [placeholder]="'Optional' | translate"
                   maxlength="100"
+                  [invalid]="!!gradeError"
+                  [attr.aria-invalid]="gradeError ? true : null"
+                  [attr.aria-describedby]="gradeError ? 'amend-grade-' + i + '-server-error' : null"
                 />
+                @if (gradeError) {
+                  <p-message
+                    [id]="'amend-grade-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ gradeError | translate }}
+                  </p-message>
+                }
               </div>
               <div class="flex flex-col gap-2">
                 <label [for]="'amend-qty-' + i">{{ 'Required quantity' | translate }} *</label>
+                @let requiredQuantityError = serverError(item.controls.requiredQuantity);
                 <input
                   pInputText
                   [id]="'amend-qty-' + i"
-                  formControlName="requiredQuantity"
+                  [formControl]="item.controls.requiredQuantity"
                   [placeholder]="'0'"
                   inputmode="decimal"
+                  [invalid]="!!requiredQuantityError"
+                  [attr.aria-invalid]="requiredQuantityError ? true : null"
+                  [attr.aria-describedby]="
+                    requiredQuantityError ? 'amend-qty-' + i + '-server-error' : null
+                  "
                 />
+                @if (requiredQuantityError) {
+                  <p-message
+                    [id]="'amend-qty-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ requiredQuantityError | translate }}
+                  </p-message>
+                }
                 @if (item.controls.requiredQuantity.touched) {
                   @if (item.controls.requiredQuantity.hasError('belowAccepted')) {
                     <p-message severity="error" variant="simple" size="small"
@@ -209,13 +372,29 @@
                 <label [for]="'amend-price-' + i"
                   >{{ 'Agreed unit price (VND)' | translate }} *</label
                 >
+                @let agreedUnitPriceError = serverError(item.controls.agreedUnitPrice);
                 <input
                   pInputText
                   [id]="'amend-price-' + i"
-                  formControlName="agreedUnitPrice"
+                  [formControl]="item.controls.agreedUnitPrice"
                   [placeholder]="'0'"
                   inputmode="decimal"
+                  [invalid]="!!agreedUnitPriceError"
+                  [attr.aria-invalid]="agreedUnitPriceError ? true : null"
+                  [attr.aria-describedby]="
+                    agreedUnitPriceError ? 'amend-price-' + i + '-server-error' : null
+                  "
                 />
+                @if (agreedUnitPriceError) {
+                  <p-message
+                    [id]="'amend-price-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ agreedUnitPriceError | translate }}
+                  </p-message>
+                }
                 @if (
                   item.controls.agreedUnitPrice.touched && item.controls.agreedUnitPrice.invalid
                 ) {
@@ -226,9 +405,10 @@
               </div>
               <div class="flex flex-col gap-2">
                 <label [for]="'amend-deadline-' + i">{{ 'Delivery deadline' | translate }} *</label>
+                @let deliveryDeadlineError = serverError(item.controls.deliveryDeadline);
                 <p-datepicker
                   [inputId]="'amend-deadline-' + i"
-                  formControlName="deliveryDeadline"
+                  [formControl]="item.controls.deliveryDeadline"
                   dateFormat="dd/mm/yy"
                   [minDate]="item.controls.id.value ? null : today"
                   [placeholder]="'Select delivery deadline' | translate"
@@ -236,18 +416,55 @@
                   [showIcon]="true"
                   appendTo="body"
                   class="w-full"
+                  [invalid]="!!deliveryDeadlineError"
+                  [pt]="{
+                    pcInputText: {
+                      root: {
+                        'aria-invalid': !!deliveryDeadlineError,
+                        'aria-describedby': deliveryDeadlineError
+                          ? 'amend-deadline-' + i + '-server-error'
+                          : undefined,
+                      },
+                    },
+                  }"
                 />
+                @if (deliveryDeadlineError) {
+                  <p-message
+                    [id]="'amend-deadline-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ deliveryDeadlineError | translate }}
+                  </p-message>
+                }
               </div>
               <div class="flex flex-col gap-2 md:col-span-2 xl:col-span-4">
                 <label [for]="'amend-criteria-' + i">{{ 'Quality criteria' | translate }} *</label>
+                @let qualityCriteriaError = serverError(item.controls.qualityCriteria);
                 <textarea
                   pTextarea
                   [id]="'amend-criteria-' + i"
-                  formControlName="qualityCriteria"
+                  [formControl]="item.controls.qualityCriteria"
                   [placeholder]="'Enter quality criteria...' | translate"
                   rows="1"
                   maxlength="1000"
+                  [invalid]="!!qualityCriteriaError"
+                  [attr.aria-invalid]="qualityCriteriaError ? true : null"
+                  [attr.aria-describedby]="
+                    qualityCriteriaError ? 'amend-criteria-' + i + '-server-error' : null
+                  "
                 ></textarea>
+                @if (qualityCriteriaError) {
+                  <p-message
+                    [id]="'amend-criteria-' + i + '-server-error'"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ qualityCriteriaError | translate }}
+                  </p-message>
+                }
               </div>
               @if (
                 (item.controls.fruitTypeId.touched &&
@@ -269,12 +486,13 @@
         </ol>
       </section>
 
-      <section class="grid gap-4 md:grid-cols-2" aria-labelledby="amend-reason-heading">
-        <h3 id="amend-reason-heading" class="m-0 font-semibold md:col-span-2">
+      <fieldset class="min-w-0 grid gap-4 md:grid-cols-2" aria-labelledby="amend-reason-heading">
+        <legend id="amend-reason-heading" class="m-0 font-semibold md:col-span-2">
           {{ 'Reason and appendix' | translate }}
-        </h3>
+        </legend>
         <div class="flex flex-col gap-2">
           <label for="amend-reason">{{ 'Reason for the change' | translate }} *</label>
+          @let reasonError = serverError(form.controls.reason);
           <textarea
             pTextarea
             id="amend-reason"
@@ -282,7 +500,20 @@
             [placeholder]="'Enter reason...' | translate"
             rows="3"
             maxlength="500"
+            [invalid]="!!reasonError"
+            [attr.aria-invalid]="reasonError ? true : null"
+            [attr.aria-describedby]="reasonError ? 'amend-reason-server-error' : null"
           ></textarea>
+          @if (reasonError) {
+            <p-message
+              [id]="'amend-reason-server-error'"
+              severity="error"
+              variant="simple"
+              size="small"
+            >
+              {{ reasonError | translate }}
+            </p-message>
+          }
           @if (form.controls.reason.touched && form.controls.reason.invalid) {
             <p-message severity="error" variant="simple" size="small">{{
               'Enter a reason of at most 500 characters.' | translate
@@ -334,15 +565,10 @@
             }}</p-message>
           }
         </div>
-      </section>
+      </fieldset>
 
-      @if (error(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-          }
-        </p-message>
+      @if (error()?.conflict ? error() : null; as failure) {
+        <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       }
     </div>
     <div class="app-dialog-footer flex justify-end gap-2">

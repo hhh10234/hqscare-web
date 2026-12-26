@@ -27,10 +27,12 @@ import {
   PageSize,
 } from '@shared/components/app-pagination/models/pagination.model';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
-import { Button, ButtonDirective } from 'primeng/button';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { Button, ButtonDirective, ButtonIcon } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractCreate } from './components/contract-create';
 import { OutputContractsService } from './services/output-contracts.service';
 import { contractStatusLabel, contractStatusSeverity } from './utils/contract-format.util';
@@ -38,6 +40,8 @@ import { contractStatusLabel, contractStatusSeverity } from './utils/contract-fo
 @Component({
   selector: 'app-contract-list',
   imports: [
+    ButtonIcon,
+    Tooltip,
     TranslatePipe,
     RouterLink,
     AppTableComponent,
@@ -47,6 +51,7 @@ import { contractStatusLabel, contractStatusSeverity } from './utils/contract-fo
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     Message,
     Tag,
     ContractCreate,

@@ -278,7 +278,7 @@ describe('OrchardErrorUtil', () => {
       expect(parseOrchardError(error).detail).toBe('Invalid geometry');
       expect(formatOrchardToastError(error, translate)).toEqual({
         summary: 'Lỗi kiểm tra dữ liệu',
-        detail: 'Hình học chưa hợp lệ (Mã truy vết: trace-geo)',
+        detail: 'Hình học chưa hợp lệ',
       });
     });
 
@@ -299,11 +299,9 @@ describe('OrchardErrorUtil', () => {
       expect(parsed.validationErrors?.[0].message).toBe('Invalid geometry');
       expect(parsed.fieldErrors).toEqual({
         zonePolygon: ['Invalid geometry'],
-        zoneName: ['Name must be at least 3 characters.'],
+        zoneName: ['Submitted data is invalid.'],
       });
-      expect(formatOrchardToastError(error, translate)?.detail).toBe(
-        'zonePolygon.coordinates[0][0]: Hình học chưa hợp lệ (Mã truy vết: trace-fields)',
-      );
+      expect(formatOrchardToastError(error, translate)?.detail).toBe('Hình học chưa hợp lệ');
     });
 
     it('preserves a recognized validation code and its translation despite coordinate-bearing text', () => {
@@ -328,7 +326,7 @@ describe('OrchardErrorUtil', () => {
       expect(parsed.validationErrors?.[0].code).toBe('MemberOrchard.Boundary.InvalidFormat');
       expect(parsed.fieldErrors?.['boundary']).toEqual(['Boundary GeoJSON format is invalid.']);
       expect(formatOrchardToastError(error, translate)?.detail).toBe(
-        'boundary: Định dạng GeoJSON ranh giới không hợp lệ. (Mã truy vết: trace-code)',
+        'Định dạng GeoJSON ranh giới không hợp lệ.',
       );
     });
 
@@ -344,10 +342,8 @@ describe('OrchardErrorUtil', () => {
 
       const parsed = parseOrchardError(error);
       expect(parsed.validationErrors?.[0].message).toBe('Invalid geometry');
-      expect(parsed.unmappedErrors).toEqual(['vertices[2]: Invalid geometry']);
-      expect(formatOrchardToastError(error, translate)?.detail).toBe(
-        'vertices[2]: Hình học chưa hợp lệ (Mã truy vết: trace-vertex)',
-      );
+      expect(parsed.unmappedErrors).toEqual(['Invalid geometry']);
+      expect(formatOrchardToastError(error, translate)?.detail).toBe('Hình học chưa hợp lệ');
     });
 
     it.each([
@@ -356,14 +352,16 @@ describe('OrchardErrorUtil', () => {
       'Allowed quantities are 2, 10; item index 3 is invalid.',
       'Item [106, -10] is invalid.',
       'Invalid vertex index 3.',
-    ])('preserves unrelated legacy detail: %s', (detail) => {
+    ])('does not render untrusted legacy detail: %s', (detail) => {
       const error = new HttpErrorResponse({
         status: 400,
         error: { status: 400, detail },
       });
 
-      expect(formatOrchardToastError(error, translate)?.detail).toBe(detail);
-      expect(resolveValidationErrorText({ field: 'Vertices[2]', message: detail })).toBe(detail);
+      expect(formatOrchardToastError(error, translate)?.detail).toBe('Submitted data is invalid.');
+      expect(resolveValidationErrorText({ field: 'Vertices[2]', message: detail })).toBe(
+        'Submitted data is invalid.',
+      );
     });
   });
 

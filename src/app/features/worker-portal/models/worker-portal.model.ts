@@ -17,7 +17,7 @@ import {
 } from '../constants/worker-portal.constants';
 
 export type WorkerPortalPhase =
-  'entry' | 'bootstrapping' | 'invalid' | 'join' | 'recovery' | 'task' | 'expired';
+  'entry' | 'bootstrapping' | 'invalid' | 'join' | 'recovery' | 'task' | 'submitted' | 'expired';
 
 export interface WorkerJoinClaims {
   taskId: string;
@@ -85,6 +85,7 @@ export type WorkerPortalErrorKind =
   | 'credentialRejected'
   | 'invitationRejected'
   | 'explicitRejoinRequired'
+  | 'taskAlreadyAssigned'
   | 'joinIntentMismatch'
   | 'rejoinNotReady'
   | 'rejoinDenied'
@@ -193,7 +194,7 @@ export function isValidUuid(value: unknown): value is string {
 
 /**
  * Runtime guard validating positive Int64 values (`>= 1`) within JS `Number.isSafeInteger` bounds.
- * Prevents precision loss when passing ordinals or page numbers back to API URLs/queries (`FE-WP-013`).
+ * Prevents precision loss when passing page numbers back to API URLs/queries (`FE-WP-013`).
  *
  * @param {unknown} value - Numeric candidate value from API response.
  * @returns {boolean} True when value is a finite safe integer `>= 1`.
@@ -203,7 +204,7 @@ export function isSafePositiveInt64(value: unknown): value is number {
 }
 
 /**
- * Runtime guard validating non-negative Int64 counts (`>= 0`) within `Number.isSafeInteger` bounds.
+ * Runtime guard validating non-negative Int64 counts and zero-based ordinals (`>= 0`) within `Number.isSafeInteger` bounds.
  *
  * @param {unknown} value - Numeric candidate value from API response.
  * @returns {boolean} True when value is a finite safe integer `>= 0`.
@@ -390,7 +391,7 @@ export function isWorkerCompletionTextDescriptorDto(
 }
 
 /**
- * Runtime type guard validating `WorkerCurrentCompletionDto` including safe `Int64` descriptors.
+ * Runtime type guard validating `WorkerCurrentCompletionDto` including safe zero-based `Int64` descriptors.
  *
  * @param {unknown} value - Parsed response payload.
  * @returns {boolean} True when payload conforms to `WorkerCurrentCompletionDto`.
@@ -408,7 +409,7 @@ export function isWorkerCurrentCompletionDto(value: unknown): value is WorkerCur
 }
 
 /**
- * Runtime type guard validating `WorkerCompletionHistoryItemDto` including safe `Int64` ordinals.
+ * Runtime type guard validating `WorkerCompletionHistoryItemDto` including safe zero-based `Int64` ordinals.
  *
  * @param {unknown} value - History item candidate.
  * @returns {boolean} True when item satisfies DTO schema and safe integer invariants.
@@ -421,7 +422,7 @@ export function isSafeWorkerCompletionHistoryItem(
   }
   return (
     typeof value['completedAt'] === 'string' &&
-    isSafePositiveInt64(value['historyOrdinal']) &&
+    isSafeNonNegativeInt64(value['historyOrdinal']) &&
     isSafeNonNegativeInt64(value['photoCount']) &&
     isWorkerCompletionTextDescriptorDto(value['completionNotes']) &&
     isWorkerCompletionTextDescriptorDto(value['reworkReason'])
@@ -429,7 +430,7 @@ export function isSafeWorkerCompletionHistoryItem(
 }
 
 /**
- * Runtime type guard validating `WorkerCompletionPhotoItemDto` including safe `Int64` photoOrdinal.
+ * Runtime type guard validating `WorkerCompletionPhotoItemDto` including safe zero-based `Int64` photoOrdinal.
  *
  * @param {unknown} value - Photo item candidate.
  * @returns {boolean} True when item satisfies DTO schema and safe integer bounds.
@@ -445,12 +446,12 @@ export function isSafeWorkerCompletionPhotoItem(
     typeof value['contentType'] === 'string' &&
     typeof value['fileName'] === 'string' &&
     typeof value['fileSize'] === 'number' &&
-    isSafePositiveInt64(value['photoOrdinal'])
+    isSafeNonNegativeInt64(value['photoOrdinal'])
   );
 }
 
 /**
- * Runtime type guard validating `WorkerCompletionTextChunkDto` including safe `Int64` chunkOrdinal.
+ * Runtime type guard validating `WorkerCompletionTextChunkDto` including safe zero-based `Int64` chunkOrdinal.
  *
  * @param {unknown} value - Chunk item candidate.
  * @returns {boolean} True when item satisfies DTO schema and safe integer bounds.
@@ -461,7 +462,7 @@ export function isSafeWorkerCompletionTextChunk(
   if (!isRecord(value)) {
     return false;
   }
-  return isSafePositiveInt64(value['chunkOrdinal']) && typeof value['text'] === 'string';
+  return isSafeNonNegativeInt64(value['chunkOrdinal']) && typeof value['text'] === 'string';
 }
 
 /**

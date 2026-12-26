@@ -1,9 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
-import {
-  getBackendErrorMessageKey,
-  TRACE_ID_SUFFIX_TEMPLATE,
-} from '@core/http/constants/http-error.constants';
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import {
   extractProblemDetails,
   extractValidationErrors,
@@ -1129,18 +1126,19 @@ export function resolveValidationErrorText(item: {
     return genericFallback;
   }
 
-  // 4. Legacy message-only errors are forwarded after checking for coordinate values.
-  if (typeof item.message === 'string' && item.message.trim().length > 0) {
-    return sanitizeGeometryErrorText(item.message.trim(), item.field) ?? genericFallback;
+  if (
+    item.message === 'Invalid geometry' ||
+    (item.message && sanitizeGeometryErrorText(item.message, item.field) === 'Invalid geometry')
+  ) {
+    return 'Invalid geometry';
   }
-
   return genericFallback;
 }
 
 /**
  * Normalizes validation error entries into mapped control errors and an unmapped errors list.
  * Strips leading '$.' prefixes and ensures camelCase matching for form controls (BE ADR-016 §4).
- * Unmapped errors (empty field '', two-segment Common.* codes, indexed paths like coordinates[0],
+ * Unmapped errors (empty field, indexed geometry paths such as coordinates[0],
  * and controls without dedicated inputs) are collected for form banners.
  *
  * @param validationErrors - Raw validation error entries from RFC 9457 ProblemDetails.
@@ -1166,11 +1164,9 @@ export function normalizeValidationErrors(
       rawField = rawField.substring(1);
     }
 
-    // 1. Two-segment Common.* codes or empty/root field are form-level general fallbacks
-    const isCommonCode = typeof item.code === 'string' && item.code.startsWith('Common.');
     const isEmptyField = !rawField || rawField === '$';
 
-    if (isEmptyField || isCommonCode) {
+    if (isEmptyField || Object.hasOwn(Object.prototype, rawField)) {
       if (!fieldErrors['']) {
         fieldErrors[''] = [];
       }
@@ -1183,7 +1179,7 @@ export function normalizeValidationErrors(
 
     // 2. Indexed or nested path (e.g. zonePolygon.coordinates[0], boundary.coordinates[0])
     if (rawField.includes('[') || rawField.includes(']') || rawField.includes('.')) {
-      unmappedErrors.push(`${rawField}: ${errorText}`);
+      unmappedErrors.push(errorText);
       if (rawField.startsWith('zonePolygon') || rawField.startsWith('coordinates')) {
         const key = rawField.startsWith('zonePolygon') ? 'zonePolygon' : 'coordinates';
         if (!fieldErrors[key]) {
@@ -1206,6 +1202,10 @@ export function normalizeValidationErrors(
 
     // 3. Simple field path
     const normalizedField = rawField.charAt(0).toLowerCase() + rawField.slice(1);
+    if (Object.hasOwn(Object.prototype, normalizedField)) {
+      unmappedErrors.push(errorText);
+      continue;
+    }
     if (!fieldErrors[normalizedField]) {
       fieldErrors[normalizedField] = [];
     }
@@ -1217,7 +1217,7 @@ export function normalizeValidationErrors(
     // They must appear on the form banner.
     const controlsWithInputs = ['zoneName', 'rowName'];
     if (!controlsWithInputs.includes(normalizedField)) {
-      unmappedErrors.push(`${rawField}: ${errorText}`);
+      unmappedErrors.push(errorText);
     }
   }
 
@@ -1387,7 +1387,6 @@ export interface FormattedToastError {
  * Enforces code-first error resolution: known error codes are translated through catalog constants,
  * raw server details/sentinels are never leaked when an error code is present,
  * unmapped/form-level validation errors are comprehensively formatted and translated,
- * and RFC 9457 traceId suffix is appended exactly once.
  *
  * @param {unknown} err - The error object to inspect.
  * @param {TranslateService} translate - ngx-translate service instance for localized lookups.
@@ -1405,95 +1404,18 @@ export function formatOrchardToastError(
   }
   const summary = translate.instant(defaultSummaryKey) || defaultSummaryKey;
 
-  let detail: string;
-
-  // 1. If valid error code is present, resolve code-first translation.
-  // Raw server details or sentinels are NEVER used when an error code is present.
-  if (
-    parsed.errorCode &&
-    typeof parsed.errorCode === 'string' &&
-    parsed.errorCode.trim().length > 0
-  ) {
-    const rawCode = parsed.errorCode.trim();
-    const cleanCode = rawCode.startsWith('error.') ? rawCode.substring(6) : rawCode;
-
-    if (Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, cleanCode)) {
-      const key = ORCHARD_VALIDATION_ERROR_MESSAGES[cleanCode];
-      detail = translate.instant(key) || key;
-    } else if (cleanCode === 'Common.ValidationFailed' || cleanCode === 'Common.ValidationError') {
-      if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
-        const formattedList = parsed.unmappedErrors.map((item) => {
-          const colonIdx = item.indexOf(': ');
-          if (colonIdx > 0) {
-            const field = item.substring(0, colonIdx);
-            const msg = item.substring(colonIdx + 2);
-            const translatedMsg = translate.instant(msg) || msg;
-            return `${field}: ${translatedMsg}`;
-          }
-          return translate.instant(item) || item;
-        });
-        detail = formattedList.join(', ');
-      } else {
-        const fallback =
-          getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
-        detail = translate.instant(fallback) || fallback;
-      }
-    } else {
-      const backendKey = getBackendErrorMessageKey(cleanCode);
-      if (backendKey) {
-        detail = translate.instant(backendKey) || backendKey;
-      } else if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
-        const formattedList = parsed.unmappedErrors.map((item) => {
-          const colonIdx = item.indexOf(': ');
-          if (colonIdx > 0) {
-            const field = item.substring(0, colonIdx);
-            const msg = item.substring(colonIdx + 2);
-            const translatedMsg = translate.instant(msg) || msg;
-            return `${field}: ${translatedMsg}`;
-          }
-          return translate.instant(item) || item;
-        });
-        detail = formattedList.join(', ');
-      } else {
-        const fallback =
-          getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
-        detail = translate.instant(fallback) || fallback;
-      }
-    }
-  } else if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
-    // 2. No specific errorCode, but unmapped form-level errors exist
-    const formattedList = parsed.unmappedErrors.map((item) => {
-      const colonIdx = item.indexOf(': ');
-      if (colonIdx > 0) {
-        const field = item.substring(0, colonIdx);
-        const msg = item.substring(colonIdx + 2);
-        const translatedMsg = translate.instant(msg) || msg;
-        return `${field}: ${translatedMsg}`;
-      }
-      return translate.instant(item) || item;
-    });
-    detail = formattedList.join(', ');
-  } else if (
-    parsed.detail &&
-    typeof parsed.detail === 'string' &&
-    parsed.detail.trim().length > 0
-  ) {
-    // 3. Fallback to server detail only when no error code is present
-    detail = translate.instant(parsed.detail) || parsed.detail;
-  } else {
-    // 4. Default generic fallback
-    const genericKey = 'Submitted data is invalid.';
-    detail = translate.instant(genericKey) || genericKey;
-  }
-
-  // Exactly one trace ID suffix
-  if (parsed.traceId && !detail.includes(parsed.traceId)) {
-    const traceSuffix =
-      translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId: parsed.traceId }) ||
-      ` (Trace ID: ${parsed.traceId})`;
-    detail = `${detail}${traceSuffix}`;
-  }
-
+  const code = parsed.errorCode?.trim().replace(/^error\./, '') ?? '';
+  const validationKey = code === 'Common.ValidationFailed' || code === 'Common.ValidationError';
+  const knownKey = Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, code)
+    ? ORCHARD_VALIDATION_ERROR_MESSAGES[code]
+    : getBackendErrorMessageKey(code);
+  const fallback =
+    parsed.detail === 'Invalid geometry' ? 'Invalid geometry' : 'Submitted data is invalid.';
+  const keys =
+    (validationKey || !knownKey) && parsed.unmappedErrors?.length
+      ? parsed.unmappedErrors
+      : [knownKey ?? fallback];
+  const detail = [...new Set(keys)].map((key) => translate.instant(key) || key).join(', ');
   return { summary, detail };
 }
 
@@ -1519,5 +1441,5 @@ export function resolveOrchardSaveErrorKey(raw: string | null | undefined): stri
   if (Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, trimmed)) {
     return ORCHARD_VALIDATION_ERROR_MESSAGES[trimmed];
   }
-  return trimmed;
+  return /^[\w]+(?:\.[\w]+)+$/.test(trimmed) ? 'Submitted data is invalid.' : trimmed;
 }

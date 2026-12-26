@@ -5,6 +5,7 @@
     aria-labelledby="purchase-heading"
   >
     <div
+      #purchaseBody
       [class.app-paginated-region]="!embeddedModal()"
       [class]="
         embeddedModal() && snapshot()
@@ -43,28 +44,36 @@
             >
           }
         </header>
+      } @else if (savedModal()) {
+        <h2 id="purchase-heading" class="m-0 break-words text-lg font-semibold">
+          @if (snapshot(); as saved) {
+            {{ saved.campaign.campaignName }}
+          }
+        </h2>
       } @else {
         <p id="purchase-heading" class="m-0 text-sm text-muted-color">
           {{ 'Record final quantities and VND unit prices for every campaign item.' | translate }}
         </p>
       }
-      <ol
-        class="flex flex-wrap gap-3 rounded-xl border border-surface bg-surface-0 p-4 text-sm dark:bg-surface-900"
-        [attr.aria-label]="'Purchase steps' | translate"
-      >
-        <li>{{ '1. Load current snapshot' | translate }}</li>
-        <li aria-hidden="true">→</li>
-        <li>{{ '2. Enter purchase details' | translate }}</li>
-        <li aria-hidden="true">→</li>
-        <li>{{ '3. Review and confirm' | translate }}</li>
-      </ol>
-      @if (loading()) {
+      @if (!savedModal()) {
+        <ol
+          class="flex flex-wrap gap-3 rounded-xl border border-surface bg-surface-0 p-4 text-sm dark:bg-surface-900"
+          [attr.aria-label]="'Purchase steps' | translate"
+        >
+          <li>{{ '1. Load current snapshot' | translate }}</li>
+          <li aria-hidden="true">→</li>
+          <li>{{ '2. Enter purchase details' | translate }}</li>
+          <li aria-hidden="true">→</li>
+          <li>{{ '3. Review and confirm' | translate }}</li>
+        </ol>
+      }
+      @if (loading() && !savedModal()) {
         <p aria-live="polite">
           <i class="pi pi-spinner pi-spin" aria-hidden="true"></i>
           {{ 'Loading the complete purchase snapshot…' | translate }}
         </p>
       }
-      @if (failure(); as error) {
+      @if (failure()?.modalPresented ? null : failure(); as error) {
         <p-message severity="error"
           >{{ error.key | translate }}
           @if (error.fields['']) {
@@ -73,15 +82,22 @@
           @if (error.fields['expectedVersion']) {
             {{ error.fields['expectedVersion'] | translate }}
           }
-          @if (error.traceId) {
-            {{ 'Reference: {{traceId}}' | translate: {traceId: error.traceId} }}
-          }
         </p-message>
         @if (!snapshot()) {
           <p-button [label]="'Retry' | translate" (onClick)="load()" [disabled]="loading()" />
         }
       }
-      @if (state() === 'saved-awaiting-refresh') {
+      @if (savedModal() && state() === 'saved-awaiting-refresh') {
+        <p-message severity="success">{{
+          (loading()
+            ? 'Purchase saved. Loading allocations…'
+            : 'Purchase saved. Could not load allocations. Retry only reloads data.'
+          ) | translate
+        }}</p-message>
+        @if (!loading()) {
+          <p-button [label]="'Reload saved state' | translate" (onClick)="refreshSaved()" />
+        }
+      } @else if (state() === 'saved-awaiting-refresh') {
         <p-message severity="success">{{
           'Saved. Reload the server state before continuing; do not submit again.' | translate
         }}</p-message
@@ -100,15 +116,6 @@
             <a pButton [routerLink]="url" [queryParams]="context">{{
               'Manage allocations' | translate
             }}</a>
-          }
-          @if (embeddedModal()) {
-            <p-button
-              type="button"
-              severity="secondary"
-              [outlined]="true"
-              [label]="'Close' | translate"
-              (onClick)="onCloseClick()"
-            />
           }
         </div>
       }
@@ -197,16 +204,17 @@
             <p-button
               [label]="'Accept displayed version for a new review' | translate"
               (onClick)="acceptLatest()"
-              [disabled]="loading() || current.campaign.effectiveStatus !== 'RegistrationClosed'"
+              [disabled]="loading() || !canConfirmPurchase(current.campaign)"
             />
           }
         </section>
       }
-      @if (snapshot(); as original) {
+      @if (savedModal() ? null : snapshot(); as original) {
         <div class="rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900">
           <h2 class="text-lg font-semibold">{{ original.campaign.campaignName }}</h2>
           <p class="mt-2 text-sm text-muted-color">
-            {{ 'Registration deadline' | translate }}:
+            {{ (original.campaign.storedStatus === 'RegistrationClosed'
+              ? 'Original registration deadline' : 'Registration deadline') | translate }}:
             {{ original.campaign.registrationDeadline | date: 'dd/MM/yyyy' }}
           </p>
           <p class="mt-2 text-sm text-muted-color">
@@ -401,21 +409,25 @@
           [disabled]="state() === 'saving'"
           (onClick)="onCloseClick()"
         />
-        <button
-          pButton
-          type="submit"
-          form="campaign-purchase-form"
-          [label]="'Review purchase' | translate"
-          [attr.aria-label]="'Review purchase' | translate"
-          icon="pi pi-list-check"
-          [disabled]="locked()"
-        ></button>
+        @if (!savedModal()) {
+          <button
+            pButton
+            type="submit"
+            form="campaign-purchase-form"
+            [label]="'Review purchase' | translate"
+            [attr.aria-label]="'Review purchase' | translate"
+            icon="pi pi-list-check"
+            [disabled]="locked()"
+          ></button>
+        }
       </div>
     }
     @if (review(); as body) {
       <p-dialog
         styleClass="mx-4 w-full max-w-4xl"
         [visible]="true"
+        [appModalFocus]="true"
+        [focusOnShow]="false"
         [modal]="true"
         [header]="'Review purchase' | translate"
         (visibleChange)="closeReview()"
@@ -488,6 +500,8 @@
     <p-dialog
       styleClass="mx-4 w-full max-w-4xl"
       [visible]="discardVisible()"
+      [appModalFocus]="discardVisible()"
+      [focusOnShow]="false"
       [modal]="true"
       [header]="'Discard unsaved changes?' | translate"
       (visibleChange)="discard(false)"

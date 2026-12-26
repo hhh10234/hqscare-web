@@ -1,8 +1,9 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AuthService } from '@core/auth/auth.service';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { firstValueFrom } from 'rxjs';
 import { onTestFinished } from 'vitest';
 import { InventoryOrchardState } from '@core/inventory/models/inventory-item.model';
 import {
@@ -72,6 +73,7 @@ describe('VarietyLifecycleCreate', () => {
           provide: VarietyLifecycleService,
           useValue: {
             orchardState,
+            orchardId: signal('orch-1'),
             loadProtocolProducts: vi.fn().mockResolvedValue([]),
             loadProtocolOrchards: vi.fn().mockResolvedValue(ORCHARDS),
             varieties,
@@ -192,6 +194,11 @@ describe('VarietyLifecycleCreate', () => {
   }
 
   it('preselects the variety from the modal caller without marking the form dirty', async () => {
+    const translate = TestBed.inject(TranslateService);
+    const metadataKey = 'Protocol metadata';
+    const metadataLabel = 'Thông tin quy trình';
+    translate.setTranslation('vi', { [metadataKey]: metadataLabel });
+    await firstValueFrom(translate.use('vi'));
     await fixture.whenStable();
 
     const comp = fixture.componentInstance;
@@ -199,13 +206,20 @@ describe('VarietyLifecycleCreate', () => {
     expect(comp['form'].dirty).toBe(false);
     expect(comp.hasUnsavedChanges()).toBe(false);
 
-    const headings = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('h2')).map(
-      (el) => el.textContent?.trim(),
-    );
-    expect(fixture.nativeElement.querySelector('fieldset > legend > h2')?.textContent?.trim()).toBe(
-      'Protocol metadata',
-    );
-    expect(headings.filter((text) => text === 'Protocol metadata')).toHaveLength(1);
+    const root: HTMLElement = fixture.nativeElement;
+    const metadataGroup = root.querySelector('#create-protocol-name')?.closest('fieldset');
+    const legend = metadataGroup?.querySelector(':scope > legend');
+    expect(legend?.textContent?.trim()).toBe(metadataLabel);
+    expect(metadataGroup?.firstElementChild).toBe(legend);
+    expect(root.querySelector('#create-varietyId')?.closest('fieldset')).toBe(metadataGroup);
+
+    const metadataTitles = Array.from(
+      root.querySelectorAll('legend, h1, h2, h3, h4, h5, h6'),
+    ).filter((element) => {
+      const text = element.textContent?.trim();
+      return text === metadataLabel || text === metadataKey;
+    });
+    expect(metadataTitles).toEqual([legend]);
   });
 
   it('renders growth and seasonal inputs only after the user adds a growth stage', async () => {

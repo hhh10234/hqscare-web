@@ -49,12 +49,8 @@
         }}</p-message
         ><p-button [label]="'Reset' | translate" (onClick)="reset()" />
       } @else if (failure(); as error) {
-        <p-message severity="error"
-          >{{ error.key | translate }}
-          @if (error.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}
-          }</p-message
-        ><p-button [label]="'Retry' | translate" (onClick)="load()" />
+        <p-message severity="error">{{ error.key | translate }}</p-message>
+        <p-button [label]="'Retry' | translate" (onClick)="load()" />
       } @else {
         <app-table
           [data]="rows()"
@@ -149,8 +145,13 @@
                 [routerLink]="href"
                 [queryParams]="{ returnTo: registry.inputCampaigns.router }"
                 [queryParamsHandling]="'merge'"
-                >{{ 'View details' | translate }}</a
+                [attr.aria-label]="'View details' | translate"
+                [pTooltip]="'View details' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
               >
+                <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
+              </a>
             }
           </ng-template>
           <p appTableEmptyAction class="m-0 mt-2">
@@ -173,11 +174,14 @@
     @if (isCooperative) {
       <p-dialog
         [visible]="createModalOpen()"
+        [appModalFocus]="createModalOpen()"
+        [focusOnShow]="false"
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
         [closable]="false"
         [closeOnEscape]="false"
+        (keydown.escape)="createComp()?.escape($event)"
         [style]="{ width: '94vw', maxWidth: '64rem' }"
         [pt]="{ header: { class: 'pb-0' } }"
       >

@@ -220,4 +220,8 @@ export interface CropSeasonFailure {
  */
 export type CropSeasonResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: CropSeasonFailure };
+  | {
+      readonly ok: false;
+      readonly error: CropSeasonFailure;
+      readonly handledGlobally?: true;
+    };

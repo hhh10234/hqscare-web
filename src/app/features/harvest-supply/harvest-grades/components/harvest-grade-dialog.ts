@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   afterNextRender,
   AfterRenderRef,
@@ -21,6 +22,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { map, merge } from 'rxjs';
 import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -57,6 +59,7 @@ import {
     TranslatePipe,
     Button,
     Dialog,
+    ModalFocus,
     InputText,
     InputNumber,
     Textarea,
@@ -72,6 +75,8 @@ export class HarvestGradeDialog {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -87,7 +92,6 @@ export class HarvestGradeDialog {
 
   protected readonly nameMax = HARVEST_GRADE_NAME_MAX_LENGTH;
   protected readonly descriptionMax = HARVEST_GRADE_DESCRIPTION_MAX_LENGTH;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly serverErrors = signal<Partial<Record<HarvestGradeField, readonly string[]>>>(
     {},
@@ -255,6 +259,13 @@ export class HarvestGradeDialog {
     }
 
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      attempt === this.notificationAttempt;
     const value = this.toFormValue();
     const g = this.grade();
     const result = g ? await this.service.update(g, value) : await this.service.create(value);
@@ -276,22 +287,39 @@ export class HarvestGradeDialog {
       return;
     }
 
-    this.handleError(result.error);
+    this.handleError(
+      result.error,
+      () => owns() && (result.ownsScope?.() ?? true),
+      result.globallyHandled,
+    );
   }
 
   /**
    * Processes API harvest grade failure responses according to classified error kinds.
    *
    * @param error - Parsed harvest grade failure details.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
    * @returns {void}
    */
-  private handleError(error: ParsedHarvestGradeError): void {
+  private handleError(
+    error: ParsedHarvestGradeError,
+    owns: () => boolean,
+    globallyHandled = false,
+  ): void {
     switch (error.kind) {
       case 'validation': {
         this.serverErrors.set(error.fieldErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        const hasFieldErrors = Object.keys(error.fieldErrors).length > 0;
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
+        if (hasFieldErrors) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+        }
+        if (key && !globallyHandled) {
+          void this.modalToast.show({ key, traceId: error.traceId, owns });
+        }
         this.focusErrorSummary();
         break;
       }
@@ -320,13 +348,13 @@ export class HarvestGradeDialog {
       case 'network':
       case 'unknown':
       default: {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ["Couldn't save the grade. Your draft is kept. Try again."],
-        );
-        this.traceId.set(error.traceId ?? null);
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? "Couldn't save the grade. Your draft is kept. Try again.",
+            traceId: error.traceId,
+            owns,
+          });
+        }
         break;
       }
     }

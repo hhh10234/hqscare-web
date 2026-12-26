@@ -3,9 +3,6 @@
     @if (facade.taskError(); as err) {
       <p-message severity="error" size="small">
         {{ err.messageKey | translate }}
-        @if (err.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
-        }
         @if (facade.canRetryWorkspaceRead(err)) {
           <p-button
             [label]="'Retry' | translate"

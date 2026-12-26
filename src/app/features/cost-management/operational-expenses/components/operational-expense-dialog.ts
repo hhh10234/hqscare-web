@@ -1,4 +1,6 @@
-import { DOCUMENT } from '@angular/common';
+import { trackModalSubmitFocus } from '@core/notifications/modal-submit-focus';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { DecimalPipe, DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
   AfterRenderRef,
@@ -9,6 +11,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  input,
   model,
   output,
   signal,
@@ -20,17 +23,20 @@ import { map, merge } from 'rxjs';
 import { ExpenseCategory } from '@api/models/expense-category';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import type { OperationalExpenseResponse } from '@api/models/operational-expense-response';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
 import { InputNumber } from 'primeng/inputnumber';
+import { Listbox } from 'primeng/listbox';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { SelectButton } from 'primeng/selectbutton';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import {
   EXPENSE_AMOUNT_MAX,
   EXPENSE_CATEGORIES,
@@ -51,20 +57,26 @@ import {
   OperationalExpenseLookupService,
 } from '@core/operational-expenses/services/operational-expense-lookup.service';
 import { OperationalExpenseService } from '../services/operational-expense.service';
-import { validateExpenseForm } from '@core/operational-expenses/utils/operational-expense.util';
+import {
+  formatDateOnly,
+  validateExpenseForm,
+} from '@core/operational-expenses/utils/operational-expense.util';
 
 /**
- * Dialog component for recording operational expenses (UC-075).
+ * Record an expense or confirm an owner correction or void.
  */
 @Component({
   selector: 'app-operational-expense-dialog',
   imports: [
     ReactiveFormsModule,
+    DecimalPipe,
     TranslatePipe,
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputNumber,
+    Listbox,
     Message,
     Select,
     SelectButton,
@@ -75,6 +87,7 @@ import { validateExpenseForm } from '@core/operational-expenses/utils/operationa
   templateUrl: './operational-expense-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [OperationalExpenseLookupService],
+  host: { '(document:keydown.escape)': 'onConfirmationEscape($event)' },
 })
 export class OperationalExpenseDialog {
   protected readonly service = inject(OperationalExpenseService);
@@ -83,18 +96,60 @@ export class OperationalExpenseDialog {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
   readonly saved = output<string>();
+  readonly revision = input<{
+    expense: OperationalExpenseResponse;
+    action: 'correct' | 'void';
+    scope: object;
+  } | null>(null);
+  readonly gone = output<void>();
+  readonly reloadDetail = output<void>();
+  protected readonly prompt = signal<ReturnType<typeof this.revision>>(null);
+  protected readonly stale = signal(false);
+  protected readonly amountPattern = '{{amount}} đ';
+  protected readonly reviewedDate = computed(() => {
+    const record = this.revision()?.expense;
+    return record ? formatDateOnly(record.expenseDate) : '';
+  });
+  protected readonly heading = computed(() => {
+    const action = this.revision()?.action;
+    return action === 'void'
+      ? 'Void expense'
+      : action === 'correct'
+        ? 'Correct expense'
+        : 'Record operational expense';
+  });
+  protected readonly reason = this.fb.control('');
+  protected readonly reasonServerError = signal(false);
+
+  /**
+   * Check the trimmed reason after interaction or submission.
+   * @returns {boolean} Whether to display the reason error.
+   */
+  protected invalidReason(): boolean {
+    const length = this.reason.value.trim().length;
+    return (
+      this.reasonServerError() ||
+      ((this.reason.touched || this.reason.dirty || this.submitted()) &&
+        (length < 1 || length > 500))
+    );
+  }
   readonly orchardGone = output<void>();
 
+  private readonly submitButton = viewChild<Button, ElementRef<HTMLElement>>('submitButton', {
+    read: ElementRef,
+  });
   private readonly errorSummary = viewChild<ElementRef<HTMLElement>>('errorSummary');
   private pendingFocusRenderRef: AfterRenderRef | null = null;
   private openGeneration = 0;
   private taskLookupGeneration = 0;
   private readonly document = inject(DOCUMENT);
-  private readonly targetPicker = viewChild<Select>('targetPicker');
+  private readonly targetPicker = viewChild(Listbox);
   private readonly linkTypePicker = viewChild<unknown, ElementRef<HTMLElement>>('linkTypePicker', {
     read: ElementRef,
   });
@@ -102,7 +157,6 @@ export class OperationalExpenseDialog {
 
   protected readonly noteMax = EXPENSE_NOTE_MAX_LENGTH;
   protected readonly amountMax = EXPENSE_AMOUNT_MAX;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly categoryOptions = EXPENSE_CATEGORIES.map((value) => ({
     value,
@@ -118,7 +172,6 @@ export class OperationalExpenseDialog {
     Partial<Record<OperationalExpenseField, readonly string[]>>
   >({});
   protected readonly formErrors = signal<readonly string[]>([]);
-  protected readonly traceId = signal<string | null>(null);
   protected readonly submitted = signal<boolean>(false);
 
   protected readonly form = this.fb.group({
@@ -168,6 +221,11 @@ export class OperationalExpenseDialog {
       ...base,
       options: [...base.options],
     };
+  });
+
+  protected readonly selectedTarget = computed(() => {
+    const id = this.formValue().targetId;
+    return this.lookupState()?.options.find((option) => option.id === id);
   });
 
   protected readonly targetLabelKey = computed<string>(() => {
@@ -237,19 +295,23 @@ export class OperationalExpenseDialog {
    * Resets form values and clears error states when the expense dialog opens.
    */
   protected onShow(): void {
+    this.prompt.set(null);
     this.openGeneration += 1;
+    const expense = this.revision()?.expense;
+    this.stale.set(false);
+    this.reason.reset('');
+    this.reasonServerError.set(false);
     this.form.controls.linkType.setValue('None', { emitEvent: false });
     this.form.reset({
-      expenseDate: new Date(),
-      amount: null,
-      category: null,
-      note: '',
+      expenseDate: expense ? parseLocalDate(expense.expenseDate) : new Date(),
+      amount: expense?.amount ?? null,
+      category: expense?.category ?? null,
+      note: expense?.note ?? '',
       linkType: 'None',
       targetId: null,
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.targetSubmitted.set(false);
   }
@@ -261,9 +323,8 @@ export class OperationalExpenseDialog {
    */
   private onLinkTypeChange(type: ExpenseLinkType): void {
     ++this.taskLookupGeneration;
-    const picker = this.targetPicker();
-    if (picker?.overlayVisible || this.document.activeElement?.closest('#expense-target-fields')) {
-      picker?.hide(false);
+    this.targetPicker()?.resetFilter();
+    if (this.document.activeElement?.closest('#expense-target-fields')) {
       this.linkTypePicker()
         ?.nativeElement.querySelector<HTMLElement>('[role="button"][tabindex="0"]')
         ?.focus();
@@ -302,6 +363,15 @@ export class OperationalExpenseDialog {
       this.form.controls.targetId.reset(null);
       this.clearFieldError('target');
     }
+  }
+
+  /** Clear the linked item and return keyboard focus to the search field. */
+  protected clearTarget(): void {
+    this.document.getElementById('targetId')?.focus();
+    const target = this.form.controls.targetId;
+    target.markAsDirty();
+    target.setValue(null);
+    this.clearFieldError('target');
   }
 
   /**
@@ -344,11 +414,10 @@ export class OperationalExpenseDialog {
   ): string | null {
     if (field === 'target' && this.form.controls.linkType.value === 'None') return null;
     const server = this.serverErrors()[field];
-    if (server && server.length > 0) return server[0];
     const control = field === 'target' ? this.form.controls.targetId : this.form.controls[field];
     const submitted = field === 'target' ? this.targetSubmitted() : this.submitted();
-    if (!submitted && !control.touched && !control.dirty) return null;
-    return this.clientErrors()[field] ?? null;
+    if (!submitted && !control.touched && !control.dirty) return server?.[0] ?? null;
+    return this.clientErrors()[field] ?? server?.[0] ?? null;
   }
 
   /**
@@ -373,7 +442,7 @@ export class OperationalExpenseDialog {
     field: 'expenseDate' | 'amount' | 'category' | 'note' | 'target' | 'linkType',
   ): string | null {
     if (field === 'target') {
-      const ids: string[] = [];
+      const ids: string[] = ['target-value'];
       if (this.hasError('target')) ids.push('target-error');
       if (this.formValue().linkType === 'CareTask') ids.push('target-help');
       if (this.truncatedKey()) ids.push('target-truncated-help');
@@ -389,63 +458,196 @@ export class OperationalExpenseDialog {
   }
 
   /**
+   * Keep Escape local to the confirmation even when its buttons are disabled.
+   * @param event - Document keyboard event.
+   */
+  protected onConfirmationEscape(event: Event): void {
+    if (!this.prompt()) return;
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    this.cancelConfirmation();
+  }
+
+  /** Return to the draft only before the write starts. */
+  protected cancelConfirmation(): void {
+    if (this.prompt() && !this.service.saving()) this.prompt.set(null);
+  }
+
+  /**
+   * Recheck the reviewed expense before committing the draft.
+   * @returns {Promise<void>} Resolves when the prompt is released.
+   */
+  protected async acceptConfirmation(): Promise<void> {
+    const prompt = this.prompt();
+    if (!prompt || this.service.saving() || this.destroyRef.destroyed) return;
+    try {
+      if (prompt === this.revision()) await this.submit(true);
+    } finally {
+      if (this.prompt() === prompt) this.prompt.set(null);
+    }
+  }
+
+  /**
    * Validates and submits operational expense entries to the backend API.
-   *
+   * @param confirmed - Whether the owner accepted the current revision prompt.
    * @returns {Promise<void>} Resolves once submission handling completes.
    */
-  protected async submit(): Promise<void> {
-    if (this.service.saving()) {
+  protected async submit(confirmed = false): Promise<void> {
+    if (confirmed !== !!this.prompt() || this.service.saving() || this.stale() || !this.visible()) {
       return;
     }
     this.submitted.set(true);
     this.targetSubmitted.set(this.form.controls.linkType.value !== 'None');
-    this.traceId.set(null);
     this.form.markAllAsTouched();
 
-    if (Object.keys(this.clientErrors()).length > 0) {
+    const revision = this.revision();
+    if (revision && revision.scope !== this.service.ownerScope()) {
+      this.prompt.set(null);
+      this.cancel();
+      return;
+    }
+    if (
+      (revision?.action !== 'void' && Object.keys(this.clientErrors()).length > 0) ||
+      (revision && this.invalidReason())
+    ) {
       this.formErrors.set(['Please check the highlighted fields.']);
       this.focusErrorSummary();
       return;
     }
 
     const generation = this.openGeneration;
-    const result = await this.service.create(this.toFormValue());
-
-    if (generation !== this.openGeneration) {
+    if (revision && !confirmed) {
+      this.prompt.set(revision);
       return;
     }
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      attempt === this.notificationAttempt;
+    const focus = trackModalSubmitFocus(this.submitButton()?.nativeElement, this.injector);
+    try {
+      const value = this.toFormValue();
+      if (revision) {
+        const { expense, action } = revision;
+        const { amount, category, expenseDate, note } = value;
+        const base = { reason: this.reason.value.trim(), rowVersion: expense.rowVersion };
+        if (!base.rowVersion) return;
+        const body =
+          action === 'void'
+            ? base
+            : amount !== null && category !== null && expenseDate !== null
+              ? { ...base, amount, category, expenseDate, note: note.trim() || null }
+              : null;
+        if (!body) return;
+        this.formErrors.set([]);
+        const result = await this.service.revise(expense.id, body);
+        if (this.prompt() === revision) this.prompt.set(null);
+        if (!owns() || revision.scope !== this.service.ownerScope()) return;
+        if (result.ok) {
+          this.messageService.add({
+            severity: 'success',
+            summary: this.translate.instant(
+              action === 'void' ? 'Expense voided.' : 'Expense corrected.',
+            ),
+          });
+          this.visible.set(false);
+          this.saved.emit(expense.id);
+        } else if (result.error.status === 409) {
+          this.stale.set(true);
+          void this.modalToast.show({
+            key: 'This record changed. Reload the record before confirming again.',
+            owns,
+          });
+        } else if (result.error.kind === 'orchardNotFound') {
+          this.visible.set(false);
+          this.orchardGone.emit();
+        } else if (result.error.status === 404) {
+          this.visible.set(false);
+          this.gone.emit();
+          this.messageService.add({
+            severity: 'error',
+            summary: this.translate.instant('This expense no longer exists.'),
+          });
+        } else {
+          this.reasonServerError.set('reason' in result.error.fieldErrors);
+          if (result.error.kind === 'forbidden') this.visible.set(false);
+          if (result.error.kind === 'targetNotFound' || result.error.kind === 'taskCancelled') {
+            this.stale.set(true);
+            this.modalToast.show({
+              key: 'This record changed. Reload the record before confirming again.',
+              owns,
+            });
+            return;
+          }
+          this.handleError(result.error, owns, result.globallyHandled, focus?.restore);
+        }
+        return;
+      }
+      const result = await this.service.create(value);
 
-    if (result.ok) {
-      this.messageService.add({
-        severity: 'success',
-        summary: this.translate.instant('Operational expense recorded'),
-      });
-      this.visible.set(false);
-      this.saved.emit(result.value);
-      return;
+      if (generation !== this.openGeneration) {
+        return;
+      }
+
+      if (result.ok) {
+        this.messageService.add({
+          severity: 'success',
+          summary: this.translate.instant('Operational expense recorded'),
+        });
+        this.visible.set(false);
+        this.saved.emit(result.value);
+        return;
+      }
+
+      this.handleError(
+        result.error,
+        () => owns() && (result.ownsScope?.() ?? true),
+        result.globallyHandled,
+        focus?.restore,
+      );
+    } finally {
+      focus?.finish();
     }
-
-    this.handleError(result.error);
   }
 
   /**
    * Processes API operational expense failure responses according to classified error kinds.
    *
    * @param error - Parsed operational expense failure details.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
+   * @param restoreFocus - Requests focus restoration for a form-level toast without an inline summary.
    */
-  private handleError(error: ParsedOperationalExpenseError): void {
+  private handleError(
+    error: ParsedOperationalExpenseError,
+    owns: () => boolean,
+    globallyHandled = false,
+    restoreFocus?: (owns: () => boolean) => void,
+  ): void {
     switch (error.kind) {
       case 'validation': {
         this.serverErrors.set(error.fieldErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        const hasFieldErrors = Object.keys(error.fieldErrors).length > 0;
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
-        this.focusErrorSummary();
+        if (hasFieldErrors) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+          this.focusErrorSummary();
+        }
+        if (key && !globallyHandled) {
+          if (!hasFieldErrors) restoreFocus?.(owns);
+          void this.modalToast.show({ key, traceId: error.traceId, owns });
+        }
         break;
       }
       case 'targetNotFound':
       case 'taskCancelled': {
-        this.form.controls.targetId.setValue(null);
+        this.targetSubmitted.set(false);
+        this.form.controls.targetId.reset(null);
         this.serverErrors.set({ target: error.fieldErrors.target ?? [] });
         this.formErrors.set(['Please check the highlighted fields.']);
         if (error.target === 'CareTask') {
@@ -471,13 +673,14 @@ export class OperationalExpenseDialog {
       case 'expenseNotFound':
       case 'unknown':
       default: {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ["Couldn't save the expense. Your draft is kept. Try again."],
-        );
-        this.traceId.set(error.traceId ?? null);
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          restoreFocus?.(owns);
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? "Couldn't save the expense. Your draft is kept. Try again.",
+            traceId: error.traceId,
+            owns,
+          });
+        }
         break;
       }
     }
@@ -487,17 +690,37 @@ export class OperationalExpenseDialog {
    * Dismisses the dialog and discards the active submission attempt.
    */
   protected cancel(): void {
+    if (this.prompt() || (this.revision() && this.service.saving())) return;
     this.visible.set(false);
   }
 
+  /** Discard the stale draft and request the latest detail before another edit. */
+  protected reload(): void {
+    this.visible.set(false);
+    void this.service.load();
+    this.reloadDetail.emit();
+  }
+
   /**
-   * Schedules focus onto the error summary banner after the next rendering cycle.
+   * Focus the first invalid revision field after the confirmation unmounts, or the summary.
    */
   private focusErrorSummary(): void {
     this.pendingFocusRenderRef?.destroy();
     this.pendingFocusRenderRef = afterNextRender(
       () => {
         this.pendingFocusRenderRef = null;
+        if (!this.visible() || this.prompt()) return;
+        if (this.revision()) {
+          const fields = ['expenseDate', 'amount', 'category', 'note'] as const;
+          const field = fields.find((name) => this.hasError(name));
+          const id = field ?? (this.invalidReason() ? 'expense-reason' : null);
+          const form = this.errorSummary()?.nativeElement.closest('form');
+          const target = id ? form?.querySelector<HTMLElement>(`#${id}`) : null;
+          if (target) {
+            target.focus();
+            if (this.document.activeElement === target) return;
+          }
+        }
         this.errorSummary()?.nativeElement.focus();
       },
       { injector: this.injector },

@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { Tab, TabList, Tabs } from 'primeng/tabs';
+import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -24,7 +25,7 @@ interface TestRow {
 }
 
 @Component({
-  imports: [AppTableComponent, AppTableCellDirective, AppTableTextComponent],
+  imports: [AppTableComponent, AppTableCellDirective, AppTableTextComponent, Tag],
   template: `
     <app-table
       [columns]="columns()"
@@ -70,6 +71,9 @@ interface TestRow {
 
       <ng-template appTableCell="extraCol" [appTableCellType]="data()" let-row>
         <app-table-text [value]="row.name" />
+      </ng-template>
+      <ng-template appTableCell="statusTag" [appTableCellType]="data()" let-row>
+        <p-tag><app-table-text size="tag" [value]="row.name" /></p-tag>
       </ng-template>
       <ng-template appTableCell="linkedName" [appTableCellType]="data()" let-row>
         <a href="#destination"><app-table-text [value]="row.name" /></a>
@@ -366,7 +370,30 @@ describe('AppTableComponent', () => {
     expect([...(region?.classList ?? [])]).toEqual(
       expect.arrayContaining(['app-table-viewport', 'overflow-auto', 'border-surface']),
     );
-    expect(region?.querySelector('td.whitespace-nowrap')).toBeNull();
+    expect(region?.querySelector('tbody td.whitespace-nowrap')).toBeInstanceOf(HTMLElement);
+  });
+
+  it('bounds a projected tag and reveals its full text only on overflow', async () => {
+    host.columns.set([{ kind: 'custom', key: 'statusTag', name: 'Status' }]);
+    host.data.update(([first, ...rest]) => [{ ...first, name: 'Đang diễn ra' }, ...rest]);
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const label = root.querySelector<HTMLElement>('tbody p-tag [data-app-table-text]');
+    if (!label) throw new Error('Projected tag text missing');
+    expect(label.classList.contains('max-w-[clamp(8rem,45vw,16rem)]')).toBe(true);
+    let width = 120;
+    Object.defineProperties(label, {
+      offsetWidth: { get: () => width },
+      scrollWidth: { value: 120 },
+    });
+    label.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+
+    width = 60;
+    label.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.body.querySelector('[role="tooltip"]')?.textContent).toBe('Đang diễn ra');
+    label.dispatchEvent(new MouseEvent('mouseleave'));
   });
 
   it('reveals full plain text only on measured overflow in default and projected cells', async () => {
@@ -559,7 +586,7 @@ describe('AppTableComponent', () => {
       bubbles: true,
       cancelable: true,
     });
-    expect(filesTab.dispatchEvent(escape)).toBe(true);
+    expect(filesTab.dispatchEvent(escape)).toBe(false);
     expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
     expect(document.activeElement).toBe(filesTab);
     expect(filesTab.getAttribute('aria-selected')).toBe('true');
@@ -573,10 +600,16 @@ describe('AppTableComponent', () => {
     expect(deactivate).toHaveBeenCalledTimes(1);
 
     label.dispatchEvent(new MouseEvent('mouseenter'));
-    const parentKeydown = vi.fn();
-    root.addEventListener('keydown', parentKeydown, { once: true });
-    expect(label.dispatchEvent(escape)).toBe(true);
-    expect(parentKeydown).toHaveBeenCalledWith(escape);
+    const dialogEscape = vi.fn();
+    document.addEventListener('keydown', dialogEscape, { once: true });
+    label.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(dialogEscape).not.toHaveBeenCalled();
+    label.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(dialogEscape).toHaveBeenCalledOnce();
     expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
     expect(deactivate).toHaveBeenCalledTimes(2);
 

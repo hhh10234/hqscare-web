@@ -137,10 +137,10 @@ describe('InspectionList', () => {
       b.textContent?.includes('Record Inspection'),
     );
     expect(createBtn).toBeDefined();
-    const detailBtn = Array.from(el.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('View details'),
+    const detailBtn = el.querySelector<HTMLButtonElement>(
+      'tbody button[aria-label="View details"]',
     );
-    expect(detailBtn).toBeDefined();
+    expect(detailBtn?.querySelector('.pi-eye')).not.toBeNull();
     detailBtn?.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.detailInspectionId()).toBe(
@@ -238,13 +238,14 @@ describe('InspectionList', () => {
     });
     fixture.detectChanges();
     expect(fixture.componentInstance.viewState()).toBe('listError');
-    expect(root.textContent).toContain('tr-list-1');
+    expect(root.textContent).toContain('Server unavailable.');
+    expect(root.outerHTML).not.toContain('tr-list-1');
     expect(root.querySelector('app-table')).toBeNull();
     const host = fixture.debugElement.nativeElement;
     if (!(host instanceof HTMLElement)) {
       throw new Error('Expected HTMLElement host');
     }
-    expect(host.textContent).toContain('tr-list-1');
+    expect(host.outerHTML).not.toContain('tr-list-1');
 
     orchardState.set('orchardNotFound');
     fixture.detectChanges();

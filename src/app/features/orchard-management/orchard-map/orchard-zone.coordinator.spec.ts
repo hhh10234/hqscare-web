@@ -9,7 +9,6 @@ import { Api } from '@api/api';
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { ZoneMapListResponse as ZoneMapListDto } from '@api/models/zone-map-list-response';
 import { AuthService } from '@core/auth/auth.service';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { GeometryValidationResult, PolygonCoordinates } from './models/orchard-geo.model';
 import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
 import { OrchardZoneService } from './services/orchard-zone.service';
@@ -121,7 +120,6 @@ describe('OrchardZoneCoordinator', () => {
     httpTesting = TestBed.inject(HttpTestingController);
     messageService = TestBed.inject(MessageService);
     const translate = TestBed.inject(TranslateService);
-    translate.setTranslation('en', { [TRACE_ID_SUFFIX_TEMPLATE]: TRACE_ID_SUFFIX_TEMPLATE }, true);
     translate.use('en');
   });
 
@@ -1298,7 +1296,7 @@ describe('OrchardZoneCoordinator', () => {
         expect.objectContaining({
           severity: 'error',
           summary: expect.any(String),
-          detail: expect.stringContaining('trace-val-400'),
+          detail: expect.not.stringContaining('trace-val-400'),
         }),
       );
     });
@@ -1443,7 +1441,7 @@ describe('OrchardZoneCoordinator', () => {
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          detail: expect.stringContaining('trace-del-409'),
+          detail: expect.not.stringContaining('trace-del-409'),
         }),
       );
     });

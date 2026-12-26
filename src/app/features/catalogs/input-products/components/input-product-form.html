@@ -1,5 +1,6 @@
 <p-drawer
   [(visible)]="visible"
+  [appModalFocus]="visible()"
   position="right"
   [modal]="true"
   [dismissible]="true"
@@ -37,331 +38,447 @@
       }
     </div>
 
-    <!-- 1. Product Name -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="productName" [required]="true">
-        {{ 'Product name' | translate }}
-      </app-form-label>
-      <input
-        pInputText
-        id="productName"
-        type="text"
-        formControlName="productName"
-        class="w-full"
-        [invalid]="hasError('productName')"
-        [attr.maxlength]="limits.productName"
-        [attr.placeholder]="'e.g. NPK 20-20-15 fertilizer' | translate"
-        [attr.aria-invalid]="hasError('productName') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('productName')"
-        (input)="clearFieldError('productName')"
-      />
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('productName')) {
-          <p-message severity="error" size="small" variant="simple" id="productName-error">
-            {{ getFieldError('productName') | translate }}
-          </p-message>
-        } @else {
-          <span></span>
-        }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ (formValue().productName ?? '').length }}/{{ limits.productName }}
-        </span>
+    <fieldset class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+      <legend class="font-semibold">{{ 'Input product details' | translate }}</legend>
+      <!-- 1. Product Name -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="productName" [required]="true">
+          {{ 'Product name' | translate }}
+        </app-form-label>
+        <input
+          pInputText
+          id="productName"
+          type="text"
+          formControlName="productName"
+          class="w-full"
+          [invalid]="hasError('productName')"
+          [attr.maxlength]="limits.productName"
+          [attr.placeholder]="'e.g. NPK 20-20-15 fertilizer' | translate"
+          [attr.aria-invalid]="hasError('productName') ? 'true' : null"
+          [attr.aria-describedby]="getDescribedBy('productName')"
+          (input)="clearFieldError('productName')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('productName')) {
+            <p-message severity="error" size="small" variant="simple" id="productName-error">
+              {{ getFieldError('productName') | translate }}
+            </p-message>
+          } @else {
+            <span></span>
+          }
+          <span class="text-xs text-muted-color whitespace-nowrap">
+            {{ (formValue().productName ?? '').length }}/{{ limits.productName }}
+          </span>
+        </div>
       </div>
-    </div>
 
-    <!-- 2. Category -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="category" [required]="true">
-        {{ 'Category' | translate }}
-      </app-form-label>
-      <input
-        pInputText
-        id="category"
-        type="text"
-        formControlName="category"
-        class="w-full"
-        [invalid]="hasError('category')"
-        [attr.maxlength]="limits.category"
-        [attr.placeholder]="'e.g. Fertilizer, Pesticide' | translate"
-        [attr.aria-invalid]="hasError('category') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('category')"
-        (input)="clearFieldError('category')"
-      />
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('category')) {
-          <p-message severity="error" size="small" variant="simple" id="category-error">
-            {{ getFieldError('category') | translate }}
-          </p-message>
+      <!-- 2. Category -->
+      <div class="flex min-w-0 flex-col gap-1">
+        <app-form-label for="category" [required]="true">
+          {{ 'Category' | translate }}
+        </app-form-label>
+        @if (addingCategory()) {
+          <input
+            pInputText
+            id="category"
+            type="text"
+            formControlName="category"
+            class="w-full min-w-0"
+            [invalid]="hasError('category')"
+            [attr.maxlength]="limits.category"
+            [attr.placeholder]="'e.g. Fertilizer, Pesticide' | translate"
+            [attr.aria-invalid]="hasError('category') ? 'true' : null"
+            [attr.aria-describedby]="getDescribedBy('category')"
+            (input)="clearFieldError('category')"
+          />
         } @else {
-          <small class="text-xs text-muted-color" id="category-help">
-            {{ 'Entered manually. The list filter matches this exact value.' | translate }}
-          </small>
+          <p-select
+            inputId="category"
+            formControlName="category"
+            class="w-full min-w-0"
+            [options]="categoryOptions()"
+            optionLabel="name"
+            optionValue="name"
+            [filter]="true"
+            filterBy="name"
+            [resetFilterOnHide]="true"
+            [ariaFilterLabel]="'Search' | translate"
+            [ariaLabel]="'Category' | translate"
+            [placeholder]="'Select a product category' | translate"
+            [loading]="service.categoriesLoading()"
+            [readonly]="!categoryOptions().length"
+            panelStyleClass="max-w-[90vw]"
+            [invalid]="hasError('category')"
+            [pt]="{
+              label: {
+                'aria-describedby': getDescribedBy('category'),
+                'aria-invalid': hasError('category') ? 'true' : 'false',
+              },
+            }"
+            (onChange)="clearFieldError('category')"
+            (keydown.enter)="$event.stopPropagation()"
+          >
+            <ng-template #item let-option>
+              <span class="min-w-0 whitespace-normal wrap-anywhere">{{ option.name }}</span>
+            </ng-template>
+          </p-select>
         }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ (formValue().category ?? '').length }}/{{ limits.category }}
-        </span>
+        <div class="flex flex-wrap items-center justify-between gap-1">
+          <p-button
+            type="button"
+            variant="text"
+            [icon]="addingCategory() ? 'pi pi-arrow-left' : 'pi pi-plus'"
+            [label]="(addingCategory() ? 'Back to category list' : 'Add new category') | translate"
+            [disabled]="service.saving()"
+            (onClick)="toggleCategory()"
+          />
+          @if (addingCategory()) {
+            <span class="text-xs text-muted-color whitespace-nowrap">
+              {{ (formValue().category ?? '').length }}/{{ limits.category }}
+            </span>
+          }
+        </div>
+        <div class="flex min-h-5 flex-wrap items-center gap-1 text-xs text-muted-color">
+          @if (getFieldError('category'); as error) {
+            <p-message severity="error" size="small" variant="simple" id="category-error">
+              {{ error | translate }}
+            </p-message>
+          }
+          @if (service.categoriesLoading()) {
+            <span role="status">{{ 'Loading product categories…' | translate }}</span>
+          } @else if (service.categoriesFailed()) {
+            <p-message severity="error" size="small">{{
+              'Could not load product categories.' | translate
+            }}</p-message>
+            <p-button
+              type="button"
+              variant="text"
+              icon="pi pi-refresh"
+              [label]="'Try again' | translate"
+              (onClick)="service.loadCategories()"
+            />
+          } @else if (!hasError('category')) {
+            @if (addingCategory()) {
+              <span>{{
+                'The new category will appear after you save the product.' | translate
+              }}</span>
+            } @else if (!categoryOptions().length) {
+              <span>{{ 'No product categories yet.' | translate }}</span>
+            }
+          }
+        </div>
       </div>
-    </div>
 
-    <!-- 3. Purchase Package -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="purchasePackage" [required]="true">
-        {{ 'Purchase package' | translate }}
-      </app-form-label>
-      <input
-        pInputText
-        id="purchasePackage"
-        type="text"
-        formControlName="purchasePackage"
-        class="w-full"
-        [invalid]="hasError('purchasePackage')"
-        [attr.maxlength]="limits.purchasePackage"
-        [attr.placeholder]="'e.g. 50 kg bag' | translate"
-        [attr.aria-invalid]="hasError('purchasePackage') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('purchasePackage')"
-        (input)="clearFieldError('purchasePackage')"
-      />
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('purchasePackage')) {
-          <p-message severity="error" size="small" variant="simple" id="purchasePackage-error">
-            {{ getFieldError('purchasePackage') | translate }}
-          </p-message>
-        } @else {
-          <small class="text-xs text-muted-color" id="purchasePackage-help">
-            {{ 'Packaging used when buying.' | translate }}
-          </small>
+      <!-- 3. Purchase Package -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="purchasePackage" [required]="true">
+          {{ 'Purchase package' | translate }}
+        </app-form-label>
+        <p-select
+          inputId="purchasePackage"
+          [formControl]="packageType"
+          [options]="packageTypeOptions()"
+          appendTo="body"
+          [placeholder]="'Purchase package' | translate"
+          [invalid]="hasError('purchasePackage')"
+          [pt]="{ label: { 'aria-describedby': getDescribedBy('purchasePackage') } }"
+          class="w-full"
+        />
+        @if (packageTypes.includes(packageHasStandardType())) {
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <app-form-label for="packageSize">{{ 'Package size' | translate }}</app-form-label>
+              <p-inputnumber
+                inputId="packageSize"
+                [formControl]="packageSize"
+                [min]="0"
+                [maxFractionDigits]="4"
+                [fluid]="true"
+              />
+            </div>
+            <div>
+              <app-form-label for="packageUnit">{{ 'Unit' | translate }}</app-form-label>
+              <p-select
+                inputId="packageUnit"
+                [formControl]="packageUnit"
+                [options]="packageUnits"
+                [showClear]="true"
+                appendTo="body"
+                class="w-full"
+              />
+            </div>
+          </div>
         }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ (formValue().purchasePackage ?? '').length }}/{{ limits.purchasePackage }}
-        </span>
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('purchasePackage')) {
+            <p-message severity="error" size="small" variant="simple" id="purchasePackage-error">
+              {{ getFieldError('purchasePackage') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="purchasePackage-help">
+              {{ 'Packaging used when buying.' | translate }}
+            </small>
+          }
+          <span class="text-xs text-muted-color whitespace-nowrap">
+            {{ (formValue().purchasePackage ?? '').length }}/{{ limits.purchasePackage }}
+          </span>
+        </div>
       </div>
-    </div>
 
-    <!-- 4. Brand -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="brand">
-        {{ 'Brand' | translate }}
-      </app-form-label>
-      <input
-        pInputText
-        id="brand"
-        type="text"
-        formControlName="brand"
-        class="w-full"
-        [invalid]="hasError('brand')"
-        [attr.maxlength]="limits.brand"
-        [attr.placeholder]="'Optional' | translate"
-        [attr.aria-invalid]="hasError('brand') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('brand')"
-        (input)="clearFieldError('brand')"
-      />
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('brand')) {
-          <p-message severity="error" size="small" variant="simple" id="brand-error">
-            {{ getFieldError('brand') | translate }}
-          </p-message>
-        } @else {
-          <span></span>
-        }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ (formValue().brand ?? '').length }}/{{ limits.brand }}
-        </span>
+      <!-- 4. Brand -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="brand">
+          {{ 'Brand' | translate }}
+        </app-form-label>
+        <input
+          pInputText
+          id="brand"
+          type="text"
+          formControlName="brand"
+          class="w-full"
+          [invalid]="hasError('brand')"
+          [attr.maxlength]="limits.brand"
+          [attr.placeholder]="'Optional' | translate"
+          [attr.aria-invalid]="hasError('brand') ? 'true' : null"
+          [attr.aria-describedby]="getDescribedBy('brand')"
+          (input)="clearFieldError('brand')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('brand')) {
+            <p-message severity="error" size="small" variant="simple" id="brand-error">
+              {{ getFieldError('brand') | translate }}
+            </p-message>
+          } @else {
+            <span></span>
+          }
+          <span class="text-xs text-muted-color whitespace-nowrap">
+            {{ (formValue().brand ?? '').length }}/{{ limits.brand }}
+          </span>
+        </div>
       </div>
-    </div>
 
-    <!-- 5. Manufacturer -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="manufacturer">
-        {{ 'Manufacturer' | translate }}
-      </app-form-label>
-      <input
-        pInputText
-        id="manufacturer"
-        type="text"
-        formControlName="manufacturer"
-        class="w-full"
-        [invalid]="hasError('manufacturer')"
-        [attr.maxlength]="limits.manufacturer"
-        [attr.placeholder]="'Optional' | translate"
-        [attr.aria-invalid]="hasError('manufacturer') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('manufacturer')"
-        (input)="clearFieldError('manufacturer')"
-      />
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('manufacturer')) {
-          <p-message severity="error" size="small" variant="simple" id="manufacturer-error">
-            {{ getFieldError('manufacturer') | translate }}
-          </p-message>
-        } @else {
-          <small class="text-xs text-muted-color" id="manufacturer-help">
-            {{
-              'Product name and manufacturer must be unique, even for products no longer in use.'
-                | translate
-            }}
-          </small>
-        }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ (formValue().manufacturer ?? '').length }}/{{ limits.manufacturer }}
-        </span>
+      <!-- 5. Manufacturer -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="manufacturer">
+          {{ 'Manufacturer' | translate }}
+        </app-form-label>
+        <input
+          pInputText
+          id="manufacturer"
+          type="text"
+          formControlName="manufacturer"
+          class="w-full"
+          [invalid]="hasError('manufacturer')"
+          [attr.maxlength]="limits.manufacturer"
+          [attr.placeholder]="'Optional' | translate"
+          [attr.aria-invalid]="hasError('manufacturer') ? 'true' : null"
+          [attr.aria-describedby]="getDescribedBy('manufacturer')"
+          (input)="clearFieldError('manufacturer')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('manufacturer')) {
+            <p-message severity="error" size="small" variant="simple" id="manufacturer-error">
+              {{ getFieldError('manufacturer') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="manufacturer-help">
+              {{
+                'Product name and manufacturer must be unique, even for products no longer in use.'
+                  | translate
+              }}
+            </small>
+          }
+          <span class="text-xs text-muted-color whitespace-nowrap">
+            {{ (formValue().manufacturer ?? '').length }}/{{ limits.manufacturer }}
+          </span>
+        </div>
       </div>
-    </div>
-
-    <!-- 6. Active Ingredient -->
-    <div class="flex flex-col gap-1">
-      <app-form-label for="activeIngredient">
-        {{ 'Active ingredient' | translate }}
-      </app-form-label>
-      <textarea
-        pTextarea
-        id="activeIngredient"
-        formControlName="activeIngredient"
-        rows="3"
-        class="w-full"
-        [invalid]="hasError('activeIngredient')"
-        [attr.maxlength]="limits.activeIngredient"
-        [attr.placeholder]="'Optional, e.g. Abamectin 3.6%' | translate"
-        [attr.aria-invalid]="hasError('activeIngredient') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('activeIngredient')"
-        (input)="clearFieldError('activeIngredient')"
-      ></textarea>
-      <div class="flex items-center justify-between gap-2 mt-1">
-        @if (hasError('activeIngredient')) {
-          <p-message severity="error" size="small" variant="simple" id="activeIngredient-error">
-            {{ getFieldError('activeIngredient') | translate }}
-          </p-message>
-        } @else {
-          <span></span>
-        }
-        <span class="text-xs text-muted-color whitespace-nowrap">
-          {{ (formValue().activeIngredient ?? '').length }}/{{ limits.activeIngredient }}
-        </span>
+    </fieldset>
+    <fieldset class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+      <legend class="font-semibold">{{ 'Usage restrictions' | translate }}</legend>
+      <!-- 6. Active Ingredient -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="activeIngredient">
+          {{ 'Active ingredient' | translate }}
+        </app-form-label>
+        <textarea
+          pTextarea
+          id="activeIngredient"
+          formControlName="activeIngredient"
+          rows="3"
+          class="w-full"
+          [invalid]="hasError('activeIngredient')"
+          [attr.maxlength]="limits.activeIngredient"
+          [attr.placeholder]="'Optional, e.g. Abamectin 3.6%' | translate"
+          [attr.aria-invalid]="hasError('activeIngredient') ? 'true' : null"
+          [attr.aria-describedby]="getDescribedBy('activeIngredient')"
+          (input)="clearFieldError('activeIngredient')"
+        ></textarea>
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('activeIngredient')) {
+            <p-message severity="error" size="small" variant="simple" id="activeIngredient-error">
+              {{ getFieldError('activeIngredient') | translate }}
+            </p-message>
+          } @else {
+            <span></span>
+          }
+          <span class="text-xs text-muted-color whitespace-nowrap">
+            {{ (formValue().activeIngredient ?? '').length }}/{{ limits.activeIngredient }}
+          </span>
+        </div>
       </div>
-    </div>
-    <div class="flex flex-col gap-1">
-      <app-form-label for="registrationCode">{{ 'Registration code' | translate }}</app-form-label>
-      <input
-        pInputText
-        class="w-full"
-        id="registrationCode"
-        formControlName="registrationCode"
-        [placeholder]="'Enter registration code' | translate"
-        [attr.aria-describedby]="getDescribedBy('registrationCode')"
-        [invalid]="hasError('registrationCode')"
-        (input)="clearFieldError('registrationCode')"
+      <div class="flex flex-col gap-1">
+        <app-form-label for="registrationCode">{{
+          'Registration code' | translate
+        }}</app-form-label>
+        <input
+          pInputText
+          class="w-full"
+          id="registrationCode"
+          formControlName="registrationCode"
+          [placeholder]="'Enter registration code' | translate"
+          [attr.aria-describedby]="getDescribedBy('registrationCode')"
+          [invalid]="hasError('registrationCode')"
+          (input)="clearFieldError('registrationCode')"
+        />
+        @if (getFieldError('registrationCode'); as problem) {
+          <p-message severity="error" size="small" id="registrationCode-error">{{
+            problem | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        <app-form-label id="vietGapPermittedStatus-label" for="vietGapPermittedStatus">{{
+          'VietGAP status' | translate
+        }}</app-form-label>
+        <p-select
+          inputId="vietGapPermittedStatus"
+          ariaLabelledBy="vietGapPermittedStatus-label"
+          formControlName="vietGapPermittedStatus"
+          [options]="[
+            { value: null, label: ('Unspecified' | translate) },
+            { value: 'Permitted', label: (permittedStatuses.Permitted.label | translate) },
+            { value: 'Restricted', label: (permittedStatuses.Restricted.label | translate) },
+            { value: 'Prohibited', label: (permittedStatuses.Prohibited.label | translate) },
+          ]"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'Unspecified' | translate"
+          [showClear]="true"
+          [invalid]="hasError('vietGapPermittedStatus')"
+          [pt]="{
+            label: {
+              'aria-invalid': hasError('vietGapPermittedStatus') ? 'true' : null,
+              'aria-describedby': getDescribedBy('vietGapPermittedStatus'),
+            },
+          }"
+          (onChange)="clearFieldError('vietGapPermittedStatus')"
+        />
+        @if (getFieldError('vietGapPermittedStatus'); as problem) {
+          <p-message severity="error" size="small" id="vietGapPermittedStatus-error">{{
+            problem | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        <app-form-label for="preHarvestIntervalDays">{{
+          'Pre-harvest interval (days)' | translate
+        }}</app-form-label>
+        <input
+          pInputText
+          class="w-full"
+          id="preHarvestIntervalDays"
+          formControlName="preHarvestIntervalDays"
+          min="0"
+          step="1"
+          type="number"
+          [placeholder]="'0'"
+          [attr.aria-describedby]="getDescribedBy('preHarvestIntervalDays')"
+          [invalid]="hasError('preHarvestIntervalDays')"
+          (input)="clearFieldError('preHarvestIntervalDays')"
+        />
+        @if (getFieldError('preHarvestIntervalDays'); as problem) {
+          <p-message severity="error" size="small" id="preHarvestIntervalDays-error">{{
+            problem | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        <app-form-label for="reEntryIntervalHours">{{
+          'Re-entry interval (hours)' | translate
+        }}</app-form-label>
+        <input
+          pInputText
+          class="w-full"
+          id="reEntryIntervalHours"
+          formControlName="reEntryIntervalHours"
+          min="0"
+          step="1"
+          type="number"
+          [placeholder]="'0'"
+          [attr.aria-describedby]="getDescribedBy('reEntryIntervalHours')"
+          [invalid]="hasError('reEntryIntervalHours')"
+          (input)="clearFieldError('reEntryIntervalHours')"
+        />
+        @if (getFieldError('reEntryIntervalHours'); as problem) {
+          <p-message severity="error" size="small" id="reEntryIntervalHours-error">{{
+            problem | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1">
+        <app-form-label for="usageRestrictionNote">{{
+          'Usage restrictions' | translate
+        }}</app-form-label>
+        <input
+          pInputText
+          class="w-full"
+          id="usageRestrictionNote"
+          formControlName="usageRestrictionNote"
+          [placeholder]="'Optional.' | translate"
+          [attr.aria-describedby]="getDescribedBy('usageRestrictionNote')"
+          [invalid]="hasError('usageRestrictionNote')"
+          (input)="clearFieldError('usageRestrictionNote')"
+        />
+        @if (getFieldError('usageRestrictionNote'); as problem) {
+          <p-message severity="error" size="small" id="usageRestrictionNote-error">{{
+            problem | translate
+          }}</p-message>
+        }
+        @if (
+          formValue().vietGapPermittedStatus === 'Restricted' ||
+          formValue().vietGapPermittedStatus === 'Prohibited'
+        ) {
+          <small class="text-muted-color">{{
+            'Record the conditions or reason for the VietGAP restriction.' | translate
+          }}</small>
+        }
+      </div>
+    </fieldset>
+    @if (visible() && service.canManage()) {
+      @let unitError =
+        serverErrors().unitLinks?.[0] ??
+        (submitted() && form.controls.unitLinks.invalid ? 'Invalid value.' : null);
+      <app-input-product-unit-editor
+        [units]="form.controls.unitLinks.value"
+        (unitsChange)="changeUnits($event)"
+        [saving]="service.saving()"
+        [showErrors]="submitted()"
+        [attr.aria-describedby]="unitError ? 'unitLinks-error' : null"
+        [attr.aria-invalid]="!!unitError"
       />
-      @if (getFieldError('registrationCode'); as problem) {
-        <p-message severity="error" size="small" id="registrationCode-error">{{
-          problem | translate
-        }}</p-message>
+      @if (unitError) {
+        <p-message
+          id="unitLinks-error"
+          severity="error"
+          variant="simple"
+          size="small"
+          class="mt-1 inline-block"
+        >
+          {{ unitError | translate }}
+        </p-message>
       }
-    </div>
-    <div class="flex flex-col gap-1">
-      <app-form-label id="vietGapPermittedStatus-label" for="vietGapPermittedStatus">{{
-        'VietGAP status' | translate
-      }}</app-form-label>
-      <p-select
-        inputId="vietGapPermittedStatus"
-        ariaLabelledBy="vietGapPermittedStatus-label"
-        formControlName="vietGapPermittedStatus"
-        [options]="[
-          { value: null, label: ('Unspecified' | translate) },
-          { value: 'Permitted', label: (permittedStatuses.Permitted.label | translate) },
-          { value: 'Restricted', label: (permittedStatuses.Restricted.label | translate) },
-          { value: 'Prohibited', label: (permittedStatuses.Prohibited.label | translate) },
-        ]"
-        optionLabel="label"
-        optionValue="value"
-        [placeholder]="'Unspecified' | translate"
-        [showClear]="true"
-        [invalid]="hasError('vietGapPermittedStatus')"
-        [pt]="{
-          label: {
-            'aria-invalid': hasError('vietGapPermittedStatus') ? 'true' : null,
-            'aria-describedby': getDescribedBy('vietGapPermittedStatus'),
-          },
-        }"
-        (onChange)="clearFieldError('vietGapPermittedStatus')"
-      />
-      @if (getFieldError('vietGapPermittedStatus'); as problem) {
-        <p-message severity="error" size="small" id="vietGapPermittedStatus-error">{{
-          problem | translate
-        }}</p-message>
-      }
-    </div>
-    <div class="flex flex-col gap-1">
-      <app-form-label for="preHarvestIntervalDays">{{
-        'Pre-harvest interval (days)' | translate
-      }}</app-form-label>
-      <input
-        pInputText
-        class="w-full"
-        id="preHarvestIntervalDays"
-        formControlName="preHarvestIntervalDays"
-        min="0"
-        step="1"
-        type="number"
-        [placeholder]="'0'"
-        [attr.aria-describedby]="getDescribedBy('preHarvestIntervalDays')"
-        [invalid]="hasError('preHarvestIntervalDays')"
-        (input)="clearFieldError('preHarvestIntervalDays')"
-      />
-      @if (getFieldError('preHarvestIntervalDays'); as problem) {
-        <p-message severity="error" size="small" id="preHarvestIntervalDays-error">{{
-          problem | translate
-        }}</p-message>
-      }
-    </div>
-    <div class="flex flex-col gap-1">
-      <app-form-label for="reEntryIntervalHours">{{
-        'Re-entry interval (hours)' | translate
-      }}</app-form-label>
-      <input
-        pInputText
-        class="w-full"
-        id="reEntryIntervalHours"
-        formControlName="reEntryIntervalHours"
-        min="0"
-        step="1"
-        type="number"
-        [placeholder]="'0'"
-        [attr.aria-describedby]="getDescribedBy('reEntryIntervalHours')"
-        [invalid]="hasError('reEntryIntervalHours')"
-        (input)="clearFieldError('reEntryIntervalHours')"
-      />
-      @if (getFieldError('reEntryIntervalHours'); as problem) {
-        <p-message severity="error" size="small" id="reEntryIntervalHours-error">{{
-          problem | translate
-        }}</p-message>
-      }
-    </div>
-    <div class="flex flex-col gap-1">
-      <app-form-label for="usageRestrictionNote">{{
-        'Usage restrictions' | translate
-      }}</app-form-label>
-      <input
-        pInputText
-        class="w-full"
-        id="usageRestrictionNote"
-        formControlName="usageRestrictionNote"
-        [placeholder]="'Optional.' | translate"
-        [attr.aria-describedby]="getDescribedBy('usageRestrictionNote')"
-        [invalid]="hasError('usageRestrictionNote')"
-        (input)="clearFieldError('usageRestrictionNote')"
-      />
-      @if (getFieldError('usageRestrictionNote'); as problem) {
-        <p-message severity="error" size="small" id="usageRestrictionNote-error">{{
-          problem | translate
-        }}</p-message>
-      }
-      @if (
-        formValue().vietGapPermittedStatus === 'Restricted' ||
-        formValue().vietGapPermittedStatus === 'Prohibited'
-      ) {
-        <small class="text-muted-color">{{
-          'Record the conditions or reason for the VietGAP restriction.' | translate
-        }}</small>
-      }
-    </div>
+    }
   </form>
 
   <ng-template #footer>
@@ -378,6 +495,7 @@
         [label]="'Save product' | translate"
         [icon]="mode() === 'create' ? 'pi pi-plus' : 'pi pi-save'"
         [loading]="service.saving()"
+        [disabled]="categoryCheckPending()"
         (onClick)="submit()"
       />
     </div>

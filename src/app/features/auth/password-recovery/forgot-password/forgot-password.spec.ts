@@ -813,14 +813,12 @@ describe('ForgotPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix 
       expect(emailInput?.getAttribute('aria-invalid')).toBe('true');
       expect(emailInput?.getAttribute('aria-describedby')).toContain('forgot-email-server-error');
 
-      // Establish form-only 400 with traceId in same State 2b cache-defense to verify static fallback trace interpolation
+      // Establish form-only 400 with traceId in same State 2b cache-defense to verify the safe static fallback
       await establishForgotForm400('test-trace-r17');
       fixture.detectChanges();
-      const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-      expect(formBannerEl).toBeInstanceOf(HTMLElement);
-      expect(formBannerEl?.textContent?.trim()).toContain(
-        'An error occurred. Please try again. (Trace ID: test-trace-r17)',
-      );
+      expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+      expect(component['formServerError']()).toContain('An error occurred. Please try again.');
+      expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
     } finally {
       languageService.lastSettlement.set({
         status: 'target-success',
@@ -864,7 +862,7 @@ describe('ForgotPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix 
   });
 
   // 4. Target en {} state
-  it('State 4 (target en {}): renders standardized English strings with {} catalog and interpolated traceId in DOM', async () => {
+  it('State 4 (target en {}): renders standardized English strings with {} catalog and diagnostic metadata excluded from DOM', async () => {
     translate.resetLang('en');
     languageService.setLanguage('en');
     httpTesting.expectOne('/i18n/en.json').flush(enCatalog);
@@ -961,10 +959,9 @@ describe('ForgotPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix 
 
     await establishForgotForm400('test-trace-r17');
 
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: test-trace-r17)',
-    );
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     // Switch to en
     translate.resetLang('en');
@@ -972,21 +969,19 @@ describe('ForgotPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix 
     httpTesting.expectOne('/i18n/en.json').flush(enCatalog);
     fixture.detectChanges();
 
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Invalid request. (Trace ID: test-trace-r17)',
-    );
+    expect(component['formServerError']()).toContain('Invalid request.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     // Switch back to vi
     languageService.setLanguage('vi');
     fixture.detectChanges();
 
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: test-trace-r17)',
-    );
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
   });
 
   // Form-only 400 and client-error interaction
-  it('renders form-only 400 message banner with traceId without field-level error and keeps submit button enabled when email is valid', async () => {
+  it('renders form-only 400 fallback with diagnostic metadata kept internal without field-level error and keeps submit button enabled when email is valid', async () => {
     translate.resetLang('vi');
     languageService.setLanguage('vi');
     httpTesting.expectOne('/i18n/vi.json').flush(viCatalog);
@@ -996,11 +991,9 @@ describe('ForgotPassword - Real HTTP 400 Pipeline & Settlement Readiness Matrix 
     const fieldErrorEl = fixture.nativeElement.querySelector('#forgot-email-server-error');
     expect(fieldErrorEl).toBeNull();
 
-    const formBannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(formBannerEl).not.toBeNull();
-    expect(formBannerEl?.textContent?.trim()).toContain(
-      'Yêu cầu không hợp lệ. (Mã vết: test-trace-r17)',
-    );
+    expect(fixture.nativeElement.querySelector('main > p-message[severity="error"]')).toBeNull();
+    expect(component['formServerError']()).toContain('Yêu cầu không hợp lệ.');
+    expect(fixture.nativeElement.outerHTML).not.toContain('test-trace-r17');
 
     const emailInput = fixture.nativeElement.querySelector('#forgot-email');
     expect(emailInput?.getAttribute('aria-invalid')).toBe('false');

@@ -1,10 +1,12 @@
 <p-dialog
   [visible]="visible()"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
   [closable]="!submitting()"
-  [closeOnEscape]="!submitting()"
+  [closeOnEscape]="false"
   [header]="'Review active seasonal stage' | translate"
   class="w-full max-w-2xl"
   (visibleChange)="onVisibleChange($event)"
@@ -43,14 +45,11 @@
         }
       </div>
 
-      @if (failure(); as err) {
+      @if (reviewRecovery(); as err) {
         <p-message severity="error" size="small" class="w-full">
           <div class="flex flex-col gap-2 w-full">
             @for (line of bannerErrors(); track $index) {
               <span>{{ line | translate }}</span>
-            }
-            @if (err.traceId) {
-              <span class="text-xs">{{ traceIdKey | translate: { traceId: err.traceId } }}</span>
             }
             @if (err.kind === 'unfinishedTasksRemain') {
               <div class="pt-1">

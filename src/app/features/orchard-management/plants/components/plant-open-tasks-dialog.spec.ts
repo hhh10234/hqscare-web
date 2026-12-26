@@ -66,7 +66,20 @@ describe('PlantOpenTasksDialog', () => {
     expect(text).not.toMatch(/There are[^\n]*\n\s+open care tasks/);
 
     const root: unknown = fixture.nativeElement;
-    const links = root instanceof HTMLElement ? Array.from(root.querySelectorAll('a')) : [];
+    const links =
+      root instanceof HTMLElement
+        ? Array.from(
+            root.querySelectorAll<HTMLAnchorElement>('tbody a[href][aria-label="View details"]'),
+          )
+        : [];
+    for (const link of links) {
+      expect(link.tabIndex).toBe(0);
+      expect(
+        Array.from(
+          link.closest('tr')?.querySelectorAll<HTMLElement>('a, button, [tabindex]') ?? [],
+        ).filter((control) => control.tabIndex >= 0),
+      ).toEqual([link]);
+    }
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/care-tasks/11111111-1111-4111-8111-111111111111',
       '/care-tasks/22222222-2222-4222-8222-222222222222',

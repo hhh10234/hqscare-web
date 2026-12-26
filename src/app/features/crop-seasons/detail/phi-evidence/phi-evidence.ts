@@ -10,7 +10,9 @@ import {
   Component,
   DestroyRef,
   effect,
+  Injector,
   OnInit,
+  Signal,
   computed,
   inject,
   input,
@@ -38,12 +40,15 @@ import {
 } from '@api/models';
 import { PhiAssessment } from '@core/components/phi-assessment/phi-assessment';
 import { AuthService } from '@core/auth/auth.service';
+import { WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
+import { extractProblemDetails, HandledHttpError } from '@core/http/utils/http-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { featureError, FeatureError } from '@core/http/utils/form-error.util';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import {
-  CALENDAR_DATE_REGEX,
   formatLocalDate,
   isValidCalendarDateString,
   parseLocalDate,
@@ -57,7 +62,8 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
-import { combineLatest, map, startWith, switchMap } from 'rxjs';
+import { combineLatest, filter, map, startWith, switchMap } from 'rxjs';
+import { CropSeasonService } from '@app/features/crop-seasons/services/crop-season.service';
 import {
   PhiEvidenceLookupSet,
   PhiEvidenceService,
@@ -75,11 +81,14 @@ const KINDS: Record<PhiEvidenceKind, string> = {
 
 @Component({
   selector: 'app-phi-evidence',
+  // Isolate getById's request token from the parent season detail page.
+  providers: [CropSeasonService],
   imports: [
     Button,
     DatePicker,
     DatePipe,
     Dialog,
+    ModalFocus,
     FormsModule,
     InputText,
     Message,
@@ -97,6 +106,8 @@ const KINDS: Record<PhiEvidenceKind, string> = {
 export class PhiEvidence implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private mutationAttempt = 0;
   private readonly document = inject(DOCUMENT);
   private readonly kindPicker = viewChild<Select>('kindPicker');
   private readonly reiPicker = viewChild<Select>('reiPicker');
@@ -107,6 +118,7 @@ export class PhiEvidence implements OnInit {
   private readonly endDatePicker = viewChild<DatePicker>('endDatePicker');
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly api = inject(PhiEvidenceService);
+  private readonly injector = inject(Injector);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly location = inject(Location);
   private readonly translate = inject(TranslateService);
@@ -142,6 +154,7 @@ export class PhiEvidence implements OnInit {
   readonly embeddedModal = input(false);
   /** Target crop season UUID when rendered inside an embedded modal dialog. */
   readonly seasonIdInput = input<string | null>(null);
+  readonly seasonStartInput = input<string | null | undefined>(null);
   /** Optional delivery lot UUID when opened for a specific lot in embedded modal mode. */
   readonly lotIdInput = input<string | null>(null);
   /** Emitted when the embedded view requests closing. */
@@ -167,11 +180,10 @@ export class PhiEvidence implements OnInit {
   protected readonly loadError = signal<FeatureError | null>(null);
   protected readonly detailError = signal<FeatureError | null>(null);
   protected readonly mutationError = signal<FeatureError | null>(null);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly showValidationSummary = signal(false);
   protected readonly mode = signal<'submit' | 'correct' | null>(null);
   protected readonly reviewOpen = signal(false);
   protected readonly kind = signal<PhiEvidenceKind>('NonUse');
-  protected readonly showManualIds = signal(false);
   protected readonly formTick = signal(0);
   protected readonly submitted = signal(false);
   protected readonly dateTouched = signal(false);
@@ -183,15 +195,15 @@ export class PhiEvidence implements OnInit {
     taskResources: [],
   });
   protected readonly form = this.fb.group({
-    deliveryLotId: '',
-    inputProductId: '',
-    taskResourceId: '',
+    deliveryLotId: new FormControl<string | null>('', { nonNullable: true }),
+    inputProductId: new FormControl<string | null>('', { nonNullable: true }),
+    taskResourceId: new FormControl<string | null>('', { nonNullable: true }),
     date: '',
     endDate: '',
     sourceReference: '',
     sourceContent: '',
     reason: '',
-    labelEvidenceRevisionId: '',
+    labelEvidenceRevisionId: new FormControl<string | null>('', { nonNullable: true }),
     registrationCode: '',
     registrationVersion: '',
     applicationUse: '',
@@ -217,6 +229,61 @@ export class PhiEvidence implements OnInit {
   protected readonly draftEndDate = toSignal(this.form.controls.endDate.valueChanges, {
     initialValue: this.form.controls.endDate.value,
   });
+  // Never write null back over a partial edit. Only complete dates and explicit clears
+  // update the picker model. Validation always reads the unfiltered draft.
+  protected readonly calendarDate = this.pickerModel(this.form.controls.date);
+  protected readonly calendarEndDate = this.pickerModel(this.form.controls.endDate);
+  private readonly draftLotId = toSignal(this.form.controls.deliveryLotId.valueChanges);
+  private readonly today = signal(this.todayIso());
+  private readonly loadedStart = signal<string | null>(null);
+  private readonly seasonStart = computed(() => {
+    const supplied = this.seasonStartInput();
+    return isValidCalendarDateString(supplied) ? supplied : this.loadedStart();
+  });
+  private readonly harvest = computed(
+    () => this.kind() === 'HarvestSubstitute' || this.kind() === 'PlannedHarvest',
+  );
+  protected readonly needsStart = computed(
+    () => this.isOwner && !!this.mode() && this.harvest() && !this.seasonStart(),
+  );
+  protected readonly startLoading = signal(false);
+  protected readonly startFailed = signal(false);
+  private readonly deliveryDate = computed(() => {
+    if (this.kind() !== 'HarvestSubstitute') return null;
+    const id =
+      this.mode() === 'correct'
+        ? this.selected()?.evidence.deliveryLotId
+        : this.draftLotId()?.trim();
+    if (!id) return null;
+    const listed = this.lookupSet().lots.find((lot) => lot.id === id)?.deliveryDate;
+    if (isValidCalendarDateString(listed)) return listed;
+    const related = this.relatedLot();
+    return related?.id === id && isValidCalendarDateString(related.deliveryDate)
+      ? related.deliveryDate
+      : null;
+  });
+  private readonly dateLimits = computed(() => {
+    const kind = this.kind();
+    const range = kind === 'Coverage' || kind === 'NonUse';
+    const end = this.draftEndDate();
+    const start = this.draftDate();
+    const delivery = this.deliveryDate();
+    let max = kind === 'LabelBasis' || kind === 'PlannedHarvest' ? null : this.today();
+    if (delivery && max && delivery < max) max = delivery;
+    if ((range || kind === 'LabelBasis') && isValidCalendarDateString(end) && (!max || end < max)) {
+      max = end;
+    }
+    return {
+      min: this.harvest() ? this.seasonStart() : null,
+      max,
+      endMin: isValidCalendarDateString(start) ? start : null,
+      endMax: range ? this.today() : null,
+    };
+  });
+  protected readonly minDate = computed(() => parseLocalDate(this.dateLimits().min));
+  protected readonly maxDate = computed(() => parseLocalDate(this.dateLimits().max));
+  protected readonly minEndDate = computed(() => parseLocalDate(this.dateLimits().endMin));
+  protected readonly maxEndDate = computed(() => parseLocalDate(this.dateLimits().endMax));
   protected readonly draftProductId = toSignal(this.form.controls.inputProductId.valueChanges, {
     initialValue: this.form.controls.inputProductId.value,
   });
@@ -239,15 +306,36 @@ export class PhiEvidence implements OnInit {
     }),
   );
 
-  protected readonly lotOptions = computed(() =>
-    this.lookupSet().lots.map((lot) => ({
-      value: lot.id,
-      label: `${lot.lotCode} (${formatCalendarDateDisplay(lot.deliveryDate)})`,
-    })),
+  private readonly selectedLotLabel = toSignal(
+    this.translate.onTranslationRefresh.pipe(
+      startWith(undefined),
+      switchMap(() => this.translate.get('Selected delivery lot')),
+      map((label: unknown) => (typeof label === 'string' ? label : 'Selected delivery lot')),
+    ),
+    { initialValue: 'Selected delivery lot' },
   );
 
+  protected readonly lotOptions = computed(() => {
+    const options = this.lookupSet().lots.map((lot) => ({
+      value: lot.id,
+      label: `${lot.lotCode} (${formatCalendarDateDisplay(lot.deliveryDate)})`,
+    }));
+    const id = this.lotId();
+    if (id && !options.some((option) => option.value === id)) {
+      const lot = this.relatedLot();
+      options.unshift({
+        value: id,
+        label:
+          lot?.id === id
+            ? `${lot.lotCode} (${formatCalendarDateDisplay(lot.deliveryDate)})`
+            : this.selectedLotLabel(),
+      });
+    }
+    return options;
+  });
+
   protected readonly labelRevisionOptions = computed(() => {
-    const selectedProductId = this.draftProductId().trim();
+    const selectedProductId = this.draftProductId()?.trim() ?? '';
     const revisions = this.lookupSet().labelRevisions;
     const filtered =
       selectedProductId && revisions.some((rev) => rev.inputProductId === selectedProductId)
@@ -285,6 +373,11 @@ export class PhiEvidence implements OnInit {
 
   constructor() {
     effect(() => {
+      if (this.needsStart() && this.id()) {
+        untracked(() => void this.loadSeasonStart());
+      }
+    });
+    effect(() => {
       if (!this.embeddedModal()) {
         return;
       }
@@ -307,6 +400,10 @@ export class PhiEvidence implements OnInit {
    */
   private applyContextAndLoad(id: string | null, lotId: string | null, page = 1): void {
     this.routeGeneration++;
+    this.loadedStart.set(null);
+    this.startLoading.set(false);
+    this.startFailed.set(false);
+    this.lookupSet.set({ products: [], lots: [], labelRevisions: [], taskResources: [] });
     this.id.set(isValidUuid(id) ? id : null);
     this.lotId.set(isValidUuid(lotId) ? lotId : null);
     this.page.set(page);
@@ -319,10 +416,9 @@ export class PhiEvidence implements OnInit {
     this.submitted.set(false);
     this.dateTouched.set(false);
     this.endDateTouched.set(false);
-    this.showManualIds.set(false);
     this.saving.set(false);
     this.detailLoading.set(false);
-    this.notice.set(null);
+    this.showValidationSummary.set(false);
     this.mutationError.set(null);
     this.detailError.set(null);
     void this.load();
@@ -355,7 +451,7 @@ export class PhiEvidence implements OnInit {
     this.form.controls.inputProductId.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe((id) => {
-        if (this.mode() !== 'submit' || this.kind() !== 'Application' || !id.trim()) return;
+        if (this.mode() !== 'submit' || this.kind() !== 'Application' || !id?.trim()) return;
         const revisionControl = this.form.controls.labelEvidenceRevisionId;
         const revision = this.lookupSet().labelRevisions.find(
           (row) => row.id === revisionControl.value,
@@ -407,48 +503,96 @@ export class PhiEvidence implements OnInit {
         this.lookupSet.set(lookups);
       }
     } catch {
-      // Lookups are optional enhancements over manual UUID fallback.
+      // Keep the selectors available with empty lists.
     }
   }
 
-  protected toggleManualIds(): void {
-    this.showManualIds.update((open) => !open);
-  }
-
-  protected calendarDateValue(isoDate: string): Date | null {
-    return parseLocalDate(isoDate);
-  }
-
-  protected onCalendarDatePicked(controlName: 'date' | 'endDate', picked: Date | null): void {
-    const formatted =
-      picked instanceof Date && !Number.isNaN(picked.getTime())
-        ? (formatLocalDate(picked) ?? '')
-        : '';
-    this.form.controls[controlName].setValue(formatted);
-    this.form.controls[controlName].markAsDirty();
-    this.onCalendarDateBlur(controlName);
-  }
-
-  protected onCalendarDateBlur(controlName: 'date' | 'endDate'): void {
-    if (controlName === 'date') this.dateTouched.set(true);
-    else this.endDateTouched.set(true);
-  }
-
-  protected onCalendarDateInput(controlName: 'date' | 'endDate', event: Event): void {
-    if (!(event.target instanceof HTMLInputElement)) {
-      return;
+  /**
+   * Reads the missing harvest bound once per season, without changing page loading or errors.
+   * @returns {Promise<void>} Settles after the current lookup succeeds or becomes retryable.
+   */
+  protected async loadSeasonStart(): Promise<void> {
+    const id = this.id();
+    const route = this.routeGeneration;
+    /** @returns {boolean} Whether this lookup still belongs to the active owner context. */
+    const owns = (): boolean => this.owns(route) && this.id() === id;
+    if (!id || !owns() || !this.needsStart() || this.startLoading()) return;
+    this.startLoading.set(true);
+    this.startFailed.set(false);
+    try {
+      const result = await this.injector.get(CropSeasonService).getById(id, owns);
+      if (
+        owns() &&
+        result.ok &&
+        (result.value.id === undefined || result.value.id === id) &&
+        isValidCalendarDateString(result.value.startDate)
+      ) {
+        this.loadedStart.set(result.value.startDate);
+      }
+    } catch {
+      // A failed lookup is recoverable from the evidence date field.
+    } finally {
+      if (owns()) {
+        this.startLoading.set(false);
+        this.startFailed.set(!this.seasonStart());
+      }
     }
-    const raw = event.target.value.trim();
-    if (!raw) {
-      this.form.controls[controlName].setValue('');
-      return;
-    }
+  }
+
+  /**
+   * Keeps incomplete typing out of PrimeNG's model-to-view formatting.
+   * @param control - Calendar draft control.
+   * @returns {Signal<Date | null>} Stable picker value until the next complete edit or clear.
+   */
+  private pickerModel(control: FormControl<string>): Signal<Date | null> {
+    const value = toSignal(
+      control.valueChanges.pipe(filter((text) => !text || isValidCalendarDateString(text))),
+      { initialValue: control.value },
+    );
+    return computed(() => parseLocalDate(value()));
+  }
+
+  /** Refreshes the Vietnam calendar day when the dialog or a picker becomes active. */
+  protected refreshToday(): void {
+    this.today.set(this.todayIso());
+  }
+
+  /**
+   * Accepts explicit selection and clear events independently of tentative ngModel changes.
+   * @param field - Edited date field.
+   * @param picked - Selected day or an explicit clear.
+   */
+  protected onCalendarDatePicked(field: 'date' | 'endDate', picked: Date | null): void {
+    this.setDraftDate(field, formatLocalDate(picked) ?? '');
+  }
+
+  /**
+   * Reads the native input even when PrimeNG skips parsing paste or mobile input.
+   * @param field - Edited date field.
+   * @param event - Bubbling input or picker blur event.
+   */
+  protected onCalendarDateInput(field: 'date' | 'endDate', event: Event): void {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    const raw = event.target.value;
     const dmy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(raw);
-    const iso = dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : CALENDAR_DATE_REGEX.test(raw) ? raw : '';
-    if (iso && isValidCalendarDateString(iso)) {
-      this.form.controls[controlName].setValue(iso);
-      this.form.controls[controlName].markAsDirty();
+    const value = dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : raw;
+    this.setDraftDate(field, value);
+  }
+
+  /**
+   * Retains invalid nonempty input so an optional expiry cannot silently become absent.
+   * @param field - Edited date field.
+   * @param value - Calendar string, incomplete text or explicit empty value.
+   */
+  private setDraftDate(field: 'date' | 'endDate', value: string): void {
+    this.refreshToday();
+    const control = this.form.controls[field];
+    if (control.value !== value) {
+      control.setValue(value);
+      control.markAsDirty();
     }
+    if (field === 'date') this.dateTouched.set(true);
+    else this.endDateTouched.set(true);
   }
 
   protected formatDisplayDate(isoDate: string | null | undefined): string {
@@ -558,7 +702,22 @@ export class PhiEvidence implements OnInit {
       this.more.set(result.metadata.hasNextPage);
       this.totalCount.set(result.metadata.totalCount);
     } catch (error: unknown) {
-      if (owns()) this.loadError.set(featureError(error));
+      if (!owns()) return;
+      if (
+        error instanceof HandledHttpError &&
+        (error.status === 0 ||
+          error.status === 429 ||
+          (error.status >= 500 && error.status < 600))
+      ) {
+        this.loadError.set({
+          key: 'The list could not be loaded.',
+          fields: {},
+          conflict: false,
+          status: error.status,
+        });
+      } else {
+        this.loadError.set(featureError(error));
+      }
     } finally {
       if (owns()) this.loading.set(false);
     }
@@ -576,7 +735,7 @@ export class PhiEvidence implements OnInit {
     this.submitted.set(false);
     this.dateTouched.set(false);
     this.endDateTouched.set(false);
-    this.notice.set(null);
+    this.showValidationSummary.set(false);
     this.mutationError.set(null);
     this.review.reset();
     await this.refreshDetail(evidenceId);
@@ -634,10 +793,13 @@ export class PhiEvidence implements OnInit {
   protected edit(mode: 'submit' | 'correct'): void {
     if (!this.isOwner || this.saving() || this.detailLoading()) return;
     this.mutationError.set(null);
-    this.notice.set(null);
+    ++this.mutationAttempt;
+    this.showValidationSummary.set(false);
     this.submitted.set(false);
     this.dateTouched.set(false);
     this.endDateTouched.set(false);
+    this.refreshToday();
+    this.startFailed.set(false);
     this.form.reset();
     const detail = this.selected();
     const revision = this.latest();
@@ -680,6 +842,7 @@ export class PhiEvidence implements OnInit {
       return;
     const previous = this.kind();
     this.closeEvidencePickers();
+    this.refreshToday();
     this.kind.set(value);
     this.submitted.set(false);
     this.dateTouched.set(false);
@@ -709,8 +872,12 @@ export class PhiEvidence implements OnInit {
       const dateMeaningChanged =
         field === 'endDate' && (previous === 'LabelBasis' || value === 'LabelBasis');
       if (!this.evidenceFieldApplies(field, value) || dateMeaningChanged) {
+        if (field === 'endDate' && controls.endDate.value) {
+          this.endDatePicker()?.clear();
+          this.endDateTouched.set(false);
+        }
         control.reset();
-      } else {
+      } else if (field !== 'endDate') {
         control.markAsUntouched({ onlySelf: true });
         control.markAsPristine({ onlySelf: true });
       }
@@ -725,8 +892,9 @@ export class PhiEvidence implements OnInit {
    */
   protected openReview(): void {
     if (!this.isRepresentative || this.saving() || this.detailLoading()) return;
+    ++this.mutationAttempt;
     this.mutationError.set(null);
-    this.notice.set(null);
+    this.showValidationSummary.set(false);
     this.review.reset({ verified: null, reason: '' });
     this.reviewOpen.set(true);
   }
@@ -736,6 +904,7 @@ export class PhiEvidence implements OnInit {
    */
   protected closeReview(): void {
     if (!this.saving()) {
+      ++this.mutationAttempt;
       this.reviewOpen.set(false);
     }
   }
@@ -745,6 +914,7 @@ export class PhiEvidence implements OnInit {
    */
   protected cancel(): void {
     if (!this.saving()) {
+      ++this.mutationAttempt;
       this.mode.set(null);
       this.submitted.set(false);
       this.dateTouched.set(false);
@@ -771,7 +941,7 @@ export class PhiEvidence implements OnInit {
     /** @returns {boolean} Whether the mutation still owns this season's page. */
     const owns = (): boolean => this.owns(route);
     if (!cropSeasonId || !owns() || this.saving() || this.detailLoading()) return;
-    const raw = this.form.getRawValue();
+    const raw = this.evidenceValues();
     const decision = this.review.getRawValue();
     const kind = this.kind();
     const token = selected?.rowVersion;
@@ -786,6 +956,7 @@ export class PhiEvidence implements OnInit {
         return;
       }
     }
+    if (mode) this.refreshToday();
     const content = mode ? this.content() : null;
     if (mode && !content) {
       this.submitted.set(true);
@@ -798,10 +969,14 @@ export class PhiEvidence implements OnInit {
         fields: {},
         conflict: false,
       });
+      this.showValidationSummary.set(true);
       return;
     }
     this.saving.set(true);
-    this.notice.set(null);
+    const attempt = ++this.mutationAttempt;
+    /** @returns Whether the action still owns the result after language settlement. */
+    const ownsToast = (): boolean => owns() && attempt === this.mutationAttempt;
+    this.showValidationSummary.set(false);
     this.mutationError.set(null);
     try {
       const mutation =
@@ -845,7 +1020,7 @@ export class PhiEvidence implements OnInit {
       this.mode.set(null);
       this.reviewOpen.set(false);
       this.review.reset();
-      this.notice.set('PHI evidence saved.');
+      this.modalToast.show({ key: 'PHI evidence saved.', severity: 'success', owns: ownsToast });
       this.selected.set(null);
       const evidenceId = mutation?.id ?? selected?.evidence.id;
       const lotId = this.lotId() ?? selected?.evidence.deliveryLotId;
@@ -857,8 +1032,25 @@ export class PhiEvidence implements OnInit {
       ]);
     } catch (error: unknown) {
       if (!owns()) return;
-      const failure = featureError(error);
+      const failure = error instanceof WaiterTimeoutError ? null : featureError(error);
       this.mutationError.set(failure);
+      if (failure && !failure.conflict) {
+        const unmapped = Object.entries(failure.fields).find(([field]) =>
+          mode
+            ? !Object.hasOwn(this.form.controls, field.replace(/^content\./, ''))
+            : !Object.hasOwn(this.review.controls, field),
+        )?.[1];
+        const formValidation = extractProblemDetails(error)?.validationErrors?.some(
+          ({ field, code }) => !field || !code || code.startsWith('Common.'),
+        );
+        if (formValidation || unmapped || !Object.keys(failure.fields).length) {
+          this.modalToast.show({
+            key: formValidation ? failure.key : (unmapped ?? failure.key),
+            traceId: failure.traceId,
+            owns: ownsToast,
+          });
+        }
+      }
       if (failure?.conflict && selected) {
         this.selected.set(null);
         this.review.controls.verified.reset();
@@ -870,11 +1062,13 @@ export class PhiEvidence implements OnInit {
   }
 
   /**
-   * Resolves visible validation error key for cooperative review controls.
+   * Resolves server feedback or the visible client validation key for a cooperative review field.
    * @param field - Review control (`verified` or `reason`).
    * @returns {string | null} Error translation key when visible.
    */
   protected reviewFieldError(field: 'verified' | 'reason'): string | null {
+    const serverError = this.mutationError()?.fields[field];
+    if (serverError) return serverError;
     const control = this.review.controls[field];
     if (!(control.touched || control.dirty)) return null;
     if (field === 'verified') {
@@ -971,6 +1165,9 @@ export class PhiEvidence implements OnInit {
     const serverFields = this.mutationError()?.fields;
     const serverError = serverFields?.[field] ?? serverFields?.['content.' + field];
     if (serverError) return serverError;
+    if (field === 'date' && this.needsStart() && this.startFailed()) {
+      return 'Could not load the crop season start date.';
+    }
     const touched =
       field === 'date'
         ? this.dateTouched() || this.submitted() || this.form.controls.date.dirty
@@ -981,7 +1178,7 @@ export class PhiEvidence implements OnInit {
             this.submitted();
     if (!touched) return null;
 
-    const raw = this.form.getRawValue();
+    const raw = this.evidenceValues();
     const kind = this.kind();
     const submitting = this.mode() === 'submit';
 
@@ -1007,27 +1204,10 @@ export class PhiEvidence implements OnInit {
           'Choose a task resource.',
           submitting && (kind === 'Application' || kind === 'NonPesticideMaterial'),
         );
-      case 'date': {
-        const today = this.todayIso();
-        const futureInvalid =
-          kind !== 'LabelBasis' && kind !== 'PlannedHarvest' && raw.date > today;
-        return !isValidCalendarDateString(raw.date) || raw.date === '0001-01-01' || futureInvalid
-          ? 'Choose a valid evidence date.'
-          : null;
-      }
-      case 'endDate': {
-        const range = kind === 'Coverage' || kind === 'NonUse';
-        const today = this.todayIso();
-        if (!range && !(kind === 'LabelBasis' && raw.endDate)) return null;
-        if (
-          !isValidCalendarDateString(raw.endDate) ||
-          (isValidCalendarDateString(raw.date) && raw.endDate < raw.date) ||
-          (range && raw.endDate > today)
-        ) {
-          return 'Choose a valid evidence end date.';
-        }
-        return null;
-      }
+      case 'date':
+        return this.dateError();
+      case 'endDate':
+        return this.endDateError();
       case 'sourceReference':
         return !raw.sourceReference.trim() || raw.sourceReference.trim().length > 300
           ? 'This field is required.'
@@ -1085,6 +1265,21 @@ export class PhiEvidence implements OnInit {
     }
   }
 
+  /**
+   * Normalize cleared selectors before validation and submission.
+   * @returns Evidence fields with empty strings for missing links.
+   */
+  private evidenceValues() {
+    const raw = this.form.getRawValue();
+    return {
+      ...raw,
+      deliveryLotId: raw.deliveryLotId ?? '',
+      inputProductId: raw.inputProductId ?? '',
+      taskResourceId: raw.taskResourceId ?? '',
+      labelEvidenceRevisionId: raw.labelEvidenceRevisionId ?? '',
+    };
+  }
+
   private uuidError(
     value: string,
     required: boolean,
@@ -1096,6 +1291,35 @@ export class PhiEvidence implements OnInit {
     return validateFormat && !isValidUuid(trimmed) ? 'Enter a valid UUID.' : null;
   }
 
+  private readonly dateError = computed(() => {
+    const date = this.draftDate();
+    if (!date) return 'This field is required.';
+    if (!isValidCalendarDateString(date)) return 'Enter a valid date in dd/mm/yyyy format.';
+    const { min, max } = this.dateLimits();
+    if (min && date < min) return 'The harvest date cannot be before the crop season start date.';
+    if (max && date > max) {
+      if (max === this.deliveryDate()) return 'Harvest date cannot be after the lot delivery date.';
+      if (max === this.draftEndDate()) return 'Start date must be on or before end date.';
+      return 'Evidence date cannot be in the future.';
+    }
+    return null;
+  });
+
+  private readonly endDateError = computed(() => {
+    if (!this.evidenceFieldApplies('endDate', this.kind())) return null;
+    const end = this.draftEndDate();
+    if (!end) return this.kind() === 'LabelBasis' ? null : 'This field is required.';
+    if (!isValidCalendarDateString(end)) return 'Enter a valid date in dd/mm/yyyy format.';
+    const { endMin, endMax } = this.dateLimits();
+    if (endMin && end < endMin) return 'End date must be on or after start date.';
+    if (endMax && end > endMax) return 'Evidence end date cannot be in the future.';
+    return null;
+  });
+
+  /**
+   * Reads the business day independently of the browser time zone.
+   * @returns {string} Vietnam calendar date in ISO order.
+   */
   private todayIso(): string {
     return new Intl.DateTimeFormat('sv-SE', {
       timeZone: 'Asia/Ho_Chi_Minh',
@@ -1110,7 +1334,7 @@ export class PhiEvidence implements OnInit {
    * @returns {PhiEvidenceInput | null} Wire content, or null when the draft is invalid.
    */
   private content(): PhiEvidenceInput | null {
-    const raw = this.form.getRawValue();
+    const raw = this.evidenceValues();
     const { date, endDate, reason, sourceReference, sourceContent } = raw;
     const kind = this.kind();
     const submitting = this.mode() === 'submit';
@@ -1118,13 +1342,10 @@ export class PhiEvidence implements OnInit {
     const label = kind === 'LabelBasis';
     const application = kind === 'Application';
     const material = kind === 'NonPesticideMaterial';
-    const today = this.todayIso();
     if (
-      !isValidCalendarDateString(date) ||
-      date === '0001-01-01' ||
-      (!label && kind !== 'PlannedHarvest' && date > today) ||
-      ((range || (label && endDate)) &&
-        (!isValidCalendarDateString(endDate) || endDate < date || (range && endDate > today))) ||
+      this.needsStart() ||
+      this.dateError() ||
+      this.endDateError() ||
       !reason.trim() ||
       reason.trim().length > 500 ||
       !sourceReference.trim() ||

@@ -1,9 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService, TranslatePipe } from '@ngx-translate/core';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -24,6 +27,7 @@ import { ContractCreate } from './contract-create';
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,
@@ -56,22 +60,122 @@ const catalogs: ContractLookups = {
   orchards: [],
 };
 
+/**
+ * Prepares an editable draft with two complete contract items.
+ * @param page - Harness controls for the active contract.
+ * @returns The controls for the first and second rows.
+ */
+function prepareDraft(page: ContractCreateHarness['testing']) {
+  page.add();
+  page.form.patchValue({
+    contractCode: 'TEST-CONTRACT',
+    buyerName: 'Fixture buyer',
+    signingDate: new Date(2026, 11, 12),
+    expiryDate: new Date(2026, 11, 31),
+  });
+  const items = page.form.controls.items;
+  for (const item of items.controls) {
+    item.patchValue({
+      fruitTypeId: 'fruit-a',
+      unitId: 'unit',
+      qualityCriteria: 'Fixture criteria',
+      requiredQuantity: '12',
+      agreedUnitPrice: '0',
+      deliveryDeadline: new Date(2026, 11, 25),
+    });
+  }
+  return { first: items.at(0), second: items.at(1) };
+}
+
 describe('ContractCreate dependent varieties', () => {
   const service = {
     lookups: vi.fn<OutputContractsService['lookups']>(),
     createContract: vi.fn().mockResolvedValue({ id: 'created-contract' }),
   };
+  const toast = { show: vi.fn() };
 
   beforeEach(() => {
     service.lookups.mockReset().mockResolvedValue(catalogs);
     service.createContract.mockClear();
+    toast.show.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         provideTranslateService(),
         { provide: OutputContractsService, useValue: service },
+        { provide: ModalActionToastService, useValue: toast },
       ],
     });
+  });
+
+  it('shows an indexed Common error, notifies once for unmapped paths, and clears only edited controls', async () => {
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    const page = fixture.componentInstance.testing;
+    const { second } = prepareDraft(page);
+    service.createContract.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          traceId: 'fixture-private-contract-trace',
+          detail: 'fixture-private-contract-detail',
+          validationErrors: [
+            { field: 'items[1].requiredQuantity', code: 'Common.InvalidInputType' },
+            { field: 'buyerName', code: 'Common.InvalidInput' },
+            { field: 'items[7].requiredQuantity', code: 'Common.InvalidInputType' },
+          ],
+        },
+      }),
+    );
+    await page.save();
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('fieldset legend')?.textContent).toContain('Contract terms');
+    expect(root.querySelector('#qty-0-server-error')).toBeNull();
+    expect(root.querySelector('#qty-1-server-error')?.textContent?.trim()).toBeTruthy();
+    expect(root.querySelector('#qty-1')?.getAttribute('aria-describedby')).toBe(
+      'qty-1-server-error',
+    );
+    expect(root.querySelector('#buyer-name-server-error')?.textContent?.trim()).toBeTruthy();
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    expect(root.outerHTML).not.toContain('fixture-private-contract');
+    expect(JSON.stringify(toast.show.mock.calls)).not.toContain('fixture-private-contract');
+
+    second.controls.requiredQuantity.setValue('');
+    await fixture.whenStable();
+    expect(second.controls.requiredQuantity.hasError('required')).toBe(true);
+    expect(root.querySelector('#qty-1-server-error')).toBeNull();
+    expect(root.querySelector('#buyer-name-server-error')).not.toBeNull();
+  });
+
+  it('drops a late validation response after edit and notifies once on a current conflict', async () => {
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    const page = fixture.componentInstance.testing;
+    const { second } = prepareDraft(page);
+    let rejectSave: (reason: unknown) => void = () => undefined;
+    service.createContract.mockReturnValueOnce(new Promise((_, reject) => (rejectSave = reject)));
+    const pending = page.save();
+    second.controls.requiredQuantity.setValue('24');
+    rejectSave(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          validationErrors: [{ field: 'items[1].requiredQuantity', code: 'Common.InvalidInput' }],
+        },
+      }),
+    );
+    await pending;
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('#qty-1-server-error')).toBeNull();
+    expect(toast.show).not.toHaveBeenCalled();
+
+    service.createContract.mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }));
+    await page.save();
+    expect(toast.show).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ key: 'Data conflict.', owns: expect.any(Function) }),
+    );
+    expect(second.controls.requiredQuantity.value).toBe('24');
+    expect(service.createContract).toHaveBeenCalledTimes(2);
   });
 
   it('opens varieties per row, closes an active overlay and resets only the changed row', async () => {

@@ -8,6 +8,8 @@ import { SeasonalCarePlanDetailResponse as SeasonalCarePlanDetailDto } from '@ap
 import { AuthService } from '@core/auth/auth.service';
 import { ProfileService } from '@core/profile/profile.service';
 import { provideTranslateService } from '@ngx-translate/core';
+import { LanguageService } from '@core/i18n/language.service';
+import { of } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { CropSeasonOrchardState } from '@core/crop-seasons/models/crop-season.model';
 import { CropSeasonService } from '../services/crop-season.service';
@@ -150,6 +152,12 @@ describe('CropSeasonCarePlan', () => {
       providers: [
         provideRouter([]),
         provideTranslateService(),
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         {
           provide: DATE_PIPE_DEFAULT_OPTIONS,
           useValue: { timezone: '+0700', dateFormat: 'dd/MM/yyyy HH:mm' },
@@ -358,7 +366,6 @@ describe('CropSeasonCarePlan', () => {
 
     const component = getCarePlanComponent();
     component['openAdjustDialog'](expectedCare);
-    component['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 20));
     component['adjustForm'].controls.newCycleIntervalDays.setValue(8);
     component['adjustForm'].controls.adjustedRule.setValue('Irrigate every 8 days');
     component['adjustForm'].controls.reason.setValue('Cooler weather');
@@ -366,12 +373,14 @@ describe('CropSeasonCarePlan', () => {
     await fixture.whenStable();
 
     expect(fixture.componentInstance.updatedCount).toBe(0);
-    expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(1);
+    expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(2);
+    component['openAdjustDialog']({ ...expectedCare, complianceStatus: 'ExceptionPending' });
+    expect(component['adjustDialogVisible']()).toBe(false);
     expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(2);
     expect(messageAddSpy).toHaveBeenCalledWith(expect.objectContaining({ severity: 'info' }));
   });
 
-  it('enforces 3 adjustment modes, rejects out-of-season effectiveDate, and sends strictly mutually exclusive fields', async () => {
+  it('sends mutually exclusive fields for all three modes without a client effective date', async () => {
     const plan = buildCarePlanFixture();
     getSeasonalCarePlanSpy.mockResolvedValue({ ok: true, value: plan });
     getCarePlanAdjustmentsSpy.mockResolvedValue({
@@ -396,16 +405,10 @@ describe('CropSeasonCarePlan', () => {
     comp['openAdjustDialog'](recurringItem);
     await fixture.whenStable();
 
-    // Out-of-bounds effectiveDate fails client validation before calling service
-    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 9, 15));
+    expect(comp['adjustForm'].controls).not.toHaveProperty('effectiveDate');
     comp['adjustForm'].controls.newCycleIntervalDays.setValue(8);
     comp['adjustForm'].controls.adjustedRule.setValue('Irrigate every 8 days');
     comp['adjustForm'].controls.reason.setValue('Cooler weather');
-    await comp['submitAdjustment']();
-    expect(adjustCarePlanSpy).not.toHaveBeenCalled();
-
-    // Fix effectiveDate -> Recurring mode submits newCycleIntervalDays + newOneTimeDate: null
-    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 20));
     await comp['submitAdjustment']();
     expect(adjustCarePlanSpy).toHaveBeenCalledWith(
       SEASON_ID,
@@ -413,7 +416,6 @@ describe('CropSeasonCarePlan', () => {
         careActionId: RECURRING_ACTION_ID,
         newCycleIntervalDays: 8,
         newOneTimeDate: null,
-        effectiveDate: '2026-11-20',
         adjustedRule: 'Irrigate every 8 days',
         reason: 'Cooler weather',
         rowVersion: 'rv-plan-1',
@@ -425,7 +427,6 @@ describe('CropSeasonCarePlan', () => {
     // Switch to Instructions-only -> sends both newCycleIntervalDays: null & newOneTimeDate: null
     comp['openAdjustDialog'](recurringItem);
     comp['adjustForm'].controls.mode.setValue('instructionsOnly');
-    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 21));
     comp['adjustForm'].controls.adjustedRule.setValue('Reduce nozzle pressure');
     comp['adjustForm'].controls.reason.setValue('Prevent root erosion');
     await comp['submitAdjustment']();
@@ -440,7 +441,11 @@ describe('CropSeasonCarePlan', () => {
 
     // OneTime mode -> sends newOneTimeDate + newCycleIntervalDays: null
     comp['openAdjustDialog'](oneTimeItem);
-    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 22));
+    comp['adjustForm'].controls.newOneTimeDate.setValue(new Date(2026, 9, 15));
+    comp['adjustForm'].controls.adjustedRule.setValue('Postpone');
+    comp['adjustForm'].controls.reason.setValue('Rain');
+    await comp['submitAdjustment']();
+    expect(adjustCarePlanSpy).toHaveBeenCalledTimes(2);
     comp['adjustForm'].controls.newOneTimeDate.setValue(new Date(2026, 11, 5));
     comp['adjustForm'].controls.adjustedRule.setValue('Move fertilization to Dec 5');
     comp['adjustForm'].controls.reason.setValue('Await soil moisture check');
@@ -454,6 +459,10 @@ describe('CropSeasonCarePlan', () => {
       }),
       expect.any(Function),
     );
+    expect(adjustCarePlanSpy).toHaveBeenCalledTimes(3);
+    for (const call of adjustCarePlanSpy.mock.calls) {
+      expect(call[1]).not.toHaveProperty('effectiveDate');
+    }
   });
 
   it('surfaces 400 AdjustmentAlreadyExistsForDate and 409 conflict/backdated/chain/backlog errors cleanly', async () => {
@@ -473,7 +482,6 @@ describe('CropSeasonCarePlan', () => {
       return;
     }
     comp['openAdjustDialog'](firstExpected);
-    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 20));
     comp['adjustForm'].controls.newCycleIntervalDays.setValue(6);
     comp['adjustForm'].controls.adjustedRule.setValue('Every 6 days');
     comp['adjustForm'].controls.reason.setValue('Adjust schedule');
@@ -484,10 +492,7 @@ describe('CropSeasonCarePlan', () => {
         kind: 'validation',
         messageKey:
           'A care plan adjustment already exists for this care action and effective date.',
-        fieldErrors: {
-          effectiveDate:
-            'A care plan adjustment already exists for this care action and effective date.',
-        },
+        fieldErrors: {},
         oneTimeDateErrors: {},
         expectedReviewDateErrors: {},
         unmappedErrors: [],
@@ -495,7 +500,7 @@ describe('CropSeasonCarePlan', () => {
       },
     });
     await comp['submitAdjustment']();
-    expect(comp['getAdjustFieldError']('effectiveDate')).toContain('already exists');
+    expect(comp['adjustFailure']()?.messageKey).toContain('already exists');
 
     adjustCarePlanSpy.mockResolvedValueOnce({
       ok: false,
@@ -542,10 +547,8 @@ describe('CropSeasonCarePlan', () => {
       fixture = TestBed.createComponent(TestHostComponent);
       await fixture.whenStable();
       const comp = getCarePlanComponent();
-      const effectiveDate = new Date(2026, 10, 21);
       comp['openAdjustDialog'](expected);
       comp['adjustForm'].patchValue({
-        effectiveDate,
         newCycleIntervalDays: 6,
         adjustedRule: 'Every 6 days',
         reason: 'Adjust schedule',
@@ -589,15 +592,24 @@ describe('CropSeasonCarePlan', () => {
           SEASON_ID,
           expect.objectContaining({
             careActionId: RECURRING_ACTION_ID,
-            effectiveDate: '2026-11-21',
             rowVersion: 'rv-plan-1',
           }),
           expect.any(Function),
         );
-        expect(fixture.nativeElement.textContent).toContain(message);
+        if (errorCode.startsWith('CarePlanAdjustment.')) {
+          expect(fixture.nativeElement.textContent).toContain(message);
+          expect(messageAddSpy).not.toHaveBeenCalledWith(
+            expect.objectContaining({ summary: message }),
+          );
+        } else {
+          expect(fixture.nativeElement.textContent).not.toContain(message);
+          expect(messageAddSpy).toHaveBeenCalledWith({
+            severity: 'error',
+            summary: message,
+          });
+        }
         expect(comp['adjustFailure']()?.kind).toBe(status === 400 ? 'validation' : 'error');
         expect(comp['adjustFailure']()?.fieldErrors).toEqual({});
-        expect(comp['adjustForm'].controls.effectiveDate.value).toEqual(effectiveDate);
         expect(comp['adjustDialogVisible']()).toBe(true);
         expect(comp['carePlan']()?.expectedCares).toEqual([expected]);
       }
@@ -653,7 +665,7 @@ describe('CropSeasonCarePlan', () => {
     await fixture.whenStable();
     expect(cycle?.hasAttribute('inert')).toBe(true);
     expect(once?.hasAttribute('inert')).toBe(false);
-    expect(host.querySelector('#adjust-effective-date')?.closest('[inert]')).toBeNull();
+    expect(host.querySelector('#adjust-effective-date')).toBeNull();
     comp['adjustForm'].controls.newOneTimeDate.setValue(null);
     await comp['submitAdjustment']();
     await fixture.whenStable();

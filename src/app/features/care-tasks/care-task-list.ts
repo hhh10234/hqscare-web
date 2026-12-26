@@ -41,6 +41,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -50,6 +51,7 @@ import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { CareScheduleTimeline } from './components/care-schedule-timeline';
 import { CareTaskCreate } from './components/care-task-create';
 import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
@@ -98,12 +100,14 @@ const DEFAULT_FILTERS: CareTaskFilterState = {
 @Component({
   selector: 'app-care-task-list',
   imports: [
+    Tooltip,
     AppFilterComponent,
     ReactiveFormsModule,
     RouterLink,
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     SelectModule,
     SelectButtonModule,
     CheckboxModule,
@@ -340,7 +344,9 @@ export class CareTaskList implements OnInit, HasUnsavedChanges {
       }
       const orchardId = this.service.orchardId();
       const rows = this.service.items();
-      const pending = rows.filter((row) => row.status === 'PendingScheduling');
+      const pending = rows.filter(
+        (row) => row.status === 'PendingScheduling' && !this.linkedActionName(row),
+      );
       if (!orchardId || pending.length === 0) {
         return;
       }
@@ -596,6 +602,17 @@ export class CareTaskList implements OnInit, HasUnsavedChanges {
     } else {
       void this.service.load();
     }
+  }
+
+  /**
+   * Preserves the original action name for linked routine tasks in any status.
+   * @param row - Task summary supplied by the server.
+   * @returns {string | null} Original name or null when fallback is needed.
+   */
+  protected linkedActionName(row: CareTaskSummaryDto): string | null {
+    return row.taskType === 'RoutineCare' && row.expectedCareId && row.careActionName?.trim()
+      ? row.careActionName
+      : null;
   }
 
   /**

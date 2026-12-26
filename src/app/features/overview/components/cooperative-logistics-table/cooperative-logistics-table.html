@@ -60,8 +60,11 @@
           class="p-button-sm p-button-secondary data-view-item-btn"
           [attr.aria-label]="'View Details' | translate"
           (click)="onSelect(item)"
+          [pTooltip]="'View Details' | translate"
+          tooltipEvent="both"
+          tooltipPosition="top"
         >
-          {{ 'View Details' | translate }}
+          <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
         </button>
       </ng-template>
     </app-table>
@@ -87,8 +90,12 @@
               type="button"
               class="p-button-sm p-button-secondary"
               (click)="onSelect(item)"
+              [attr.aria-label]="'View' | translate"
+              [pTooltip]="'View' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
             >
-              {{ 'View' | translate }}
+              <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
             </button>
           </div>
 

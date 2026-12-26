@@ -3,7 +3,52 @@ import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { parseCareTaskBlobError, parseCareTaskError } from './care-task-error.util';
 
 describe('care-task-error.util', () => {
+  it('distinguishes assigned workers, rolled back rework and missing invitations', () => {
+    const assigned = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, errorCode: 'WorkerPortal.TaskAlreadyAssigned', detail: 'private' },
+      }),
+    );
+    expect(assigned.kind).toBe('conflict');
+    expect(assigned.messageKey).toBe(
+      'This task is already assigned. Check who accepted it before approving a rejoin request.',
+    );
+    const rollback = parseCareTaskError(
+      new HandledHttpError({
+        status: 503,
+        errorCode: 'WorkerPortal.ProjectionUnavailable',
+        problem: { status: 503, errorCode: 'WorkerPortal.ProjectionUnavailable' },
+      }),
+    );
+    expect(rollback.kind).toBe('error');
+    expect(rollback.uncertain).toBe(false);
+    expect(rollback.messageKey).toBe(
+      'The report is unchanged. Please try requesting rework again shortly.',
+    );
+    const wrongStatus = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 503,
+        error: { status: 503, errorCode: 'WorkerPortal.InvitationNotFound' },
+      }),
+    );
+    expect(wrongStatus.kind).not.toBe('invitationNotFound');
+  });
+
   const snapshot = [{ uid: 'row-uid-0' }, { uid: 'row-uid-1' }] as const;
+
+  it('translates worker-only completion and upload refusals without exposing server text', () => {
+    const failure = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 403,
+        error: { status: 403, errorCode: 'CareTask.OnlyWorkerCanReportCompletion', detail: 'raw' },
+      }),
+    );
+    expect(failure.kind).toBe('forbidden');
+    expect(failure.messageKey).toBe(
+      'Only the worker can upload photos and submit the completion report.',
+    );
+  });
 
   it('returns discarded on SessionDiscardedError', () => {
     const res = parseCareTaskError({ name: 'SessionDiscardedError', message: 'epoch drift' });
@@ -125,6 +170,32 @@ describe('care-task-error.util', () => {
     );
     expect(parsed.unmappedErrors).toContain('Planned quantity must be greater than 0.');
     expect(JSON.stringify(parsed)).not.toContain('RAW ZONE SENTINEL');
+  });
+
+  it.each([
+    [
+      'CareTask.ExecutionDateOutsideDueWindow',
+      'Execution date must be within the scheduling window.',
+    ],
+    ['CareTask.ExecutionDate.PastDateNotAllowed', 'Execution date cannot be earlier than today.'],
+  ])('maps root and nested %s to the submitted date only', (code, message) => {
+    for (const dateFieldName of ['executionDate', 'newExecutionDate'] as const) {
+      for (const problem of [
+        { errorCode: code },
+        {
+          errorCode: 'Common.ValidationFailed',
+          validationErrors: [{ field: 'executionDate', code, message: 'Raw server detail' }],
+        },
+      ]) {
+        const parsed = parseCareTaskError(
+          new HttpErrorResponse({ status: 400, error: { status: 400, ...problem } }),
+          { dateFieldName },
+        );
+        expect(parsed.fieldErrors).toEqual({ [dateFieldName]: message });
+        expect(parsed.unmappedErrors).toEqual([]);
+        expect(JSON.stringify(parsed)).not.toContain('Raw server detail');
+      }
+    }
   });
 
   it('attributes PastExecutionDateNotAllowed to executionDate or newExecutionDate based on dateFieldName option', () => {

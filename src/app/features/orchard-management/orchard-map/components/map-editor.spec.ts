@@ -3325,7 +3325,7 @@ describe('MapEditorComponent', () => {
       };
 
       /**
-       * Opens the fixture dialog and waits for PrimeNG to move browser focus into it.
+       * Opens the fixture dialog and checks that its shell receives browser focus.
        * @returns The mounted dialog and its modal mask.
        */
       const openPrivacyDialog = async (): Promise<{
@@ -3340,12 +3340,7 @@ describe('MapEditorComponent', () => {
           throw new Error('Dialog element not found');
         }
 
-        // PrimeNG schedules autofocus outside Angular after the enter motion.
-        if (!dialogEl.contains(document.activeElement)) {
-          await new Promise<void>((resolve) => {
-            dialogEl.addEventListener('focusin', () => resolve(), { once: true });
-          });
-        }
+        expect(document.activeElement).toBe(dialogEl);
 
         const dialogMask = dialogEl.closest<HTMLElement>('.p-dialog-mask');
         expect(dialogMask).toBeTruthy();
@@ -3378,7 +3373,7 @@ describe('MapEditorComponent', () => {
         expect(component.isTilesEnabled()).toBe(false);
         fetchHistory = [];
 
-        // Exercise keyboard navigation from the focus PrimeNG placed inside the modal.
+        // Exercise keyboard navigation from the modal shell.
         component.hasConsentedMaptilerSatellite.set(false);
         const { dialogMask: escapeDialogMask } = await openPrivacyDialog();
         expect(escapeDialogMask.contains(document.activeElement)).toBe(true);

@@ -45,6 +45,7 @@ export const HARVEST_VIETNAM_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 export const HARVEST_SEASON_STATUS_LABELS: Readonly<Record<HarvestSeasonStatus, string>> = {
   Active: 'Season in progress',
   Closed: 'Season closed',
+  Cancelled: 'Season cancelled',
 };
 
 /** PrimeNG severity mappings for crop season status tags. */
@@ -53,4 +54,5 @@ export const HARVEST_SEASON_STATUS_SEVERITY: Readonly<
 > = {
   Active: 'success',
   Closed: 'secondary',
+  Cancelled: 'secondary',
 };

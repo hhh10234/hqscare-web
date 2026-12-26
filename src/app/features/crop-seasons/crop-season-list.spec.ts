@@ -8,7 +8,11 @@ import { CropSeasonSummaryResponse as CropSeasonSummaryDto } from '@api/models/c
 import { AuthService } from '@core/auth/auth.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
-import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import {
+  MissingTranslationHandler,
+  provideTranslateService,
+  TranslateService,
+} from '@ngx-translate/core';
 import {
   CropSeasonFailure,
   CropSeasonOrchardState,
@@ -171,11 +175,13 @@ describe('CropSeasonList', () => {
 
     const detailHref = ROUTE_LINKS.orchardCropSeasonDetail.router.replace(':id', SEASON_ID);
     const table: HTMLElement = fixture.nativeElement.querySelector('app-table');
-    const detailLink = table.querySelector<HTMLAnchorElement>(`tbody td a[href="${detailHref}"]`);
+    const detailLink = table.querySelector<HTMLAnchorElement>(
+      'tbody td a[href][aria-label="View details"]',
+    );
     expect(detailLink?.getAttribute('href')).toBe(detailHref);
     expect(detailLink?.classList.contains('p-button-outlined')).toBe(true);
     expect(detailLink?.querySelector('.p-button-icon.pi-eye')).not.toBeNull();
-    expect(detailLink?.textContent?.trim()).toBe('View details');
+    expect(detailLink?.textContent?.trim()).toBe('');
     expect(detailLink?.tabIndex).toBe(0);
     expect(
       Array.from(table.querySelectorAll<HTMLElement>('tbody td a, tbody td button')).filter(
@@ -212,6 +218,25 @@ describe('CropSeasonList', () => {
     close?.click();
     await fixture.whenStable();
     expect(host.querySelector('app-crop-season-create')).toBeNull();
+  });
+
+  it('keeps the active status on one line with date and action cells in the scrollable table', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', { 'Season in progress': 'Đang diễn ra' });
+    translate.use('vi').subscribe();
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const viewport = host.querySelector('.app-table-viewport');
+    const row = viewport?.querySelector('tbody tr');
+    const status = row?.querySelector('p-tag.whitespace-nowrap [data-app-table-text]');
+    expect(status?.textContent?.trim()).toBe('Đang diễn ra');
+    expect(status?.classList.contains('truncate')).toBe(true);
+    expect(row?.querySelector('td:nth-child(6)')?.classList.contains('whitespace-nowrap')).toBe(
+      true,
+    );
+    expect(row?.querySelector('td:first-child')?.textContent?.trim()).toBe('1');
+    expect(row?.querySelector('a[aria-label="View details"]')?.getAttribute('href')).toBeTruthy();
+    expect(viewport?.classList.contains('overflow-auto')).toBe(true);
   });
 
   it('renders orchard context, list loading, errors and both empty states', async () => {
@@ -287,7 +312,7 @@ describe('CropSeasonList', () => {
       uncertain: true,
     });
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('trace-cs-list-1');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-cs-list-1');
     expect(host.querySelector('app-table')).toBeNull();
 
     loadError.set(null);

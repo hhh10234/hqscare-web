@@ -14,9 +14,9 @@ import {
 
 const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   memberorchardid: 'memberOrchardId',
+  baselinelifecycleid: 'varietyId',
   zoneid: 'zoneId',
   varietyid: 'varietyId',
-  baselinelifecycleid: 'baselineLifecycleId',
   currentlifecyclestageid: 'currentLifecycleStageId',
   initialseasonalstageid: 'initialSeasonalStageId',
   seasonname: 'seasonName',
@@ -28,7 +28,6 @@ const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   careactionid: 'careActionId',
   adjustedrule: 'adjustedRule',
   reason: 'reason',
-  effectivedate: 'effectiveDate',
   newcycleintervaldays: 'newCycleIntervalDays',
   newonetimedate: 'newOneTimeDate',
   reviewdate: 'reviewDate',
@@ -50,7 +49,6 @@ const FORM_INPUT_FIELDS = new Set<string>([
   'careActionId',
   'adjustedRule',
   'reason',
-  'effectiveDate',
   'newCycleIntervalDays',
   'newOneTimeDate',
   'reviewDate',
@@ -220,7 +218,7 @@ export function parseCropSeasonError(
       messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
       errorCode,
       traceId,
-      fieldErrors: { effectiveDate: resolveSafeErrorCodeMessage(errorCode, parsed.status) },
+      fieldErrors,
       oneTimeDateErrors,
       expectedReviewDateErrors,
       nextStageOneTimeDateErrors,
@@ -424,6 +422,30 @@ export function parseCropSeasonError(
     };
   }
 
+  if (
+    errorCode === API_ERROR_CODES.CropSeason_EditFieldsLocked ||
+    errorCode === API_ERROR_CODES.CropSeason_CancelDependenciesExist ||
+    errorCode === API_ERROR_CODES.CropSeason_SeasonNotActive
+  ) {
+    return {
+      kind: 'conflict',
+      messageKey:
+        errorCode === API_ERROR_CODES.CropSeason_SeasonNotActive
+          ? 'This season is no longer active.'
+          : errorCode === API_ERROR_CODES.CropSeason_EditFieldsLocked
+            ? 'Season setup is locked. Only the name can be changed.'
+            : 'Seasons with related records cannot be cancelled.',
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
   if (parsed.status === 409 || errorCode === API_ERROR_CODES.Common_ConcurrencyConflict) {
     return {
       kind: 'conflict',
@@ -576,7 +598,23 @@ export function parseCropSeasonError(
     }
   }
 
-  if (errorCode === API_ERROR_CODES.CropSeason_InvalidDates && !fieldErrors['endDate']) {
+  if (
+    errorCode === API_ERROR_CODES.CropSeason_Reason_Required ||
+    errorCode === API_ERROR_CODES.CropSeason_Reason_Invalid ||
+    errorCode === API_ERROR_CODES.CropSeason_Reason_TooLong
+  ) {
+    fieldErrors['reason'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    errorCode === API_ERROR_CODES.CropSeason_SeasonNameRequired ||
+    errorCode === API_ERROR_CODES.CropSeason_SeasonName_Required
+  ) {
+    fieldErrors['seasonName'] = 'Season name is required.';
+  } else if (
+    errorCode === API_ERROR_CODES.CropSeason_SeasonNameTooLong ||
+    errorCode === API_ERROR_CODES.CropSeason_SeasonName_TooLong
+  ) {
+    fieldErrors['seasonName'] = 'Season name must not exceed 150 characters.';
+  } else if (errorCode === API_ERROR_CODES.CropSeason_InvalidDates && !fieldErrors['endDate']) {
     fieldErrors['endDate'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
   } else if (
     errorCode === API_ERROR_CODES.CropSeason_InitialSeasonalStageMismatch &&
@@ -598,11 +636,6 @@ export function parseCropSeasonError(
     !fieldErrors['varietyId']
   ) {
     fieldErrors['varietyId'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
-  } else if (
-    errorCode === API_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate &&
-    !fieldErrors['effectiveDate']
-  ) {
-    fieldErrors['effectiveDate'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
   } else if (
     (errorCode === API_ERROR_CODES.CropSeason_NewCycleIntervalDays_Positive ||
       errorCode === API_ERROR_CODES.CropSeason_InvalidCycleIntervalDays) &&

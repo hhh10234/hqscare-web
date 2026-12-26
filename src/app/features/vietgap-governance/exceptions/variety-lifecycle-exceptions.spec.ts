@@ -6,9 +6,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService } from '@core/auth/auth.service';
+import { LanguageService } from '@core/i18n/language.service';
+import { MessageService } from 'primeng/api';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { Select } from 'primeng/select';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { VarietyLifecycleService } from '@core/variety-lifecycles/services/variety-lifecycle.service';
 import { VarietyLifecycleExceptions } from './variety-lifecycle-exceptions';
 
@@ -332,11 +334,19 @@ describe('VarietyLifecycleExceptions', () => {
           },
         }),
       );
+      const toast = vi.fn();
       await TestBed.configureTestingModule({
         imports: [VarietyLifecycleExceptions],
         providers: [
           provideRouter([]),
           provideTranslateService(),
+          { provide: MessageService, useValue: { add: toast } },
+          {
+            provide: LanguageService,
+            useValue: {
+              waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+            },
+          },
           {
             provide: AuthService,
             useValue: { sessionEpoch: signal(1), currentRole: signal('CooperativeRepresentative') },
@@ -382,15 +392,15 @@ describe('VarietyLifecycleExceptions', () => {
         },
         expect.any(Function),
       );
-      expect(view.textContent).toContain(
-        'The saved care plan occurrence prevents this adjustment because the resulting date is outside the supported calendar.',
-      );
+      const summary =
+        'The saved care plan occurrence prevents this adjustment because the resulting date is outside the supported calendar.';
+      expect(view.textContent).not.toContain(summary);
       expect(view.textContent).not.toContain('Raw server detail');
-      if (traceId) {
-        expect(view.textContent?.split(traceId)).toHaveLength(2);
-      } else {
-        expect(view.textContent).not.toContain('Trace ID');
-      }
+      expect(view.textContent).not.toContain('Trace ID');
+      expect(toast).toHaveBeenCalledExactlyOnceWith({
+        severity: 'error',
+        summary,
+      });
       expect(component['reviewError']()?.conflict).toBe(false);
       expect(component['review']()).toMatchObject({
         approvalStatus: 'PendingExceptionReview',
@@ -483,6 +493,10 @@ describe('VarietyLifecycleExceptions', () => {
           ownerFullName: 'Orchard owner',
           seasonName: 'Summer crop',
           varietyName: 'Local variety',
+          baselineRuleSnapshot: JSON.stringify({
+            careActionId: ADJUSTMENT_ID,
+            baselineMilestone: 'First flowering',
+          }),
           originalRule: 'Original rule',
           reviewDecisionNote: 'Decision note',
           reviewerCredentialRef: 'Credential reference',
@@ -500,6 +514,10 @@ describe('VarietyLifecycleExceptions', () => {
     const ordinal = root.querySelector('app-table tbody .app-table-ordinal');
     expect(ordinal?.textContent?.trim()).toBe('26');
     const exceptionRow = ordinal?.closest('tr');
+    const rule = exceptionRow?.querySelector('app-protocol-rule');
+    expect(rule?.textContent).toContain('First flowering');
+    expect(rule?.textContent).toContain('Original rule');
+    expect(rule?.textContent).not.toContain('careActionId');
     for (const value of [
       'Member orchard',
       'Orchard owner',

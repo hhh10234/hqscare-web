@@ -103,6 +103,7 @@ describe('CropVarieties', () => {
   const list = vi.fn<CatalogsService['cropCatalogGetVarieties']>();
   const typeDetail = vi.fn<CatalogsService['fruitTypesGetById']>();
   const varietyDetail = vi.fn<CatalogsService['varietiesGetById']>();
+  const updateStatus = vi.fn<CatalogsService['varietiesUpdateStatus']>();
   const listTypes = vi.fn<CatalogsService['cropCatalogGetFruitTypes']>();
 
   beforeEach(() => {
@@ -128,7 +129,10 @@ describe('CropVarieties', () => {
             useClass: AppMissingTranslationHandler,
           },
         }),
-        { provide: AuthService, useValue: { role, sessionState: signal('authenticated') } },
+        {
+          provide: AuthService,
+          useValue: { role, sessionState: signal('authenticated'), sessionEpoch: signal(1) },
+        },
         {
           provide: CatalogsService,
           useValue: {
@@ -136,6 +140,7 @@ describe('CropVarieties', () => {
             cropCatalogGetFruitTypes: listTypes,
             fruitTypesGetById: typeDetail,
             varietiesGetById: varietyDetail,
+            varietiesUpdateStatus: updateStatus,
           },
         },
       ],
@@ -241,7 +246,7 @@ describe('CropVarieties', () => {
     await harness.fixture.whenStable();
     viewport.dispatchEvent(new Event('scroll'));
     await harness.fixture.whenStable();
-    expect(element(harness, '[data-crop-variety-error]').textContent).toContain('append-trace');
+    expect(element(harness, '[data-crop-variety-error]').textContent).not.toContain('append-trace');
     expect(element(harness, '[data-crop-varieties]').textContent).toContain(SWEET.name);
     viewport.dispatchEvent(new Event('scroll'));
     expect(list).toHaveBeenCalledTimes(3);
@@ -370,7 +375,49 @@ describe('CropVarieties', () => {
     expect(typeDetail).toHaveBeenCalledOnce();
   });
 
-  it('lets the owner see translated status, tooltips and read-only details for the active type', async () => {
+  it('omits the variety status column and keeps the other actions', async () => {
+    list.mockResolvedValueOnce(batch([SWEET, RIPE]));
+    const harness = await render();
+    const table = element(harness, '[data-crop-varieties]');
+    expect(table.querySelectorAll('thead th')).toHaveLength(3);
+    expect(table.querySelector('thead')?.textContent).not.toContain('Status');
+    expect(table.querySelector('tbody tr')?.children).toHaveLength(3);
+    expect(table.querySelector('[role="switch"], .pi-sync')).toBeNull();
+    expect(table.querySelectorAll('[data-crop-edit-variety]')).toHaveLength(2);
+  });
+
+  it('resumes a variety only after confirmation and reloads its own group', async () => {
+    list
+      .mockResolvedValueOnce(batch([RIPE]))
+      .mockResolvedValueOnce(batch([{ ...RIPE, status: 'Active' }]));
+    varietyDetail.mockResolvedValueOnce({
+      ...RIPE,
+      fruitTypeName: MANGO.name,
+      description: null,
+      rowVersion: 'v2',
+    });
+    const harness = await render();
+    const dialog: VarietyDialog = harness.routeDebugElement?.query(
+      By.directive(VarietyDialog),
+    ).componentInstance;
+    await dialog.statusDialog(RIPE.id, true);
+    await harness.fixture.whenStable();
+    expect(varietyDetail).toHaveBeenCalledExactlyOnceWith({ id: RIPE.id });
+    expect(updateStatus).not.toHaveBeenCalled();
+    const confirm = element(harness, '.app-dialog-footer p-button:last-child button');
+    expect(confirm.textContent).toContain('Resume use');
+    confirm.click();
+    await harness.fixture.whenStable();
+    expect(updateStatus).toHaveBeenCalledExactlyOnceWith({
+      id: RIPE.id,
+      body: { isActive: true, rowVersion: 'v2' },
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ FruitTypeId: MANGO.id }));
+    expect(element(harness, '[data-crop-varieties] tbody').textContent).toContain(RIPE.name);
+  });
+
+  it('keeps the status filter, tooltips and read-only details for the owner', async () => {
     role.set('OrchardOwner');
     list.mockResolvedValueOnce(batch([SWEET, RIPE]));
     const harness = await render();
@@ -398,7 +445,7 @@ describe('CropVarieties', () => {
         expect.objectContaining({ label: 'Ngừng sử dụng', value: 'Inactive' }),
       ]),
     );
-    expect(element(harness, '[data-crop-varieties]').textContent).toContain('Ngừng sử dụng');
+    expect(element(harness, '[data-crop-varieties]').textContent).not.toContain('Ngừng sử dụng');
     const back = element(harness, '[data-crop-back]');
     expect(back.getAttribute('aria-label')).toBe('Trở về Danh mục cây trồng');
     if (!(back instanceof HTMLAnchorElement)) throw new Error('Missing native back link');
@@ -433,7 +480,7 @@ describe('CropVarieties', () => {
     expect(back.ownerDocument.querySelector('[role="tooltip"]')).toBeNull();
     expect(
       harness.routeNativeElement?.querySelector(
-        '[data-crop-create-variety], [data-crop-edit-variety], [data-crop-status-variety]',
+        '[data-crop-create-variety], [data-crop-edit-variety], [data-crop-varieties] [role="switch"]',
       ),
     ).toBeNull();
     view.click();
@@ -446,7 +493,7 @@ describe('CropVarieties', () => {
     translate.setTranslation('en', {});
     translate.use('en');
     await harness.fixture.whenStable();
-    expect(element(harness, '[data-crop-varieties]').textContent).toContain('No longer in use');
+    expect(element(harness, '[data-crop-varieties]').textContent).not.toContain('No longer in use');
   });
 
   it('refreshes only the variety list after a write and hides stale detail fields on a later failure', async () => {
@@ -480,7 +527,7 @@ describe('CropVarieties', () => {
     harness.detectChanges();
     expect(harness.routeNativeElement?.querySelector(field)).toBeNull();
     expect(harness.routeNativeElement?.textContent).toContain('Reload record');
-    expect(harness.routeNativeElement?.textContent).toContain('detail-trace');
+    expect(harness.routeNativeElement?.textContent).not.toContain('detail-trace');
 
     dialog.changed.emit(GUAVA.id);
     expect(list).toHaveBeenCalledOnce();

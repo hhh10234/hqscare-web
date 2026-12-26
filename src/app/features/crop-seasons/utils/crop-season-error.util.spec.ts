@@ -175,7 +175,7 @@ describe('crop-season-error.util', () => {
       }),
     );
     expect(backdated.kind).toBe('backdatedAdjustmentConflict');
-    expect(backdated.fieldErrors['effectiveDate']).toBeDefined();
+    expect(backdated.fieldErrors).not.toHaveProperty('effectiveDate');
 
     expect(
       parseCropSeasonError(
@@ -202,7 +202,8 @@ describe('crop-season-error.util', () => {
       }),
     );
     expect(sameDate.kind).toBe('validation');
-    expect(sameDate.fieldErrors['effectiveDate']).toBe(
+    expect(sameDate.fieldErrors).not.toHaveProperty('effectiveDate');
+    expect(sameDate.messageKey).toBe(
       'An adjustment already exists for this care action on the selected effective date.',
     );
 

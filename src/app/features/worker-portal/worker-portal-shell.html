@@ -40,9 +40,6 @@
       <div class="mb-4">
         <p-message severity="error" size="small">
           {{ globalErr.messageKey | translate }}
-          @if (globalErr.traceId) {
-            <span> {{ traceIdKey | translate: { traceId: globalErr.traceId } }}</span>
-          }
         </p-message>
       </div>
     }
@@ -82,6 +79,16 @@
       @case ('task') {
         <app-worker-task-workspace />
       }
+      @case ('submitted') {
+        <section role="status" class="rounded-xl border border-surface bg-surface-card p-5">
+          <h1 class="text-lg font-semibold">
+            {{
+              'Completion report submitted. Waiting for the orchard owner to review it.'
+                | translate
+            }}
+          </h1>
+        </section>
+      }
       @case ('expired') {
         <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-4">
           <h1 class="text-lg font-semibold">
@@ -108,7 +115,9 @@
       }
       @case ('invalid') {
         <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-4">
-          @if (facade.recoveryTerminalStatus() === 'Denied') {
+          @if (facade.globalError()?.kind === 'taskAlreadyAssigned') {
+            <h1 class="text-lg font-semibold">{{ 'Worker Portal' | translate }}</h1>
+          } @else if (facade.recoveryTerminalStatus() === 'Denied') {
             <h1 class="text-lg font-semibold">
               {{ 'Rejoin request denied' | translate }}
             </h1>

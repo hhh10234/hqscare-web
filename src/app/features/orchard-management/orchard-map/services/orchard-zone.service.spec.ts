@@ -494,7 +494,8 @@ describe('OrchardZoneService', () => {
 
           await expect(detail).rejects.toThrow('MALFORMED_ZONE_DETAIL_RESPONSE');
           expect(service.selectedZone()).toEqual(previous);
-          expect(service.loadError()).toBe('MALFORMED_ZONE_DETAIL_RESPONSE');
+          expect(service.loadError()).toBe('Failed to load zone detail');
+          expect(service.loadError()).not.toContain('MALFORMED_ZONE_DETAIL_RESPONSE');
         },
       );
     });

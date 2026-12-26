@@ -443,7 +443,7 @@ describe('VarietyLifecycleList', () => {
       uncertain: true,
     });
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('trace-list-1');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-list-1');
     button('Try again').click();
     expect(loadSpy).toHaveBeenCalledOnce();
 

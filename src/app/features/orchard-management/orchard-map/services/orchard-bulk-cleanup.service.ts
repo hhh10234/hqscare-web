@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Api } from '@api/api';
@@ -40,6 +41,9 @@ export type BulkCleanupResult =
       readonly discarded: boolean;
       readonly messageKey: string;
       readonly partialDeleted: boolean;
+      readonly globallyHandled?: true;
+      readonly toastKey?: string;
+      readonly traceId?: string;
     };
 
 /**
@@ -348,6 +352,11 @@ export class OrchardBulkCleanupService {
         messageKey = getBackendErrorMessageKey(cleanCode) ?? resolveOrchardSaveErrorKey(cleanCode);
       }
     }
+    const toastKey =
+      messageKey ??
+      (parsed.status === 0
+        ? NETWORK_ERROR_MESSAGE
+        : (getHttpStatusMessageKey(parsed.status) ?? UNKNOWN_ERROR_MESSAGE));
     if (!messageKey && parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
       messageKey = parsed.unmappedErrors[0];
     }
@@ -362,6 +371,9 @@ export class OrchardBulkCleanupService {
       discarded: false,
       messageKey,
       partialDeleted,
+      ...(toastKey !== messageKey ? { toastKey } : {}),
+      ...(parsed.traceId ? { traceId: parsed.traceId } : {}),
+      ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
     };
   }
 }

@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject, input, output } from '@angu
 import { PublishedSeasonSummaryResponse as PublishedSeasonSummaryDto } from '@api/models/published-season-summary-response';
 import { UnpublishedOrchardSummaryResponse as UnpublishedOrchardSummaryDto } from '@api/models/unpublished-orchard-summary-response';
 import { TranslatePipe } from '@ngx-translate/core';
-import { ButtonDirective } from 'primeng/button';
+import { ButtonDirective, ButtonIcon } from 'primeng/button';
 import { Skeleton } from 'primeng/skeleton';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { LanguageService } from '@core/i18n/language.service';
 
 /**
@@ -17,6 +18,8 @@ import { LanguageService } from '@core/i18n/language.service';
 @Component({
   selector: 'app-cooperative-published-table',
   imports: [
+    ButtonIcon,
+    Tooltip,
     TranslatePipe,
     AppTableComponent,
     AppTableCellDirective,

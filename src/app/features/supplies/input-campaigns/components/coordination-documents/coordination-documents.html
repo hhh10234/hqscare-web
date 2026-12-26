@@ -60,12 +60,7 @@
               <p-message severity="error" size="small">{{ error | translate }}</p-message>
             }
             @if (entry.failure; as error) {
-              <p-message severity="error" size="small"
-                >{{ error.key | translate }}
-                @if (error.traceId) {
-                  {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
-                }
-              </p-message>
+              <p-message severity="error" size="small">{{ error.key | translate }} </p-message>
             }
             @if (entry.state === 'failed' && !entry.localError) {
               <p-button
@@ -93,12 +88,7 @@
     @if (loading()) {
       <p aria-live="polite">{{ 'Loading documents…' | translate }}</p>
     } @else if (failure(); as error) {
-      <p-message severity="error"
-        >{{ error.key | translate }}
-        @if (error.traceId) {
-          {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
-        }
-      </p-message>
+      <p-message severity="error">{{ error.key | translate }} </p-message>
       <p-button
         type="button"
         severity="secondary"
@@ -133,12 +123,7 @@
       </ul>
     }
     @if (downloadFailure(); as error) {
-      <p-message severity="error"
-        >{{ error.key | translate }}
-        @if (error.traceId) {
-          {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
-        }
-      </p-message>
+      <p-message severity="error">{{ error.key | translate }} </p-message>
     }
     @if (metadata(); as data) {
       <app-pagination

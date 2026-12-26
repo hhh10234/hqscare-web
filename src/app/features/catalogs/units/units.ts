@@ -1,8 +1,7 @@
-import { Select } from 'primeng/select';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import {
   FilterApplyPayload,
-  FilterChangePayload,
   FilterField,
   FilterValues,
 } from '@shared/components/app-filter/models/filter.model';
@@ -13,28 +12,47 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
-import { UnitResponse as UnitDto, PaginationMetadata } from '@api/models';
+import { isRecordId } from '@core/routing/utils/route-url.util';
+import { UnitProductLookupService } from './components/unit-product-lookup.service';
+import { UnitProductPicker, UnitProductOption } from './components/unit-product-picker';
+import { UnitProductEditor, UnitProductDraft } from './components/unit-product-editor';
+import {
+  isPurchase,
+  isStock,
+  parseUnitFactor,
+} from '../input-products/utils/input-product-unit.util';
+import {
+  InputProductLinkRequest,
+  InputProductResponse,
+  UnitNameOptionResponse,
+  UnitResponse as UnitDto,
+  PaginationMetadata,
+} from '@api/models';
 import {
   injectListRouteQuery,
   readListPageIndex,
   readSingleListParam,
 } from '@core/routing/utils/list-route-query';
 import { AuthService } from '@core/auth/auth.service';
-import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { FeatureError, controlError } from '@core/http/utils/form-error.util';
 import {
   CATALOG_EDIT_CONFLICT_MESSAGE,
   catalogError,
+  catalogMutationToastKey,
   catalogReadError,
   isCatalogVersionConflict,
+  unitWriteError,
 } from '../utils/catalog-error.util';
 import { CatalogsService } from '../services/catalogs.service';
 import { unitForm } from '../utils/catalog-form.util';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
+import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
@@ -46,21 +64,26 @@ import { Button } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Dialog } from 'primeng/dialog';
+import { Tooltip } from 'primeng/tooltip';
 
 @Component({
   selector: 'app-units',
   imports: [
+    UnitProductPicker,
+    UnitProductEditor,
+    Tooltip,
     ReactiveFormsModule,
     TranslatePipe,
     AppFilterComponent,
-    Select,
     AppTableComponent,
+    AppTableTextComponent,
     AppTableCellDirective,
     AppPaginationComponent,
     Button,
     InputText,
     Message,
     Dialog,
+    ModalFocus,
   ],
   templateUrl: './units.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,6 +92,8 @@ export class Units {
   private readonly service = inject(CatalogsService);
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private mutationAttempt = 0;
   private lastListQuery: string | null = null;
   private readonly listRoute = injectListRouteQuery();
   private listSequence = 0;
@@ -76,20 +101,19 @@ export class Units {
   private detailId = '';
   private page = 1;
   private term = '';
-  private appliedStatus: 'Active' | 'Inactive' | '' = '';
   protected readonly canWrite = computed(
     () =>
       this.auth.role() === 'CooperativeRepresentative' &&
       this.auth.sessionState() === 'authenticated',
   );
-  protected readonly rows = signal<UnitDto[]>([]);
+  protected readonly rows = signal<UnitNameOptionResponse[]>([]);
   protected readonly metadata = signal<PaginationMetadata | null>(null);
   protected readonly loading = signal(false);
   protected readonly detailLoading = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly listError = signal<FeatureError | null>(null);
-  protected readonly notice = signal('');
+  protected readonly saveErrorBanner = signal(false);
   protected readonly selected = signal<UnitDto | null>(null);
   protected readonly latest = signal<UnitDto | null>(null);
   private readonly comparePending = signal(false);
@@ -110,18 +134,38 @@ export class Units {
       key: 'searchTerm',
       type: 'text',
       inputId: 'catalog-search',
-      labelKey: 'Search code or name',
-      placeholderKey: 'Search code or name',
+      labelKey: 'Search by name',
+      placeholderKey: 'Search by name',
       maxLength: 100,
     },
   ];
   protected readonly filterInitialValues = signal<FilterValues>({});
+  private readonly lookup = inject(UnitProductLookupService);
+  private readonly productId = signal('');
+  private readonly picker = viewChild(UnitProductPicker);
+  protected readonly filterProduct = signal<UnitProductOption | null>(null);
   protected readonly hasAppliedFilters = computed(
-    () => !!(this.filterInitialValues()['searchTerm'] || this.appliedStatus),
+    () => !!this.filterInitialValues()['searchTerm'] || !!this.productId(),
   );
-  protected readonly status = new FormControl<string | null>(null);
-  private draftSearch = '';
-  protected readonly parentFilter = signal('');
+  private readonly editor = viewChild<UnitProductEditor>('editor');
+  protected readonly products = signal<readonly UnitProductDraft[]>([]);
+  protected readonly submitted = signal(false);
+  protected readonly latestProducts = computed(() => this.productDrafts(this.latest()));
+  protected readonly linkError = computed(
+    () =>
+      this.error()?.fields?.['inputProductLinks'] ??
+      Object.entries(this.error()?.fields ?? {}).find(([field]) =>
+        /^inputProductLinks(?:\[|\.|$)/i.test(field),
+      )?.[1],
+  );
+
+  /**
+   * Resolve the stock label from an explicit base on the selected product.
+   * @param product - Product from the picker page.
+   * @returns {string | undefined} Known stock unit name.
+   */
+  protected readonly stockNameFor = (product: InputProductResponse): string | undefined =>
+    product.unitLinks?.find((link) => link.isStockUnit && link.conversionFactor === 1)?.unitName;
   protected readonly pageSize = signal<PageSize>(25);
   protected readonly form = unitForm();
   protected readonly formTick = signal(0);
@@ -136,22 +180,28 @@ export class Units {
       if (!this.error()?.conflict) this.error.set(null);
     });
     this.listRoute.watch((query) => {
+      const id = readSingleListParam(query, 'InputProductId')?.toLowerCase() ?? '';
+      const invalidId = query.has('InputProductId') && !isRecordId(id);
+      if (query.has('Status') || query.has('FruitTypeId') || invalidId) {
+        this.listRoute.update(
+          { Status: null, FruitTypeId: null, ...(invalidId ? { InputProductId: null } : {}) },
+          true,
+        );
+        return;
+      }
       const size = Number(readSingleListParam(query, 'PageSize'));
       const term = (readSingleListParam(query, 'SearchTerm') ?? '').trim();
-      const status = readSingleListParam(query, 'Status');
       const pageSize = isValidPageSize(size) ? size : 25;
       const page = readListPageIndex(readSingleListParam(query, 'PageNumber'), pageSize) + 1;
       const appliedTerm = term.length <= 100 ? term : '';
-      const appliedStatus = status === 'Active' || status === 'Inactive' ? status : '';
-      const identity = JSON.stringify([page, pageSize, appliedTerm, appliedStatus]);
+      const identity = JSON.stringify([page, pageSize, appliedTerm, id]);
       if (identity === this.lastListQuery) return;
       this.lastListQuery = identity;
       this.page = page;
       this.pageSize.set(pageSize);
       this.term = appliedTerm;
-      this.appliedStatus = appliedStatus;
-      this.draftSearch = this.term;
-      this.status.setValue(this.appliedStatus || null);
+      this.productId.set(id);
+      if (this.filterProduct()?.id !== id) this.filterProduct.set(null);
       this.filterInitialValues.set({ searchTerm: this.term });
       void this.load();
     });
@@ -162,37 +212,46 @@ export class Units {
    */
   protected async load(): Promise<void> {
     const ticket = ++this.listSequence;
+    this.rows.set([]);
+    this.metadata.set(null);
     this.loading.set(true);
     this.listError.set(null);
-    const status = this.appliedStatus;
     try {
-      const result = await this.service.unitsGetPaged({
+      const id = this.productId();
+      if (id && this.filterProduct()?.id !== id) {
+        const product = await this.lookup.detail(id);
+        if (this.destroy.destroyed || ticket !== this.listSequence) return;
+        if (product.id.toLowerCase() !== id || !product.productName.trim())
+          throw new Error('Invalid product detail');
+        this.filterProduct.set({ id, name: product.productName });
+      }
+      const result = await this.service.unitsGetNameOptions({
+        ...(id ? { InputProductId: id } : {}),
         PageNumber: this.page,
         PageSize: this.pageSize(),
         ...(this.term ? { SearchTerm: this.term } : {}),
-        ...(status === 'Active' || status === 'Inactive' ? { Status: status } : {}),
       });
       if (this.destroy.destroyed || ticket !== this.listSequence) return;
       this.rows.set(result.items);
       this.metadata.set(result.metadata);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.listSequence)
-        this.listError.set(catalogError(error));
+        this.listError.set(catalogReadError(error));
     } finally {
       if (!this.destroy.destroyed && ticket === this.listSequence) this.loading.set(false);
     }
   }
   /**
-   * Applies the submitted search and status from page one.
+   * Applies the submitted name and product filters from page one.
    * @param payload - Validated filter draft.
    */
-  protected filter({ values }: FilterApplyPayload): void {
+  protected filter(payload: FilterApplyPayload): void {
+    const { values } = payload;
     const term = typeof values['searchTerm'] === 'string' ? values['searchTerm'].trim() : '';
     if (term.length > 100) return;
-    this.draftSearch = term;
-    const status = this.status.value;
-    const appliedStatus = status === 'Active' || status === 'Inactive' ? status : '';
-    if (this.page === 1 && term === this.term && appliedStatus === this.appliedStatus) {
+    if (this.loading() && this.productId() && !this.filterProduct()) return;
+    const id = this.filterProduct()?.id ?? '';
+    if (this.page === 1 && term === this.term && id === this.productId()) {
       this.filterInitialValues.set({ searchTerm: term });
       void this.load();
       return;
@@ -200,46 +259,84 @@ export class Units {
     this.listRoute.update({
       PageNumber: null,
       SearchTerm: term || null,
-      Status: appliedStatus || null,
+      InputProductId: id || null,
     });
-  }
-
-  /**
-   * Keeps the text entered in the shared filter available to the status clear action.
-   * @param payload - Current shared filter draft.
-   */
-  protected captureFilterDraft({ values, dirty }: FilterChangePayload): void {
-    if (!dirty) return;
-    this.draftSearch = typeof values['searchTerm'] === 'string' ? values['searchTerm'] : '';
-  }
-
-  /** Applies the current filter when the status clear icon is used. */
-  protected clearFilterStatus(): void {
-    this.status.setValue(null);
-    this.filter({ values: { searchTerm: this.draftSearch }, sort: null });
   }
 
   /** Clears the search criteria and restores the default first page. */
   protected resetFilters(): void {
-    this.status.reset();
-    this.draftSearch = '';
+    this.picker()?.resetSearch();
+    this.filterProduct.set(null);
     this.filterInitialValues.set({});
     this.listRoute.update({
       PageNumber: null,
       PageSize: null,
       SearchTerm: null,
-      Status: null,
+      InputProductId: null,
     });
   }
 
   /**
-   * Updates the parent filter and requests the first page.
-   * @param id - Parent fruit-type identifier or empty for all parents.
+   * Format the full linked names for both the truncated cell and its tooltip.
+   * @param row - Unit from the current page.
+   * @returns {string} Product names in server order.
    */
-  protected setParentFilter(id: string): void {
-    this.parentFilter.set(id);
-    this.page = 1;
-    void this.load();
+  protected productNames(row: UnitNameOptionResponse): string {
+    return row.inputProductLinks?.map((link) => link.productName).join(', ') ?? '';
+  }
+
+  /**
+   * Restore editor values without inferring roles from names.
+   * @param value - Unit detail or a new unit.
+   * @returns {UnitProductDraft[]} Independent editor rows.
+   */
+  private productDrafts(value: UnitDto | null): UnitProductDraft[] {
+    return (value?.inputProductLinks ?? []).map((link) => ({
+      product: { id: link.inputProductId, name: link.productName },
+      status: link.status,
+      role: link.isStockUnit
+        ? link.isPurchaseUnit
+          ? 'both'
+          : 'stock'
+        : link.isPurchaseUnit
+          ? 'purchase'
+          : 'pending',
+      factorText: link.conversionFactor?.toString() ?? '',
+      defaultPurchase: link.isDefaultPurchase,
+    }));
+  }
+
+  /**
+   * Compare editable values by ID so a rename never rewrites unchanged links.
+   * @returns {boolean} Whether the draft replaces the server collection.
+   */
+  private linksChanged(): boolean {
+    const saved = new Map(
+      this.selected()?.inputProductLinks?.map((link) => [link.inputProductId, link]),
+    );
+    return (
+      saved.size !== this.products().length ||
+      this.products().some((row) => {
+        const link = saved.get(row.product.id);
+        return (
+          !link ||
+          link.isStockUnit !== isStock(row.role) ||
+          link.isPurchaseUnit !== isPurchase(row.role) ||
+          link.isDefaultPurchase !== row.defaultPurchase ||
+          link.conversionFactor !== parseUnitFactor(row.factorText)
+        );
+      })
+    );
+  }
+
+  /**
+   * Keep the local collection and clear superseded validation feedback.
+   * @param draft - Full selection across all product pages.
+   */
+  protected editProducts(draft: readonly UnitProductDraft[]): void {
+    if (this.saving() || !this.canWrite() || this.mode() === 'view') return;
+    this.products.set(draft);
+    if (!this.error()?.conflict) this.error.set(null);
   }
   /**
    * Converts the shared zero-based paginator event to backend pagination.
@@ -265,11 +362,14 @@ export class Units {
     this.detailId = '';
     this.detailLoading.set(false);
     this.selected.set(null);
+    this.products.set([]);
+    this.submitted.set(false);
     this.resetComparison();
     this.statusItem.set(null);
     this.statusError.set(null);
     this.error.set(null);
-    this.notice.set('');
+    ++this.mutationAttempt;
+    this.saveErrorBanner.set(false);
     this.mode.set('create');
     this.form.enable();
     this.form.reset({ name: '', description: '' });
@@ -284,17 +384,21 @@ export class Units {
    */
   protected async open(id: string, edit = false): Promise<void> {
     if (edit && !this.canWrite()) return;
-    if (!this.saving()) this.notice.set('');
+    if (!this.saving()) ++this.mutationAttempt;
     const ticket = ++this.detailSequence;
     this.detailId = id;
     this.mode.set(edit ? 'edit' : 'view');
     this.visible.set(true);
     this.versionReady.set(false);
     this.selected.set(null);
+    this.products.set([]);
+    this.submitted.set(false);
     this.resetComparison();
     this.statusItem.set(null);
     this.statusError.set(null);
     this.error.set(null);
+    this.saveErrorBanner.set(true);
+    this.form.reset({ name: '', description: '' });
     this.detailLoading.set(true);
     try {
       const value = await this.service.unitsGetById({ id });
@@ -330,6 +434,8 @@ export class Units {
    */
   private apply(value: UnitDto): void {
     this.selected.set(value);
+    this.products.set(this.productDrafts(value));
+    this.submitted.set(false);
     this.form.reset({
       name: value.name,
       description: value.description ?? '',
@@ -346,6 +452,12 @@ export class Units {
     if (!visible) {
       this.detailSequence++;
       this.detailId = '';
+      this.selected.set(null);
+      this.error.set(null);
+      this.versionReady.set(false);
+      this.products.set([]);
+      this.submitted.set(false);
+      this.form.reset({ name: '', description: '' });
       this.detailLoading.set(false);
       this.resetComparison();
     }
@@ -365,19 +477,37 @@ export class Units {
     )
       return;
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    this.submitted.set(true);
+    if (!this.form.valid || !this.editor()?.valid()) return;
+    const inputProductLinks = this.products().map((row): InputProductLinkRequest => ({
+      inputProductId: row.product.id,
+      isStockUnit: isStock(row.role),
+      isPurchaseUnit: isPurchase(row.role),
+      conversionFactor: parseUnitFactor(row.factorText),
+      isDefaultPurchase: row.defaultPurchase,
+    }));
     const raw = this.form.getRawValue();
     const selected = this.selected();
     const ticket = this.detailSequence;
     const isUpdate = this.mode() === 'edit' && selected?.id === this.detailId;
+    if (this.mode() === 'edit' && !isUpdate) return;
     this.saving.set(true);
     this.error.set(null);
-    this.notice.set('');
+    this.saveErrorBanner.set(false);
+    const attempt = ++this.mutationAttempt;
+    const epoch = this.auth.sessionEpoch();
+    /** @returns Whether the catalog still owns this notification. */
+    const ownsToast = (): boolean =>
+      !this.destroy.destroyed &&
+      this.canWrite() &&
+      this.auth.sessionEpoch() === epoch &&
+      this.mutationAttempt === attempt;
     try {
       let id = selected?.id;
       if (this.mode() === 'create') {
         const result = await this.service.unitsCreateByName({
           body: {
+            inputProductLinks,
             name: raw.name.trim(),
             description: raw.description.trim() || null,
           },
@@ -389,27 +519,36 @@ export class Units {
           body: {
             name: raw.name.trim(),
             description: raw.description.trim() || null,
+            ...(this.linksChanged() ? { inputProductLinks } : {}),
             rowVersion: selected.rowVersion,
           },
         });
       }
       if (this.destroy.destroyed || ticket !== this.detailSequence) return;
       this.resetComparison();
-      this.notice.set('Changes saved.');
+      this.modalToast.show({ key: 'Changes saved.', severity: 'success', owns: ownsToast });
       this.versionReady.set(false);
       if (id) await this.open(id, true);
       await this.load();
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.detailSequence) {
         const conflict = isUpdate && isCatalogVersionConflict(error);
-        const failure = catalogError(
-          error,
-          {
-            [API_ERROR_CODES.Unit_NameAlreadyExists]: 'name',
-          },
-          conflict ? CATALOG_EDIT_CONFLICT_MESSAGE : undefined,
-        );
+        const failure = unitWriteError(error, conflict ? CATALOG_EDIT_CONFLICT_MESSAGE : undefined);
         this.error.set(failure);
+        const key = catalogMutationToastKey(
+          error,
+          failure,
+          (field) =>
+            Object.hasOwn(this.form.controls, field) ||
+            /^inputProductLinks(?:\[|\.|$)/i.test(field),
+        );
+        if (key) {
+          this.modalToast.show({
+            key,
+            traceId: failure?.traceId,
+            owns: () => ownsToast() && this.visible(),
+          });
+        }
         if (conflict) {
           this.comparePending.set(true);
           this.versionReady.set(false);
@@ -477,8 +616,21 @@ export class Units {
   protected acceptLatest(keepDraft: boolean): void {
     const value = this.latest();
     if (!this.canCompare() || !value || value.id !== this.detailId) return;
-    if (keepDraft) this.selected.set(value);
-    else this.apply(value);
+    if (keepDraft) {
+      const latest = this.latestProducts();
+      if (this.linksChanged()) {
+        const byId = new Map(latest.map((row) => [row.product.id, row]));
+        this.products.update((rows) =>
+          rows.map((row) => {
+            const current = byId.get(row.product.id);
+            return current ? { ...row, product: current.product, status: current.status } : row;
+          }),
+        );
+      } else {
+        this.products.set(latest);
+      }
+      this.selected.set(value);
+    } else this.apply(value);
     this.versionReady.set(true);
     this.resetComparison();
     this.error.set(null);
@@ -486,11 +638,11 @@ export class Units {
 
   /**
    * Reads current status before opening a confirmation, or explicitly refreshes a conflicting status.
-   * @param row - Record whose status is being inspected.
+   * @param id - Identifier of the record whose status is being inspected.
    * @param refresh - Whether to retain the original requested transition while refreshing.
    * @returns {Promise<void>} Completion of the status read.
    */
-  protected async statusDialog(row: UnitDto, refresh = false): Promise<void> {
+  protected async statusDialog(id: string, refresh = false): Promise<void> {
     if (!this.canWrite() || this.saving()) return;
     if (!refresh) {
       this.close(false);
@@ -499,10 +651,11 @@ export class Units {
     this.saving.set(true);
     this.statusError.set(null);
     this.statusReady.set(false);
+    ++this.mutationAttempt;
     try {
-      const value = await this.service.unitsGetById({ id: row.id });
+      const value = await this.service.unitsGetById({ id });
       if (this.destroy.destroyed) return;
-      if (value.id !== row.id) throw new Error('Unexpected catalog record ID');
+      if (value.id !== id) throw new Error('Unexpected catalog record ID');
       this.statusItem.set(value);
       if (!refresh) this.statusTarget.set(value.status !== 'Active');
       this.statusReady.set(true);
@@ -528,6 +681,14 @@ export class Units {
       return;
     this.saving.set(true);
     this.statusError.set(null);
+    const attempt = ++this.mutationAttempt;
+    const epoch = this.auth.sessionEpoch();
+    /** @returns Whether the status action still owns this notification. */
+    const ownsToast = (): boolean =>
+      !this.destroy.destroyed &&
+      this.canWrite() &&
+      this.auth.sessionEpoch() === epoch &&
+      this.mutationAttempt === attempt;
     try {
       await this.service.unitsUpdateStatus({
         id: current.id,
@@ -535,17 +696,24 @@ export class Units {
       });
       if (this.destroy.destroyed) return;
       this.statusItem.set(null);
-      this.notice.set('Status updated.');
+      this.modalToast.show({ key: 'Status updated.', severity: 'success', owns: ownsToast });
       await this.load();
     } catch (error: unknown) {
       if (!this.destroy.destroyed) {
-        this.statusError.set(
-          catalogError(
-            error,
-            {},
-            'This record changed. Reload the record before confirming again.',
-          ),
+        const failure = catalogError(
+          error,
+          {},
+          'This record changed. Reload the record before confirming again.',
         );
+        this.statusError.set(failure?.conflict ? failure : null);
+        const key = catalogMutationToastKey(error, failure, () => false);
+        if (key) {
+          this.modalToast.show({
+            key,
+            traceId: failure?.traceId,
+            owns: () => ownsToast() && this.statusItem() === current,
+          });
+        }
         this.statusReady.set(false);
       }
     } finally {

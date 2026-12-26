@@ -10,6 +10,7 @@ import {
 import { PlantDetailResponse as PlantDetailDto } from '@api/models/plant-detail-response';
 import { AuthService } from '@core/auth/auth.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject } from 'rxjs';
 import { PlantOrchardState } from '../models/plant.model';
@@ -91,6 +92,7 @@ describe('PlantDetail', () => {
 
   beforeEach(async () => {
     paramMap$ = new BehaviorSubject<ParamMap>(convertToParamMap({ id: PLANT_ID }));
+    const orchardId = signal<string | null>(ORCHARD_ID).asReadonly();
     saving = signal(false);
     getByIdSpy = vi.fn().mockResolvedValue({ ok: true, value: activeDetail });
     updateInfoSpy = vi.fn();
@@ -111,13 +113,14 @@ describe('PlantDetail', () => {
         {
           provide: OrchardContextService,
           useValue: {
-            orchardId: signal<string | null>(ORCHARD_ID).asReadonly(),
+            orchardId,
           },
         },
         { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } },
         {
           provide: PlantService,
           useValue: {
+            orchardId,
             orchardState: signal<PlantOrchardState>('ready'),
             saving,
             varieties: signal<LookupCollectionState<VarietyLookupOption>>({
@@ -194,11 +197,13 @@ describe('PlantDetail', () => {
 
     component.onTabChange('linkedHistory');
     fixture.detectChanges();
-    const linkedHrefs =
+    const linkedTask =
       root instanceof HTMLElement
-        ? Array.from(root.querySelectorAll('a')).map((a) => a.getAttribute('href'))
-        : [];
-    expect(linkedHrefs).toContain(`/care-tasks/${TASK_ID}`);
+        ? root.querySelector<HTMLAnchorElement>('tbody a[href][aria-label="View details"]')
+        : null;
+    expect(linkedTask?.getAttribute('href')).toBe(`/care-tasks/${TASK_ID}`);
+    expect(linkedTask?.tabIndex).toBe(0);
+    expect(linkedTask?.querySelector('[tabindex], button, a')).toBeNull();
 
     getByIdSpy.mockResolvedValueOnce({
       ok: true,
@@ -212,6 +217,48 @@ describe('PlantDetail', () => {
     component.openStatusDialog();
     expect(component.editMode()).toBe(false);
     expect(component.statusDialogVisible()).toBe(false);
+  });
+
+  it('renders one tabbable plant detail link for a different plant in position history', async () => {
+    const otherPlantId = '99999999-9999-4999-8999-999999999999';
+    const detail = {
+      ...activeDetail,
+      positionHistoryCount: 1,
+      positionHistory: [
+        {
+          plantId: otherPlantId,
+          varietyId: VARIETY_ID,
+          varietyName: 'Ri6 Durian',
+          lifecycleStatus: 'Removed',
+          plantingDate: '2026-01-01',
+          statusEffectiveDate: '2026-10-31',
+          statusReason: null,
+          replacesPlantId: null,
+        },
+      ],
+    } satisfies PlantDetailDto;
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: detail });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    component.onTabChange('positionHistory');
+    await fixture.whenStable();
+
+    const root: unknown = fixture.nativeElement;
+    if (!(root instanceof HTMLElement)) throw new Error('Missing plant detail');
+    const row = root.querySelector<HTMLTableRowElement>('app-table tbody tr');
+    const link = row?.querySelector('a');
+    if (!row || !link) throw new Error('Missing position history row link');
+
+    expect(link.getAttribute('href')).toBe(
+      ROUTE_LINKS.orchardPlantDetail.router.replace(':id', otherPlantId),
+    );
+    expect(link.tabIndex).toBe(0);
+    expect(
+      [row, ...row.querySelectorAll<HTMLElement>('a, button, [tabindex]')].filter(
+        (control) => control.tabIndex >= 0,
+      ),
+    ).toEqual([link]);
   });
 
   it('preserves retired variety in Edit Information and surfaces Reload latest on 409 ConcurrencyConflict', async () => {

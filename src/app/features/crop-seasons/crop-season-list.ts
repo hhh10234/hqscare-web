@@ -1,9 +1,16 @@
+import { CropSeasonDetailResponse } from '@api/models/crop-season-detail-response';
+import { CropSeasonActions, SeasonIntent } from './components/crop-season-actions';
 import {
   injectOrchardListQuery,
   queryId,
   queryOption,
 } from '@core/orchard-context/utils/orchard-list-query.util';
 import {
+  afterRenderEffect,
+  ElementRef,
+  effect,
+  untracked,
+  linkedSignal,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -32,12 +39,14 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
-import { Button, ButtonDirective } from 'primeng/button';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { Button, ButtonDirective, ButtonIcon } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { merge, startWith, switchMap } from 'rxjs';
 import {
   CROP_SEASON_SKELETON_ROWS,
@@ -74,7 +83,11 @@ const DEFAULT_FILTERS: CropSeasonListFilter = { zoneId: null, varietyId: null, s
  */
 @Component({
   selector: 'app-crop-season-list',
+  host: { class: 'min-w-0 max-w-full' },
   imports: [
+    CropSeasonActions,
+    ButtonIcon,
+    Tooltip,
     AppFilterComponent,
     ReactiveFormsModule,
     RouterLink,
@@ -82,6 +95,7 @@ const DEFAULT_FILTERS: CropSeasonListFilter = { zoneId: null, varietyId: null, s
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     Message,
     Select,
     Skeleton,
@@ -103,7 +117,6 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
 
   protected readonly registry = ROUTE_LINKS;
   protected readonly skeletonRows = CROP_SEASON_SKELETON_ROWS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly filterInitialValues = signal({ ...DEFAULT_FILTERS });
   protected readonly zoneFilterControl = new FormControl<string | null>(null);
@@ -156,6 +169,78 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
 
   protected readonly listNameSignal = signal('crop seasons');
   protected readonly createModalOpen = signal(false);
+  private readonly actions = viewChild(CropSeasonActions);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly page = computed(() => {
+    const actions = this.actions();
+    const orchard = this.service.orchardId?.();
+    if (!actions?.owner() || !orchard || this.service.loading() || this.service.loadError() ||
+        this.service.orchardState() !== 'ready') return null;
+    return { orchard, rows: this.service.items(), actions };
+  });
+  protected readonly previews = linkedSignal({
+    source: this.page,
+    computation: () => new Map<CropSeasonSummaryDto, CropSeasonDetailResponse>(),
+  });
+  private pump: (() => void) | null = null;
+
+  constructor() {
+    effect(() => {
+      if (this.service.previewAvailable?.()) untracked(() => this.pump?.());
+    });
+    afterRenderEffect((cleanup) => {
+      const page = this.page();
+      if (!page || typeof IntersectionObserver === 'undefined') return;
+      const rows = new Map(page.rows.filter(row => page.actions.eligible(row)).map(row => [row.id, row]));
+      const visible = new Set<CropSeasonSummaryDto>();
+      const requested = new Set<CropSeasonSummaryDto>();
+      /** @returns {boolean} Whether this observer still owns the mounted page. */
+      const current = (): boolean => this.pump === drain && this.page() === page;
+      /** Starts only visible work and retains occupied slots across page changes. */
+      const drain = (): void => {
+        if (!current()) return;
+        for (const row of visible) {
+          if (!this.service.previewAvailable()) break;
+          if (!row.id || requested.has(row) || !page.actions.eligible(row)) continue;
+          requested.add(row);
+          void this.service.previewActions(row.id, current).then(item => {
+            if (current() && item && page.actions.rights(row, item)) {
+              this.previews.update(previous => new Map(previous).set(row, item));
+            }
+          }).finally(() => this.pump?.());
+        }
+      };
+      this.pump = drain;
+      const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const row = rows.get(entry.target.getAttribute('data-season-actions') ?? '');
+          if (!row) continue;
+          if (entry.isIntersecting && entry.intersectionRatio > 0) visible.add(row);
+          else visible.delete(row);
+        }
+        drain();
+      }, { threshold: 0.01 });
+      this.host.nativeElement.querySelectorAll('[data-season-actions]').forEach(cell => observer.observe(cell));
+      cleanup(() => {
+        observer.disconnect();
+        this.pump = null;
+      });
+    });
+  }
+
+  /**
+   * Rejects actions from a replaced page or an overlapping creation dialog.
+   * @param row - Invoking summary.
+   * @param intent - Selected operation.
+   * @param trigger - Native invoking button.
+   */
+  protected openAction(row: CropSeasonSummaryDto, intent: SeasonIntent, trigger: EventTarget | null): void {
+    const page = this.page();
+    if (!page || !page.rows.includes(row)) return;
+    void page.actions.open(row, intent, this.previews().get(row) ?? null, trigger,
+      () => this.page() === page && !this.createModalOpen());
+  }
+
   private readonly createComp = viewChild(CropSeasonCreate);
 
   /** Mutable zone options array compatible with PrimeNG Select `[options]`. */
@@ -178,11 +263,11 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
       { kind: 'custom', name: this.labelFor(labels, 'Season name'), key: 'seasonName' },
       { kind: 'custom', name: this.labelFor(labels, 'Zone'), key: 'zoneName' },
       { kind: 'custom', name: this.labelFor(labels, 'Variety'), key: 'varietyName' },
-      { kind: 'custom', name: this.labelFor(labels, 'Status'), key: 'status' },
+      { kind: 'custom', name: this.labelFor(labels, 'Status'), key: 'status', width: '9rem' },
       { kind: 'custom', name: this.labelFor(labels, 'Start date'), key: 'startDate' },
       { kind: 'custom', name: this.labelFor(labels, 'End date'), key: 'endDate' },
       { kind: 'custom', name: this.labelFor(labels, 'Care plan'), key: 'carePlan' },
-      { kind: 'custom', name: this.labelFor(labels, 'Actions'), key: 'actions', align: 'end' },
+      { kind: 'custom', name: this.labelFor(labels, 'Actions'), key: 'actions', width: '15rem' },
     ];
   });
 
@@ -221,7 +306,7 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
     (params) => ({
       zoneId: queryId(params, 'ZoneId'),
       varietyId: queryId(params, 'VarietyId'),
-      status: queryOption(params, 'Status', ['Active', 'Closed']),
+      status: queryOption(params, 'Status', ['Active', 'Closed', 'Cancelled']),
     }),
     (filter) => ({ ZoneId: filter.zoneId, VarietyId: filter.varietyId, Status: filter.status }),
   );
@@ -357,7 +442,7 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
    * @returns Whether router deactivation needs to be checked.
    */
   hasUnsavedChanges(): boolean {
-    return this.createComp()?.hasUnsavedChanges() ?? false;
+    return !!this.actions()?.hasUnsavedChanges() || !!this.createComp()?.hasUnsavedChanges();
   }
 
   /**
@@ -365,6 +450,7 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
    * @returns Whether the user may leave the current view.
    */
   confirmDiscardChanges(): Promise<boolean> {
+    if (this.actions()?.hasUnsavedChanges()) return Promise.resolve(false);
     return this.hasUnsavedChanges()
       ? (this.createComp()?.confirmDiscardChanges() ?? Promise.resolve(true))
       : Promise.resolve(true);

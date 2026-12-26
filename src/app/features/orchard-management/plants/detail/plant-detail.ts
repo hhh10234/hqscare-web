@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -31,6 +32,7 @@ import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import {
   compareCalendarDates,
   formatLocalDate,
@@ -44,6 +46,7 @@ import { SelectModule, SelectPassThrough } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
+import { Tooltip } from 'primeng/tooltip';
 import {
   PLANT_CHANGE_STATUS_OPTIONS,
   PLANT_DATE_BOUNDS,
@@ -106,6 +109,7 @@ function plantDateNotInFutureValidator(control: AbstractControl): ValidationErro
 @Component({
   selector: 'app-plant-detail',
   imports: [
+    Tooltip,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
@@ -115,6 +119,7 @@ function plantDateNotInFutureValidator(control: AbstractControl): ValidationErro
     ButtonModule,
     DatePickerModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     SelectModule,
     SkeletonModule,
@@ -135,6 +140,7 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
   private readonly deepLinkService = inject(OrchardMapDeepLinkService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
 
   /** Feature service coordinating orchard context, variety lookup, reads, and plant mutations. */
   readonly service = inject(PlantService);
@@ -184,9 +190,8 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
   readonly editUnmappedErrors = signal<readonly string[]>([]);
 
   /** Change Status (`UC-039`) form error state. */
+  private statusAttempt = 0;
   readonly statusSubmitted = signal(false);
-  readonly statusErrorKey = signal<string | null>(null);
-  readonly statusTraceId = signal<string | null>(null);
   readonly statusServerFieldErrors = signal<Readonly<Record<string, string>>>({});
 
   /** Cross-validator checking `effectiveDate >= detail.plantingDate`. */
@@ -605,8 +610,6 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
 
     this.clearActionBanners();
     this.statusSubmitted.set(false);
-    this.statusErrorKey.set(null);
-    this.statusTraceId.set(null);
     this.statusServerFieldErrors.set({});
     this.openTasksConfirmation.set(null);
     this.openTasksDialogVisible.set(false);
@@ -618,6 +621,7 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
     });
     this.statusForm.controls.effectiveDate.updateValueAndValidity({ emitEvent: false });
     this.statusForm.markAsPristine();
+    this.statusAttempt++;
     this.statusDialogVisible.set(true);
   }
 
@@ -635,8 +639,6 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
       this.statusDialogVisible.set(false);
       if (!this.openTasksDialogVisible()) {
         this.statusForm.markAsPristine();
-        this.statusErrorKey.set(null);
-        this.statusTraceId.set(null);
         this.statusServerFieldErrors.set({});
       }
     } else {
@@ -658,8 +660,6 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
     }
 
     this.statusSubmitted.set(true);
-    this.statusErrorKey.set(null);
-    this.statusTraceId.set(null);
     this.statusServerFieldErrors.set({});
     this.conflictSource.set(null);
     this.statusForm.markAllAsTouched();
@@ -681,8 +681,16 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
       confirmedOpenTasksVersion,
     });
 
-    const res = await this.service.changeStatus(current.id, body, this.owns);
-    if (!this.owns()) {
+    const orchardId = this.service.orchardId();
+    const attempt = ++this.statusAttempt;
+    /** @returns Whether this modal action still belongs to the active view. */
+    const ownsStatus = () =>
+      this.owns() &&
+      this.detail()?.id === current.id &&
+      this.service.orchardId() === orchardId &&
+      attempt === this.statusAttempt;
+    const res = await this.service.changeStatus(current.id, body, ownsStatus);
+    if (!ownsStatus()) {
       return;
     }
 
@@ -713,16 +721,22 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
       if (err.kind === 'cannotChangeTerminalPlant') {
         this.statusDialogVisible.set(false);
         this.statusForm.markAsPristine();
-        this.actionErrorKey.set(err.messageKey);
-        this.actionTraceId.set(err.traceId ?? null);
+        if (!res.globallyHandled) {
+          this.modalToast.show({ key: err.messageKey, traceId: err.traceId, owns: ownsStatus });
+        }
         await this.reloadQuietly(current.id);
         return;
       }
 
       this.statusDialogVisible.set(true);
       this.statusServerFieldErrors.set(err.fieldErrors);
-      this.statusErrorKey.set(err.messageKey);
-      this.statusTraceId.set(err.traceId ?? null);
+      if (!res.globallyHandled && Object.keys(err.fieldErrors).length === 0) {
+        this.modalToast.show({
+          key: err.messageKey,
+          traceId: err.traceId,
+          owns: () => ownsStatus() && this.statusDialogVisible(),
+        });
+      }
       return;
     }
 
@@ -732,7 +746,7 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
     this.openTasksConfirmation.set(null);
     this.actionErrorKey.set(null);
     this.actionTraceId.set(null);
-    this.actionSuccessKey.set('Plant status updated.');
+    this.modalToast.show({ key: 'Plant status updated.', severity: 'success', owns: ownsStatus });
     await this.reloadQuietly(current.id);
   }
 

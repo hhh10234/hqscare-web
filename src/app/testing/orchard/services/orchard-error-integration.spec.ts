@@ -72,6 +72,18 @@ const enContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/en.js
 const viCatalog: Record<string, string> = JSON.parse(viContent);
 const enCatalog: Record<string, string> = JSON.parse(enContent);
 
+/**
+ * Checks markup, including accessibility attributes and copy affordances, for error metadata leaks.
+ * @param root - Rendered feature or document element.
+ * @param sentinels - Backend strings supplied by the current HTTP response.
+ */
+function expectSafeErrorMarkup(root: Element, ...sentinels: string[]): void {
+  for (const sentinel of [...sentinels, 'Trace ID', 'Mã vết']) {
+    expect(root.outerHTML).not.toContain(sentinel);
+  }
+  expect(root.querySelector('[cdkCopyToClipboard], [data-testid*="copy-trace"]')).toBeNull();
+}
+
 describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
   let boundaryService: OrchardBoundaryService;
   let zoneService: OrchardZoneService;
@@ -236,8 +248,13 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       );
 
       await expect(loadPromise).rejects.toBeInstanceOf(HandledHttpError);
+      await expect(loadPromise).rejects.toMatchObject({
+        status: 404,
+        errorCode: 'MemberOrchard.OrchardNotFound',
+        problem: { title: 'Not Found', detail: 'Orchard does not exist' },
+      });
       expect(boundaryService.isLoading()).toBe(false);
-      expect(boundaryService.loadError()).toBe('Orchard does not exist');
+      expect(boundaryService.loadError()).toBe('Failed to load orchard boundary');
     });
 
     it('should intercept 409 MemberOrchard.ZonesOutsideCorrectedBoundary and transition to BUSINESS_ERROR_409', async () => {
@@ -373,7 +390,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       httpTesting.expectNone(`${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`);
     });
 
-    it('should intercept 400 validation error, wrap as ValidationErrors, and extract field messages', async () => {
+    it('should reject with ValidationErrors and map legacy dictionary fields to safe keys', async () => {
       const createPromise = zoneService.createZone(orchardId, {
         zoneName: 'No Code',
         coordinates: mockCoords,
@@ -396,7 +413,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       await expect(createPromise).rejects.toBeInstanceOf(ValidationErrors);
       expect(zoneService.saveState()).toBe('EDITING_DIRTY');
-      expect(zoneService.saveError()).toBe('The ZoneName field is required.');
+      expect(zoneService.saveError()).toBeNull();
+      expect(zoneService.fieldErrors()).toEqual({ zoneName: ['Submitted data is invalid.'] });
+      expect(zoneService.unmappedErrors()).toEqual([]);
     });
 
     it('should intercept 400 validation error with detail, mapped, unmapped, indexed, and empty fields', async () => {
@@ -439,18 +458,16 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       await expect(createPromise).rejects.toBeInstanceOf(ValidationErrors);
       expect(zoneService.saveState()).toBe('EDITING_DIRTY');
-      expect(zoneService.saveError()).toBe('Zone name must not exceed 100 characters.');
+      expect(zoneService.saveError()).toBeNull();
       expect(zoneService.traceId()).toBe('TRACE-HTTP-400-ALL');
 
       const fields = zoneService.fieldErrors();
       expect(fields['zoneCode']).toBeUndefined();
       expect(fields['zoneName']).toEqual(['Zone name must not exceed 100 characters.']);
-      expect(fields['zonePolygon']).toEqual(['Submitted data is invalid.']);
+      expect(fields['zonePolygon']).toBeUndefined();
 
       const unmapped = zoneService.unmappedErrors();
-      expect(unmapped).toContain('zonePolygon.coordinates[0]: Submitted data is invalid.');
-      expect(unmapped).toContain('CustomUnmappedProperty: Submitted data is invalid.');
-      expect(unmapped).toContain('Submitted data is invalid.');
+      expect(unmapped).toEqual(['Submitted data is invalid.']);
     });
 
     it('should intercept 400 boundary validation error with detail, traceId, and unmapped errors', async () => {
@@ -479,14 +496,19 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       );
 
       await expect(savePromise).rejects.toBeInstanceOf(ValidationErrors);
+      await expect(savePromise).rejects.toMatchObject({
+        validationErrors: expect.arrayContaining([
+          expect.objectContaining({ field: 'boundary.coordinates[0]' }),
+        ]),
+      });
       expect(boundaryService.saveState()).toBe('EDITING_DIRTY');
       // Code-first: 'MemberOrchard.Boundary.InvalidFormat' resolves to translated message, NOT raw detail
       expect(boundaryService.saveError()).toBe('Boundary GeoJSON format is invalid.');
       expect(boundaryService.traceId()).toBe('TRACE-BOUNDARY-400');
-      expect(boundaryService.unmappedErrors()).toContain(
-        'boundary.coordinates[0]: Boundary GeoJSON format is invalid.',
-      );
-      expect(boundaryService.unmappedErrors()).toContain('Submitted data is invalid.');
+      expect(boundaryService.unmappedErrors()).toEqual([
+        'Boundary GeoJSON format is invalid.',
+        'Submitted data is invalid.',
+      ]);
     });
   });
 
@@ -584,22 +606,24 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const banner = fixture.nativeElement.querySelector('p-message[severity="error"]');
       expect(banner).toBeNull();
 
-      expect(addSpy).toHaveBeenCalledWith(
+      expect(addSpy).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           severity: 'error',
           summary: 'Lỗi xác thực',
-          detail: expect.stringContaining('Hình học ranh giới là bắt buộc.'),
+          detail:
+            'Hình học ranh giới là bắt buộc., Định dạng GeoJSON ranh giới không hợp lệ., Dữ liệu đã gửi không hợp lệ.',
         }),
       );
-      const toastDetail = String(addSpy.mock.calls[0][0].detail);
-      expect(toastDetail).toContain('coordinates[0]: Định dạng GeoJSON ranh giới không hợp lệ.');
-      expect(toastDetail).toContain('Dữ liệu đã gửi không hợp lệ.');
-      expect(toastDetail).toContain('TRACE-HTTP-400-DOM');
-
-      // Assert raw wire error codes do NOT leak
-      expect(toastDetail).not.toContain('MemberOrchard.Boundary.Required');
-      expect(toastDetail).not.toContain('MemberOrchard.Boundary.InvalidFormat');
-      expect(toastDetail).not.toContain('Common.ValidationFailed');
+      expect(boundaryService.traceId()).toBe('TRACE-HTTP-400-DOM');
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRACE-HTTP-400-DOM',
+        'coordinates[0]',
+        'Validation failed',
+        'MemberOrchard.Boundary.Required',
+        'MemberOrchard.Boundary.InvalidFormat',
+        'Common.ValidationFailed',
+      );
     });
 
     it('R2-A: should discard error toast when session epoch changes before Boundary save rejects', async () => {
@@ -726,7 +750,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       req.flush(
         {
           errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
-          title: 'Validation Error',
+          title: 'RAW_BACKEND_VALIDATION_TITLE',
           detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
           status: 400,
           traceId: 'TRACE-RAW-SENTINEL-TEST',
@@ -737,21 +761,22 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await savePromise;
       fixture.detectChanges();
 
-      expect(addSpy).toHaveBeenCalledWith(
+      expect(addSpy).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           severity: 'error',
           summary: 'Lỗi xác thực dữ liệu',
+          detail:
+            'Không thể thu nhỏ ranh giới: có một hoặc nhiều phân vùng nằm ngoài ranh giới mới.',
         }),
       );
-      const toastDetail = String(addSpy.mock.calls[0][0].detail);
-      // Must contain translated text for MemberOrchard.ZonesOutsideCorrectedBoundary
-      expect(toastDetail).toContain(
-        'Không thể thu nhỏ ranh giới: có một hoặc nhiều phân vùng nằm ngoài ranh giới mới.',
+      expect(boundaryService.traceId()).toBe('TRACE-RAW-SENTINEL-TEST');
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRACE-RAW-SENTINEL-TEST',
+        'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+        'MemberOrchard.ZonesOutsideCorrectedBoundary',
+        'RAW_BACKEND_VALIDATION_TITLE',
       );
-      expect(toastDetail).toContain('TRACE-RAW-SENTINEL-TEST');
-      // Must NEVER leak raw backend sentinel or wire error code
-      expect(toastDetail).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
-      expect(toastDetail).not.toContain('MemberOrchard.ZonesOutsideCorrectedBoundary');
     });
 
     it('R3-A: should discard error toast when AttemptCancelledError or SessionDiscardedError is thrown within unchanged epoch', async () => {
@@ -828,16 +853,19 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const toastSummary = fixture.nativeElement.querySelector('.p-toast-summary');
       const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
 
-      expect(toastSummary).toBeTruthy();
-      expect(toastSummary.textContent).toContain('Lỗi xác thực dữ liệu');
-
-      expect(toastDetail).toBeTruthy();
-      expect(toastDetail.textContent).toContain(
+      expect(fixture.nativeElement.querySelectorAll('.p-toast-detail')).toHaveLength(1);
+      expect(toastSummary?.textContent?.trim()).toBe('Lỗi xác thực dữ liệu');
+      expect(toastDetail?.textContent?.trim()).toBe(
         'Không thể thu nhỏ ranh giới: có một hoặc nhiều phân vùng nằm ngoài ranh giới mới.',
       );
-      expect(toastDetail.textContent).toContain('Mã vết: TRACE-HOST-DOM-VI');
-      expect(toastDetail.textContent).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
-      expect(toastDetail.textContent).not.toContain('MemberOrchard.ZonesOutsideCorrectedBoundary');
+      expect(boundaryService.traceId()).toBe('TRACE-HOST-DOM-VI');
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRACE-HOST-DOM-VI',
+        'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+        'MemberOrchard.ZonesOutsideCorrectedBoundary',
+        'Validation Error',
+      );
     });
 
     it('R3-C: should render translated business error toast in actual unkeyed p-toast DOM in English', async () => {
@@ -866,7 +894,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       req.flush(
         {
           errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
-          title: 'Validation Error',
+          title: 'RAW_BACKEND_VALIDATION_TITLE',
           detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
           status: 400,
           traceId: 'TRACE-HOST-DOM-EN',
@@ -880,19 +908,22 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const toastSummary = fixture.nativeElement.querySelector('.p-toast-summary');
       const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
 
-      expect(toastSummary).toBeTruthy();
-      expect(toastSummary.textContent).toContain('Validation Error');
-
-      expect(toastDetail).toBeTruthy();
-      expect(toastDetail.textContent).toContain(
+      expect(fixture.nativeElement.querySelectorAll('.p-toast-detail')).toHaveLength(1);
+      expect(toastSummary?.textContent?.trim()).toBe('Validation Error');
+      expect(toastDetail?.textContent?.trim()).toBe(
         'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
       );
-      expect(toastDetail.textContent).toContain('Trace ID: TRACE-HOST-DOM-EN');
-      expect(toastDetail.textContent).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
-      expect(toastDetail.textContent).not.toContain('MemberOrchard.ZonesOutsideCorrectedBoundary');
+      expect(boundaryService.traceId()).toBe('TRACE-HOST-DOM-EN');
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRACE-HOST-DOM-EN',
+        'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+        'MemberOrchard.ZonesOutsideCorrectedBoundary',
+        'RAW_BACKEND_VALIDATION_TITLE',
+      );
     });
 
-    it('R3-C: should render unmapped and indexed validation errors in actual p-toast DOM without truncation and with single traceId', async () => {
+    it('R3-C: should render all translated unmapped and indexed validation messages in one toast', async () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('vi', viCatalog, true);
       translate.use('vi');
@@ -934,21 +965,21 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
 
       const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
-      expect(toastDetail).toBeTruthy();
-      const text = toastDetail.textContent;
-
-      expect(text).toContain('coordinates[0]: Định dạng GeoJSON ranh giới không hợp lệ.');
-      expect(text).toContain('Hình học ranh giới là bắt buộc.');
-      expect(text).toContain('TRACE-UNMAPPED-DOM-SINGLE');
-
-      // Assert trace ID appears exactly ONCE in detail text
-      const matches = text.match(/TRACE-UNMAPPED-DOM-SINGLE/g);
-      expect(matches?.length).toBe(1);
-
-      // Raw codes must not leak
-      expect(text).not.toContain('MemberOrchard.Boundary.InvalidFormat');
-      expect(text).not.toContain('MemberOrchard.Boundary.Required');
-      expect(text).not.toContain('RAW_DETAIL_NEVER_LEAK');
+      expect(fixture.nativeElement.querySelectorAll('.p-toast-detail')).toHaveLength(1);
+      expect(toastDetail?.textContent?.trim()).toBe(
+        'Định dạng GeoJSON ranh giới không hợp lệ., Hình học ranh giới là bắt buộc.',
+      );
+      expect(boundaryService.traceId()).toBe('TRACE-UNMAPPED-DOM-SINGLE');
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRACE-UNMAPPED-DOM-SINGLE',
+        'coordinates[0]',
+        'Common.ValidationFailed',
+        'MemberOrchard.Boundary.InvalidFormat',
+        'MemberOrchard.Boundary.Required',
+        'Validation failed',
+        'RAW_DETAIL_NEVER_LEAK',
+      );
     });
 
     it('R3-C: should NOT render any p-toast message in DOM when request fails due to cancellation', async () => {
@@ -974,7 +1005,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(toastMsg).toBeNull();
     });
 
-    it('should translate ProblemDetails validation error codes through interceptor and service to Zone dialog DOM', async () => {
+    it('should show mapped zone errors inline and notify once for an indexed path without a control', async () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('vi', {
         'Validation Error': 'Lỗi xác thực',
@@ -985,6 +1016,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       });
       translate.use('vi');
 
+      const toast = vi.spyOn(TestBed.inject(MessageService), 'add');
       const fixture = TestBed.createComponent(OrchardZonesComponent);
       const component = fixture.componentInstance;
       await flushInit(fixture);
@@ -1024,8 +1056,20 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       expect(text).not.toContain('Mã khu vực');
       expect(text).toContain('Tên khu vực là bắt buộc.');
-      expect(text).toContain('coordinates[0]: Định dạng GeoJSON hình học khu vực không hợp lệ.');
-      expect(text).toContain('Trace ID: TRACE-ZONE-DOM');
+      expect(text).not.toContain('Định dạng GeoJSON hình học khu vực không hợp lệ.');
+      expect(fixture.nativeElement.innerHTML).not.toContain('TRACE-ZONE-DOM');
+      expect(zoneService.traceId()).toBe('TRACE-ZONE-DOM');
+      expect(toast.mock.calls).toEqual([
+        [
+          {
+            severity: 'error',
+            summary: 'Lỗi xác thực',
+            detail: 'Định dạng GeoJSON hình học khu vực không hợp lệ.',
+          },
+        ],
+      ]);
+      expect(component.dialogZoneName()).toBe('Zone Name');
+      expect(component.isDialogFormValid()).toBe(true);
 
       // Assert raw wire codes are not present in DOM
       expect(text).not.toContain('Zone.ZoneCode.Required');
@@ -1155,10 +1199,11 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(text).not.toContain('Custom.SyntheticUnmappedCode');
     });
 
-    it('R6-B: should preserve legacy message-only error when code is absent in response', async () => {
+    it('R6-B: should replace legacy message-only errors with a safe inline fallback', async () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('vi', {
         'Validation Error': 'Lỗi xác thực',
+        'Submitted data is invalid.': 'Dữ liệu đã gửi không hợp lệ.',
       });
       translate.use('vi');
 
@@ -1201,8 +1246,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const dialogEl = document.querySelector('.p-dialog') ?? fixture.nativeElement;
       const text = dialogEl.textContent;
 
-      // Legacy message-only error is preserved
-      expect(text).toContain('Legacy message when code is absent');
+      expect(text).toContain('Dữ liệu đã gửi không hợp lệ.');
+      expect(text).not.toContain('Legacy message when code is absent');
     });
 
     it('R3-C: should render translated Zone.NameAlreadyExists toast in actual p-toast DOM in Vietnamese, retain component draft, and prevent retry', async () => {
@@ -1265,13 +1310,12 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(toastDetail).toBeTruthy();
       const text = toastDetail.textContent;
       expect(text).toContain('Tên này đã được sử dụng.');
-      expect(text).toContain('TRACE-ALLOC-DOM-VI');
+      expect(fixture.nativeElement.innerHTML).not.toContain('TRACE-ALLOC-DOM-VI');
+      expect(zoneService.traceId()).toBe('TRACE-ALLOC-DOM-VI');
       expect(text).not.toContain('Zone.NameAlreadyExists');
       expect(text).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
 
-      // Verify traceId appears EXACTLY ONCE
-      const matches = text.match(/TRACE-ALLOC-DOM-VI/g);
-      expect(matches?.length).toBe(1);
+      expect(fixture.nativeElement.querySelector('#zoneNameErrors')).toBeNull();
 
       // Verify draft and panel are retained
       expect(component.isPanelOpen()).toBe(true);
@@ -1345,13 +1389,12 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(toastDetail).toBeTruthy();
       const text = toastDetail.textContent;
       expect(text).toContain('This name is already in use.');
-      expect(text).toContain('TRACE-ALLOC-DOM-EN');
+      expect(fixture.nativeElement.innerHTML).not.toContain('TRACE-ALLOC-DOM-EN');
+      expect(zoneService.traceId()).toBe('TRACE-ALLOC-DOM-EN');
       expect(text).not.toContain('Zone.NameAlreadyExists');
       expect(text).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
 
-      // Verify traceId appears EXACTLY ONCE
-      const matches = text.match(/TRACE-ALLOC-DOM-EN/g);
-      expect(matches?.length).toBe(1);
+      expect(fixture.nativeElement.querySelector('#zoneNameErrors')).toBeNull();
 
       // Verify draft and panel are retained
       expect(component.isPanelOpen()).toBe(true);
@@ -1443,7 +1486,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       }
     });
 
-    it('should transition on session settlement, safely handle inherited errorCode without function leak, render VI trace, and retry without double load', async () => {
+    it('should render a safe Vietnamese context error after session settlement and retry without double load', async () => {
       // 1. Initial mounted state with session checking -> context IDLE, no request
       fixture.detectChanges();
       expect(realContextService.state()).toBe('IDLE');
@@ -1484,14 +1527,18 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(realContextService.errorCode()).toBe('constructor');
       expect(realContextService.traceId()).toBe('TRC-INHERIT-DOM');
 
-      // Assert DOM rendering: translated safe message, translated Trace ID, NO raw detail or constructor leak
       const errorMsgEl = fixture.nativeElement.querySelector('[data-testid="context-error"]');
       expect(errorMsgEl).toBeTruthy();
-      const domText = errorMsgEl.textContent;
-      expect(domText).toContain('Lỗi máy chủ nội bộ. Vui lòng thử lại sau.');
-      expect(domText).toContain('Mã vết: TRC-INHERIT-DOM');
-      expect(domText).not.toContain('NAV_PRIVATE_BACKEND_DETAIL');
-      expect(domText).not.toContain('constructor');
+      expect(errorMsgEl.textContent.replace(/\s+/g, ' ').trim()).toBe(
+        'Tải thông tin vườn thất bại: Lỗi máy chủ nội bộ. Vui lòng thử lại sau. Thử lại',
+      );
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRC-INHERIT-DOM',
+        'NAV_PRIVATE_BACKEND_DETAIL',
+        'Internal Server Error',
+        'constructor',
+      );
 
       // 3. Click Retry: retryContextAndBoundary() calls contextService.retry()
       const retryBtn = errorMsgEl.querySelector('button');
@@ -1717,7 +1764,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       }
     });
 
-    it('should transition Zone context on session settlement, render error with VI trace, and retry without double load', async () => {
+    it('should render a safe Vietnamese Zone context error after session settlement and retry without double load', async () => {
       fixture.detectChanges();
       expect(realContextService.state()).toBe('IDLE');
       httpTesting.expectNone((r) => r.url.includes('/api/orchardmap'));
@@ -1748,7 +1795,15 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       // Assert DOM rendering in Zone component
       const errorMsgEl = fixture.nativeElement.querySelector('[data-testid="context-error"]');
       expect(errorMsgEl).toBeTruthy();
-      expect(errorMsgEl.textContent).toContain('Mã vết: TRC-ZONE-CTX-500');
+      expect(errorMsgEl.textContent.replace(/\s+/g, ' ').trim()).toBe(
+        'Tải thông tin vườn thất bại: Lỗi máy chủ nội bộ. Vui lòng thử lại sau. Thử lại',
+      );
+      expectSafeErrorMarkup(
+        fixture.nativeElement,
+        'TRC-ZONE-CTX-500',
+        'Zone.ContextError',
+        'Internal Server Error',
+      );
 
       // Click Retry
       const retryBtn = errorMsgEl.querySelector('button');
@@ -1905,6 +1960,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(deleteBtn).toBeTruthy();
       expect(initialCloseBtn).toBeTruthy();
 
+      TestBed.inject(LanguageService).setLanguage('vi');
+      const addSpy = vi.spyOn(TestBed.inject(MessageService), 'add');
+
       // Click Delete button
       deleteBtn?.click();
       fixture.detectChanges();
@@ -1951,13 +2009,25 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(component.targetZoneToDelete()?.id).toBe(zoneId);
       expect(component.isDeleteConfirmOpen()).toBe(true);
 
-      // Safe translation check: raw wire code must NOT be leaked
-      expect(component.deleteError()).not.toContain('Zone.CannotDeleteWithRows');
-      expect(dialogEl?.textContent).not.toContain('Zone.CannotDeleteWithRows');
-      expect(component.deleteError()).toContain('TRC-DEL-FOOTER-409');
-      expect(dialogEl?.textContent).toContain('TRC-DEL-FOOTER-409');
-      expect(component.deleteError()).toContain(
-        'Không thể xóa phân vùng này vì đang chứa hàng cây',
+      const recoveryMessage =
+        'Không thể xóa phân vùng này vì đang chứa hàng cây. Vui lòng di chuyển hoặc xóa các hàng cây trước.';
+      expect(zoneService.traceId()).toBe('TRC-DEL-FOOTER-409');
+      expect(zoneService.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(component.deleteError()).toBe(recoveryMessage);
+      expect(dialogEl?.querySelector('p-message')?.textContent?.trim()).toBe(recoveryMessage);
+      expect(addSpy).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Xung đột dữ liệu.',
+          detail: 'Không thể xóa phân vùng này vì đang chứa hàng cây.',
+        }),
+      );
+      expectSafeErrorMarkup(
+        document.body,
+        'Zone.CannotDeleteWithRows',
+        'TRC-DEL-FOOTER-409',
+        'Zone contains rows',
+        'Conflict',
       );
 
       // Delete button is now disabled to prevent stale rowVersion replay
@@ -1992,6 +2062,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
     });
 
     it('R4-A: should allow dialog dismissal via Close button after HTTP 500 server error while strictly preserving UNKNOWN_OUTCOME_LOCKED on service and 0 mutation replay', async () => {
+      const loadZones = vi.spyOn(zoneService, 'loadZones');
+      const confirmDelete = vi.spyOn(component, 'confirmDeleteZone');
+      const executeDelete = vi.spyOn(component, 'executeDeleteZone');
       authSessionState.set('authenticated');
       fixture.detectChanges();
       await fixture.whenStable();
@@ -2004,7 +2077,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       });
 
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
 
       const zonesReq = httpTesting.expectOne(
@@ -2022,8 +2094,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         },
       });
 
-      await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await loadZones.mock.results[0]?.value;
       fixture.detectChanges();
 
       const boundaryReq = httpTesting.expectOne(
@@ -2038,7 +2109,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       });
 
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
 
       // Click delete trash icon on the row
@@ -2055,11 +2125,29 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       );
       detailReq.flush(mockZoneADetail);
 
+      await confirmDelete.mock.results[0]?.value;
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
 
-      const dialogEl = document.querySelector('.p-dialog');
+      /**
+       * Finds the live delete confirmation overlay by its accessible name.
+       * @returns {HTMLElement | undefined} The visible zone deletion dialog, if present.
+       */
+      const findDeleteDialog = (): HTMLElement | undefined =>
+        Array.from(document.querySelectorAll<HTMLElement>('.p-dialog[role="alertdialog"]')).find(
+          (dialog) => {
+            const titleId = dialog.getAttribute('aria-labelledby');
+            const title = titleId ? document.getElementById(titleId) : null;
+            return (
+              dialog.isConnected &&
+              getComputedStyle(dialog).display !== 'none' &&
+              !!title &&
+              dialog.contains(title) &&
+              title.textContent?.trim() === 'Xác nhận xóa phân vùng'
+            );
+          },
+        );
+      const dialogEl = findDeleteDialog();
       expect(dialogEl).toBeTruthy();
 
       const buttons: HTMLButtonElement[] = Array.from(dialogEl?.querySelectorAll('button') ?? []);
@@ -2109,6 +2197,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(component.targetZoneToDelete()?.id).toBe(zoneId);
       expect(component.isDeleting()).toBe(true);
 
+      expect(findDeleteDialog() === dialogEl, 'Escape closed the pending delete dialog').toBe(true);
       // Verify loading indicator is active in the target dialog/footer while delete is in-flight (DOM only, no signal/global fallback)
       const dialogLoadingIndicator = dialogEl?.querySelector(
         '.p-button-loading-icon, .p-button-loading, .pi-spinner, [role="progressbar"], .p-progressspinner',
@@ -2139,10 +2228,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         { status: 500, statusText: 'Internal Server Error' },
       );
 
-      await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      TestBed.inject(ApplicationRef).tick();
+      await executeDelete.mock.results[0]?.value;
       fixture.detectChanges();
+      await fixture.whenStable();
 
       expect(component.isDeleting()).toBe(false);
 
@@ -2154,61 +2242,43 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(component.isDeleteConfirmOpen()).toBe(true);
       expect(component.targetZoneToDelete()?.id).toBe(zoneId);
 
-      // R7-A: Verify safe localized server connection error and trace ID from real VI catalog; verify generic validation error is NOT shown
       const expectedSafeViMsg =
         'Kết nối máy chủ bị gián đoạn hoặc không khả dụng. Bản nháp của bạn được bảo toàn, nhưng nút lưu đã bị khóa để tránh trùng lặp thay đổi.';
-      expect(component.deleteError()).toContain(expectedSafeViMsg);
-      expect(component.deleteError()).toContain('TRC-DEL-500-ERR');
-      expect(component.deleteError()).not.toContain('Submitted data is invalid');
-      const traceMatches = component.deleteError()?.match(/TRC-DEL-500-ERR/g) ?? [];
-      expect(traceMatches.length).toBe(1);
-
-      // Assert safe text in dialog DOM, single trace ID occurrence, no raw code leakage
-      const allDialogs = Array.from(document.querySelectorAll('.p-dialog'));
-      const targetDialog =
-        allDialogs.find((d) => d.textContent?.includes('TRC-DEL-500-ERR')) ??
-        allDialogs.reverse().find((d) => d instanceof HTMLElement && d.style.display !== 'none') ??
-        dialogEl;
-      expect(targetDialog).toBeTruthy();
-      expect(targetDialog?.textContent).toContain(expectedSafeViMsg);
-      expect(targetDialog?.textContent).toContain('TRC-DEL-500-ERR');
-      const domTraceCount = (targetDialog?.textContent?.match(/TRC-DEL-500-ERR/g) ?? []).length;
-      expect(domTraceCount).toBe(1);
-      expect(targetDialog?.textContent).not.toContain('Submitted data is invalid');
-      expect(targetDialog?.textContent).not.toContain('Zone.');
-
-      const messageEl =
-        targetDialog?.querySelector('p-message, .p-message') ??
-        document.querySelector('p-message, .p-message');
-      if (messageEl) {
-        expect(messageEl.textContent).toContain(expectedSafeViMsg);
-        expect(messageEl.textContent).toContain('TRC-DEL-500-ERR');
-      }
+      expect(zoneService.traceId()).toBe('TRC-DEL-500-ERR');
+      expect(component.deleteError()).toBe(expectedSafeViMsg);
+      // Re-query the connected overlay after PrimeNG receives the recovery confirmation.
+      const targetDialog = findDeleteDialog();
+      expect(targetDialog?.isConnected).toBe(true);
+      expect(targetDialog?.textContent).toContain(mockZoneADetail.zoneName);
+      expect(targetDialog?.querySelector('p-message')?.textContent?.trim()).toBe(expectedSafeViMsg);
+      expectSafeErrorMarkup(
+        document.body,
+        'TRC-DEL-500-ERR',
+        'Internal Server Error',
+        'Submitted data is invalid',
+        'Zone.',
+      );
 
       // Verify single toast owner: component does NOT emit duplicate toast when handled
       expect(messageSpy).not.toHaveBeenCalled();
 
       // Delete button is disabled
       const updatedButtons: HTMLButtonElement[] = Array.from(
-        targetDialog?.querySelectorAll('button') ?? [],
+        targetDialog?.querySelectorAll('.p-dialog-footer button') ?? [],
       );
       const updatedDeleteBtn = updatedButtons.find(
         (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
       );
       expect(updatedDeleteBtn?.hasAttribute('disabled') || updatedDeleteBtn?.disabled).toBe(true);
+      updatedDeleteBtn?.click();
+      httpTesting.expectNone((r) => r.method === 'DELETE');
 
       // Programmatic attempt is blocked
       await component.executeDeleteZone();
       httpTesting.expectNone((r) => r.method === 'DELETE');
 
       // R4-A CRITICAL ASSERTION: Dismissal via Close button is NOT disabled despite isSaveLocked()
-      const closeBtn = updatedButtons.find(
-        (b) =>
-          b.textContent?.includes('Đóng') ||
-          b.textContent?.includes('Close') ||
-          b.textContent?.includes('Hủy') ||
-          b.textContent?.includes('Cancel'),
-      );
+      const closeBtn = updatedButtons.find((b) => b.getAttribute('aria-label') === 'Đóng');
       expect(closeBtn).toBeTruthy();
       expect(closeBtn?.disabled || closeBtn?.hasAttribute('disabled')).toBe(false);
 
@@ -2223,6 +2293,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       // UNKNOWN_OUTCOME_LOCKED remains locked on service
       expect(component.isSaveLocked()).toBe(true);
       expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      httpTesting.expectNone((r) => r.method === 'DELETE');
 
       // User can now access Reload / Retry Connection button on main view to resolve unknown lock
       const mainButtons: HTMLButtonElement[] = Array.from(
@@ -2246,7 +2317,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(component.isReconcileConfirmOpen()).toBe(true);
     });
 
-    it('R8-B: should verify fresh actual HTTP error cycles via HttpTestingController for status 0, inherited code, and known 409 in VI and EN dialog DOM with exact 1 trace and no raw code', async () => {
+    it('R8-B: should localize fresh network, server and conflict failures without exposing diagnostics', async () => {
       authSessionState.set('authenticated');
       fixture.detectChanges();
       await fixture.whenStable();
@@ -2296,7 +2367,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
 
-      const translateService = TestBed.inject(TranslateService);
+      const languageService = TestBed.inject(LanguageService);
+      const addSpy = vi.spyOn(TestBed.inject(MessageService), 'add');
 
       interface HttpTestCase {
         lang: 'vi' | 'en';
@@ -2304,6 +2376,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         errorCode?: string;
         traceId?: string;
         expectedText: string;
+        expectedToast: string;
+        expectedToastSummary?: string;
         rawSentinels: string[];
       }
 
@@ -2311,6 +2385,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         {
           lang: 'vi',
           status: 0,
+          expectedToast: 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.',
           expectedText:
             viCatalog[
               'Server connection interrupted or unavailable. Your draft is preserved, but saving is locked to prevent duplicate changes.'
@@ -2321,6 +2396,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         {
           lang: 'vi',
           status: 500,
+          expectedToast: 'Lỗi máy chủ nội bộ. Vui lòng thử lại sau.',
           errorCode: 'constructor',
           traceId: 'TRC-INHERIT-REAL',
           expectedText:
@@ -2333,6 +2409,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         {
           lang: 'vi',
           status: 409,
+          expectedToast: 'Xung đột xử lý đồng thời. Vui lòng thử lại.',
+          expectedToastSummary: 'Xung đột dữ liệu.',
           errorCode: 'Common.ConcurrencyConflict',
           traceId: 'TRC-409-VI-REAL',
           expectedText:
@@ -2345,6 +2423,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         {
           lang: 'en',
           status: 409,
+          expectedToast: 'Concurrency conflict. Please try again.',
+          expectedToastSummary: 'Data conflict.',
           errorCode: 'Common.ConcurrencyConflict',
           traceId: 'TRC-409-EN-REAL',
           expectedText:
@@ -2357,8 +2437,13 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       ];
 
       for (const tc of testCases) {
-        translateService.use(tc.lang);
+        languageService.setLanguage(tc.lang);
         await fixture.whenStable();
+        expect(languageService.lastSettlement()).toMatchObject({
+          status: 'target-success',
+          lang: tc.lang,
+        });
+        addSpy.mockClear();
 
         // Fresh service & component state per case
         zoneService.setSaveState('IDLE_PRISTINE');
@@ -2428,39 +2513,28 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         TestBed.inject(ApplicationRef).tick();
         fixture.detectChanges();
 
-        // Assert in dialog DOM
-        const currentTraceId = tc.traceId;
-        const currentDeleteError = component.deleteError();
-        expect(currentDeleteError).toBeTruthy();
-        if (currentTraceId) {
-          expect(currentDeleteError).toContain(currentTraceId);
-        }
-        const updatedDialogs = Array.from(document.querySelectorAll('.p-dialog'));
-        const activeDialog =
-          (currentTraceId
-            ? updatedDialogs.find((d) => d.textContent?.includes(currentTraceId))
-            : undefined) ??
-          updatedDialogs
-            .reverse()
-            .find(
-              (d): d is HTMLElement => d instanceof HTMLElement && d.style.display !== 'none',
-            ) ??
-          currentDialog;
-
-        expect(activeDialog).toBeTruthy();
-        expect(activeDialog?.textContent).toContain(tc.expectedText);
-
-        // Verify trace ID appears EXACTLY 1 time in dialog DOM when present
-        if (tc.traceId) {
-          const traceRegex = new RegExp(tc.traceId, 'g');
-          const traceCount = (activeDialog?.textContent?.match(traceRegex) ?? []).length;
-          expect(traceCount).toBe(1);
-        }
-
-        // Verify 0 raw sentinels leaked
-        for (const sentinel of tc.rawSentinels) {
-          expect(activeDialog?.textContent).not.toContain(sentinel);
-        }
+        expect(component.isDeleteConfirmOpen()).toBe(true);
+        expect(component.targetZoneToDelete()?.rowVersion).toBe('ZONE_VER1=');
+        expect(zoneService.traceId()).toBe(tc.traceId ?? null);
+        expect(zoneService.saveState()).toBe(
+          tc.status === 409 ? 'CONFLICT_409' : 'UNKNOWN_OUTCOME_LOCKED',
+        );
+        expect(component.deleteError()).toBe(tc.expectedText);
+        const activeDialog = currentDialog;
+        expect(activeDialog?.querySelector('p-message')?.textContent?.trim()).toBe(tc.expectedText);
+        expectSafeErrorMarkup(
+          document.body,
+          'HTTP Error',
+          ...tc.rawSentinels,
+          ...(tc.traceId ? [tc.traceId] : []),
+        );
+        expect(addSpy).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            severity: 'error',
+            summary: tc.expectedToastSummary ?? tc.expectedToast,
+            detail: tc.expectedToast,
+          }),
+        );
 
         // Dismiss via close button to leave clean state for next iteration
         const updatedBtns: HTMLButtonElement[] = Array.from(
@@ -2480,7 +2554,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       }
 
       // Restore default language to 'vi'
-      translateService.use('vi');
+      languageService.setLanguage('vi');
     });
 
     it('should drop in-flight delete late error on epoch change without clearing or clobbering new dialog B', async () => {

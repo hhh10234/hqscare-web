@@ -18,6 +18,7 @@ export const PROFILE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Business error codes that belong to a specific profile form field. */
 export const PROFILE_FIELD_ERRORS: Readonly<Record<string, string>> = {
+  [API_ERROR_CODES.User_InvalidEmailVerificationCode]: 'code',
   [API_ERROR_CODES.User_PhoneNumberAlreadyExists]: 'phoneNumber',
   [API_ERROR_CODES.User_EmailAlreadyExists]: 'email',
   [API_ERROR_CODES.User_InvalidEmailChangeCode]: 'code',

@@ -79,12 +79,14 @@ export class CooperativeCoordinationService {
    * @param campaignId - Campaign scope.
    * @param query - Region pagination and item filter.
    * @param owns - Current presentation ownership.
+   * @param ownsToast - Whether global notifications may present read errors.
    * @returns {Promise<PaginatedListOfCampaignItemBalanceDto>} Authoritative server page.
    */
   summary(
     campaignId: string,
     query: CoordinationQuery,
     owns: () => boolean,
+    ownsToast = owns,
   ): Promise<PaginatedListOfCampaignItemBalanceDto> {
     this.assertOwned(owns);
     return this.api.invoke(
@@ -95,7 +97,7 @@ export class CooperativeCoordinationService {
         pageSize: query.pageSize,
         ...(query.campaignItemId ? { campaignItemId: query.campaignItemId } : {}),
       },
-      this.context(owns),
+      this.context(ownsToast),
     );
   }
   /**
@@ -104,6 +106,7 @@ export class CooperativeCoordinationService {
    * @param query - Supported pagination/item/orchard filters.
    * @param allocations - Whether to use the allocation projection endpoint.
    * @param owns - Current presentation ownership.
+   * @param ownsToast - Whether global notifications may present read errors.
    * @returns {Promise<PaginatedListOfInputDemandDto>} Authoritative server demand page.
    */
   demands(
@@ -111,6 +114,7 @@ export class CooperativeCoordinationService {
     query: CoordinationQuery,
     allocations: boolean,
     owns: () => boolean,
+    ownsToast = owns,
   ): Promise<PaginatedListOfInputDemandDto> {
     this.assertOwned(owns);
     return this.api.invoke(
@@ -122,7 +126,7 @@ export class CooperativeCoordinationService {
         ...(query.campaignItemId ? { campaignItemId: query.campaignItemId } : {}),
         ...(query.targetOrchardId ? { targetOrchardId: query.targetOrchardId } : {}),
       },
-      this.context(owns),
+      this.context(ownsToast),
     );
   }
   /**
@@ -210,20 +214,22 @@ export class CooperativeCoordinationService {
    * @param campaignId - Campaign scope.
    * @param owns - Current presentation ownership.
    * @param reviewable - Whether purchase eligibility is required rather than read-only comparison.
+   * @param ownsToast - Notification ownership for all reads in this snapshot.
    * @returns {Promise<PurchaseSnapshot>} Complete reviewable purchase snapshot.
    */
   async loadPurchaseSnapshot(
     campaignId: string,
     owns: () => boolean,
     reviewable = true,
+    ownsToast = owns,
   ): Promise<PurchaseSnapshot> {
     this.assertOwned(owns);
-    const before = await this.campaigns.detail(campaignId, owns);
+    const before = await this.campaigns.detail(campaignId, ownsToast);
     this.assertOwned(owns);
     if (before.id !== campaignId || (reviewable && !canConfirmPurchase(before)))
       throw new Error('Purchase is not permitted');
     const items = await this.collect<CampaignItemDto>(
-      (page) => this.campaigns.items(campaignId, page, COORDINATION_READ_SIZE, owns),
+      (page) => this.campaigns.items(campaignId, page, COORDINATION_READ_SIZE, ownsToast),
       owns,
       COORDINATION_COMMAND_LIMIT,
     );
@@ -238,12 +244,13 @@ export class CooperativeCoordinationService {
             targetOrchardId: '',
           },
           owns,
+          ownsToast,
         ),
       owns,
       COORDINATION_COMMAND_LIMIT,
     );
     this.assertOwned(owns);
-    const after = await this.campaigns.detail(campaignId, owns);
+    const after = await this.campaigns.detail(campaignId, ownsToast);
     this.assertOwned(owns);
     if (
       !items.length ||

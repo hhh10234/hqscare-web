@@ -36,6 +36,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
@@ -43,6 +44,7 @@ import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import {
   FINDING_STATUS_OPTIONS,
   INSPECTION_FINDING_DATE_BOUNDS,
@@ -79,12 +81,14 @@ const DEFAULT_FILTERS: FindingFilterState = {
 @Component({
   selector: 'app-finding-list',
   imports: [
+    Tooltip,
     AppFilterComponent,
     ReactiveFormsModule,
     TranslatePipe,
     ButtonModule,
     CheckboxModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     SkeletonModule,
     TagModule,
@@ -112,7 +116,6 @@ export class FindingList implements OnInit, HasUnsavedChanges {
   readonly skeletonRows = INSPECTION_FINDING_SKELETON_ROWS;
 
   protected readonly headerWithNameKey = 'Abnormal findings — {{name}}';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly observationCountKey = '{{count}} observations';
   protected readonly findingRowKey = (row: FindingSummaryDto): string =>
     row.id ?? `${row.recordedDate ?? ''}-${row.targetDisplayName ?? ''}`;
@@ -269,7 +272,7 @@ export class FindingList implements OnInit, HasUnsavedChanges {
    */
   protected onUnresolvedFilterToggle(checked: boolean): void {
     const status = this.filterPanel()?.form.controls['status'];
-    if (checked && status?.value === 'Resolved') status.setValue(null);
+    if (checked && status && (status.value === 'Resolved' || status.value === 'Cancelled')) status.setValue(null);
   }
 
   /**
@@ -277,7 +280,7 @@ export class FindingList implements OnInit, HasUnsavedChanges {
    * @param values - Draft values emitted by the shared filter.
    */
   protected onFilterDraftChange(values: FilterValues): void {
-    if (values['status'] === 'Resolved') this.unresolvedFilterControl.setValue(false);
+    if (values['status'] === 'Resolved' || values['status'] === 'Cancelled') this.unresolvedFilterControl.setValue(false);
 
     const from = typeof values['fromDate'] === 'string' ? values['fromDate'] : null;
     const to = typeof values['toDate'] === 'string' ? values['toDate'] : null;

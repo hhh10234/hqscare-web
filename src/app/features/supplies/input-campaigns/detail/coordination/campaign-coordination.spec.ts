@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { HttpResponse } from '@angular/common/http';
 import { CoordinationFilesService } from '@app/features/supplies/input-campaigns/services/coordination-files.service';
 import { registerLocaleData } from '@angular/common';
@@ -148,7 +149,13 @@ describe('independent cooperative demand regions', () => {
           provide: AuthService,
           useValue: { sessionEpoch: epoch, role, sessionState: signal('authenticated') },
         },
-        { provide: LanguageService, useValue: { currentLang: signal('vi') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('vi'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'vi', requestId: 1 }),
+          },
+        },
         { provide: InputCampaignsService, useValue: campaigns },
         { provide: CooperativeCoordinationService, useValue: service },
         { provide: CoordinationFilesService, useValue: files },

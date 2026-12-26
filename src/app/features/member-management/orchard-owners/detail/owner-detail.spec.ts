@@ -1,3 +1,5 @@
+import { LanguageService } from '@core/i18n/language.service';
+import { MessageService } from 'primeng/api';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -78,6 +80,13 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        MessageService,
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         provideTranslateService({ lang: 'en' }),
         { provide: OrchardOwnersService, useValue: service },
         {
@@ -170,6 +179,7 @@ describe('OwnerDetail (UC-007/008/009)', () => {
   });
 
   it('requires a reason to deactivate and sends isActive false with the version', async () => {
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
     const view = await create();
     view.open('deactivate');
     view.reason.setValue('   ');
@@ -182,7 +192,10 @@ describe('OwnerDetail (UC-007/008/009)', () => {
       body: { isActive: false, rowVersion: owner.rowVersion, reason: 'Left the cooperative' },
     });
     expect(view.action()).toBeNull();
-    expect(view.notice()).toBe('Account deactivated.');
+    expect(view.notice()).toBe('');
+    expect(add).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ severity: 'success', summary: 'Account deactivated.' }),
+    );
   });
 
   it('requires a reason to activate and sends the trimmed reason', async () => {
@@ -216,6 +229,7 @@ describe('OwnerDetail (UC-007/008/009)', () => {
   });
 
   it('requires identity confirmation, then reports that a reset link was sent without any credential', async () => {
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
     const view = await create();
     const reads = service.get.mock.calls.length;
     view.open('reset');
@@ -229,7 +243,13 @@ describe('OwnerDetail (UC-007/008/009)', () => {
       body: { identityVerified: true, reason: 'Forgot password', rowVersion: owner.rowVersion },
     });
     expect(view.action()).toBeNull();
-    expect(view.notice()).toBe('A reset link has been sent to the verified contact email.');
+    expect(view.notice()).toBe('');
+    expect(add).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        severity: 'success',
+        summary: 'A reset link has been sent to the verified contact email.',
+      }),
+    );
     expect(service.get).toHaveBeenCalledTimes(reads + 1);
   });
 
@@ -246,6 +266,7 @@ describe('OwnerDetail (UC-007/008/009)', () => {
   });
 
   it('requests an email change by code and keeps the current email until the owner confirms', async () => {
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
     const view = await create();
     view.openEmailChange();
     await view.requestEmailChange();
@@ -259,8 +280,13 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     });
     expect(view.emailDialog()).toBe(false);
     expect(view.item()?.email).toBe('a@example.com');
-    expect(view.notice()).toBe(
-      'A code has been sent to the new email. The owner must confirm it in their profile.',
+    expect(view.notice()).toBe('');
+    expect(add).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        severity: 'success',
+        summary:
+          'A code has been sent to the new email. The owner must confirm it in their profile.',
+      }),
     );
   });
 

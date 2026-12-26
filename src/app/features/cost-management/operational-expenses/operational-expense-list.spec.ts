@@ -296,7 +296,7 @@ describe('OperationalExpenseList', () => {
     expect(fakeService.retryContext).toHaveBeenCalled();
   });
 
-  it('shows the list error with traceId and retries the load', async () => {
+  it('shows the translated list error and retries the load', async () => {
     mockOrchardState.set('ready');
     const mockError: ParsedOperationalExpenseError = {
       kind: 'network',
@@ -311,7 +311,7 @@ describe('OperationalExpenseList', () => {
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(viCatalog["Couldn't load the expense list"]);
-    expect(text).toContain('tr-op-exp-999');
+    expect(fixture.nativeElement.outerHTML).not.toContain('tr-op-exp-999');
 
     const buttons = fixture.debugElement.queryAll(By.directive(Button));
     const retryBtn = buttons.find((btn) =>

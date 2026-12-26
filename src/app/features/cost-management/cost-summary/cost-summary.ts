@@ -1,4 +1,5 @@
-import { ParamMap } from '@angular/router';
+import { ParamMap, RouterLink } from '@angular/router';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import {
   injectOrchardListQuery,
   queryDate,
@@ -124,6 +125,7 @@ export type CostSummaryViewState =
   selector: 'app-cost-summary',
   imports: [
     DecimalPipe,
+    RouterLink,
     ReactiveFormsModule,
     TranslatePipe,
     Button,
@@ -143,6 +145,7 @@ export type CostSummaryViewState =
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CostSummary implements OnInit {
+  protected readonly careTaskRoute = ROUTE_LINKS.orchardCareTasks.router;
   protected readonly service = inject(CostSummaryService);
   protected readonly lookup = inject(OperationalExpenseLookupService);
   private readonly translate = inject(TranslateService);

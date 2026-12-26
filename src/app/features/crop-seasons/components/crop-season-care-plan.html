@@ -66,9 +66,6 @@
                   | translate
               }}
             </span>
-            @if (carePlanError()?.traceId; as tid) {
-              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
-            }
           </div>
           <p-button
             type="button"
@@ -100,9 +97,6 @@
                 carePlanError()?.messageKey ?? "Couldn't load the seasonal care plan." | translate
               }}
             </span>
-            @if (carePlanError()?.traceId; as tid) {
-              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
-            }
           </div>
           <p-button
             type="button"
@@ -248,6 +242,7 @@
                       severity="secondary"
                       [outlined]="true"
                       icon="pi pi-sliders-h"
+                      [disabled]="item.complianceStatus === 'ExceptionPending'"
                       [label]="'Adjust rule' | translate"
                       (onClick)="openAdjustDialog(item)"
                     />
@@ -281,9 +276,6 @@
         <div class="flex flex-wrap items-center justify-between gap-3 w-full">
           <div class="flex flex-col gap-1">
             <span>{{ histErr.messageKey | translate }}</span>
-            @if (histErr.traceId; as tid) {
-              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
-            }
           </div>
           <p-button
             type="button"
@@ -332,8 +324,18 @@
                 }
               </div>
               <span class="text-xs text-muted-color">
-                {{ 'Effective date' | translate }}:
-                <strong class="text-color">{{ formatCalendarDate(adj.effectiveDate) }}</strong>
+                @if (
+                  adj.approvalStatus === 'PendingExceptionReview' ||
+                  adj.approvalStatus === 'Rejected'
+                ) {
+                  {{ 'Requested on' | translate }}:
+                  <strong class="text-color">{{
+                    (adj.createdAt | date: 'dd/MM/yyyy HH:mm' : '+0700') ?? '—'
+                  }}</strong>
+                } @else {
+                  {{ 'Effective date' | translate }}:
+                  <strong class="text-color">{{ formatCalendarDate(adj.effectiveDate) }}</strong>
+                }
               </span>
             </div>
 
@@ -374,7 +376,9 @@
               @if (adj.approvalStatus !== 'PendingExceptionReview' && adj.appliedAt) {
                 <span>
                   {{ 'Applied at' | translate }}:
-                  <strong class="text-color">{{ adj.appliedAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
+                  <strong class="text-color">{{
+                    adj.appliedAt | date: 'dd/MM/yyyy HH:mm:ss' : '+0700'
+                  }}</strong>
                 </span>
               }
             </div>
@@ -440,6 +444,8 @@
 <!-- 3-Mode Adjust Care Plan Dialog (UC-049) -->
 <p-dialog
   [visible]="adjustDialogVisible()"
+  [appModalFocus]="adjustDialogVisible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
@@ -475,14 +481,11 @@
           </span>
         </div>
 
-        @if (adjustFailure(); as err) {
+        @if (adjustmentRecovery(); as err) {
           <p-message severity="error" size="small" class="w-full">
             <div class="flex flex-col gap-2 w-full">
               @for (line of adjustBannerErrors(); track $index) {
                 <span>{{ line | translate }}</span>
-              }
-              @if (err.traceId) {
-                <span class="text-xs">{{ traceIdKey | translate: { traceId: err.traceId } }}</span>
               }
               @if (err.kind === 'conflict' && !conflictDismissed()) {
                 <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -522,51 +525,7 @@
           />
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          <!-- Effective Date -->
-          <div class="flex flex-col gap-1">
-            <app-form-label for="adjust-effective-date" [required]="true">
-              {{ 'Effective date' | translate }}
-            </app-form-label>
-            <p-datepicker
-              inputId="adjust-effective-date"
-              formControlName="effectiveDate"
-              dateFormat="dd/mm/yy"
-              [minDate]="seasonMinDate()"
-              [maxDate]="seasonMaxDate()"
-              [placeholder]="'Select effective date' | translate"
-              [showClear]="true"
-              [showIcon]="true"
-              [fluid]="true"
-              appendTo="body"
-              [invalid]="hasAdjustFieldError('effectiveDate')"
-              [pt]="{
-                pcInputText: {
-                  root: {
-                    'aria-invalid': hasAdjustFieldError('effectiveDate') ? 'true' : null,
-                    'aria-describedby': describedByWhenActive(
-                      hasAdjustFieldError('effectiveDate'),
-                      'adjust-effective-date-error'
-                    ),
-                  },
-                },
-              }"
-              (onSelect)="clearAdjustFieldError('effectiveDate')"
-              (onInput)="clearAdjustFieldError('effectiveDate')"
-              (onClearClick)="clearAdjustFieldError('effectiveDate')"
-            />
-            @if (getAdjustFieldError('effectiveDate'); as effErr) {
-              <p-message
-                severity="error"
-                variant="simple"
-                size="small"
-                id="adjust-effective-date-error"
-              >
-                {{ effErr | translate }}
-              </p-message>
-            }
-          </div>
-
+        <div class="grid gap-4">
           <!-- Mode-specific Parameter -->
           <div
             id="adjust-cycle-fields"

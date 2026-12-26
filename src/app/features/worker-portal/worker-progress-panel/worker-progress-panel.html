@@ -11,9 +11,6 @@
         <div class="space-y-3">
           <p-message severity="warn" size="small">
             {{ ambiguous.messageKey | translate }}
-            @if (ambiguous.traceId) {
-              <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
-            }
           </p-message>
           <p-button
             [label]="'Check progress & sync task status' | translate"
@@ -41,9 +38,6 @@
       } @else if (facade.progressError(); as err) {
         <p-message severity="error" size="small">
           {{ err.messageKey | translate }}
-          @if (err.traceId) {
-            <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
-          }
         </p-message>
       }
 

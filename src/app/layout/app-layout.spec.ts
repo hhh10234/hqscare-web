@@ -904,27 +904,22 @@ describe('AppLayout', () => {
       expect(nativeCloseBtn?.getAttribute('aria-label')).toBe('Đóng menu điều hướng');
     });
 
-    it('should move focus to first focusable element inside drawer on onDrawerShow', () => {
+    it('focuses the mobile drawer shell on open', async () => {
       const fixture = TestBed.createComponent(AppLayout);
+      fixture.componentInstance['isMobileViewport'].set(true);
       fixture.detectChanges();
+      await fixture.whenStable();
 
-      const host = document.createElement('div');
-      const overlay = document.createElement('div');
-      overlay.setAttribute('role', 'complementary');
-      const innerButton = document.createElement('button');
-      overlay.appendChild(innerButton);
-      host.appendChild(overlay);
-      document.body.appendChild(host);
+      const toggle = getNativeToggleButton(fixture);
+      if (!toggle) throw new Error('Expected mobile toggle button');
+      toggle.focus();
+      fixture.componentInstance['isMobileDrawerOpen'].set(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
 
-      const buttonFocusSpy = vi.spyOn(innerButton, 'focus');
-
-      const sidebar = getSidebar(fixture);
-      sidebar.drawerHost = { nativeElement: host };
-      sidebar.onDrawerShow();
-
-      expect(buttonFocusSpy).toHaveBeenCalledTimes(1);
-
-      document.body.removeChild(host);
+      const shell = document.getElementById('app-mobile-drawer');
+      expect(shell?.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(shell);
     });
 
     it('should observe DOM removal of overlay and return focus to native toggle button via MutationObserver', async () => {

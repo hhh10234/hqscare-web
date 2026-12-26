@@ -1,5 +1,7 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
+import type { PaginatedListOfInputProductResponse, PaginatedListOfUnitResponse } from '@api/models';
 import { Api } from '@api/api';
+import { inputProductsGetById } from '@api/fn/input-products/input-products-get-by-id';
 import { inputProductsGetPaged } from '@api/fn/input-products/input-products-get-paged';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
@@ -19,20 +21,32 @@ export class InventoryLookupService {
 
   private readonly _units = signal<UnitDto[]>([]);
   private readonly _products = signal<InputProductDto[]>([]);
-  private readonly _unitsTruncated = signal(false);
-  private readonly _productsTruncated = signal(false);
   private readonly _loading = signal(false);
   private readonly _loadFailed = signal(false);
 
   readonly units = this._units.asReadonly();
   readonly products = this._products.asReadonly();
-  readonly unitsTruncated = this._unitsTruncated.asReadonly();
-  readonly productsTruncated = this._productsTruncated.asReadonly();
+  // Only complete lists are published. Preserve the existing read-only lookup contract.
+  readonly unitsTruncated = signal(false).asReadonly();
+  readonly productsTruncated = signal(false).asReadonly();
   readonly loading = this._loading.asReadonly();
   readonly loadFailed = this._loadFailed.asReadonly();
 
   constructor() {
     effect(() => this.synchronizeSession());
+  }
+
+  /**
+   * Reads current unit links for a receipt without downloading the whole catalog.
+   * @param id - Product linked to the inventory item.
+   * @returns {Promise<InputProductDto>} The requested product in the current session.
+   */
+  async receiptProduct(id: string): Promise<InputProductDto> {
+    const epoch = this.synchronizeSession();
+    const product = await this.api.invoke(inputProductsGetById, { id });
+    if (epoch !== this.auth.sessionEpoch() || product.id !== id)
+      throw new Error('Stale inventory product');
+    return product;
   }
 
   /** Clears cached lookups and invalidates pending results. */
@@ -42,8 +56,6 @@ export class InventoryLookupService {
     this.pending = null;
     this._units.set([]);
     this._products.set([]);
-    this._unitsTruncated.set(false);
-    this._productsTruncated.set(false);
     this._loading.set(false);
     this._loadFailed.set(false);
   }
@@ -87,6 +99,41 @@ export class InventoryLookupService {
   }
 
   /**
+   * Collects a complete active list while its session and request generation still own the load.
+   * @param fetchPage - Generated request for one page.
+   * @param epoch - Starting session.
+   * @param generation - Starting lookup generation.
+   * @returns {Promise<T[]>} Complete pages in server order.
+   */
+  private async allPages<
+    T extends PaginatedListOfUnitResponse | PaginatedListOfInputProductResponse,
+  >(fetchPage: (page: number) => Promise<T>, epoch: number, generation: number): Promise<T[]> {
+    const pages: T[] = [];
+    const ids = new Set<string>();
+    for (let page = 1; ; page++) {
+      const result = await fetchPage(page);
+      const { items, metadata } = result;
+      if (
+        epoch !== this.auth.sessionEpoch() ||
+        generation !== this.generation ||
+        this._loadFailed()
+      )
+        return [];
+      if (metadata.pageNumber !== page) throw new Error('Unexpected lookup page');
+      pages.push(result);
+      for (const item of items) {
+        if (ids.has(item.id)) throw new Error('Duplicate inventory lookup record');
+        ids.add(item.id);
+      }
+      if (page >= metadata.totalPages) {
+        if (ids.size !== metadata.totalCount) throw new Error('Incomplete inventory lookup');
+        return pages;
+      }
+      if (!items.length) throw new Error('Empty intermediate lookup page');
+    }
+  }
+
+  /**
    * Fetches both lists in parallel and applies only current-session results.
    * @param epoch - Session epoch captured before dispatch.
    * @param generation - Lookup generation captured before dispatch.
@@ -95,22 +142,34 @@ export class InventoryLookupService {
   private async load(epoch: number, generation: number): Promise<void> {
     try {
       const [units, products] = await Promise.all([
-        this.api.invoke(unitsGetPaged, {
-          PageNumber: 1,
-          PageSize: LOOKUP_PAGE_SIZE,
-          Status: 'Active',
-        }),
-        this.api.invoke(inputProductsGetPaged, {
-          PageNumber: 1,
-          PageSize: LOOKUP_PAGE_SIZE,
-          Status: 'Active',
-        }),
+        this.allPages(
+          (page) =>
+            this.api.invoke(unitsGetPaged, {
+              PageNumber: page,
+              PageSize: LOOKUP_PAGE_SIZE,
+              Status: 'Active',
+            }),
+          epoch,
+          generation,
+        ),
+        this.allPages(
+          (page) =>
+            this.api.invoke(inputProductsGetPaged, {
+              PageNumber: page,
+              PageSize: LOOKUP_PAGE_SIZE,
+              Status: 'Active',
+            }),
+          epoch,
+          generation,
+        ),
       ]);
       if (epoch !== this.auth.sessionEpoch() || generation !== this.generation) return;
-      this._units.set(units.items);
-      this._products.set(products.items);
-      this._unitsTruncated.set(units.metadata.totalCount > units.items.length);
-      this._productsTruncated.set(products.metadata.totalCount > products.items.length);
+      this._units.set(
+        units.flatMap((page) => page.items).filter((unit) => unit.status === 'Active'),
+      );
+      this._products.set(
+        products.flatMap((page) => page.items).filter((product) => product.status === 'Active'),
+      );
       this.loaded = true;
     } catch {
       if (epoch !== this.auth.sessionEpoch() || generation !== this.generation) return;

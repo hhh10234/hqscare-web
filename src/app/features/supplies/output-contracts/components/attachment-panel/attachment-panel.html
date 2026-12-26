@@ -4,12 +4,7 @@
   </p>
 
   @if (error(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-      }
-    </p-message>
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
     @if (loadFailed()) {
       <p-button
         type="button"
@@ -83,6 +78,9 @@
           [loading]="downloading() === row.id"
           [disabled]="downloading() !== null"
           (onClick)="download(row)"
+          [pTooltip]="'Download {{name}}' | translate: { name: row.fileName }"
+          tooltipEvent="both"
+          tooltipPosition="top"
         />
       </ng-template>
     </app-table>

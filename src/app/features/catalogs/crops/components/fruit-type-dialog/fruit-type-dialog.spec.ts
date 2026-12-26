@@ -41,7 +41,10 @@ describe('FruitTypeDialog write contract', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: CatalogsService, useValue: service },
-        { provide: AuthService, useValue: { role, sessionState: signal('authenticated') } },
+        {
+          provide: AuthService,
+          useValue: { role, sessionState: signal('authenticated'), sessionEpoch: signal(1) },
+        },
       ],
     });
   });

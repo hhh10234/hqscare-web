@@ -1,5 +1,7 @@
 <p-dialog
   [visible]="true"
+  [appModalFocus]="true"
+  [focusOnShow]="false"
   [modal]="true"
   [header]="(kind() === 'product' ? 'Choose an input product' : 'Choose a unit') | translate"
   class="w-full"
@@ -35,6 +37,7 @@
               severity="secondary"
               [outlined]="true"
               [label]="'Select' | translate"
+              [disabled]="excludedProducts().has(product.id.toLowerCase())"
               (onClick)="chooseProduct(product)"
             />
           </li>
@@ -43,7 +46,9 @@
           <li class="flex items-center justify-between gap-3 py-3">
             <div>
               <p class="font-medium">{{ unit.name }}</p>
-              <p class="text-sm text-muted-color">{{ unit.code }}</p>
+              @if ('code' in unit) {
+                <p class="text-sm text-muted-color">{{ unit.code }}</p>
+              }
             </div>
             <p-button
               severity="secondary"

@@ -1,3 +1,4 @@
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,12 +20,10 @@ import { ConfirmDialog } from 'primeng/confirmdialog';
 import { Message } from 'primeng/message';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { AuthService } from '@core/auth/auth.service';
-import {
-  getBackendErrorMessageKey,
-  TRACE_ID_SUFFIX_TEMPLATE,
-} from '@core/http/constants/http-error.constants';
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
@@ -40,6 +39,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn, RowKeyFn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MapEditorComponent } from './map-editor';
 import {
   GeometryValidationResult,
@@ -66,10 +66,12 @@ import { deepCloneCoordinates } from '../utils/orchard-geo.util';
   selector: 'app-orchard-zones',
   standalone: true,
   imports: [
+    Tooltip,
     FormsModule,
     TranslatePipe,
     ButtonDirective,
     ConfirmDialog,
+    ModalFocus,
     Message,
     AppTableComponent,
     AppTableTextComponent,
@@ -172,6 +174,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   readonly isDeleteConfirmOpen = signal<boolean>(false);
   readonly targetZoneToDelete = signal<ZoneDto | null>(null);
   readonly deleteError = signal<string | null>(null);
+  readonly showDeleteRecovery = signal(false);
   readonly isDeleting = signal<boolean>(false);
   readonly isReconcileConfirmOpen = signal<boolean>(false);
   readonly isReconciling = signal<boolean>(false);
@@ -194,7 +197,16 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   readonly saveState = this.zoneService.saveState;
   readonly saveError = this.zoneService.saveError;
   readonly fieldErrors = this.zoneService.fieldErrors;
-  readonly unmappedErrors = this.zoneService.unmappedErrors;
+  readonly zoneNameErrors = computed(() =>
+    this.saveState() === 'EDITING_DIRTY' && this.dialogZoneName().trim().length > 0
+      ? (this.fieldErrors()['zoneName'] ?? [])
+      : [],
+  );
+  readonly zoneGeometryErrors = computed(() =>
+    this.saveState() === 'EDITING_DIRTY' && this.dialogIsGeometryValid()
+      ? (this.fieldErrors()['zonePolygon'] ?? [])
+      : [],
+  );
   readonly traceId = this.zoneService.traceId;
 
   readonly isDialogOpen = computed<boolean>(() => this.panelMode() !== 'list');
@@ -598,14 +610,10 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         const parsed = parseOrchardError(err);
         if (parsed.isSessionDiscarded) return;
         if (!(err instanceof HandledHttpError)) {
-          const traceId = parsed.traceId;
           const baseMsg =
             this.translate.instant('Cannot reconcile zones with server state.') ||
             'Cannot reconcile zones with server state.';
-          const traceSuffix = traceId
-            ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId })
-            : '';
-          const detail = `${baseMsg}${traceSuffix}`;
+          const detail = baseMsg;
           this.messageService?.add({
             severity: 'error',
             summary: this.translate.instant('Failed to reconcile') || 'Failed to reconcile',
@@ -655,13 +663,9 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         this.loadGeneration === observation.generation &&
         !(err instanceof HandledHttpError)
       ) {
-        const parsed = parseOrchardError(err);
         this.messageService?.add({
           severity: 'error',
           summary: this.translate.instant('Failed to load zone detail'),
-          detail: parsed.traceId
-            ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId: parsed.traceId })
-            : undefined,
         });
       }
     } finally {
@@ -685,6 +689,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
    */
   openCreateDialog(): void {
     ++this.dialogGeneration;
+    this.zoneService.clearDraftValidation();
     this.panelMode.set('create');
     this.dialogZoneName.set('');
     this.dialogCoordinates.set([]);
@@ -721,6 +726,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       ) {
         return;
       }
+      this.zoneService.clearDraftValidation();
       this.panelMode.set('edit');
       this.dialogZoneName.set(detail.zoneName ?? '');
       const coords = deepCloneCoordinates(detail.zonePolygon?.coordinates);
@@ -836,6 +842,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
    */
   forceCloseDialog(): void {
     ++this.dialogGeneration;
+    this.zoneService.clearDraftValidation();
     this.actionLoadingZoneId.set(null);
     this.panelMode.set('list');
     this.dialogZoneName.set('');
@@ -851,16 +858,17 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   /**
    * Handles user input into zone name field.
    *
-   * @param {Event} event - HTML input event.
+   * @param {string} name - Updated zone name.
    */
-  onZoneNameInput(event: Event): void {
-    if (this.isSaveLocked()) {
+  onZoneNameInput(name: string): void {
+    if (this.isSaveLocked() || name === this.dialogZoneName()) {
       return;
     }
-    if (event.target instanceof HTMLInputElement) {
-      this.dialogZoneName.set(event.target.value);
+    this.dialogZoneName.set(name);
+    if (this.saveState() === 'IDLE_PRISTINE') {
       this.zoneService.setSaveState('EDITING_DIRTY');
     }
+    this.zoneService.clearDraftValidation('zoneName');
   }
 
   /**
@@ -873,7 +881,10 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       return;
     }
     this.dialogCoordinates.set(coords);
-    this.zoneService.setSaveState('EDITING_DIRTY');
+    if (this.saveState() === 'IDLE_PRISTINE') {
+      this.zoneService.setSaveState('EDITING_DIRTY');
+    }
+    this.zoneService.clearDraftValidation('zonePolygon');
   }
 
   /**
@@ -926,18 +937,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         ) {
           return;
         }
-        if (err instanceof HandledHttpError) {
-          return;
-        }
-        const formatted = formatOrchardToastError(err, this.translate, 'Validation Error');
-        if (!formatted) {
-          return;
-        }
-        this.messageService?.add({
-          severity: 'error',
-          summary: formatted.summary,
-          detail: formatted.detail,
-        });
+        this.notifySaveFailure(err);
       }
     } else if (mode === 'edit') {
       const zoneId = this.editingZoneId();
@@ -974,20 +974,29 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         ) {
           return;
         }
-        if (err instanceof HandledHttpError) {
-          return;
-        }
-        const formatted = formatOrchardToastError(err, this.translate, 'Validation Error');
-        if (!formatted) {
-          return;
-        }
-        this.messageService?.add({
-          severity: 'error',
-          summary: formatted.summary,
-          detail: formatted.detail,
-        });
+        this.notifySaveFailure(err);
       }
     }
+  }
+
+  /**
+   * Reports save failures that still need a notification after field validation.
+   * @param err - Error from the active zone save.
+   */
+  private notifySaveFailure(err: unknown): void {
+    if (err instanceof HandledHttpError) return;
+    if (parseOrchardError(err).status === 400) {
+      const keys = this.zoneService.unmappedErrors();
+      if (this.saveState() !== 'EDITING_DIRTY' || !keys.length) return;
+      this.messageService?.add({
+        severity: 'error',
+        summary: this.translate.instant('Validation Error'),
+        detail: keys.map((key) => this.translate.instant(key) || key).join(', '),
+      });
+      return;
+    }
+    const formatted = formatOrchardToastError(err, this.translate, 'Validation Error');
+    if (formatted) this.messageService?.add({ severity: 'error', ...formatted });
   }
 
   /**
@@ -1078,6 +1087,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     const epochAtStart = this.authService.sessionEpoch();
     this.isDeleting.set(true);
     this.deleteError.set(null);
+    this.showDeleteRecovery.set(false);
 
     try {
       await this.zoneService.deleteZone(orchardId, targetZoneId, zone.rowVersion);
@@ -1108,17 +1118,15 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         // Retain targetZoneToDelete and keep isDeleteConfirmOpen true.
         // Record error detail in deleteError to display in dialog and prevent stale replay.
         const parsed = parseOrchardError(err);
-        const traceId =
-          parsed.traceId ||
-          (err && typeof err === 'object' && 'traceId' in err && typeof err.traceId === 'string'
-            ? err.traceId
-            : (this.zoneService.traceId() ?? undefined));
         const baseMsg = this.resolveDeleteErrorMessage(err);
-        const traceSuffix = traceId
-          ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId })
-          : '';
-        const detail = `${baseMsg}${traceSuffix}`;
+        const detail = baseMsg;
+        const carriesRecovery =
+          parsed.errorCode === API_ERROR_CODES.Zone_CannotDeleteWithRows ||
+          parsed.errorCode === API_ERROR_CODES.Common_ConcurrencyConflict ||
+          this.saveState() === 'UNKNOWN_OUTCOME_LOCKED' ||
+          this.saveState() === 'CONFLICT_409';
         this.deleteError.set(detail);
+        this.showDeleteRecovery.set(carriesRecovery);
 
         this.confirmationService.confirm({
           key: 'delete',
@@ -1126,7 +1134,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
           message: `${this.translate.instant('Are you sure you want to delete zone') || 'Are you sure you want to delete zone'}: ${zone.zoneName || this.translate.instant('Not available')}?`,
         });
 
-        if (!(err instanceof HandledHttpError)) {
+        if (!carriesRecovery && !(err instanceof HandledHttpError)) {
           this.messageService?.add({
             severity: 'error',
             summary: this.translate.instant('Failed to delete zone') || 'Failed to delete zone',
@@ -1229,33 +1237,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     const fallbackKey = 'Cannot delete zone due to server error.';
     const translatedFallback = this.translate.instant(fallbackKey);
     return translatedFallback || fallbackKey;
-  }
-
-  /**
-   * Formats unmapped or indexed validation errors destined for the form banner.
-   *
-   * @param {string} error - Error string possibly prefixed with field name.
-   * @returns {string} Localized error string.
-   */
-  formatUnmappedError(error: string): string {
-    if (!error) {
-      return (
-        this.translate.instant('Validation failed. Please review your input.') ||
-        'Validation failed. Please review your input.'
-      );
-    }
-    const colonIndex = error.indexOf(': ');
-    if (colonIndex > 0) {
-      const field = error.substring(0, colonIndex);
-      const text = error.substring(colonIndex + 2);
-      const translatedText = this.translate.instant(text);
-      return `${field}: ${translatedText || text}`;
-    }
-    const translated = this.translate.instant(error);
-    if (translated && translated !== error) {
-      return translated;
-    }
-    return error;
   }
 
   /**

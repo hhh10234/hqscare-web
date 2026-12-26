@@ -81,12 +81,7 @@
 
   @if (error(); as failure) {
     <div class="flex flex-wrap items-center gap-3">
-      <p-message severity="error" size="small"
-        >{{ failure.key | translate }}
-        @if (failure.traceId) {
-          {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-        }
-      </p-message>
+      <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       @if (contractId()) {
         <p-button
           [label]="'Retry' | translate"

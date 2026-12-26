@@ -161,6 +161,8 @@
 <p-drawer
   #drawerRef
   [visible]="effectiveDrawerVisible()"
+  [appModalFocus]="effectiveDrawerVisible()"
+  [appModalFocusRestore]="false"
   (visibleChange)="onDrawerVisibleChange($event)"
   [blockScroll]="true"
   (onShow)="onDrawerShow()"

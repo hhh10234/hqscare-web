@@ -443,6 +443,8 @@
   <p-dialog
     header="{{ 'Discard Unsaved Changes' | translate }}"
     [visible]="isDiscardDialogOpen()"
+    [appModalFocus]="isDiscardDialogOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [closable]="false"
     appendTo="body"
@@ -485,6 +487,8 @@
   <p-dialog
     header="{{ 'Delete Planting Row' | translate }}"
     [visible]="isDeleteRowDialogOpen()"
+    [appModalFocus]="isDeleteRowDialogOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [closable]="false"
     appendTo="body"
@@ -545,6 +549,8 @@
   <p-dialog
     header="{{ 'Delete All Zones' | translate }}"
     [visible]="isDeleteAllZonesDialogOpen()"
+    [appModalFocus]="isDeleteAllZonesDialogOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [closable]="false"
     [draggable]="false"
@@ -627,6 +633,8 @@
   <p-dialog
     header="{{ 'Delete All Planting Rows' | translate }}"
     [visible]="isDeleteAllZoneRowsDialogOpen()"
+    [appModalFocus]="isDeleteAllZoneRowsDialogOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [closable]="false"
     [draggable]="false"
@@ -709,6 +717,8 @@
   <p-dialog
     header="{{ 'Clear Row Plant Positions' | translate }}"
     [visible]="isClearRowPositionsDialogOpen()"
+    [appModalFocus]="isClearRowPositionsDialogOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [closable]="false"
     [draggable]="false"

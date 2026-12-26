@@ -15,26 +15,15 @@
         }}
       </p>
 
-      @if (error(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-          }
-        </p-message>
-      }
-      <section
-        class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
-        aria-labelledby="owner-create-account"
+      <fieldset
+        class="m-0 min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
       >
-        <header class="border-b border-surface px-5 py-4 sm:px-6">
-          <h2 id="owner-create-account" class="font-semibold">
-            {{ 'Sign-in account' | translate }}
-          </h2>
-          <p class="mt-1 text-sm text-muted-color">
-            {{ 'The username cannot be changed after the account is created.' | translate }}
-          </p>
-        </header>
+        <legend class="mx-3 px-2 font-semibold">
+          {{ 'Sign-in account' | translate }}
+        </legend>
+        <p class="mx-5 mt-1 text-sm text-muted-color">
+          {{ 'The username cannot be changed after the account is created.' | translate }}
+        </p>
         <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
           <div class="flex min-w-0 flex-col gap-2">
             <app-form-label for="owner-username" required>{{
@@ -77,10 +66,20 @@
               [fluid]="true"
               autocomplete="new-password"
               [invalid]="!!fieldError('initialPassword')"
-              [ariaLabel]="'Temporary password' | translate"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    readonly: saving() ? '' : undefined,
+                    'aria-invalid': !!fieldError('initialPassword'),
+                    'aria-describedby': fieldError('initialPassword')
+                      ? 'owner-password-error'
+                      : undefined,
+                  },
+                },
+              }"
             />
             @if (fieldError('initialPassword'); as message) {
-              <p-message severity="error" variant="simple" size="small">{{
+              <p-message id="owner-password-error" severity="error" variant="simple" size="small">{{
                 message | translate
               }}</p-message>
             }
@@ -106,17 +105,14 @@
             </ul>
           </div>
         </div>
-      </section>
+      </fieldset>
 
-      <section
-        class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
-        aria-labelledby="owner-create-contact"
+      <fieldset
+        class="m-0 min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
       >
-        <header class="border-b border-surface px-5 py-4 sm:px-6">
-          <h2 id="owner-create-contact" class="font-semibold">
-            {{ 'Owner information' | translate }}
-          </h2>
-        </header>
+        <legend class="mx-3 px-2 font-semibold">
+          {{ 'Owner information' | translate }}
+        </legend>
         <div class="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
           <div class="flex min-w-0 flex-col gap-2 sm:col-span-2">
             <app-form-label for="owner-full-name" required>{{
@@ -190,7 +186,7 @@
             }
           </div>
         </div>
-      </section>
+      </fieldset>
 
       <p-message severity="info">{{
         'Create the account first, then select this owner when registering an orchard.' | translate
@@ -207,6 +203,7 @@
         (onClick)="onCancel()"
       />
       <p-button
+        #submitButton
         type="submit"
         icon="pi pi-plus"
         [label]="'Create account' | translate"
@@ -217,6 +214,9 @@
   </form>
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

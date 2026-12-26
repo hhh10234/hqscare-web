@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Drawer } from 'primeng/drawer';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
@@ -36,7 +37,7 @@ let nextCoopDrawerInstanceId = 0;
  */
 @Component({
   selector: 'app-cooperative-record-detail-drawer',
-  imports: [Drawer, Tag, Message, RouterLink, TranslatePipe],
+  imports: [Drawer, ModalFocus, Tag, Message, RouterLink, TranslatePipe],
   templateUrl: './cooperative-record-detail-drawer.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

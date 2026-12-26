@@ -32,6 +32,7 @@ import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { OverlayOptions } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
@@ -112,6 +113,7 @@ const SPATIAL_TRUNCATION_LABELS: Readonly<Record<OrchardObjectType, string>> = {
     TranslatePipe,
     ButtonModule,
     Drawer,
+    ModalFocus,
     InputTextModule,
     MessageModule,
     MultiSelectModule,

@@ -436,8 +436,12 @@
               class="text-primary hover:underline"
               aria-haspopup="dialog"
               (click)="openPhiEvidence(item.cropSeasonId, evidenceTrigger)"
+              [attr.aria-label]="'View crop season PHI evidence' | translate"
+              [pTooltip]="'View crop season PHI evidence' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
             >
-              {{ 'View crop season PHI evidence' | translate }}
+              <span class="pi pi-file" aria-hidden="true"></span>
             </button>
           } @else {
             —
@@ -503,8 +507,12 @@
               class="text-primary hover:underline"
               aria-haspopup="dialog"
               (click)="openPhiEvidence(item.cropSeasonId, evidenceTrigger)"
+              [attr.aria-label]="'View crop season PHI evidence' | translate"
+              [pTooltip]="'View crop season PHI evidence' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
             >
-              {{ 'View crop season PHI evidence' | translate }}
+              <span class="pi pi-file" aria-hidden="true"></span>
             </button>
           } @else {
             —
@@ -558,8 +566,12 @@
               class="text-primary hover:underline"
               aria-haspopup="dialog"
               (click)="openPhiEvidence(item.firstAppliedCropSeasonId, evidenceTrigger)"
+              [attr.aria-label]="'View crop season PHI evidence' | translate"
+              [pTooltip]="'View crop season PHI evidence' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
             >
-              {{ 'View crop season PHI evidence' | translate }}
+              <span class="pi pi-file" aria-hidden="true"></span>
             </button>
           } @else {
             —
@@ -600,7 +612,10 @@
           />
         </ng-template>
         <ng-template appTableCell="originalRule" [appTableCellType]="deviations()" let-item>
-          <app-table-text size="note" [value]="item.baselineRuleSnapshot" />
+          <app-protocol-rule
+            [snapshot]="item.baselineRuleSnapshot"
+            [previous]="item.originalRule"
+          />
         </ng-template>
         <ng-template appTableCell="adjustedRule" [appTableCellType]="deviations()" let-item>
           <app-table-text size="note" [value]="item.adjustedRule" />
@@ -642,8 +657,9 @@
 
 <p-dialog
   [visible]="!!phiEvidenceSeasonId()"
+  [appModalFocus]="!!phiEvidenceSeasonId()"
+  [appModalFocusRestore]="false"
   (visibleChange)="!$event && closePhiEvidence()"
-  (onShow)="focusPhiEvidence()"
   (onHide)="restorePhiEvidenceFocus()"
   [modal]="true"
   [focusOnShow]="false"
@@ -653,7 +669,7 @@
   [header]="'PHI evidence' | translate"
 >
   @if (phiEvidenceSeasonId(); as seasonId) {
-    <div #phiEvidenceContent tabindex="-1">
+    <div>
       <ng-container
         appEmbeddedPhiEvidence
         [embeddedModal]="true"

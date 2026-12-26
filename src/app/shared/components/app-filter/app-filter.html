@@ -84,6 +84,11 @@
               optionValue="value"
               [filter]="field.searchable ?? false"
               filterBy="label"
+              [panelStyleClass]="
+                field.wrapOptionLabels
+                  ? 'max-w-[90vw] [&_[role=option]]:whitespace-normal [&_[role=option]]:wrap-anywhere'
+                  : undefined
+              "
               [loading]="field.loading ?? false"
               [showClear]="field.showClear ?? true"
               [placeholder]="field.placeholderKey ?? field.allLabelKey ?? 'All' | translate"

@@ -1,4 +1,8 @@
-<p-confirmdialog>
+<p-confirmdialog
+  appModalFocus
+  #productActionFocus="appModalFocus"
+  [pt]="productActionFocus.confirmPt()"
+>
   <ng-template #message let-message>
     <div class="flex items-center gap-3">
       @if (message.icon) {
@@ -9,7 +13,12 @@
   </ng-template>
 </p-confirmdialog>
 
-<p-confirmdialog key="inUse">
+<p-confirmdialog
+  appModalFocus
+  #productInUseFocus="appModalFocus"
+  [pt]="productInUseFocus.confirmPt()"
+  key="inUse"
+>
   <ng-template #message let-message>
     <div class="flex items-center gap-3">
       @if (message.icon) {
@@ -22,6 +31,7 @@
 
 <p-drawer
   [(visible)]="visible"
+  [appModalFocus]="visible()"
   position="right"
   [modal]="true"
   [dismissible]="true"
@@ -116,6 +126,7 @@
           <dd class="font-semibold text-color m-0">{{ prod.usageRestrictionNote ?? '—' }}</dd>
         </div>
       </dl>
+      <app-input-product-unit-editor [units]="units()" [readOnly]="true" />
 
       @if (service.canManage()) {
         <p-message severity="info" class="w-full">

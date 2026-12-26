@@ -21,12 +21,13 @@ import {
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ConfirmationService, MessageService } from 'primeng/api';
-import { ButtonDirective } from 'primeng/button';
+import { ButtonDirective, ButtonIcon } from 'primeng/button';
 import { ConfirmDialog } from 'primeng/confirmdialog';
 import { Message } from 'primeng/message';
 import { Paginator, PaginatorState } from 'primeng/paginator';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { PlantingRowResponse as PlantingRowDto } from '@api/models/planting-row-response';
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { AuthService } from '@core/auth/auth.service';
@@ -39,6 +40,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn, RowKeyFn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MapEditorComponent } from './map-editor';
 import {
   CanonicalVertex,
@@ -99,11 +101,14 @@ interface CapturedRowCallbackContext {
   selector: 'app-orchard-rows',
   standalone: true,
   imports: [
+    ButtonIcon,
+    Tooltip,
     AppFilterComponent,
     FormsModule,
     TranslatePipe,
     ButtonDirective,
     ConfirmDialog,
+    ModalFocus,
     Message,
     Paginator,
     Select,
@@ -137,6 +142,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
   readonly mapEditor = viewChild<MapEditorComponent>('mapEditor');
   readonly addRowBtn = viewChild<ElementRef<HTMLButtonElement>>('addRowBtn');
   readonly panelCloseBtn = viewChild<ElementRef<HTMLButtonElement>>('panelCloseBtn');
+  private readonly panelShell = viewChild<ElementRef<HTMLElement>>('panelShell');
 
   /**
    * Reference to PrimeNG Select component for programmatic selection rollback.
@@ -1100,7 +1106,11 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     this.executeOpenDetail(row);
   }
 
-  private scheduleOpenFocus(): void {
+  /**
+   * Queues panel focus on open or restores the close control after a rejected confirmation.
+   * @param restoreCloseControl - Whether this is a confirmation rejection.
+   */
+  private scheduleOpenFocus(restoreCloseControl = true): void {
     this.pendingOpenFocusRef?.destroy();
     this.pendingCloseFocusRef?.destroy();
     this.pendingCloseFocusRef = null;
@@ -1109,6 +1119,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     const orchardId = this.contextService.orchardId();
     const zoneId = this.rowService.selectedZoneId();
     const intentGen = this.panelIntentGeneration;
+    const activeAtOpen = this.panelShell()?.nativeElement.ownerDocument.activeElement;
 
     this.pendingOpenFocusRef = afterNextRender(
       () => {
@@ -1124,9 +1135,16 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
         ) {
           return;
         }
-        const closeBtn = this.panelCloseBtn()?.nativeElement;
-        if (closeBtn && typeof closeBtn.focus === 'function') {
-          closeBtn.focus();
+        const shell = this.panelShell()?.nativeElement;
+        if (restoreCloseControl) {
+          this.panelCloseBtn()?.nativeElement.focus();
+        } else if (
+          shell?.isConnected &&
+          (shell.ownerDocument.activeElement === activeAtOpen ||
+            (!activeAtOpen?.isConnected &&
+              shell.ownerDocument.activeElement === shell.ownerDocument.body))
+        ) {
+          shell.focus({ preventScroll: true });
         }
       },
       { injector: this.injector },
@@ -1193,7 +1211,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
       this.mapEditor()?.refreshMapSize();
     }
     if (!wasOpen) {
-      this.scheduleOpenFocus();
+      this.scheduleOpenFocus(false);
     }
   }
 

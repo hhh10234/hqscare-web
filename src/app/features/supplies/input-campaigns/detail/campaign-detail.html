@@ -13,20 +13,15 @@
       ><i class="pi pi-arrow-left" aria-hidden="true"></i
       >{{ 'Back to purchase rounds' | translate }}</a
     >
-    @if (failure(); as error) {
-      <p-message severity="error"
-        >{{ error.key | translate }}
-        @if (error.traceId) {
-          {{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}
-        }
-      </p-message>
+    @if (failure()?.modalPresented ? null : failure(); as error) {
+      <p-message severity="error">{{ error.key | translate }} </p-message>
     }
     @if (loading()) {
       <p aria-live="polite">{{ 'Loading current state…' | translate }}</p>
     }
     @if (state() === 'saved-awaiting-refresh') {
       <p-message severity="success">{{
-        'Publication succeeded. Reload the latest details before continuing.' | translate
+        'The round was saved. Reload its latest details.' | translate
       }}</p-message>
       <p-button
         type="button"
@@ -70,7 +65,8 @@
               {{ 'Round code' | translate }}: {{ round.campaignCode }}
             </p>
             <p class="mt-2 text-muted-color">
-              {{ 'Registration deadline' | translate }}:
+              {{ (round.storedStatus === 'RegistrationClosed'
+                ? 'Original registration deadline' : 'Registration deadline') | translate }}:
               {{
                 round.registrationDeadline + 'T00:00:00+07:00'
                   | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
@@ -79,13 +75,73 @@
           </div>
         </div>
         <p-tag [value]="statuses[round.effectiveStatus] | translate" />
-        @if (isCooperative && coordinationUrl(); as url) {
+        @if (isCooperative && round.effectiveStatus !== 'Cancelled' && coordinationUrl(); as url) {
           <a pButton [routerLink]="url" [queryParams]="backQuery"
             ><i class="pi pi-sliders-h" aria-hidden="true"></i
             ><span>{{ 'Cooperative coordination' | translate }}</span></a
           >
         }
       </header>
+      @if (preparing()) {
+        <p aria-live="polite">{{ 'Loading current state…' | translate }}</p>
+      }
+      @if (available() && (allowed('edit', round) || allowed('cancel', round))) {
+        <div class="flex flex-wrap gap-2">
+          @if (allowed('edit', round)) {
+            <p-button type="button" [label]="'Edit purchase round' | translate" (onClick)="editDraft()" />
+            <p-button type="button" severity="danger" [outlined]="true"
+              [label]="labels.delete | translate" (onClick)="reviewChange('delete')" />
+          }
+          @if (allowed('close', round)) {
+            <p-button type="button" [label]="labels.close | translate" (onClick)="reviewChange('close')" />
+          }
+          @if (allowed('cancel', round)) {
+            <p-button type="button" severity="danger" [outlined]="true"
+              [label]="labels.cancel | translate" (onClick)="reviewChange('cancel')" />
+          }
+        </div>
+      }
+      @if (draft(); as source) {
+        <p-dialog [visible]="true" [appModalFocus]="true" [focusOnShow]="false"
+          [modal]="true" [draggable]="false" [resizable]="false" [closable]="false"
+          [closeOnEscape]="false" (keydown.escape)="draftForm.escape($event)" styleClass="w-11/12 max-w-5xl"
+          [header]="'Edit purchase round' | translate">
+          <app-campaign-create #draftForm [draft]="source" (completed)="refreshRound()" (cancelled)="closeDraft()" />
+        </p-dialog>
+      }
+      @if (pending(); as action) {
+        <p-dialog [visible]="true" [appModalFocus]="true" [focusOnShow]="false"
+          [modal]="true" [draggable]="false" [resizable]="false" [closable]="false"
+          [closeOnEscape]="false" (keydown.escape)="state() !== 'saving' && pending.set(null)" styleClass="w-11/12 max-w-lg"
+          [header]="labels[action] | translate">
+          <div class="flex flex-col gap-3">
+            <strong class="break-words">{{ round.campaignCode }} · {{ round.campaignName }}</strong>
+            <p>{{ consequences[action] | translate }}</p>
+            @if (action === 'close') {
+              <p>{{ 'You can confirm the purchase immediately after closing registration.' | translate }}</p>
+            }
+            @if (action !== 'delete') {
+              <label for="round-change-reason">{{ 'Reason' | translate }}</label>
+              <textarea #reasonInput pTextarea id="round-change-reason" rows="3" required [formControl]="reason"
+                [readOnly]="state() === 'saving'" [invalid]="reason.invalid && reason.touched"
+                [attr.aria-invalid]="reason.invalid && reason.touched"
+                [attr.aria-describedby]="reason.invalid && reason.touched ? 'round-change-error' : null"></textarea>
+              @if (reason.invalid && reason.touched) {
+                <p-message id="round-change-error" severity="error" variant="simple" size="small">
+                  {{ (reason.errors?.['message'] ?? 'This field is required.') | translate }}
+                </p-message>
+              }
+            }
+          </div>
+          <ng-template #footer>
+            <p-button type="button" severity="secondary" [label]="'Back' | translate"
+              [disabled]="state() === 'saving'" (onClick)="pending.set(null)" />
+            <p-button type="button" [severity]="action === 'close' ? 'primary' : 'danger'"
+              [label]="labels[action] | translate" [loading]="state() === 'saving'"
+              [disabled]="state() === 'saving'" (onClick)="confirmChange()" />
+          </ng-template>
+        </p-dialog>
+      }
       @if (registrationPending()) {
         <p-message severity="info"
           >{{ 'Registration has not started. Opens on {{date}}.' | translate: { date:
@@ -101,6 +157,11 @@
           [owner]="ownsDocuments"
         />
       }
+      @if (round.effectiveStatus === 'Cancelled') {
+        <p-message severity="info">
+          {{ 'This purchase round was cancelled. Registration and purchasing are closed.' | translate }}
+        </p-message>
+      } @else {
       <ol
         class="grid gap-3 rounded-xl border border-surface bg-surface-0 p-4 sm:grid-cols-4 dark:bg-surface-900"
         [attr.aria-label]="'Round progress' | translate"
@@ -131,6 +192,7 @@
           </li>
         }
       </ol>
+      }
       <div class="grid gap-5 lg:grid-cols-3">
         <article
           class="rounded-xl border border-surface bg-surface-0 p-5 lg:col-span-2 dark:bg-surface-900"
@@ -301,13 +363,17 @@
                 }
               </ng-template>
               <ng-template appTableCell="demand" [appTableCellType]="items()" let-item>
-                @if (isOwner) {
+                @if (isOwner && round.effectiveStatus !== 'Cancelled') {
                   <p-button
                     severity="secondary"
                     [outlined]="true"
-                    [label]="'Manage my demand' | translate"
                     [disabled]="!canDemand()"
                     (onClick)="editDemand(item)"
+                    icon="pi pi-pencil"
+                    [ariaLabel]="'Manage my demand' | translate"
+                    [pTooltip]="'Manage my demand' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   />
                 }
               </ng-template>
@@ -425,12 +491,25 @@
           }
         </article>
       }
+      @if (round.effectiveStatus === 'Purchased' && ownsFulfillment()) {
+        <app-campaign-fulfillment
+          [round]="round"
+          [cooperative]="isCooperative"
+          [orchard]="orchard()"
+          [active]="ownsFulfillment"
+          [initialSupplier]="showDeliveries()"
+          (refresh)="showDeliveries.set($event); load()"
+        />
+      }
     }
     @if (publishSnapshot(); as snapshot) {
       <p-dialog
         [visible]="state() === 'idle' || state() === 'saving'"
+        [appModalFocus]="state() === 'idle' || state() === 'saving'"
+        [focusOnShow]="false"
         [modal]="true"
         [header]="'Confirm publication' | translate"
+        (keydown.escape)="state() === 'saving' && $event.stopPropagation()"
         [closable]="state() !== 'saving'"
         [closeOnEscape]="state() !== 'saving'"
         (visibleChange)="closePublishReview()"
@@ -455,7 +534,8 @@
             <p-button
               severity="secondary"
               [label]="'Cancel' | translate"
-              (onClick)="publishSnapshot.set(null)"
+              [disabled]="state() === 'saving'"
+              (onClick)="closePublishReview()"
             /><p-button
               [label]="'Publish round' | translate"
               [disabled]="state() === 'saving'"
@@ -476,6 +556,8 @@
     }
     <p-dialog
       [visible]="discardVisible()"
+      [appModalFocus]="discardVisible()"
+      [focusOnShow]="false"
       [modal]="true"
       [header]="'Discard unsaved changes?' | translate"
       (visibleChange)="discard(false)"

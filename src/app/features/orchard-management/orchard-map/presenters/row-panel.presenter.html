@@ -14,7 +14,7 @@
     </div>
   }
 
-  <!-- Generic Unmapped Error Banner with RFC 9457 Trace ID -->
+  <!-- Generic Unmapped Error Banner -->
   @if (
     resolvedSaveErrorKey() &&
     saveState() !== 'CONFLICT_409' &&
@@ -24,9 +24,6 @@
       <div class="flex flex-col gap-1 w-full" data-testid="row-generic-error-banner">
         <span class="font-semibold">{{ 'Operation Failed' | translate }}</span>
         <span>{{ resolvedSaveErrorKey() | translate }}</span>
-        @if (traceId()) {
-          <span class="text-sm text-muted-color">Trace ID: {{ traceId() }}</span>
-        }
       </div>
     </p-message>
   }
@@ -61,9 +58,6 @@
           >
             <span>{{ 'The row was deleted on the server by another session.' | translate }}</span>
           </div>
-        }
-        @if (traceId()) {
-          <span class="text-sm text-muted-color">Trace ID: {{ traceId() }}</span>
         }
         <div class="flex flex-wrap gap-2 mt-1">
           <button
@@ -143,9 +137,6 @@
         }
         @if (unknownObservation()?.error; as error) {
           <span>{{ error | translate }}</span>
-          @if (unknownObservation()?.traceId; as trace) {
-            <span class="text-sm text-muted-color">Trace ID: {{ trace }}</span>
-          }
         }
         @if (unknownObservation()?.candidateRow; as candidate) {
           <div
@@ -178,9 +169,6 @@
           >
             <span>{{ 'Observation query was truncated or unresolved' | translate }}</span>
           </div>
-        }
-        @if (traceId()) {
-          <span class="text-sm text-muted-color">Trace ID: {{ traceId() }}</span>
         }
         <div class="flex flex-wrap gap-2 mt-1">
           <button

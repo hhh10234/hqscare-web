@@ -15,15 +15,20 @@ export class CoordinationReferencesService {
   private readonly api = inject(Api);
 
   /**
-   * Lists active campaign units from the shared catalog.
+   * Lists active picker options or restores saved draft references regardless of status.
    * @param params - Server pagination and search parameters.
    * @param owns - Current caller ownership.
-   * @returns {Promise<PaginatedListOfUnitDto>} Active unit page.
+   * @param restoreDraft - Include retired units for display and validation of saved rows.
+   * @returns {Promise<PaginatedListOfUnitDto>} Requested catalog page.
    */
-  units(params: UnitsGetPaged$Params, owns: () => boolean): Promise<PaginatedListOfUnitDto> {
+  units(
+    params: UnitsGetPaged$Params,
+    owns: () => boolean,
+    restoreDraft = false,
+  ): Promise<PaginatedListOfUnitDto> {
     return this.api.invoke(
       unitsGetPaged,
-      { ...params, Status: 'Active' },
+      restoreDraft ? params : { ...params, Status: 'Active' },
       new HttpContext().set(FEATURE_FORM_ERRORS, true).set(FEATURE_REQUEST_OWNERSHIP, owns),
     );
   }

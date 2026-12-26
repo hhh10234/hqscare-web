@@ -1,5 +1,7 @@
 <p-dialog
   [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [appModalFocusRestore]="false"
   [modal]="true"
   [closeOnEscape]="false"
   [dismissableMask]="true"
@@ -26,7 +28,13 @@
     </div>
   </ng-template>
 
-  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+  <form
+    #itemForm
+    [formGroup]="form"
+    (ngSubmit)="submit()"
+    novalidate
+    class="flex flex-col gap-4 py-2"
+  >
     <!-- Banner for error summary -->
     <div
       #errorSummary
@@ -154,11 +162,14 @@
             ariaLabelledBy="inputProductId-label"
             formControlName="inputProductId"
             [options]="productOptions()"
+            [readonly]="lookupPending() || service.saving()"
             optionLabel="label"
             optionValue="id"
+            optionDisabled="disabled"
+            [loading]="lookup.loading()"
             [filter]="true"
             filterBy="label"
-            [showClear]="true"
+            [showClear]="!lookupPending() && !service.saving()"
             [placeholder]="'Optional — leave empty for an orchard-only item' | translate"
             [invalid]="hasError('inputProductId')"
             [pt]="{
@@ -168,7 +179,7 @@
               },
             }"
             (onChange)="onProductChange($event.value)"
-            styleClass="w-full"
+            class="w-full"
           />
           <div class="flex items-center justify-between gap-2 mt-1">
             @if (hasError('inputProductId')) {
@@ -187,9 +198,6 @@
                   'Only products in use. Each product can be linked to one item of this orchard.'
                     | translate
                 }}
-                @if (lookup.productsTruncated()) {
-                  <span> {{ 'Only the first 100 products are listed.' | translate }}</span>
-                }
               </small>
             }
           </div>
@@ -204,7 +212,6 @@
       </app-form-label>
       <input
         pInputText
-        #itemNameInput
         id="itemName"
         type="text"
         formControlName="itemName"
@@ -239,22 +246,27 @@
         inputId="stockUnitId"
         ariaLabelledBy="stockUnitId-label"
         formControlName="stockUnitId"
+        appendTo="body"
         [options]="unitOptions()"
+        [readonly]="locked() || !!configuration() || lookupPending() || service.saving()"
         optionLabel="label"
         optionValue="id"
+        optionDisabled="disabled"
+        [loading]="lookup.loading()"
         [filter]="true"
         filterBy="label"
         [placeholder]="'Choose a unit' | translate"
-        [showClear]="true"
+        [showClear]="!locked() && !configuration() && !lookupPending() && !service.saving()"
         [invalid]="hasError('stockUnitId')"
         [pt]="{
+          listContainer: { class: 'overscroll-contain' },
           label: {
             'aria-invalid': hasError('stockUnitId') ? 'true' : null,
             'aria-describedby': getDescribedBy('stockUnitId'),
           },
         }"
         (onChange)="clearFieldError('stockUnitId')"
-        styleClass="w-full"
+        class="w-full"
       />
       <div class="flex items-center justify-between gap-2 mt-1">
         @if (hasError('stockUnitId')) {
@@ -293,7 +305,11 @@
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <!-- Purchase Package -->
           <div class="flex min-w-0 flex-col gap-1">
-            <app-form-label id="purchasePackageUnitId-label" for="purchasePackage">
+            <app-form-label
+              id="purchasePackageUnitId-label"
+              for="purchasePackage"
+              [required]="!!configuration() && !locked()"
+            >
               {{ 'Purchase package' | translate }}
             </app-form-label>
             <p-select
@@ -303,11 +319,14 @@
               ariaLabelledBy="purchasePackageUnitId-label"
               formControlName="purchasePackageUnitId"
               [options]="packageUnitOptions()"
+              [readonly]="locked() || lookupPending() || service.saving()"
               optionLabel="label"
               optionValue="id"
+              optionDisabled="disabled"
+              [loading]="lookup.loading()"
               [filter]="true"
               filterBy="label"
-              [showClear]="true"
+              [showClear]="!locked() && !configuration() && !lookupPending() && !service.saving()"
               [placeholder]="'Choose a unit' | translate"
               [invalid]="hasError('purchasePackageUnitId')"
               [pt]="{
@@ -316,8 +335,8 @@
                   'aria-describedby': getDescribedBy('purchasePackageUnitId'),
                 },
               }"
-              (onChange)="clearFieldError('purchasePackageUnitId')"
-              styleClass="w-full"
+              (onChange)="onPackageChange($event.value)"
+              class="w-full"
             />
             @if (hasError('purchasePackageUnitId')) {
               <p-message
@@ -352,13 +371,14 @@
               ariaLabelledBy="conversionFactor-label"
               [ariaDescribedBy]="getDescribedBy('conversionFactor') ?? undefined"
               formControlName="conversionFactor"
+              [readonly]="!!configuration() || lookupPending()"
               mode="decimal"
               [minFractionDigits]="0"
               [maxFractionDigits]="4"
               [min]="0"
               [useGrouping]="false"
               locale="vi"
-              placeholder="1"
+              [placeholder]="configuration() ? '' : '1'"
               [invalid]="hasError('conversionFactor')"
               [pt]="{
                 pcInputText: {
@@ -382,6 +402,8 @@
                 <small class="text-xs text-muted-color" id="conversionFactor-help">
                   @if (factorHint(); as hint) {
                     {{ factorHintKey | translate: hint }}
+                  } @else if (configuration()) {
+                    {{ 'Choose a unit' | translate }}
                   } @else {
                     {{ 'Leave empty for 1.' | translate }}
                   }
@@ -427,10 +449,12 @@
         (onClick)="cancel()"
       />
       <p-button
+        #submitButton
         type="button"
         [label]="'Save item' | translate"
         [icon]="mode() === 'create' ? 'pi pi-plus' : 'pi pi-save'"
         [loading]="service.saving()"
+        [disabled]="lookupPending()"
         (onClick)="submit()"
       />
     </div>

@@ -1,4 +1,10 @@
+import { CampaignDetailResponse, CampaignItemResponse, InputProductResponse, UnitResponse } from '@api/models';
+import { parseLocalDate } from '@shared/utils/calendar-date.util';
+import { ValidationErrors, extractProblemDetails } from '@core/http/utils/http-error.util';
+import { coordinationNumberText } from '../utils/coordination-number.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -38,6 +44,7 @@ import { Select } from 'primeng/select';
 import { Message } from 'primeng/message';
 import { Dialog } from 'primeng/dialog';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, isValidCalendarDateString } from '@shared/utils/calendar-date.util';
 import { InputCampaignsService } from '../services/input-campaigns.service';
 import {
@@ -50,12 +57,15 @@ import {
   CAMPAIGN_TEXT_LIMITS,
   CampaignFieldError,
   CampaignRowField,
+  acceptsCampaignUnit,
+  campaignPurchaseLinks,
+  campaignUnit,
   campaignCreation,
   campaignTextError,
   validateCampaignRows,
 } from '../utils/campaign-form.util';
 import { campaignDetailUrl } from '../utils/campaign-url.util';
-import { coordinationFailure } from '../utils/coordination-error.util';
+import { coordinationFailure, modalCoordinationToastKey } from '../utils/coordination-error.util';
 import { CAMPAIGN_MODE_LABELS } from '../constants/coordination-ui.constants';
 import { CoordinationReferencePicker } from './coordination-reference-picker/coordination-reference-picker';
 
@@ -112,6 +122,7 @@ function campaignTextValidator(limit: number): ValidatorFn {
     Select,
     Message,
     Dialog,
+    ModalFocus,
     CoordinationReferencePicker,
     AppFormLabelComponent,
   ],
@@ -125,6 +136,8 @@ export class CampaignCreate implements HasUnsavedChanges {
   private readonly service = inject(InputCampaignsService);
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   protected readonly language = inject(LanguageService);
   private readonly epoch = this.auth.sessionEpoch();
   private destroyed = false;
@@ -159,6 +172,18 @@ export class CampaignCreate implements HasUnsavedChanges {
     null,
   );
   protected readonly picker = signal<{ key: string; kind: 'product' | 'unit' } | null>(null);
+  protected readonly pickerRow = computed(() => {
+    const key = this.picker()?.key;
+    return this.rows().find((row) => row.key === key);
+  });
+  protected readonly excludedProducts = computed(() => {
+    const key = this.picker()?.key;
+    return new Set(
+      this.rows().flatMap((row) =>
+        row.key !== key && row.product ? [row.product.id.toLowerCase()] : [],
+      ),
+    );
+  });
   protected readonly confirmMode = signal<InputCampaignMode | null>(null);
   protected readonly discardVisible = signal(false);
   protected readonly createdUrl = signal<string | null>(null);
@@ -167,14 +192,86 @@ export class CampaignCreate implements HasUnsavedChanges {
 
   /** Applies the shared dialog layout when mounted by a modal host. */
   readonly embeddedModal = input(true);
-  /** Emitted with the created campaign ID when submitted inside a modal dialog. */
+  readonly draft = input<{
+    round: CampaignDetailResponse;
+    items: readonly CampaignItemResponse[];
+    products: readonly InputProductResponse[];
+    units: readonly UnitResponse[];
+  } | null>(null);
+  readonly saving = computed(() => this.state() === 'saving');
+  private initialDraft: ReturnType<typeof this.draft> = null;
+
+  ngOnInit(): void {
+    const draft = this.draft();
+    this.initialDraft = draft;
+    if (!draft) return;
+    const { round, items, products, units } = draft;
+    if (
+      !this.sessionValid() ||
+      round.storedStatus !== 'Draft' ||
+      round.effectiveStatus !== 'Draft' ||
+      !round.version ||
+      items.length > 100 ||
+      new Set(items.map((i) => i.id)).size !== items.length
+    ) {
+      this.state.set('conflict');
+      this.draftError.set('Submitted data is invalid.');
+      return;
+    }
+    this.mode.set(round.mode);
+    this.modeControl.setValue(round.mode, { emitEvent: false });
+    this.form.reset({
+      campaignName: round.campaignName,
+      supplierArrangement: round.supplierArrangement,
+      registrationStartDate: parseLocalDate(round.registrationStartDate),
+      registrationDeadline: parseLocalDate(round.registrationDeadline),
+      expectedDeliveryDate: parseLocalDate(round.expectedDeliveryDate),
+      deliveryWindowNote: round.deliveryWindowNote ?? '',
+      notes: round.notes ?? '',
+    });
+    this.rows.set(
+      items.map((item) => ({
+        key: item.id,
+        product:
+          products.find((p) => p.id.toLowerCase() === item.inputProductId.toLowerCase()) ?? null,
+        unit: units.find((u) => u.id.toLowerCase() === item.unitId.toLowerCase()) ?? null,
+        price: coordinationNumberText(item.estimatedUnitPrice, this.inputLocale),
+        offered:
+          item.offeredQuantity === null
+            ? ''
+            : coordinationNumberText(item.offeredQuantity, this.inputLocale),
+      })),
+    );
+    this.dirtyRows.set(false);
+  }
+  /** Reports the saved campaign to the hosting dialog. */
   readonly completed = output<{ id: string }>();
   /** Emitted when the user cancels campaign creation inside a modal dialog. */
   readonly cancelled = output<void>();
 
+  /**
+   * Routes Escape through the host discard flow only for the outer editor.
+   * @param event - Keyboard event bubbling from the dialog shell.
+   */
+  escape(event: Event): void {
+    if (
+      event.defaultPrevented ||
+      (event instanceof KeyboardEvent && event.repeat) ||
+      this.saving() ||
+      this.review() ||
+      this.picker() ||
+      this.confirmMode() ||
+      this.discardVisible()
+    )
+      return;
+    if (event.target instanceof Element && event.target.closest('[aria-expanded="true"]')) return;
+    event.stopPropagation();
+    this.cancelled.emit();
+  }
+
   /** Requests cancellation through the dialog host. */
   protected onCancelClick(): void {
-    if (!this.locked()) this.cancelled.emit();
+    if (!this.locked() || (this.draft() && !this.saving())) this.cancelled.emit();
   }
   protected readonly form = new FormGroup(
     {
@@ -274,6 +371,7 @@ export class CampaignCreate implements HasUnsavedChanges {
   protected readonly ownsPicker = (): boolean => this.owns() && !this.locked();
   protected readonly locked = computed(
     () =>
+      this.state() === 'conflict' ||
       this.state() === 'saving' ||
       this.state() === 'outcome-unknown' ||
       this.state() === 'saved-awaiting-refresh' ||
@@ -488,6 +586,8 @@ export class CampaignCreate implements HasUnsavedChanges {
    * @param kind - Reference type.
    */
   protected openPicker(key: string, kind: 'product' | 'unit'): void {
+    const row = this.rows().find((candidate) => candidate.key === key);
+    if (!row || (kind === 'unit' && row.product?.status !== 'Active') || this.picker()) return;
     if (!this.locked() && this.owns()) this.picker.set({ key, kind });
   }
   /** Closes the reference dialog and validates the field whose picker was opened. */
@@ -498,21 +598,40 @@ export class CampaignCreate implements HasUnsavedChanges {
     this.touchRowField(target.key, target.kind);
   }
   /**
-   * Stores the generated reference selected for the currently open row.
-   * @param selection - Discriminated generated product or unit.
+   * Preserves a saved unit on reselection and applies defaults only for a new product.
+   * @param selection - Product or unit selected in the current picker.
    */
   protected selectReference(selection: ReferenceSelection): void {
     const target = this.picker();
     if (!target || target.kind !== selection.kind || !this.owns() || this.locked()) return;
-    this.rows.update((rows) =>
-      rows.map((row) =>
-        row.key !== target.key
-          ? row
-          : selection.kind === 'product'
-            ? { ...row, product: selection.value }
-            : { ...row, unit: selection.value },
-      ),
-    );
+    const row = this.pickerRow();
+    if (!row || selection.value.status !== 'Active') return;
+    let next: CampaignDraftRow;
+    if (selection.kind === 'product') {
+      const product = selection.value;
+      const id = product.id.toLowerCase();
+      if (this.excludedProducts().has(id)) return;
+      let unit = row.unit;
+      const links = campaignPurchaseLinks(product);
+      if (row.product?.id.toLowerCase() !== id) {
+        const preferred = links?.find((link) => link.isDefaultPurchase);
+        if (preferred) unit = campaignUnit(preferred);
+        else if (unit && !acceptsCampaignUnit(links, unit)) unit = null;
+      }
+      if (links?.length === 0 || (unit && !acceptsCampaignUnit(links, unit))) {
+        this.touchRowField(target.key, 'unit');
+      }
+      next = { ...row, product, unit };
+      if (row.unit !== unit) this.rowChanged(target.key, 'unit');
+    } else {
+      if (
+        row.product?.status !== 'Active' ||
+        !acceptsCampaignUnit(campaignPurchaseLinks(row.product), selection.value)
+      )
+        return;
+      next = { ...row, unit: selection.value };
+    }
+    this.rows.update((rows) => rows.map((candidate) => (candidate === row ? next : candidate)));
     this.closePicker();
     this.rowChanged(target.key, target.kind);
   }
@@ -597,10 +716,12 @@ export class CampaignCreate implements HasUnsavedChanges {
    */
   protected rowError(key: string, field: CampaignRowField): CampaignFieldError | null {
     if (field === 'offered' && this.mode() !== 'QuantityLimitedOffer') return null;
+    const local = this.touchedRows().get(key)?.has(field)
+      ? this.rowErrors().get(key)?.[field]
+      : undefined;
+    if (local) return local;
     const server = this.failure()?.rows[key]?.[ROW_API_FIELDS[field]];
-    if (server) return { key: server };
-    if (!this.touchedRows().get(key)?.has(field)) return null;
-    return this.rowErrors().get(key)?.[field] ?? null;
+    return server ? { key: server } : null;
   }
 
   /**
@@ -610,12 +731,11 @@ export class CampaignCreate implements HasUnsavedChanges {
    */
   protected textError(field: keyof typeof TEXT_ERRORS): string | null {
     const server = this.failure()?.fields[field];
-    if (server) return server;
     const control = this.form.controls[field];
-    if (!control.touched && !control.dirty) return null;
+    if (!control.touched && !control.dirty) return server ?? null;
     const messages = TEXT_ERRORS[field];
     if (control.hasError('required') && 'required' in messages) return messages.required;
-    return control.hasError('maxlength') ? messages.maxlength : null;
+    return control.hasError('maxlength') ? messages.maxlength : (server ?? null);
   }
   /**
    * Resolves a calendar field error only after interaction or a submitted server rejection.
@@ -626,9 +746,8 @@ export class CampaignCreate implements HasUnsavedChanges {
     field: 'registrationStartDate' | 'registrationDeadline' | 'expectedDeliveryDate',
   ): string | null {
     const server = this.failure()?.fields[field];
-    if (server) return server;
     const control = this.form.controls[field];
-    if (!control.touched && !control.dirty) return null;
+    if (!control.touched && !control.dirty) return server ?? null;
     const past =
       field === 'registrationStartDate'
         ? 'pastStart'
@@ -651,11 +770,12 @@ export class CampaignCreate implements HasUnsavedChanges {
       return 'Choose a valid registration deadline.';
     if (field === 'expectedDeliveryDate' && this.form.hasError('invalidDelivery'))
       return 'Choose a valid expected delivery date.';
-    return null;
+    return server ?? null;
   }
   /** Validates all input and freezes exactly the payload shown in review. */
   protected prepareReview(): void {
     if (!this.owns() || this.locked()) return;
+    this.notificationAttempt++;
     this.refreshCalendar();
     this.failure.set(null);
     this.draftError.set(null);
@@ -694,20 +814,50 @@ export class CampaignCreate implements HasUnsavedChanges {
     }
     this.review.set({ body, keys: this.rows().map((row) => row.key) });
   }
-  /** @returns {Promise<void>} Resolves after one reviewed creation attempt, without automatic replay. */
+  /** @returns {Promise<void>} Resolves after submitting the reviewed draft or handling its failure. */
   protected async submit(): Promise<void> {
     const snapshot = this.review();
     if (!this.owns() || this.locked() || !snapshot) return;
     this.refreshCalendar();
-    if (this.form.invalid) {
+    if (
+      this.form.invalid ||
+      validateCampaignRows(this.rows(), this.mode(), this.inputLocale).some((row) => !row.item)
+    ) {
       this.review.set(null);
       this.prepareReview();
       return;
     }
+    const draft = this.draft();
+    if (this.initialDraft !== draft) return;
+    if (draft && (draft.round.storedStatus !== 'Draft' || draft.round.effectiveStatus !== 'Draft'))
+      return;
+    const notificationAttempt = ++this.notificationAttempt;
     this.state.set('saving');
     this.form.disable({ emitEvent: false });
     this.failure.set(null);
     try {
+      if (draft) {
+        const { round } = draft;
+        const current = await this.service.detail(round.id, () => this.owns());
+        if (!this.owns() || this.draft() !== draft) return;
+        if (
+          current.id !== round.id ||
+          current.version !== round.version ||
+          current.storedStatus !== 'Draft' ||
+          current.effectiveStatus !== 'Draft'
+        ) {
+          this.review.set(null);
+          this.state.set('conflict');
+          this.draftError.set('Reload the round before trying again.');
+          return;
+        }
+        await this.service.updateDraft(round, snapshot.body, () => this.owns());
+        if (!this.owns() || this.draft() !== draft) return;
+        this.state.set('synchronized');
+        this.review.set(null);
+        this.completed.emit({ id: round.id });
+        return;
+      }
       const result = await this.service.create(snapshot.body, () => this.owns());
       if (!this.owns()) return;
       const url = campaignDetailUrl(result.id);
@@ -723,11 +873,67 @@ export class CampaignCreate implements HasUnsavedChanges {
       this.completed.emit({ id: result.id });
     } catch (error: unknown) {
       if (!this.owns()) return;
-      const failure = coordinationFailure(error, snapshot.keys);
-      this.failure.set(failure);
+      const problem = error instanceof ValidationErrors ? error : extractProblemDetails(error);
+      const badRequest =
+        error instanceof HttpErrorResponse
+          ? error.status === 400
+          : problem instanceof ValidationErrors || problem?.status === 400;
+      const mapped =
+        draft && problem && badRequest
+          ? new ValidationErrors(
+              (problem.validationErrors ?? []).map((issue) => ({
+                ...issue,
+                field: (issue.field ?? '').replace(/^campaign\./, ''),
+              })),
+              {
+                errorCode: problem.errorCode,
+                traceId: problem.traceId,
+                errors: Object.fromEntries(
+                  Object.entries(problem.errors ?? {}).map(([path, messages]) => [
+                    path.replace(/^campaign\./, ''),
+                    messages,
+                  ]),
+                ),
+              },
+            )
+          : error;
+      const failure = coordinationFailure(
+        mapped,
+        snapshot.keys,
+        this.mode() === 'QuantityLimitedOffer',
+      );
+      if (failure && !this.createdUrl() && !failure.uncertain) {
+        const key = modalCoordinationToastKey(error, failure, [
+          'campaignName',
+          'mode',
+          'registrationStartDate',
+          'registrationDeadline',
+          'expectedDeliveryDate',
+          'supplierArrangement',
+          'deliveryWindowNote',
+          'notes',
+        ]);
+        this.failure.set({ ...failure, modalPresented: true });
+        if (failure.status === 400) {
+          this.revealAfterRender(
+            'input[aria-invalid="true"], textarea[aria-invalid="true"], button[aria-invalid="true"], [role="combobox"][aria-invalid="true"]',
+          );
+        }
+        if (key)
+          this.modalToast.show({
+            key,
+            traceId: failure.traceId,
+            owns: () => this.owns() && notificationAttempt === this.notificationAttempt,
+          });
+      } else {
+        this.failure.set(failure);
+      }
       this.review.set(null);
       if (this.createdUrl()) this.state.set('saved-awaiting-refresh');
-      else this.state.set(failure?.uncertain ? 'outcome-unknown' : 'idle');
+      else if (draft && (failure?.conflict || failure?.status === 403 || failure?.status === 404)) {
+        this.state.set('conflict');
+        this.draftError.set('Reload the round before trying again.');
+      } else this.state.set(failure?.uncertain ? 'outcome-unknown' : 'idle');
     } finally {
       if (this.owns() && !this.locked()) this.form.enable({ emitEvent: false });
     }

@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { UserProfileResponse as UserProfileDto } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ProfileService } from '@core/profile/profile.service';
 import { MyAccountService } from './services/my-account.service';
 import { Profile } from './profile';
@@ -73,6 +74,7 @@ describe('Profile (UC-005)', () => {
   };
   const shared = { reload: vi.fn() };
   const auth = { logout: vi.fn() };
+  const toast = { show: vi.fn() };
   let router: Router;
 
   beforeEach(() => {
@@ -91,6 +93,7 @@ describe('Profile (UC-005)', () => {
         { provide: MyAccountService, useValue: service },
         { provide: ProfileService, useValue: shared },
         { provide: AuthService, useValue: auth },
+        { provide: ModalActionToastService, useValue: toast },
       ],
     });
     router = TestBed.inject(Router);
@@ -153,7 +156,41 @@ describe('Profile (UC-005)', () => {
     view.personal.controls.fullName.markAsDirty();
     await view.savePersonal();
     expect(view.personalError()?.conflict).toBe(true);
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    expect(view.personal.controls.fullName.value).toBe('Changed');
     expect(shared.reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps other profile field errors after an edit and notifies once for unmapped validation', async () => {
+    const view = await create();
+    const { fullName, phoneNumber } = view.personal.controls;
+    fullName.setValue('Changed');
+    fullName.markAsDirty();
+    service.update.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          traceId: 'fixture-private-profile-trace',
+          validationErrors: [
+            { field: 'fullName', code: 'Common.InvalidInput' },
+            { field: 'phoneNumber', code: 'Common.InvalidInputType' },
+            { field: 'rowVersion', code: 'Common.InvalidInput' },
+          ],
+        },
+      }),
+    );
+    await view.savePersonal();
+
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    expect(view.personalError()?.traceId).toBe('fixture-private-profile-trace');
+    expect(view.fieldError('personal', 'fullName')).toBeTruthy();
+    expect(view.fieldError('personal', 'phoneNumber')).toBeTruthy();
+    expect(view.personalError()?.fields['rowVersion']).toBeUndefined();
+
+    phoneNumber.setValue('');
+    expect(view.fieldError('personal', 'phoneNumber')).toBe('This field is required.');
+    expect(view.personalError()?.fields['phoneNumber']).toBeUndefined();
+    expect(view.fieldError('personal', 'fullName')).toBeTruthy();
   });
 
   it('flags mismatched confirmation and does not call the API', async () => {

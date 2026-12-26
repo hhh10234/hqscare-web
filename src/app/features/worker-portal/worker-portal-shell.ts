@@ -27,7 +27,7 @@ import { extractAndScrubWorkerPortalToken } from './utils/worker-portal-jwt.util
 
 /**
  * Standalone entry shell for the isolated Worker Portal (`/worker-portal`) outside `AppLayout` (`FE-WP-001`..`FE-WP-006`).
- * Coordinates phase screens (`Entry/Bootstrap`, `Join`, `Recovery`, `TaskWorkspace`, `Invalid`, `Expired`) without exposing tokens or IDs in the URL.
+ * Coordinates phase screens (`Entry/Bootstrap`, `Join`, `Recovery`, `TaskWorkspace`, `Submitted`, `Invalid`, `Expired`) without exposing tokens or IDs in the URL.
  */
 @Component({
   selector: 'app-worker-portal-shell',
@@ -51,7 +51,6 @@ export class WorkerPortalShell implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private lastHandledHash = '';
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly remainingTimeKey = 'Session expires in {{time}}';
 
   /** Formatted remaining duration (`HH:mm:ss` or `mm:ss`) derived from `session.remainingSeconds`. */
@@ -80,6 +79,9 @@ export class WorkerPortalShell implements OnInit {
     }
     if (phase === 'task') {
       return 'WorkerPortal.Phase.Task';
+    }
+    if (phase === 'submitted') {
+      return 'Completed';
     }
     if (phase === 'expired') {
       return 'WorkerPortal.Phase.Expired';

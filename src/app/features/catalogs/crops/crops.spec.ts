@@ -93,6 +93,7 @@ describe('Crops', () => {
     ) => trackRead(listTypes(params)),
     cropCatalogGetVarieties: listVarieties,
     fruitTypesGetById: vi.fn<CatalogsService['fruitTypesGetById']>(),
+    fruitTypesUpdateStatus: vi.fn<CatalogsService['fruitTypesUpdateStatus']>(),
     fruitTypesGetPaged: vi.fn<CatalogsService['fruitTypesGetPaged']>(),
   };
 
@@ -114,7 +115,10 @@ describe('Crops', () => {
             useClass: AppMissingTranslationHandler,
           },
         }),
-        { provide: AuthService, useValue: { role, sessionState: signal('authenticated') } },
+        {
+          provide: AuthService,
+          useValue: { role, sessionState: signal('authenticated'), sessionEpoch: signal(1) },
+        },
         { provide: CatalogsService, useValue: catalog },
       ],
     });
@@ -282,7 +286,56 @@ describe('Crops', () => {
     expect(listVarieties).not.toHaveBeenCalled();
   });
 
-  it('renders catalog status and filter labels in Vietnamese and English', async () => {
+  it('omits the fruit type status column and keeps the other actions', async () => {
+    const fixture = await render();
+    const root: HTMLElement = fixture.nativeElement;
+    const table = root.querySelector('[data-crop-types]');
+    expect(table?.querySelectorAll('thead th')).toHaveLength(4);
+    expect(table?.querySelector('thead')?.textContent).not.toContain('Status');
+    expect(table?.querySelector('tbody tr')?.children).toHaveLength(4);
+    expect(table?.querySelector('[role="switch"], .pi-sync')).toBeNull();
+    expect(table?.querySelectorAll('[data-crop-edit-type]')).toHaveLength(2);
+  });
+
+  it('keeps the saved status when the confirmation dialog is cancelled', async () => {
+    catalog.fruitTypesGetById.mockResolvedValue({ ...A, description: null, rowVersion: 'v1' });
+    const fixture = await render();
+    const root: HTMLElement = fixture.nativeElement;
+    const dialog: FruitTypeDialog = fixture.debugElement.query(
+      By.directive(FruitTypeDialog),
+    ).componentInstance;
+    await dialog.statusDialog(A.id, false);
+    await fixture.whenStable();
+    expect(catalog.fruitTypesGetById).toHaveBeenCalledExactlyOnceWith({ id: A.id });
+    expect(root.querySelector('.app-dialog-body')?.textContent).toContain('Stop using');
+    button(root, '.app-dialog-footer p-button:first-child button').click();
+    await fixture.whenStable();
+    expect(catalog.fruitTypesUpdateStatus).not.toHaveBeenCalled();
+  });
+
+  it('refreshes a stale type without proposing or saving the opposite change', async () => {
+    const inactive = { ...A, status: B.status };
+    catalog.fruitTypesGetById.mockResolvedValue({
+      ...inactive,
+      description: null,
+      rowVersion: 'v2',
+    });
+    const fixture = await render();
+    const root: HTMLElement = fixture.nativeElement;
+    listTypes.mockResolvedValueOnce(typePage([inactive]));
+    const dialog: FruitTypeDialog = fixture.debugElement.query(
+      By.directive(FruitTypeDialog),
+    ).componentInstance;
+    await dialog.statusDialog(A.id, false);
+    await fixture.whenStable();
+    expect(listTypes).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('.app-dialog-footer')).toBeNull();
+    expect(root.querySelector('[data-crop-types] tbody')?.textContent).toContain(A.name);
+    expect(catalog.fruitTypesUpdateStatus).not.toHaveBeenCalled();
+  });
+
+  it('translates the status filter without showing statuses in the fruit type table', async () => {
+    role.set('OrchardOwner');
     const fixture = await render();
     const root: HTMLElement = fixture.nativeElement;
     const translate = TestBed.inject(TranslateService);
@@ -300,8 +353,8 @@ describe('Crops', () => {
       ]),
     );
     const table = root.querySelector('[data-crop-types]');
-    expect(table?.textContent).toContain('Đang sử dụng');
-    expect(table?.textContent).toContain('Ngừng sử dụng');
+    expect(table?.textContent).not.toContain('Đang sử dụng');
+    expect(table?.textContent).not.toContain('Ngừng sử dụng');
 
     translate.setTranslation('en', {});
     translate.use('en');
@@ -312,8 +365,8 @@ describe('Crops', () => {
         expect.objectContaining({ label: 'No longer in use', value: 'Inactive' }),
       ]),
     );
-    expect(table?.textContent).toContain('Currently in use');
-    expect(table?.textContent).toContain('No longer in use');
+    expect(table?.textContent).not.toContain('Currently in use');
+    expect(table?.textContent).not.toContain('No longer in use');
   });
 
   it('refreshes the parent count after a variety write without making a child read', async () => {
@@ -350,7 +403,7 @@ describe('Crops', () => {
     await fixture.whenStable();
     expect(
       root.querySelector(
-        '[data-crop-create-type], [data-crop-create-variety], [data-crop-edit-type], [data-crop-status-type], [data-crop-edit-variety], [data-crop-status-variety]',
+        '[data-crop-create-type], [data-crop-create-variety], [data-crop-edit-type], [data-crop-types] [role="switch"], [data-crop-edit-variety]',
       ),
     ).toBeNull();
     button(root, '[data-crop-view-type="' + A.id + '"] button').click();
@@ -555,6 +608,6 @@ describe('Crops', () => {
     fixture.detectChanges();
     expect(root.querySelector(field)).toBeNull();
     expect(root.textContent).toContain('Reload record');
-    expect(root.textContent).toContain('trace-crop-read');
+    expect(root.textContent).not.toContain('trace-crop-read');
   });
 });

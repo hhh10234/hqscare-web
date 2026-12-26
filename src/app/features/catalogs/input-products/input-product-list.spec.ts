@@ -332,17 +332,24 @@ describe('InputProductList', () => {
     expect(fixture.nativeElement.textContent).toContain('NPK 20-20-15 Standard');
   });
 
-  it('renders product statuses in both locales and keeps the wire values in the filter', async () => {
-    mockItems.set([sampleProduct1, sampleProduct2]);
+  it('keeps VietGAP in the table and product status in the filter in both locales', async () => {
+    mockItems.set([{ ...sampleProduct1, vietGapPermittedStatus: 'Permitted' }, sampleProduct2]);
     mockTotalCount.set(2);
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const text = fixture.nativeElement.textContent;
+    const root: HTMLElement = fixture.nativeElement;
+    const table = root.querySelector('app-table');
+    const text = table?.textContent;
     expect(text).toContain('NPK 20-20-15 Standard');
     expect(text).toContain('N 20%, P 20%, K 15%');
-    expect(text).toContain('Đang sử dụng');
-    expect(text).toContain('Ngừng sử dụng');
+    expect(table?.querySelectorAll('thead th')).toHaveLength(8);
+    expect(table?.querySelectorAll('tbody tr:first-child td')).toHaveLength(8);
+    expect(table?.querySelector('thead')?.textContent).toContain('VietGAP');
+    expect(table?.querySelector('thead')?.textContent).not.toContain('Trạng thái');
+    expect(text).toContain('Cho phép');
+    expect(text).not.toContain('Đang sử dụng');
+    expect(text).not.toContain('Ngừng sử dụng');
     expect(translate.instant('In use')).toBe('Đang áp dụng');
 
     const filter = fixture.debugElement
@@ -358,8 +365,11 @@ describe('InputProductList', () => {
     translate.setTranslation('en', {});
     translate.use('en');
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Currently in use');
-    expect(fixture.nativeElement.textContent).toContain('No longer in use');
+    expect(table?.querySelector('thead')?.textContent).toContain('VietGAP');
+    expect(table?.querySelector('thead')?.textContent).not.toMatch(/status/i);
+    expect(table?.textContent).toContain('Permitted');
+    expect(table?.textContent).not.toContain('Currently in use');
+    expect(table?.textContent).not.toContain('No longer in use');
   });
 
   it('hides add and edit buttons and shows the read-only banner when canManage is false', async () => {
@@ -526,7 +536,7 @@ describe('InputProductList', () => {
     expect(root.querySelector('app-table tbody button')).toBeNull();
   });
 
-  it('shows the load error with trace id and retries on click', async () => {
+  it('shows the translated load error and retries on click', async () => {
     mockLoadError.set({
       kind: 'network',
       status: 500,
@@ -539,7 +549,7 @@ describe('InputProductList', () => {
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(viCatalog["Couldn't load the catalog"]);
-    expect(text).toContain('TRC-TEST-TRACE-999');
+    expect(fixture.nativeElement.outerHTML).not.toContain('TRC-TEST-TRACE-999');
     expect(fixture.debugElement.query(By.directive(AppTableComponent))).toBeNull();
 
     const retryButton = fixture.debugElement
@@ -734,7 +744,7 @@ describe('InputProductList', () => {
     expect(formStub.product()).toEqual(sampleProduct2);
   });
 
-  it('shows the conflict dialog with trace id and Draft kept when the form reports a conflict', async () => {
+  it('shows the translated conflict dialog and keeps the draft when the form reports a conflict', async () => {
     mockItems.set([sampleProduct1]);
     mockTotalCount.set(1);
     mockCanManage.set(true);
@@ -767,7 +777,7 @@ describe('InputProductList', () => {
     const text = dialog?.textContent ?? '';
     expect(text).toContain(viCatalog["Couldn't save because of a conflict"]);
     expect(text).toContain(viCatalog['Draft kept']);
-    expect(text).toContain('TRC-FORM-409');
+    expect(dialog?.outerHTML).not.toContain('TRC-FORM-409');
     expect(text).toContain(viCatalog['Reload latest data']);
     expect(text).toContain(viCatalog['Keep viewing draft']);
   });
@@ -840,7 +850,7 @@ describe('InputProductList', () => {
     await fixture.whenStable();
     expect(formStub.visible()).toBe(true);
     expect(detailStub.visible()).toBe(false);
-    expect(document.querySelector('.p-dialog')?.textContent).toContain('fixture-reload-trace');
+    expect(document.querySelector('.p-dialog')?.textContent).not.toContain('fixture-reload-trace');
 
     reloadBtn?.click();
     await fixture.whenStable();

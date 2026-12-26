@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DOCUMENT } from '@angular/common';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { DatePipe } from '@angular/common';
@@ -34,7 +35,8 @@ import { ProfileService } from '@core/profile/profile.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
-import { compareCalendarDates, parseLocalDate } from '@shared/utils/calendar-date.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
@@ -68,7 +70,6 @@ import {
   isPositiveInteger,
   resolveAdjustmentStatusDisplay,
   toAdjustCarePlanRequest,
-  todayVietnamCalendarDateCropSeason,
 } from '@core/crop-seasons/utils/crop-season.util';
 
 const ADJUST_MODE_TRANSLATION_KEYS = [
@@ -124,6 +125,7 @@ function positiveIntegerValidator(): ValidatorFn {
     ButtonDirective,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputNumber,
     Message,
     SelectButton,
@@ -136,6 +138,8 @@ function positiveIntegerValidator(): ValidatorFn {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CropSeasonCarePlan {
+  private readonly modalToast = inject(ModalActionToastService);
+  private adjustmentAttempt = 0;
   private readonly document = inject(DOCUMENT);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly adjustOneTimeDate = viewChild<DatePicker>('adjustOneTimeDate');
@@ -161,7 +165,6 @@ export class CropSeasonCarePlan {
   private lastLoadedKey: string | null = null;
 
   protected readonly skeletonRows: readonly number[] = [0, 1, 2];
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly versionMismatchKey =
     'This season currently uses protocol version v{{appliedVersion}}, while the latest active cooperative version is v{{latestVersion}}.';
   protected readonly limits = CROP_SEASON_LIMITS;
@@ -182,6 +185,15 @@ export class CropSeasonCarePlan {
   protected readonly adjustSubmitting = signal(false);
   protected readonly adjustSubmitted = signal(false);
   protected readonly adjustFailure = signal<CropSeasonFailure | null>(null);
+  protected readonly adjustmentRecovery = computed(() => {
+    const failure = this.adjustFailure();
+    return failure?.kind === 'conflict' ||
+      failure?.uncertain ||
+      failure?.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden ||
+      failure?.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient
+      ? failure
+      : null;
+  });
   protected readonly conflictDismissed = signal(false);
   protected readonly clearedServerFields = signal<ReadonlySet<string>>(new Set());
   protected readonly autoFilledRule = signal(false);
@@ -264,10 +276,6 @@ export class CropSeasonCarePlan {
   /** Reactive form supporting 3-mode seasonal care plan adjustments (`UC-049`). */
   protected readonly adjustForm = this.fb.group({
     mode: this.fb.control<CarePlanAdjustmentMode>('instructionsOnly'),
-    effectiveDate: this.fb.control<Date | null>(null, [
-      Validators.required,
-      this.seasonDateBoundsValidator(),
-    ]),
     newCycleIntervalDays: this.fb.control<number | null>(null),
     newOneTimeDate: this.fb.control<Date | null>(null),
     adjustedRule: this.fb.control<string>('', [
@@ -427,7 +435,11 @@ export class CropSeasonCarePlan {
    * @returns {void}
    */
   protected openAdjustDialog(item: SeasonalCarePlanExpectedCareItemDto): void {
-    if (!this.canAdjustCarePlan() || !item.careActionId) {
+    if (
+      !this.canAdjustCarePlan() ||
+      !item.careActionId ||
+      item.complianceStatus === 'ExceptionPending'
+    ) {
       return;
     }
 
@@ -443,6 +455,7 @@ export class CropSeasonCarePlan {
     const defaultMode: CarePlanAdjustmentMode = recurring ? 'recurringInterval' : 'oneTimeDate';
 
     this.adjustTarget.set(target);
+    ++this.adjustmentAttempt;
     this.adjustFailure.set(null);
     this.conflictDismissed.set(false);
     this.adjustSubmitted.set(false);
@@ -454,7 +467,6 @@ export class CropSeasonCarePlan {
     this.adjustForm.reset(
       {
         mode: defaultMode,
-        effectiveDate: this.resolveDefaultEffectiveDate(),
         newCycleIntervalDays: recurring ? (target.cycleIntervalDays ?? null) : null,
         newOneTimeDate: !recurring ? parseLocalDate(target.expectedDate) : null,
         adjustedRule: '',
@@ -538,7 +550,7 @@ export class CropSeasonCarePlan {
 
     const rowVersion = this.carePlan()?.rowVersion || this.season().rowVersion || '';
     const raw = this.adjustForm.getRawValue();
-    if (!raw.effectiveDate || !rowVersion) {
+    if (!rowVersion) {
       this.adjustFailure.set({
         kind: 'conflict',
         messageKey:
@@ -554,20 +566,26 @@ export class CropSeasonCarePlan {
     }
 
     const generation = this.loadGeneration;
+    const attempt = ++this.adjustmentAttempt;
+    const orchardId = this.service.orchardId?.();
     /**
      * Checks component, epoch, orchard, and load generation ownership across adjustment submit.
      *
      * @returns {boolean} True when still active and matching current season load.
      */
     const ownsAdjust = (): boolean =>
-      this.owns() && generation === this.loadGeneration && this.season().id === seasonId;
+      this.owns() &&
+      this.adjustDialogVisible() &&
+      attempt === this.adjustmentAttempt &&
+      generation === this.loadGeneration &&
+      this.season().id === seasonId &&
+      this.service.orchardId?.() === orchardId;
 
     const payload = toAdjustCarePlanRequest({
       careActionId: target.careActionId,
       mode: raw.mode,
       adjustedRule: raw.adjustedRule,
       reason: raw.reason,
-      effectiveDate: raw.effectiveDate,
       newCycleIntervalDays: raw.newCycleIntervalDays,
       newOneTimeDate: raw.newOneTimeDate,
       rowVersion,
@@ -587,6 +605,18 @@ export class CropSeasonCarePlan {
       if (!res.ok) {
         if (res.error.kind !== 'discarded') {
           this.adjustFailure.set(res.error);
+          if (!res.handledGlobally && res.error.kind === 'conflict') {
+            this.modalToast.show({ key: 'Data conflict.', owns: ownsAdjust });
+          } else if (!res.handledGlobally && !this.adjustmentRecovery()) {
+            const key = res.error.unmappedErrors[0];
+            if (key || !Object.keys(res.error.fieldErrors).length) {
+              this.modalToast.show({
+                key: key ?? res.error.messageKey,
+                traceId: res.error.traceId,
+                owns: ownsAdjust,
+              });
+            }
+          }
           if (
             res.error.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden ||
             res.error.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient
@@ -610,7 +640,8 @@ export class CropSeasonCarePlan {
             'The original schedule stays in place pending cooperative approval.',
           ),
         });
-        await this.loadAdjustments(seasonId, null, false, this.loadGeneration);
+        // A pending review still advances the season version for other actions.
+        await this.reloadAll();
         return;
       }
       this.messageService.add({
@@ -678,7 +709,7 @@ export class CropSeasonCarePlan {
    * @returns {boolean} True when invalid state should render.
    */
   protected hasAdjustFieldError(
-    field: 'effectiveDate' | 'newCycleIntervalDays' | 'newOneTimeDate' | 'adjustedRule' | 'reason',
+    field: 'newCycleIntervalDays' | 'newOneTimeDate' | 'adjustedRule' | 'reason',
   ): boolean {
     return this.getAdjustFieldError(field) !== null;
   }
@@ -690,7 +721,7 @@ export class CropSeasonCarePlan {
    * @returns {string | null} Localized English translation key, or null when valid.
    */
   protected getAdjustFieldError(
-    field: 'effectiveDate' | 'newCycleIntervalDays' | 'newOneTimeDate' | 'adjustedRule' | 'reason',
+    field: 'newCycleIntervalDays' | 'newOneTimeDate' | 'adjustedRule' | 'reason',
   ): string | null {
     const dependent = field === 'newCycleIntervalDays' || field === 'newOneTimeDate';
     if (field === 'newCycleIntervalDays' && this.selectedMode() !== 'recurringInterval')
@@ -710,8 +741,6 @@ export class CropSeasonCarePlan {
 
     if (ctrl.hasError('required')) {
       switch (field) {
-        case 'effectiveDate':
-          return 'Select an effective date.';
         case 'newCycleIntervalDays':
           return 'Enter a cycle interval in days.';
         case 'newOneTimeDate':
@@ -987,25 +1016,6 @@ export class CropSeasonCarePlan {
         ? null
         : { outOfSeasonBounds: true };
     };
-  }
-
-  /**
-   * Computes a safe default `effectiveDate` clamped inside `[season.startDate, season.endDate]`.
-   *
-   * @returns {Date | null} Clamped Vietnam calendar date as local `Date`.
-   */
-  private resolveDefaultEffectiveDate(): Date | null {
-    const todayStr = todayVietnamCalendarDateCropSeason();
-    const startStr = this.season().startDate ?? null;
-    const endStr = this.season().endDate ?? null;
-
-    if (startStr && compareCalendarDates(todayStr, startStr) < 0) {
-      return parseLocalDate(startStr);
-    }
-    if (endStr && compareCalendarDates(todayStr, endStr) > 0) {
-      return parseLocalDate(endStr);
-    }
-    return parseLocalDate(todayStr);
   }
 
   /**

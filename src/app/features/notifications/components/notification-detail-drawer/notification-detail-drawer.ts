@@ -13,6 +13,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonDirective } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
 import { Message } from 'primeng/message';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { LanguageService } from '@core/i18n/language.service';
 import type { NotificationError } from '@core/monitoring/models/notification-error.model';
 import type { DetailState } from '@app/features/notifications/models/notification-open.model';
@@ -46,6 +47,7 @@ let nextDrawerInstanceId = 0;
   selector: 'app-notification-detail-drawer',
   imports: [
     Drawer,
+    ModalFocus,
     ButtonDirective,
     TranslatePipe,
     Message,
@@ -135,6 +137,7 @@ export class NotificationDetailDrawer implements OnDestroy {
    * Effective visibility bound to the PrimeNG Drawer visible input.
    */
   protected effectiveVisible = signal<boolean>(false);
+  protected readonly ownsDrawerShell = signal(false);
 
   private _isDestroyed = false;
   private _closeRequestEmittedThisOpenCycle = false;
@@ -142,7 +145,6 @@ export class NotificationDetailDrawer implements OnDestroy {
   private _pendingVisualSelection: string | null = null;
   private _containerKeydownListener: ((event: KeyboardEvent) => void) | null = null;
   private _boundContainerRef: HTMLElement | null = null;
-  private _addedContainerTabIndex = false;
 
   constructor() {
     effect(() => {
@@ -282,7 +284,7 @@ export class NotificationDetailDrawer implements OnDestroy {
   }
 
   /**
-   * Teardown hook disconnecting active DOM observers, finalizing owned mask, and cleaning up state.
+   * Teardown hook releasing the owned overlay and clearing drawer state.
    */
   ngOnDestroy(): void {
     if (this._isDestroyed) {
@@ -292,6 +294,8 @@ export class NotificationDetailDrawer implements OnDestroy {
     this.detachScopedKeydownListener();
     this._pendingVisualSelection = null;
     this._lastOpenedId = null;
+    // PrimeNG moves the shell back into its host on destroy, which may still be connected.
+    this._modalController.capturedContainer?.remove();
     this._modalController.destroy(this.primeDrawer());
     this.overlayState = 'closed';
   }
@@ -299,7 +303,7 @@ export class NotificationDetailDrawer implements OnDestroy {
   /**
    * Captures the two owned DOM elements (container and modal mask) upon drawer open.
    * Fails closed if references are missing or ambiguous per approved focus protocol.
-   * Attaches scoped capture keydown listener and moves initial focus to close control or container.
+   * Attaches the scoped capture keydown listener and enables shell focus for the owned drawer.
    */
   onDrawerShow(): void {
     if (this._isDestroyed || this.overlayState !== 'open' || typeof document === 'undefined') {
@@ -314,25 +318,8 @@ export class NotificationDetailDrawer implements OnDestroy {
       return;
     }
 
-    const container = this._modalController.capturedContainer;
-
-    // Bind CAPTURE listener before setting focus
-    this.attachScopedKeydownListener(container);
-
-    // Initial focus resolution: preference to enabled close button in header, fallback to container
-    const closeControl = container.querySelector<HTMLElement>(
-      '[data-pc-section="pcclosebutton"] button:not([disabled]), button.p-drawer-close-button:not([disabled]), [data-pc-section="header"] button:not([disabled])',
-    );
-
-    if (closeControl) {
-      closeControl.focus();
-    } else {
-      if (!container.hasAttribute('tabindex')) {
-        container.setAttribute('tabindex', '-1');
-        this._addedContainerTabIndex = true;
-      }
-      container.focus();
-    }
+    this.attachScopedKeydownListener(this._modalController.capturedContainer);
+    this.ownsDrawerShell.set(true);
   }
 
   /**
@@ -496,14 +483,10 @@ export class NotificationDetailDrawer implements OnDestroy {
   }
 
   /**
-   * Detaches the scoped capture keydown listener and restores any dynamically added tabindex on the container.
+   * Detaches the scoped capture keydown listener and releases shell focus ownership.
    */
   private detachScopedKeydownListener(): void {
     if (this._boundContainerRef) {
-      if (this._addedContainerTabIndex) {
-        this._boundContainerRef.removeAttribute('tabindex');
-        this._addedContainerTabIndex = false;
-      }
       if (this._containerKeydownListener) {
         this._boundContainerRef.removeEventListener('keydown', this._containerKeydownListener, {
           capture: true,
@@ -512,6 +495,6 @@ export class NotificationDetailDrawer implements OnDestroy {
     }
     this._containerKeydownListener = null;
     this._boundContainerRef = null;
-    this._addedContainerTabIndex = false;
+    this.ownsDrawerShell.set(false);
   }
 }

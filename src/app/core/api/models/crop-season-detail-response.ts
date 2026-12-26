@@ -5,6 +5,9 @@ import { CropSeasonStageResponse } from '../models/crop-season-stage-response';
 export interface CropSeasonDetailResponse {
   baselineLifecycleId?: string;
   baselineLifecycleVersion?: number;
+  canCancel?: boolean;
+  canClose?: boolean;
+  canEditSetup?: boolean;
   currentLifecycleStageId?: string;
   currentLifecycleStageName?: string;
   endDate?: (string | null);

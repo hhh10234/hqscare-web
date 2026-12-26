@@ -83,29 +83,29 @@
             </p>
           }
 
-          @if (submitErrorKey(); as errKey) {
+          @if (
+            !submitToastPresented() &&
+              (!embeddedModal() || unmappedErrors().length > 0) &&
+              submitErrorKey();
+            as errKey
+          ) {
             <p-message severity="error" size="small">
               <div class="flex flex-col gap-1">
                 <span>{{ errKey | translate }}</span>
                 @for (extraErr of unmappedErrors(); track $index) {
                   <span class="text-xs">{{ extraErr | translate }}</span>
                 }
-                @if (submitTraceId(); as traceId) {
-                  <span class="text-xs opacity-80">
-                    {{ traceIdKey | translate: { traceId: traceId } }}
-                  </span>
-                }
               </div>
             </p-message>
           }
 
           <!-- Section 1: Inspection Scope & Target -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Inspection scope & target' | translate }}
-            </h2>
+            </legend>
 
             <div class="flex flex-col gap-2">
               <span id="inspection-create-scope-label" class="text-sm font-medium text-color">
@@ -475,15 +475,15 @@
                 </p-message>
               }
             }
-          </section>
+          </fieldset>
 
           <!-- Section 2: Date, Outcome, Planned Care Action & Notes -->
-          <section
-            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          <fieldset
+            class="min-w-0 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
           >
-            <h2 class="m-0 text-lg font-semibold text-color">
+            <legend class="m-0 text-lg font-semibold text-color">
               {{ 'Inspection details' | translate }}
-            </h2>
+            </legend>
 
             <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
               <div class="flex flex-col gap-1">
@@ -633,7 +633,7 @@
                 </p-message>
               }
             </div>
-          </section>
+          </fieldset>
         </div>
 
         <!-- Footer Actions -->
@@ -661,6 +661,8 @@
   <!-- Discard Unsaved Changes Dialog -->
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [header]="'Discard unsaved changes?' | translate"

@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DecimalPipe, formatNumber } from '@angular/common';
 import {
   afterNextRender,
@@ -26,6 +27,7 @@ import {
 import { map, merge } from 'rxjs';
 import { InventoryItemResponse as InventoryItemDto } from '@api/models/inventory-item-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
@@ -102,6 +104,7 @@ function toolAmountValidator(control: AbstractControl<number | null>): Validatio
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputNumber,
     Message,
     Textarea,
@@ -116,6 +119,8 @@ export class InventoryToolPurchaseDialog {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -139,12 +144,10 @@ export class InventoryToolPurchaseDialog {
   protected readonly amountHelpDefaultKey =
     'Total for the whole purchase, not the unit price. Received as a gift: enter 0.';
   protected readonly estimateUnitPriceKey = '≈ {{amount}} đ / {{unit}}';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly maxDate = signal<Date>(new Date());
   protected readonly retiredLocked = signal<boolean>(false);
   protected readonly bannerSeverity = signal<'error' | 'warn'>('error');
-  protected readonly traceId = signal<string | null>(null);
   protected readonly serverErrors = signal<Partial<Record<StockMovementField, readonly string[]>>>(
     {},
   );
@@ -208,7 +211,6 @@ export class InventoryToolPurchaseDialog {
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.retiredLocked.set(false);
     this.bannerSeverity.set('error');
@@ -305,7 +307,6 @@ export class InventoryToolPurchaseDialog {
       return;
     }
     this.submitted.set(true);
-    this.traceId.set(null);
     this.form.markAllAsTouched();
     if (this.form.invalid) {
       this.formErrors.set(['Please check the highlighted fields.']);
@@ -339,6 +340,13 @@ export class InventoryToolPurchaseDialog {
       note: value.note,
     };
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      attempt === this.notificationAttempt;
 
     const result = await this.service.recordToolPurchase(
       currentItem.id,
@@ -364,21 +372,38 @@ export class InventoryToolPurchaseDialog {
       return;
     }
 
-    this.handleError(result.error);
+    this.handleError(
+      result.error,
+      () => owns() && (result.ownsScope?.() ?? true),
+      result.globallyHandled,
+    );
   }
 
   /**
    * Processes API stock movement failure responses according to classified error kinds.
    *
    * @param error - Parsed stock movement failure details.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
    */
-  private handleError(error: ParsedStockMovementError): void {
+  private handleError(
+    error: ParsedStockMovementError,
+    owns: () => boolean,
+    globallyHandled = false,
+  ): void {
     switch (error.kind) {
       case 'validation': {
         this.serverErrors.set(error.fieldErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        const hasFieldErrors = Object.keys(error.fieldErrors).length > 0;
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
+        if (hasFieldErrors) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+        }
+        if (key && !globallyHandled) {
+          void this.modalToast.show({ key, traceId: error.traceId, owns });
+        }
         this.bannerSeverity.set('error');
         this.focusErrorSummary();
         break;
@@ -411,14 +436,13 @@ export class InventoryToolPurchaseDialog {
       case 'network':
       case 'unknown':
       default: {
-        this.formErrors.set(
-          error.formErrors.length > 0
-            ? error.formErrors
-            : ["Couldn't record. Your draft is kept. Try again."],
-        );
-        this.traceId.set(error.traceId ?? null);
-        this.bannerSeverity.set('error');
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? "Couldn't record. Your draft is kept. Try again.",
+            traceId: error.traceId,
+            owns,
+          });
+        }
         break;
       }
     }

@@ -430,7 +430,7 @@ describe('InventoryMovementHistoryDialog', () => {
     expect(fake.load).toHaveBeenCalledWith('item-1', { fromDate: null, toDate: null }, 0);
   });
 
-  it('shows the error state with trace id and retries the applied page', async () => {
+  it('shows the error state without exposing the trace ID and retries the applied page', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -453,7 +453,7 @@ describe('InventoryMovementHistoryDialog', () => {
 
     const text = document.body.textContent ?? '';
     expect(text).toContain('Không tải được lịch sử biến động');
-    expect(text).toContain('Mã tra cứu: trace-1234');
+    expect(text).not.toContain('trace-1234');
 
     const tryAgainBtn = Array.from(
       document.querySelectorAll<HTMLButtonElement>('.p-dialog button'),

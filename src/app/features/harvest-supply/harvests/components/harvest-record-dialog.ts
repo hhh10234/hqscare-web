@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { PhiAssessment, PHI_STATUS_LABELS } from '@core/components/phi-assessment/phi-assessment';
 import {
   afterNextRender,
@@ -34,6 +35,7 @@ import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { HARVEST_CORRECTION_REASON_MAX_LENGTH } from '@core/harvests/constants/harvest-record.constants';
 import {
@@ -85,6 +87,7 @@ const INITIAL_FORM_VALUE: HarvestRecordFormValue = {
     RouterLink,
     Button,
     Dialog,
+    ModalFocus,
     DatePicker,
     Select,
     InputNumber,
@@ -103,6 +106,8 @@ export class HarvestRecordDialog {
   private readonly translate = inject(TranslateService);
   private readonly language = inject(LanguageService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
   private readonly injector = inject(Injector);
 
   readonly visible = model<boolean>(false);
@@ -118,7 +123,6 @@ export class HarvestRecordDialog {
   protected readonly balanceExceededKey = HARVEST_RECORD_BALANCE_EXCEEDED;
   protected readonly concurrencyConflictKey =
     HARVEST_RECORD_ERROR_MESSAGES['Common.ConcurrencyConflict'];
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly seasonStartNoteKey = 'From {{start}} (season start) to today.';
   protected readonly kgNoteKey = '= {{kg}} kg';
   protected readonly valueKgKey = '{{value}} kg';
@@ -547,6 +551,13 @@ export class HarvestRecordDialog {
     }
 
     const generation = this.openGeneration;
+    const attempt = ++this.notificationAttempt;
+    /** @returns Whether this write still owns the mounted dialog. */
+    const owns = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.visible() &&
+      generation === this.openGeneration &&
+      attempt === this.notificationAttempt;
     const effective = this.effectiveValue();
 
     if (this.isCorrect()) {
@@ -574,7 +585,12 @@ export class HarvestRecordDialog {
         return;
       }
 
-      this.handleError(result.error, generation);
+      this.handleError(
+        result.error,
+        generation,
+        () => owns() && (result.ownsScope?.() ?? true),
+        result.globallyHandled,
+      );
       return;
     }
 
@@ -622,7 +638,12 @@ export class HarvestRecordDialog {
       return;
     }
 
-    this.handleError(result.error, generation);
+    this.handleError(
+      result.error,
+      generation,
+      () => owns() && (result.ownsScope?.() ?? true),
+      result.globallyHandled,
+    );
   }
 
   /**
@@ -662,9 +683,16 @@ export class HarvestRecordDialog {
    *
    * @param error - Parsed error details from the service.
    * @param generation - Open dialog generation token to check freshness.
+   * @param owns - Checks the operation still belongs to the active dialog.
+   * @param globallyHandled - Whether the interceptor owns the error notification.
    * @returns {void}
    */
-  private handleError(error: ParsedHarvestRecordError, generation: number): void {
+  private handleError(
+    error: ParsedHarvestRecordError,
+    generation: number,
+    owns: () => boolean,
+    globallyHandled = false,
+  ): void {
     switch (error.kind) {
       case 'validation':
       case 'gradesChanged':
@@ -674,9 +702,22 @@ export class HarvestRecordDialog {
         this.serverLineErrors.set(error.gradeLineErrors);
         this.serverGradesErrors.set(error.gradesErrors);
         this.serverBalanceErrors.set(error.balanceErrors);
-        this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+        const hasFieldErrors =
+          Object.keys(error.fieldErrors).length > 0 ||
+          Object.keys(error.gradeLineErrors).length > 0 ||
+          error.gradesErrors.length > 0 ||
+          error.balanceErrors.length > 0;
+        const key = error.formErrors.find(
+          (message) => message !== 'Please check the highlighted fields.',
         );
+        if (error.kind !== 'validation') {
+          this.formErrors.set(key ? error.formErrors : ['Please check the highlighted fields.']);
+        } else if (hasFieldErrors) {
+          this.formErrors.set(['Please check the highlighted fields.']);
+        }
+        if (key && !globallyHandled && error.kind === 'validation') {
+          void this.modalToast.show({ key, traceId: error.traceId, owns });
+        }
         this.focusErrorSummary();
         break;
       }
@@ -711,9 +752,13 @@ export class HarvestRecordDialog {
         const defaultMsg = this.isCorrect()
           ? "Couldn't save the correction. Your draft is kept. Try again."
           : "Couldn't record the harvest. Your draft is kept. Try again.";
-        this.formErrors.set(error.formErrors.length > 0 ? error.formErrors : [defaultMsg]);
-        this.traceId.set(error.traceId ?? null);
-        this.focusErrorSummary();
+        if (!globallyHandled) {
+          void this.modalToast.show({
+            key: error.formErrors[0] ?? defaultMsg,
+            traceId: error.traceId,
+            owns,
+          });
+        }
         break;
       }
     }
