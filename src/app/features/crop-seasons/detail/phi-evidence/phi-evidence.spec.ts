@@ -734,8 +734,11 @@ describe('PhiEvidence', () => {
     page['openReview']();
     await harness.fixture.whenStable();
     expect(page['reviewOpen']()).toBe(true);
-    const review = harness.routeNativeElement?.querySelector('form button[type="submit"]');
-    expect(review?.textContent?.trim()).toBe('Save decision');
+    const review = await vi.waitFor(() => {
+      const submit = document.querySelector('form button[type="submit"]');
+      expect(submit?.textContent?.trim()).toBe('Save decision');
+      return submit;
+    });
     expect(review?.querySelectorAll('.pi')).toHaveLength(0);
     page['review'].controls.reason.setValue(' Insufficient records ');
     await harness.fixture.whenStable();
