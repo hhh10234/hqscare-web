@@ -266,6 +266,7 @@ export class ContractDetail {
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('id') ?? '';
+      this.clear();
       if (!isRecordId(id)) {
         this.contractId.set(null);
         this.error.set({ key: 'Requested resource not found.', fields: {}, conflict: false });
@@ -275,6 +276,21 @@ export class ContractDetail {
       void this.load();
     });
     void this.loadLookups();
+  }
+
+  /**
+   * Drops the contract shown so far and any read still running for it, so another address never
+   * shows its data.
+   * @returns {void}
+   */
+  private clear(): void {
+    this.sequence++;
+    this.contract.set(null);
+    this.summary.set(null);
+    this.amendmentCount.set(0);
+    this.supplyRequestReminder.set(false);
+    this.loading.set(false);
+    this.error.set(null);
   }
 
   /**

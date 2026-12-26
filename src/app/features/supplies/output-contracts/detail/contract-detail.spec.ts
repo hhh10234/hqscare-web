@@ -130,6 +130,61 @@ describe('Contract workspace reads', () => {
     ).not.toContainEqual(expect.stringMatching(/^(?:Refresh|Reload record|Retry)$/i));
   });
 
+  it('hides the previous contract while the next one is still loading', async () => {
+    const nextId = '88888888-8888-4888-8888-888888888888';
+    service.getContract.mockImplementation(({ id: requested }) =>
+      requested === id ? Promise.resolve(contract) : new Promise(() => undefined),
+    );
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement;
+    if (!root) throw new Error('Missing contract page');
+    expect(root.textContent).toContain('C-18');
+
+    await harness.navigateByUrl('/contracts/' + nextId);
+    await harness.fixture.whenStable();
+    expect(service.getContract).toHaveBeenLastCalledWith({ id: nextId });
+    expect(root.textContent).not.toContain('C-18');
+    expect(root.querySelector('app-supply-request-panel')).toBeNull();
+  });
+
+  it('keeps an invalid address free of the contract that was still loading', async () => {
+    /** Finishes the read of the contract the user has already left. */
+    let finish: (value: typeof contract) => void = () => undefined;
+    service.getContract.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    const root = harness.routeNativeElement;
+    if (!root) throw new Error('Missing contract page');
+    await harness.navigateByUrl('/contracts/not-a-contract');
+    finish(contract);
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+    expect(root.textContent).toContain('Requested resource not found.');
+    expect(root.textContent).not.toContain('C-18');
+  });
+
+  it('tells the user when a panel list is too long to load completely', async () => {
+    service.listSupplyRequests.mockImplementation(({ pageNumber }) =>
+      Promise.resolve({
+        items: [],
+        metadata: {
+          pageNumber: pageNumber ?? 1,
+          pageSize: 100,
+          totalCount: 9_999,
+          totalPages: 100,
+          hasPreviousPage: false,
+          hasNextPage: true,
+        },
+      }),
+    );
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await vi.waitFor(() =>
+      expect(harness.routeNativeElement?.textContent).toContain(
+        'The list is too long to load completely. Contact the system administrator.',
+      ),
+    );
+  });
+
   it('shows the shipped quantity of each delivery after a shipment is recorded', async () => {
     const tranche = { sequence: 1, quantity: 100, deadline: '2099-12-31', shippedQuantity: 0 };
     const scheduled = (
