@@ -313,6 +313,33 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     expect(view.actionError()?.key).toBe('This value is too long.');
   });
 
+  it('blocks unlocking while contact edits are unsaved, so the reload cannot discard them', async () => {
+    service.get.mockResolvedValue({ ...owner, effectiveStatus: 'Locked' });
+    const fixture = TestBed.createComponent(OwnerDetail);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const unlock = Array.from(root.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Unlock account',
+    );
+    expect(unlock?.disabled).toBe(false);
+    const fullName = fixture.componentInstance['form'].controls.fullName;
+    fullName.setValue('Nguyen Van B');
+    fullName.markAsDirty();
+    fixture.changeDetectorRef.markForCheck();
+    await fixture.whenStable();
+    expect(unlock?.disabled).toBe(true);
+  });
+
+  it('explains that resetting access emails a link instead of issuing a password', async () => {
+    const fixture = TestBed.createComponent(OwnerDetail);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain(
+      'Emails a one-time password reset link to the owner, signs them out everywhere and requires a new password.',
+    );
+    expect(root.textContent).not.toContain('temporary password');
+  });
+
   it('rejects an invalid route ID without calling the API', async () => {
     TestBed.overrideProvider(ActivatedRoute, {
       useValue: {

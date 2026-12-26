@@ -1697,7 +1697,7 @@
   "Sign-in lock": "Khóa đăng nhập",
   "Unlock account": "Mở khóa tài khoản",
   "Reset access": "Đặt lại truy cập",
-  "Issues a one-time temporary password, signs the owner out everywhere and requires a password change.": "Cấp mật khẩu tạm thời dùng một lần, đăng xuất chủ vườn trên mọi thiết bị và yêu cầu đổi mật khẩu.",
+  "Emails a one-time password reset link to the owner, signs them out everywhere and requires a new password.": "Gửi liên kết đặt lại mật khẩu dùng một lần đến email chủ vườn, đăng xuất chủ vườn trên mọi thiết bị và yêu cầu đặt mật khẩu mới.",
   "Save or discard your changes before changing account access.": "Hãy lưu hoặc hủy thay đổi trước khi thay đổi quyền truy cập tài khoản.",
   "This temporary password is shown only once. Hand it to the owner in person.": "Mật khẩu tạm thời này chỉ hiển thị một lần. Hãy trao trực tiếp cho chủ vườn.",
   "Copied.": "Đã sao chép.",
