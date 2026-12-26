@@ -1,3 +1,4 @@
+import { MessageService } from 'primeng/api';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Route, Router, Routes } from '@angular/router';
@@ -212,6 +213,7 @@ describe('MONITORING_ROUTES', () => {
               bootstrap: vi.fn().mockResolvedValue(undefined),
             },
           },
+          MessageService,
         ],
       });
 
