@@ -111,19 +111,25 @@ describe('InventoryLookupService', () => {
     http.expectNone(() => true);
   });
 
-  it('marks truncated lists when totalCount exceeds the page', async () => {
+  it('reads every page of a list longer than one page', async () => {
     const pending = service.ensureLoaded();
-    http.expectOne((r) => r.url === '/api/units').flush(unitsPage(101));
-    http.expectOne((r) => r.url === '/api/input-products').flush(productsPage(102));
-    await pending;
-    expect(service.unitsTruncated()).toBe(true);
-    expect(service.productsTruncated()).toBe(true);
-    const reload = service.reload();
-    http.expectOne((r) => r.url === '/api/units').flush(unitsPage());
+    const units = { ...unitsPage(2).metadata, totalPages: 2, hasNextPage: true };
+    http
+      .expectOne((r) => r.url === '/api/units')
+      .flush({ items: [unit], metadata: units } satisfies PaginatedListOfUnitDto);
     http.expectOne((r) => r.url === '/api/input-products').flush(productsPage());
-    await reload;
-    expect(service.unitsTruncated()).toBe(false);
-    expect(service.productsTruncated()).toBe(false);
+    const second = await vi.waitFor(() =>
+      http.expectOne((r) => r.url === '/api/units' && r.params.get('PageNumber') === '2'),
+    );
+    const other = { ...unit, id: 'unit-2', name: 'Bag' };
+    second.flush({
+      items: [other],
+      metadata: { ...units, pageNumber: 2, hasPreviousPage: true, hasNextPage: false },
+    } satisfies PaginatedListOfUnitDto);
+    await pending;
+    expect(service.units()).toEqual([unit, other]);
+    expect(service.products()).toEqual([product]);
+    expect(service.loadFailed()).toBe(false);
   });
 
   it('reload refetches', async () => {

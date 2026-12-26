@@ -257,6 +257,7 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
       expect.any(Object),
       true,
       expect.any(Function),
+      expect.any(Function),
     );
     await p.t.submit();
     expect(service.confirmPurchase).toHaveBeenCalledTimes(1);

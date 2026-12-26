@@ -327,6 +327,7 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
     expect(campaigns.publish).toHaveBeenCalledTimes(1);
     v.accept();
     expect(v.snapshot()).toBeNull();
+    await vi.waitFor(() => expect(v.canPublish()).toBe(true));
     await v.prepare();
     await v.publish();
     expect(campaigns.publish).toHaveBeenLastCalledWith(id, 'new-version', expect.any(Function));
