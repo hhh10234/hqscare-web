@@ -44,6 +44,9 @@ class ContractCreateHarness extends ContractCreate {
     save: this.save.bind(this),
     retry: this.loadLookups.bind(this),
     varieties: this.varietiesFor.bind(this),
+    documents: this.documents,
+    upload: this.upload.bind(this),
+    removeDocument: this.removeDocument.bind(this),
   };
 }
 
@@ -91,12 +94,14 @@ describe('ContractCreate dependent varieties', () => {
   const service = {
     lookups: vi.fn<OutputContractsService['lookups']>(),
     createContract: vi.fn().mockResolvedValue({ id: 'created-contract' }),
+    uploadCommercialDocument: vi.fn<OutputContractsService['uploadCommercialDocument']>(),
   };
   const toast = { show: vi.fn() };
 
   beforeEach(() => {
     service.lookups.mockReset().mockResolvedValue(catalogs);
     service.createContract.mockClear();
+    service.uploadCommercialDocument.mockReset();
     toast.show.mockClear();
     TestBed.configureTestingModule({
       providers: [
@@ -311,6 +316,51 @@ describe('ContractCreate dependent varieties', () => {
         ],
       }),
     });
+  });
+
+  it('keeps the attached files fixed while the contract is being saved', async () => {
+    const receipt = {
+      id: 'upload',
+      originalFileName: 'contract.pdf',
+      contentType: 'application/pdf',
+      fileSize: 1024,
+      purpose: 'Commercial',
+      rowVersion: 'version',
+      status: 'Staged',
+      expiresAt: '2099-01-01T00:00:00Z',
+      targetContractId: null,
+    } as const;
+    /** Finishes the pending create request. */
+    let finish: (value: { id: string }) => void = () => undefined;
+    service.createContract.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    const page = fixture.componentInstance.testing;
+    prepareDraft(page);
+    page.documents.set([receipt]);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const picker = root.querySelector<HTMLInputElement>('#contract-docs-input');
+    const remove = root.querySelector<HTMLButtonElement>('[aria-label="Remove document"]');
+    expect(picker?.disabled).toBe(false);
+    expect(remove?.disabled).toBe(false);
+
+    const saved = page.save();
+    await fixture.whenStable();
+    expect(service.createContract).toHaveBeenCalledTimes(1);
+    expect(picker?.disabled).toBe(true);
+    expect(remove?.disabled).toBe(true);
+    page.removeDocument('upload');
+    const input = document.createElement('input');
+    input.type = 'file';
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'late.pdf')] });
+    const change = new Event('change');
+    input.dispatchEvent(change);
+    await page.upload(change);
+    expect(page.documents()).toEqual([receipt]);
+    expect(service.uploadCommercialDocument).not.toHaveBeenCalled();
+
+    finish({ id: 'created-contract' });
+    await saved;
   });
 
   it('preserves a prefilled row through a failed catalog lookup and retry', async () => {
