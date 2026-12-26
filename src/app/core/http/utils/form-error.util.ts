@@ -8,6 +8,7 @@ import {
 import {
   extractProblemDetails,
   HandledHttpError,
+  IncompleteListError,
   isPasswordChangeRequiredProblem,
   ValidationErrors,
 } from './http-error.util';
@@ -33,6 +34,8 @@ export function featureError(
   businessFields: Readonly<Record<string, string>> = {},
 ): FeatureError | null {
   if (error instanceof HandledHttpError || error instanceof SessionDiscardedError) return null;
+  if (error instanceof IncompleteListError)
+    return { key: error.message, fields: {}, conflict: false };
   const problem = extractProblemDetails(error);
   const fields: Record<string, string> = {};
   const invalidKey = 'Submitted data is invalid.';
