@@ -82,7 +82,10 @@
         novalidate
         class="app-dialog-form flex flex-col gap-6"
       >
-        <div class="app-dialog-body flex flex-col" [attr.inert]="editSeason() && saving() ? '' : null">
+        <div
+          class="app-dialog-body flex flex-col"
+          [attr.inert]="editSeason() && saving() ? '' : null"
+        >
           @if (embeddedModal() && !editSeason()) {
             <p class="text-sm text-muted-color mb-3">
               {{
@@ -620,8 +623,11 @@
           />
           @if (stale()) {
             <span>{{ 'Reloading discards your season changes.' | translate }}</span>
-            <p-button type="button" [label]="'Reload latest crop season' | translate"
-              (onClick)="reloadRequested.emit()" />
+            <p-button
+              type="button"
+              [label]="'Reload latest crop season' | translate"
+              (onClick)="reloadRequested.emit()"
+            />
           }
           <p-button
             #submitButton
@@ -629,7 +635,11 @@
             [icon]="editSeason() ? 'pi pi-check' : 'pi pi-plus'"
             [label]="(editSeason() ? 'Save changes' : 'Create crop season') | translate"
             [loading]="saving()"
-            [disabled]="saving() || stale() || (!!editSeason() && (lifecycleLoading() || !baselineLifecycleId()))"
+            [disabled]="
+              saving() ||
+              stale() ||
+              (!!editSeason() && (lifecycleLoading() || !baselineLifecycleId()))
+            "
           />
         </div>
       </form>

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   productUnitValidationKey,
   productUnitWriteKey,
-} from '@features/catalogs/utils/catalog-error.util';
+} from '@app/features/catalogs/utils/catalog-error.util';
 import { ProblemDetails } from '@api/models/problem-details';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import {

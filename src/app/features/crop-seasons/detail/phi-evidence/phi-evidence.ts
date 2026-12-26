@@ -705,9 +705,7 @@ export class PhiEvidence implements OnInit {
       if (!owns()) return;
       if (
         error instanceof HandledHttpError &&
-        (error.status === 0 ||
-          error.status === 429 ||
-          (error.status >= 500 && error.status < 600))
+        (error.status === 0 || error.status === 429 || (error.status >= 500 && error.status < 600))
       ) {
         this.loadError.set({
           key: 'The list could not be loaded.',

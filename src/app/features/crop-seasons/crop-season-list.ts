@@ -174,8 +174,14 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
   private readonly page = computed(() => {
     const actions = this.actions();
     const orchard = this.service.orchardId?.();
-    if (!actions?.owner() || !orchard || this.service.loading() || this.service.loadError() ||
-        this.service.orchardState() !== 'ready') return null;
+    if (
+      !actions?.owner() ||
+      !orchard ||
+      this.service.loading() ||
+      this.service.loadError() ||
+      this.service.orchardState() !== 'ready'
+    )
+      return null;
     return { orchard, rows: this.service.items(), actions };
   });
   protected readonly previews = linkedSignal({
@@ -191,7 +197,9 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
     afterRenderEffect((cleanup) => {
       const page = this.page();
       if (!page || typeof IntersectionObserver === 'undefined') return;
-      const rows = new Map(page.rows.filter(row => page.actions.eligible(row)).map(row => [row.id, row]));
+      const rows = new Map(
+        page.rows.filter((row) => page.actions.eligible(row)).map((row) => [row.id, row]),
+      );
       const visible = new Set<CropSeasonSummaryDto>();
       const requested = new Set<CropSeasonSummaryDto>();
       /** @returns {boolean} Whether this observer still owns the mounted page. */
@@ -203,24 +211,32 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
           if (!this.service.previewAvailable()) break;
           if (!row.id || requested.has(row) || !page.actions.eligible(row)) continue;
           requested.add(row);
-          void this.service.previewActions(row.id, current).then(item => {
-            if (current() && item && page.actions.rights(row, item)) {
-              this.previews.update(previous => new Map(previous).set(row, item));
-            }
-          }).finally(() => this.pump?.());
+          void this.service
+            .previewActions(row.id, current)
+            .then((item) => {
+              if (current() && item && page.actions.rights(row, item)) {
+                this.previews.update((previous) => new Map(previous).set(row, item));
+              }
+            })
+            .finally(() => this.pump?.());
         }
       };
       this.pump = drain;
-      const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-          const row = rows.get(entry.target.getAttribute('data-season-actions') ?? '');
-          if (!row) continue;
-          if (entry.isIntersecting && entry.intersectionRatio > 0) visible.add(row);
-          else visible.delete(row);
-        }
-        drain();
-      }, { threshold: 0.01 });
-      this.host.nativeElement.querySelectorAll('[data-season-actions]').forEach(cell => observer.observe(cell));
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const row = rows.get(entry.target.getAttribute('data-season-actions') ?? '');
+            if (!row) continue;
+            if (entry.isIntersecting && entry.intersectionRatio > 0) visible.add(row);
+            else visible.delete(row);
+          }
+          drain();
+        },
+        { threshold: 0.01 },
+      );
+      this.host.nativeElement
+        .querySelectorAll('[data-season-actions]')
+        .forEach((cell) => observer.observe(cell));
       cleanup(() => {
         observer.disconnect();
         this.pump = null;
@@ -234,11 +250,20 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
    * @param intent - Selected operation.
    * @param trigger - Native invoking button.
    */
-  protected openAction(row: CropSeasonSummaryDto, intent: SeasonIntent, trigger: EventTarget | null): void {
+  protected openAction(
+    row: CropSeasonSummaryDto,
+    intent: SeasonIntent,
+    trigger: EventTarget | null,
+  ): void {
     const page = this.page();
     if (!page || !page.rows.includes(row)) return;
-    void page.actions.open(row, intent, this.previews().get(row) ?? null, trigger,
-      () => this.page() === page && !this.createModalOpen());
+    void page.actions.open(
+      row,
+      intent,
+      this.previews().get(row) ?? null,
+      trigger,
+      () => this.page() === page && !this.createModalOpen(),
+    );
   }
 
   private readonly createComp = viewChild(CropSeasonCreate);

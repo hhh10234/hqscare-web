@@ -237,8 +237,13 @@
     }
   </section>
 
-  <app-operational-expense-dialog class="contents" [(visible)]="createVisible"
-    [revision]="revision()" (reloadDetail)="detailVisible.set(true)" (gone)="onExpenseGone()" />
+  <app-operational-expense-dialog
+    class="contents"
+    [(visible)]="createVisible"
+    [revision]="revision()"
+    (reloadDetail)="detailVisible.set(true)"
+    (gone)="onExpenseGone()"
+  />
 
   <app-operational-expense-detail
     class="contents"

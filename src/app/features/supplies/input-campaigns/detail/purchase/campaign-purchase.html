@@ -213,8 +213,12 @@
         <div class="rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900">
           <h2 class="text-lg font-semibold">{{ original.campaign.campaignName }}</h2>
           <p class="mt-2 text-sm text-muted-color">
-            {{ (original.campaign.storedStatus === 'RegistrationClosed'
-              ? 'Original registration deadline' : 'Registration deadline') | translate }}:
+            {{
+              (original.campaign.storedStatus === 'RegistrationClosed'
+                ? 'Original registration deadline'
+                : 'Registration deadline'
+              ) | translate
+            }}:
             {{ original.campaign.registrationDeadline | date: 'dd/MM/yyyy' }}
           </p>
           <p class="mt-2 text-sm text-muted-color">

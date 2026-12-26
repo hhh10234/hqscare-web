@@ -39,10 +39,19 @@ export class InputCampaignsService {
    * @param owns - Current editor ownership.
    * @returns {Promise<void>} Resolves after the update.
    */
-  updateDraft(round: CampaignDetailDto, campaign: CreateCampaignInput, owns: () => boolean): Promise<void> {
-    return this.api.invoke(inputCampaignsUpdateDraft, {
-      campaignId: round.id, body: { expectedVersion: round.version, campaign },
-    }, this.context(owns));
+  updateDraft(
+    round: CampaignDetailDto,
+    campaign: CreateCampaignInput,
+    owns: () => boolean,
+  ): Promise<void> {
+    return this.api.invoke(
+      inputCampaignsUpdateDraft,
+      {
+        campaignId: round.id,
+        body: { expectedVersion: round.version, campaign },
+      },
+      this.context(owns),
+    );
   }
 
   /**
@@ -59,10 +68,15 @@ export class InputCampaignsService {
     reason: string,
     owns: () => boolean,
   ): Promise<void> {
-    const campaignId = round.id, expectedVersion = round.version;
+    const campaignId = round.id,
+      expectedVersion = round.version;
     const context = this.context(owns);
     if (action === 'delete')
-      return this.api.invoke(inputCampaignsDeleteDraft, { campaignId, body: { expectedVersion } }, context);
+      return this.api.invoke(
+        inputCampaignsDeleteDraft,
+        { campaignId, body: { expectedVersion } },
+        context,
+      );
     const params = { campaignId, body: { expectedVersion, reason } };
     return action === 'close'
       ? this.api.invoke(inputCampaignsCloseRegistration, params, context)
@@ -78,13 +92,26 @@ export class InputCampaignsService {
   async draftSource(id: string, owns: () => boolean) {
     if (!owns()) throw new Error('Inactive editor');
     const round = await this.detail(id, owns);
-    if (round.id !== id || !round.version || round.storedStatus !== 'Draft' || round.effectiveStatus !== 'Draft')
+    if (
+      round.id !== id ||
+      !round.version ||
+      round.storedStatus !== 'Draft' ||
+      round.effectiveStatus !== 'Draft'
+    )
       throw new Error('Invalid draft');
-    const items = await this.pages.collect<CampaignItemResponse>(p => this.items(id, p, 25, owns), owns);
+    const items = await this.pages.collect<CampaignItemResponse>(
+      (p) => this.items(id, p, 25, owns),
+      owns,
+    );
     if (!owns()) throw new Error('Inactive editor');
     const latest = await this.detail(id, owns);
-    if (!owns() || latest.id !== id || latest.version !== round.version ||
-        latest.storedStatus !== 'Draft' || latest.effectiveStatus !== 'Draft')
+    if (
+      !owns() ||
+      latest.id !== id ||
+      latest.version !== round.version ||
+      latest.storedStatus !== 'Draft' ||
+      latest.effectiveStatus !== 'Draft'
+    )
       throw new Error('Draft changed');
     return { round, items };
   }

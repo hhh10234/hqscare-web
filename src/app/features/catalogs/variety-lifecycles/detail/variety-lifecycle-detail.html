@@ -193,9 +193,14 @@
             @if (canEditVersion() && !editMode()) {
               <div class="flex flex-wrap items-center gap-2 shrink-0">
                 @if (canDeleteDraft()) {
-                  <p-button type="button" severity="danger" [outlined]="true"
-                    [label]="'Delete protocol draft' | translate" [disabled]="saving() || service.saving()"
-                    (onClick)="deletion.set(current)" />
+                  <p-button
+                    type="button"
+                    severity="danger"
+                    [outlined]="true"
+                    [label]="'Delete protocol draft' | translate"
+                    [disabled]="saving() || service.saving()"
+                    (onClick)="deletion.set(current)"
+                  />
                 }
                 <p-button
                   type="button"
@@ -1201,23 +1206,42 @@
   }
 
   <p-dialog
-    [visible]="!!deletion()" [appModalFocus]="!!deletion()" [focusOnShow]="false"
-    [modal]="true" [draggable]="false" [resizable]="false" appendTo="body"
-    [closable]="!saving()" [closeOnEscape]="!saving()" styleClass="w-full max-w-lg"
-    [header]="'Delete protocol draft' | translate" (visibleChange)="!$event && dismissDeletion()"
+    [visible]="!!deletion()"
+    [appModalFocus]="!!deletion()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    appendTo="body"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    styleClass="w-full max-w-lg"
+    [header]="'Delete protocol draft' | translate"
+    (visibleChange)="!$event && dismissDeletion()"
   >
     @if (deletion(); as draft) {
       <div class="app-dialog-shell">
         <p class="app-dialog-body wrap-anywhere">
-          {{ 'Permanently delete the draft for {{variety}}, version {{version}}?' | translate:
-            { variety: draft.varietyName, version: draft.version } }}
+          {{ 'Permanently delete the draft for {{variety}}, version {{ version }}?' | translate: {
+          variety: draft.varietyName, version: draft.version } }}
         </p>
         <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
-          <p-button type="button" severity="secondary" [disabled]="saving()"
-            [label]="(deleteFailed() ? 'Reload' : 'Cancel') | translate" (onClick)="dismissDeletion()" />
+          <p-button
+            type="button"
+            severity="secondary"
+            [disabled]="saving()"
+            [label]="(deleteFailed() ? 'Reload' : 'Cancel') | translate"
+            (onClick)="dismissDeletion()"
+          />
           @if (!deleteFailed()) {
-            <p-button type="button" severity="danger" [loading]="saving()" [disabled]="!canDeleteDraft() || saving()"
-              [label]="'Confirm Delete' | translate" (onClick)="deleteDraft()" />
+            <p-button
+              type="button"
+              severity="danger"
+              [loading]="saving()"
+              [disabled]="!canDeleteDraft() || saving()"
+              [label]="'Confirm Delete' | translate"
+              (onClick)="deleteDraft()"
+            />
           }
         </div>
       </div>

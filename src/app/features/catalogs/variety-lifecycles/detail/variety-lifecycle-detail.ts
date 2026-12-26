@@ -254,11 +254,21 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly deleteFailed = signal(false);
   protected readonly canDeleteDraft = computed(() => {
     const draft = this.detail();
-    return this.owns() && this.isCooperative() && !this.editMode() && this.viewState() === 'ready' &&
-      draft?.status === 'Draft' && draft.isCurrent === false && draft.approvedAt == null &&
-      !draft.adoptions?.length && draft.id === this.routeId() && isRecordId(this.routeId()) &&
-      !!draft.varietyName?.trim() && Number.isInteger(draft.version) &&
-      /^[A-Za-z0-9+/]{10}[AEIMQUYcgkosw048]=$/.test(draft.rowVersion ?? '');
+    return (
+      this.owns() &&
+      this.isCooperative() &&
+      !this.editMode() &&
+      this.viewState() === 'ready' &&
+      draft?.status === 'Draft' &&
+      draft.isCurrent === false &&
+      draft.approvedAt == null &&
+      !draft.adoptions?.length &&
+      draft.id === this.routeId() &&
+      isRecordId(this.routeId()) &&
+      !!draft.varietyName?.trim() &&
+      Number.isInteger(draft.version) &&
+      /^[A-Za-z0-9+/]{10}[AEIMQUYcgkosw048]=$/.test(draft.rowVersion ?? '')
+    );
   });
 
   /** Drops the confirmation and optionally fetches the latest version. */
@@ -292,9 +302,10 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       if (!result.ok) {
         this.deleteFailed.set(true);
         if (!result.handledGlobally && result.error.kind !== 'discarded') {
-          const key = result.error.errorCode === API_ERROR_CODES.VarietyLifecycle_DraftDeletionNotAllowed
-            ? 'Only unreferenced drafts can be deleted.'
-            : result.error.messageKey;
+          const key =
+            result.error.errorCode === API_ERROR_CODES.VarietyLifecycle_DraftDeletionNotAllowed
+              ? 'Only unreferenced drafts can be deleted.'
+              : result.error.messageKey;
           this.modalToast.show({ key, owns });
         }
         return;
@@ -302,7 +313,11 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       this.deletion.set(null);
       this.detail.set(null);
       this.viewState.set('notFound');
-      this.modalToast.show({ key: 'Protocol draft deleted.', severity: 'success', owns: () => this.owns() });
+      this.modalToast.show({
+        key: 'Protocol draft deleted.',
+        severity: 'success',
+        owns: () => this.owns(),
+      });
       if (this.embeddedModal()) {
         this.updated.emit();
         this.onEmbeddedUpdated()?.();

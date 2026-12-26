@@ -1,7 +1,13 @@
 import { AuthService } from '@core/auth/auth.service';
 import { Injectable, inject, Injector } from '@angular/core';
-import { supplementaryRequestsCorrect, SupplementaryRequestsCorrect$Params } from '@api/fn/supplementary-requests/supplementary-requests-correct';
-import { supplementaryRequestsClose, SupplementaryRequestsClose$Params } from '@api/fn/supplementary-requests/supplementary-requests-close';
+import {
+  supplementaryRequestsCorrect,
+  SupplementaryRequestsCorrect$Params,
+} from '@api/fn/supplementary-requests/supplementary-requests-correct';
+import {
+  supplementaryRequestsClose,
+  SupplementaryRequestsClose$Params,
+} from '@api/fn/supplementary-requests/supplementary-requests-close';
 import { supplementaryRequestsGetById } from '@api/fn/supplementary-requests/supplementary-requests-get-by-id';
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';

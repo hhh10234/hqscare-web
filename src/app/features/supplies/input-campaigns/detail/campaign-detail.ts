@@ -128,7 +128,10 @@ export class CampaignDetail {
    * @returns {boolean} Whether fulfillment requests can still update this view.
    */
   protected readonly ownsFulfillment = (): boolean =>
-    this.owns() && !this.loading() && !this.loadFailed() && this.campaign()?.id === this.id() &&
+    this.owns() &&
+    !this.loading() &&
+    !this.loadFailed() &&
+    this.campaign()?.id === this.id() &&
     (this.isCooperative || (this.isOwner && !!this.orchard()));
   protected readonly sessionValid = computed(
     () =>
@@ -193,7 +196,11 @@ export class CampaignDetail {
   protected readonly canPublish = computed(() => {
     const campaign = this.campaign();
     return (
-      this.isCooperative && !this.preparing() && !this.pending() && !this.draft() && !this.loadFailed() &&
+      this.isCooperative &&
+      !this.preparing() &&
+      !this.pending() &&
+      !this.draft() &&
+      !this.loadFailed() &&
       !!campaign &&
       !!this.itemMetadata() &&
       canPublishCampaign(campaign, this.itemMetadata()?.totalCount ?? 0) &&
@@ -242,10 +249,18 @@ export class CampaignDetail {
     close: 'Orchards will no longer be able to register or change demand.',
     cancel: 'The round will be cancelled and cannot proceed to purchase.',
   };
-  protected readonly available = computed(() =>
-    this.owns() && this.isCooperative && !this.loading() && !this.loadFailed() &&
-    !this.preparing() && !this.pending() && !this.draft() && !this.publishSnapshot() &&
-    (this.state() === 'idle' || this.state() === 'synchronized'));
+  protected readonly available = computed(
+    () =>
+      this.owns() &&
+      this.isCooperative &&
+      !this.loading() &&
+      !this.loadFailed() &&
+      !this.preparing() &&
+      !this.pending() &&
+      !this.draft() &&
+      !this.publishSnapshot() &&
+      (this.state() === 'idle' || this.state() === 'synchronized'),
+  );
 
   /**
    * Checks both persisted and date-adjusted status before offering or sending a command.
@@ -253,19 +268,26 @@ export class CampaignDetail {
    * @param round - Current server snapshot.
    * @returns {boolean} Whether the cooperative may proceed.
    */
-  protected allowed(action: 'edit' | 'delete' | 'close' | 'cancel', round: CampaignDetailDto): boolean {
-    if (!this.owns() || !this.isCooperative || round.id !== this.id() || !round.version) return false;
+  protected allowed(
+    action: 'edit' | 'delete' | 'close' | 'cancel',
+    round: CampaignDetailDto,
+  ): boolean {
+    if (!this.owns() || !this.isCooperative || round.id !== this.id() || !round.version)
+      return false;
     const { storedStatus, effectiveStatus } = round;
     if (action === 'edit' || action === 'delete')
       return storedStatus === 'Draft' && effectiveStatus === 'Draft';
     if (action === 'close') return storedStatus === 'Open' && effectiveStatus === 'Open';
-    return (storedStatus === 'Open' || storedStatus === 'RegistrationClosed') &&
-      (effectiveStatus === 'Open' || effectiveStatus === 'RegistrationClosed');
+    return (
+      (storedStatus === 'Open' || storedStatus === 'RegistrationClosed') &&
+      (effectiveStatus === 'Open' || effectiveStatus === 'RegistrationClosed')
+    );
   }
 
   /** @returns {Promise<void>} Resolves when the full draft and reference catalogs are ready. */
   protected async editDraft(): Promise<void> {
-    const round = this.campaign(), generation = this.generation;
+    const round = this.campaign(),
+      generation = this.generation;
     if (!round || !this.available() || !this.allowed('edit', round)) return;
     /** @returns {boolean} Whether this draft still belongs to the mounted round. */
     const owns = () => this.owns() && generation === this.generation && this.campaign() === round;
@@ -327,9 +349,18 @@ export class CampaignDetail {
 
   /** @returns {Promise<void>} Resolves after one guarded command and the resulting navigation or refresh. */
   protected async confirmChange(): Promise<void> {
-    const action = this.pending(), round = this.campaign(), generation = this.generation;
-    if (!action || !round || !this.allowed(action, round) || this.state() === 'saving' ||
-        this.loadFailed() || this.loading()) return;
+    const action = this.pending(),
+      round = this.campaign(),
+      generation = this.generation;
+    if (
+      !action ||
+      !round ||
+      !this.allowed(action, round) ||
+      this.state() === 'saving' ||
+      this.loadFailed() ||
+      this.loading()
+    )
+      return;
     const reason = this.reason.value.trim();
     if (action !== 'delete' && !reason) {
       this.reason.markAsTouched();
@@ -344,8 +375,11 @@ export class CampaignDetail {
     try {
       const latest = await this.campaigns.detail(round.id, owns);
       if (!owns()) return;
-      if (!this.allowed(action, latest) || latest.version !== round.version ||
-          latest.effectiveStatus !== round.effectiveStatus) {
+      if (
+        !this.allowed(action, latest) ||
+        latest.version !== round.version ||
+        latest.effectiveStatus !== round.effectiveStatus
+      ) {
         this.pending.set(null);
         this.state.set('idle');
         this.modalToast.show({ key: 'Reload the round before trying again.', owns });
@@ -359,7 +393,8 @@ export class CampaignDetail {
         this.state.set('idle');
         this.campaign.set(null);
         await this.router.navigate([this.registry.inputCampaigns.router], {
-          queryParams: this.backQuery, replaceUrl: true,
+          queryParams: this.backQuery,
+          replaceUrl: true,
         });
       } else {
         if (action === 'close') this.campaign.set(null);
@@ -481,7 +516,8 @@ export class CampaignDetail {
     return (
       this.owns() &&
       (!!this.draftEditor()?.hasUnsavedChanges() ||
-        !!this.fulfillment()?.editing() || !!this.editor()?.hasUnsavedChanges() ||
+        !!this.fulfillment()?.editing() ||
+        !!this.editor()?.hasUnsavedChanges() ||
         this.state() === 'saving' ||
         this.state() === 'outcome-unknown')
     );
@@ -654,8 +690,15 @@ export class CampaignDetail {
   /** @returns {Promise<void>} Resolves after one publication attempt, with no automatic write retry. */
   protected async publish(): Promise<void> {
     const snapshot = this.publishSnapshot();
-    if (!this.owns() || !this.canPublish() || !snapshot || !snapshot.version ||
-        snapshot.id !== this.id() || snapshot.version !== this.campaign()?.version) return;
+    if (
+      !this.owns() ||
+      !this.canPublish() ||
+      !snapshot ||
+      !snapshot.version ||
+      snapshot.id !== this.id() ||
+      snapshot.version !== this.campaign()?.version
+    )
+      return;
     const id = this.id(),
       generation = this.generation;
     /** @returns {boolean} Whether this request still owns its mounted record and session. */

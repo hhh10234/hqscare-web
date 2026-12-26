@@ -779,7 +779,9 @@
               class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
               [attr.inert]="kind() === 'Application' ? null : ''"
             >
-              <div class="min-h-0 min-w-0 overflow-hidden grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
+              <div
+                class="min-h-0 min-w-0 overflow-hidden grid grid-cols-1 gap-4 sm:grid-cols-2 items-start"
+              >
                 <div class="flex flex-col gap-1">
                   <label
                     id="phi-evidence-label-revision-label"
@@ -861,7 +863,9 @@
               class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
               [attr.inert]="kind() === 'Application' || kind() === 'LabelBasis' ? null : ''"
             >
-              <div class="min-h-0 min-w-0 overflow-hidden grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
+              <div
+                class="min-h-0 min-w-0 overflow-hidden grid grid-cols-1 gap-4 sm:grid-cols-2 items-start"
+              >
                 <div class="flex flex-col gap-1">
                   <label for="phi-evidence-app-use" class="text-sm font-medium"
                     >{{ 'Application use' | translate }}
@@ -964,7 +968,9 @@
               class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
               [attr.inert]="kind() === 'LabelBasis' ? null : ''"
             >
-              <div class="min-h-0 min-w-0 overflow-hidden grid grid-cols-1 gap-4 sm:grid-cols-2 items-start">
+              <div
+                class="min-h-0 min-w-0 overflow-hidden grid grid-cols-1 gap-4 sm:grid-cols-2 items-start"
+              >
                 <div class="flex flex-col gap-1">
                   <label for="phi-evidence-reg-code" class="text-sm font-medium"
                     >{{ 'Registration code' | translate }}

@@ -272,7 +272,8 @@ export class FindingList implements OnInit, HasUnsavedChanges {
    */
   protected onUnresolvedFilterToggle(checked: boolean): void {
     const status = this.filterPanel()?.form.controls['status'];
-    if (checked && status && (status.value === 'Resolved' || status.value === 'Cancelled')) status.setValue(null);
+    if (checked && status && (status.value === 'Resolved' || status.value === 'Cancelled'))
+      status.setValue(null);
   }
 
   /**
@@ -280,7 +281,8 @@ export class FindingList implements OnInit, HasUnsavedChanges {
    * @param values - Draft values emitted by the shared filter.
    */
   protected onFilterDraftChange(values: FilterValues): void {
-    if (values['status'] === 'Resolved' || values['status'] === 'Cancelled') this.unresolvedFilterControl.setValue(false);
+    if (values['status'] === 'Resolved' || values['status'] === 'Cancelled')
+      this.unresolvedFilterControl.setValue(false);
 
     const from = typeof values['fromDate'] === 'string' ? values['fromDate'] : null;
     const to = typeof values['toDate'] === 'string' ? values['toDate'] : null;

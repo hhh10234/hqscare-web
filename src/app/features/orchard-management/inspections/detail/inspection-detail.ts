@@ -97,9 +97,11 @@ export class InspectionDetail implements OnInit, HasUnsavedChanges {
   readonly service = inject(InspectionService);
   private readonly auth = inject(AuthService);
   private readonly historyEpoch = signal<number | null>(null);
-  protected readonly historyOwner = computed(() =>
-    this.auth.sessionState() === 'authenticated' && this.auth.role() === 'OrchardOwner' &&
-    this.historyEpoch() === this.auth.sessionEpoch()
+  protected readonly historyOwner = computed(
+    () =>
+      this.auth.sessionState() === 'authenticated' &&
+      this.auth.role() === 'OrchardOwner' &&
+      this.historyEpoch() === this.auth.sessionEpoch(),
   );
   /** Centralized route registry for navigation. */
   readonly registry = ROUTE_LINKS;
@@ -120,11 +122,17 @@ export class InspectionDetail implements OnInit, HasUnsavedChanges {
 
   /** Directs focus to the first editable field rejected during correction. */
   private focusCorrectionError(): void {
-    afterNextRender(() => {
-      const fields = this.correctionFields()?.nativeElement.querySelectorAll<HTMLElement>('[formControlName]');
-      if (!fields) return;
-      Array.from(fields).find((field) => this.errors()[field.getAttribute('formControlName') ?? ''])?.focus();
-    }, { injector: this.injector });
+    afterNextRender(
+      () => {
+        const fields =
+          this.correctionFields()?.nativeElement.querySelectorAll<HTMLElement>('[formControlName]');
+        if (!fields) return;
+        Array.from(fields)
+          .find((field) => this.errors()[field.getAttribute('formControlName') ?? ''])
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
   protected readonly outcomes = INSPECTION_OUTCOME_OPTIONS;
   readonly editing = signal(false);
@@ -172,9 +180,16 @@ export class InspectionDetail implements OnInit, HasUnsavedChanges {
   });
   protected readonly canCorrect = computed(() => {
     const d = this.detail();
-    return !!d?.id && d.id === this.inspectionId() && !!d.rowVersion?.trim() &&
-      !!d.memberOrchardId && d.memberOrchardId === this.service.orchardId() &&
-      !!d.inspectionDate && !!d.result && !!d.scope;
+    return (
+      !!d?.id &&
+      d.id === this.inspectionId() &&
+      !!d.rowVersion?.trim() &&
+      !!d.memberOrchardId &&
+      d.memberOrchardId === this.service.orchardId() &&
+      !!d.inspectionDate &&
+      !!d.result &&
+      !!d.scope
+    );
   });
 
   /**
@@ -201,14 +216,16 @@ export class InspectionDetail implements OnInit, HasUnsavedChanges {
    */
   protected async saveCorrection(): Promise<void> {
     const d = this.detail();
-    if (!d?.id || !this.canCorrect() || !this.editing() || this.stale() || this.service.saving()) return;
+    if (!d?.id || !this.canCorrect() || !this.editing() || this.stale() || this.service.saving())
+      return;
     const draft = this.correction.getRawValue();
     const reason = draft.reason.trim();
     const errors: Record<string, string> = {};
     if (!reason || reason.length > 500) {
       errors['reason'] = 'A reason is required. Maximum 500 characters.';
     }
-    if (draft.notes.trim().length > 1000) errors['notes'] = 'Notes must not exceed 1000 characters.';
+    if (draft.notes.trim().length > 1000)
+      errors['notes'] = 'Notes must not exceed 1000 characters.';
     if (d.hasFindings === false) {
       if (!draft.inspectionDate) errors['inspectionDate'] = 'Inspection date is required.';
       else if (draft.inspectionDate > (formatLocalDate(maxVietnamTodayDate()) ?? '')) {
@@ -229,23 +246,30 @@ export class InspectionDetail implements OnInit, HasUnsavedChanges {
       return;
     }
     const owns = () => !this.destroyed && this.detail() === d && this.canCorrect();
-    const response = await this.service.correct(d.id, {
-      inspectionDate: d.hasFindings === false ? draft.inspectionDate : d.inspectionDate,
-      result: d.hasFindings === false ? draft.result : d.result,
-      scope: d.scope,
-      targetZoneId: d.targetZoneId,
-      targetRowId: d.targetRowId,
-      targetPlantId: d.targetPlantId,
-      plannedCareActionId: d.plannedCareActionId,
-      notes: draft.notes === (d.notes ?? '') ? d.notes : draft.notes.trim() || null,
-      rowVersion: d.rowVersion,
-      reason,
-    }, owns);
+    const response = await this.service.correct(
+      d.id,
+      {
+        inspectionDate: d.hasFindings === false ? draft.inspectionDate : d.inspectionDate,
+        result: d.hasFindings === false ? draft.result : d.result,
+        scope: d.scope,
+        targetZoneId: d.targetZoneId,
+        targetRowId: d.targetRowId,
+        targetPlantId: d.targetPlantId,
+        plannedCareActionId: d.plannedCareActionId,
+        notes: draft.notes === (d.notes ?? '') ? d.notes : draft.notes.trim() || null,
+        rowVersion: d.rowVersion,
+        reason,
+      },
+      owns,
+    );
     if (!owns()) return;
     this.confirming.set(false);
     if (response.ok) {
-      this.toast.show({ key: 'Field inspection corrected.', severity: 'success',
-        owns: () => !this.destroyed && this.inspectionId() === d.id });
+      this.toast.show({
+        key: 'Field inspection corrected.',
+        severity: 'success',
+        owns: () => !this.destroyed && this.inspectionId() === d.id,
+      });
       await this.loadInspection(d.id);
       return;
     }
@@ -253,7 +277,9 @@ export class InspectionDetail implements OnInit, HasUnsavedChanges {
     if (error.kind === 'discarded') return;
     this.errors.set(error.fieldErrors);
     this.focusCorrectionError();
-    this.stale.set(error.kind === 'conflict' || !!error.fieldErrors['rowVersion'] || error.uncertain);
+    this.stale.set(
+      error.kind === 'conflict' || !!error.fieldErrors['rowVersion'] || error.uncertain,
+    );
     if (!response.globallyHandled) {
       this.toast.show({
         key: error.fieldErrors['rowVersion'] ?? error.unmappedErrors[0] ?? error.messageKey,

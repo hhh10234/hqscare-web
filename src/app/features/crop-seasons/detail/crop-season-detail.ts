@@ -209,7 +209,9 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   /** Whether this crop season is currently eligible to apply a seasonal care plan (`!hasCarePlan && Active`). */
   protected readonly canApplyCarePlan = computed<boolean>(() => {
     const current = this.detail();
-    return this.owns() && current !== null && current.hasCarePlan !== true && current.status === 'Active';
+    return (
+      this.owns() && current !== null && current.hasCarePlan !== true && current.status === 'Active'
+    );
   });
 
   /** Sorted crop season stages for read-only display when `hasCarePlan === true`. */
@@ -226,7 +228,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly canReviewActiveStage = computed<boolean>(() => {
     const current = this.detail();
     return (
-      this.owns() && current !== null &&
+      this.owns() &&
+      current !== null &&
       current.status === 'Active' &&
       current.hasCarePlan === true &&
       this.activeStage() !== null
@@ -1175,7 +1178,12 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected async onConfirmPublish(): Promise<void> {
     const id = this.routeId();
     const generation = this.loadGeneration;
-    if (!this.owns() || this.detail()?.status === 'Cancelled' || !isRecordId(id) || this.publishingSummary()) {
+    if (
+      !this.owns() ||
+      this.detail()?.status === 'Cancelled' ||
+      !isRecordId(id) ||
+      this.publishingSummary()
+    ) {
       return;
     }
     const attempt = ++this.publishAttempt;

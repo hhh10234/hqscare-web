@@ -237,26 +237,43 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
   });
   protected readonly fields = computed(() => {
     const reason = { name: 'reason', label: 'Reason for this change', required: true };
-    return this.action() === 'cancel' ? [reason] : [
-      { name: 'description', label: 'Description', required: true },
-      { name: 'notes', label: 'Notes', required: false },
-      reason,
-    ];
+    return this.action() === 'cancel'
+      ? [reason]
+      : [
+          { name: 'description', label: 'Description', required: true },
+          { name: 'notes', label: 'Notes', required: false },
+          reason,
+        ];
   });
   protected readonly canAmend = computed(() => {
     const d = this.detail();
-    return this.canModify() && !!d?.id && d.id === this.findingId() &&
-      !!d.rowVersion?.trim() && !!d.memberOrchardId &&
-      d.memberOrchardId === this.service.orchardId() && this.service.ownerEpoch() !== null;
+    return (
+      this.canModify() &&
+      !!d?.id &&
+      d.id === this.findingId() &&
+      !!d.rowVersion?.trim() &&
+      !!d.memberOrchardId &&
+      d.memberOrchardId === this.service.orchardId() &&
+      this.service.ownerEpoch() !== null
+    );
   });
   protected readonly canCancel = computed(() => {
     const d = this.detail();
-    return this.canAmend() && d?.totalCorrectiveTaskCount === 0 &&
-      !d.isCorrectiveTaskListTruncated && !d.linkedCorrectiveTasks?.length;
+    return (
+      this.canAmend() &&
+      d?.totalCorrectiveTaskCount === 0 &&
+      !d.isCorrectiveTaskListTruncated &&
+      !d.linkedCorrectiveTasks?.length
+    );
   });
-  protected readonly stale = computed(() => this.conflict() || this.reviewed() !== this.detail() ||
-    !this.canAmend() || this.reviewedEpoch() !== this.service.ownerEpoch() ||
-    (this.action() === 'cancel' && !this.canCancel()));
+  protected readonly stale = computed(
+    () =>
+      this.conflict() ||
+      this.reviewed() !== this.detail() ||
+      !this.canAmend() ||
+      this.reviewedEpoch() !== this.service.ownerEpoch() ||
+      (this.action() === 'cancel' && !this.canCancel()),
+  );
 
   /**
    * Starts an owner action against the displayed snapshot.
@@ -264,11 +281,19 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
    */
   protected beginAmendment(action: 'correct' | 'cancel'): void {
     const d = this.detail();
-    if (!d || !this.canAmend() || this.isBusy() || this.action() ||
-        (action === 'cancel' && !this.canCancel())) return;
+    if (
+      !d ||
+      !this.canAmend() ||
+      this.isBusy() ||
+      this.action() ||
+      (action === 'cancel' && !this.canCancel())
+    )
+      return;
     if (this.hasUnsavedChanges()) {
-      this.modalToast.show({ key: 'You have unsaved changes or uploads on this finding. Leaving will discard them.',
-        owns: () => !this.destroyed && this.detail() === d });
+      this.modalToast.show({
+        key: 'You have unsaved changes or uploads on this finding. Leaving will discard them.',
+        owns: () => !this.destroyed && this.detail() === d,
+      });
       return;
     }
     this.reviewedEpoch.set(this.service.ownerEpoch());
@@ -323,9 +348,14 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
   private showErrors(errors: Readonly<Record<string, string>>): void {
     this.errors.set(errors);
     this.confirming.set(false);
-    afterNextRender(() => {
-      this.editor()?.nativeElement.querySelector<HTMLTextAreaElement>('textarea[aria-invalid="true"]')?.focus();
-    }, { injector: this.injector });
+    afterNextRender(
+      () => {
+        this.editor()
+          ?.nativeElement.querySelector<HTMLTextAreaElement>('textarea[aria-invalid="true"]')
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -335,13 +365,15 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
   protected async submitAmendment(): Promise<void> {
     const d = this.reviewed();
     const action = this.action();
-    if (!action || !d?.id || !d.rowVersion || this.stale() || this.isBusy() || this.writing()) return;
+    if (!action || !d?.id || !d.rowVersion || this.stale() || this.isBusy() || this.writing())
+      return;
     const raw = this.amendment.getRawValue();
     const reason = raw.reason.trim();
     const description = raw.description.trim();
     const notes = raw.notes.trim() || null;
     const errors: Record<string, string> = {};
-    if (!reason || reason.length > 500) errors['reason'] = 'A reason is required. Maximum 500 characters.';
+    if (!reason || reason.length > 500)
+      errors['reason'] = 'A reason is required. Maximum 500 characters.';
     if (action === 'correct') {
       if (!description) errors['description'] = 'Description is required.';
       else if (description.length > this.limits.descriptionMaxLength) {
@@ -361,8 +393,11 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
     const owns = () => !this.destroyed && this.reviewed() === d && this.findingId() === d.id;
     this.writing.set(true);
     try {
-      const result = await this.service.amend(d.id, action === 'cancel' ? base :
-        { ...base, description, notes }, owns);
+      const result = await this.service.amend(
+        d.id,
+        action === 'cancel' ? base : { ...base, description, notes },
+        owns,
+      );
       if (!owns()) return;
       if (result.ok) {
         this.action.set(null);
@@ -374,8 +409,12 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
       }
       const error = result.error;
       if (error.kind === 'discarded') return;
-      this.conflict.set(error.kind === 'conflict' || error.kind === 'alreadyResolved' ||
-        error.uncertain || !!error.fieldErrors['rowVersion']);
+      this.conflict.set(
+        error.kind === 'conflict' ||
+          error.kind === 'alreadyResolved' ||
+          error.uncertain ||
+          !!error.fieldErrors['rowVersion'],
+      );
       this.showErrors(error.fieldErrors);
       const mapped = this.fields().some(({ name }) => !!error.fieldErrors[name]);
       if (!result.globallyHandled && (!mapped || this.stale() || error.unmappedErrors.length)) {
@@ -480,8 +519,11 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
     if (source?.hasUnsavedChanges()) {
       return source.confirmDiscardChanges().then((allow) => {
         if (!allow || this.destroyed) return false;
-        if (this.observationForm.dirty || this.photoPanel()?.hasUnsavedChanges() ||
-            this.correctiveTaskPanel()?.hasUnsavedChanges()) {
+        if (
+          this.observationForm.dirty ||
+          this.photoPanel()?.hasUnsavedChanges() ||
+          this.correctiveTaskPanel()?.hasUnsavedChanges()
+        ) {
           return this.confirmFindingDiscard();
         }
         return true;

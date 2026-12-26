@@ -313,7 +313,11 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   protected readonly varietyOptions = computed<VarietyLookupOption[]>(() => {
     const options = [...this.service.varieties().options];
     const season = this.editSeason();
-    if (season?.varietyId && season.varietyName && !options.some(({ id }) => id === season.varietyId)) {
+    if (
+      season?.varietyId &&
+      season.varietyName &&
+      !options.some(({ id }) => id === season.varietyId)
+    ) {
       options.push({
         id: season.varietyId,
         name: season.varietyName,
@@ -575,7 +579,12 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    * @returns {Promise<void>} Completes once discard check settles.
    */
   async onCancelClick(): Promise<void> {
-    if (this.saving() || this.reloading() || this.discardVisible() || this.protocolDetailModalId()) {
+    if (
+      this.saving() ||
+      this.reloading() ||
+      this.discardVisible() ||
+      this.protocolDetailModalId()
+    ) {
       return;
     }
     if (!this.hasUnsavedChanges() || (await this.confirmDiscardChanges())) {
@@ -847,21 +856,29 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    */
   private focusInvalidEdit(): void {
     if (!this.editSeason()) return;
-    afterNextRender(() => {
-      if (!this.owns() || this.saving() || this.reloading()) return;
-      const fields: CreateFormField[] = [
-        'seasonName', 'zoneId', 'varietyId', 'startDate', 'endDate',
-        'currentLifecycleStageId', 'initialSeasonalStageId',
-      ];
-      for (const field of fields) {
-        if (!this.isVisibleField(field) || !this.hasFieldError(field)) continue;
-        const control = this.element.nativeElement.querySelector<HTMLElement>(`#create-${field}`);
-        if (control && !control.closest('[inert], [disabled], [aria-disabled="true"]')) {
-          control.focus();
-          return;
+    afterNextRender(
+      () => {
+        if (!this.owns() || this.saving() || this.reloading()) return;
+        const fields: CreateFormField[] = [
+          'seasonName',
+          'zoneId',
+          'varietyId',
+          'startDate',
+          'endDate',
+          'currentLifecycleStageId',
+          'initialSeasonalStageId',
+        ];
+        for (const field of fields) {
+          if (!this.isVisibleField(field) || !this.hasFieldError(field)) continue;
+          const control = this.element.nativeElement.querySelector<HTMLElement>(`#create-${field}`);
+          if (control && !control.closest('[inert], [disabled], [aria-disabled="true"]')) {
+            control.focus();
+            return;
+          }
         }
-      }
-    }, { injector: this.injector });
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -873,17 +890,31 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    * @returns {Promise<void>} Completes once submission and navigation settle.
    */
   protected async submit(): Promise<void> {
-    if (!this.owns() || this.saving() || this.reloading() || this.service.saving() ||
-        this.discardVisible() || this.protocolDetailModalId() || this.service.orchardState() !== 'ready') {
+    if (
+      !this.owns() ||
+      this.saving() ||
+      this.reloading() ||
+      this.service.saving() ||
+      this.discardVisible() ||
+      this.protocolDetailModalId() ||
+      this.service.orchardState() !== 'ready'
+    ) {
       return;
     }
 
     const edit = this.editSeason();
-    if (edit && (
-      this.savedSuccessfully() || edit.canEditSetup !== true || edit.status !== 'Active' || !edit.id || !edit.rowVersion ||
-      this.lifecycleLoading() || this.stale() || this.lifecycleError() ||
-      edit.memberOrchardId !== this.service.orchardId()
-    )) {
+    if (
+      edit &&
+      (this.savedSuccessfully() ||
+        edit.canEditSetup !== true ||
+        edit.status !== 'Active' ||
+        !edit.id ||
+        !edit.rowVersion ||
+        this.lifecycleLoading() ||
+        this.stale() ||
+        this.lifecycleError() ||
+        edit.memberOrchardId !== this.service.orchardId())
+    ) {
       return;
     }
     this.submitted.set(true);
@@ -948,30 +979,41 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       );
 
       if (!command.startDate) return;
-      const result = edit?.id && edit.rowVersion
-        ? await this.service.update(edit.id, {
-            rowVersion: edit.rowVersion,
-            seasonName: raw.seasonName.trim(),
-            zoneId: raw.zoneId,
-            varietyId: raw.varietyId,
-            currentLifecycleStageId: raw.currentLifecycleStageId,
-            initialSeasonalStageId: raw.initialSeasonalStageId,
-            baselineLifecycleId: baselineId,
-            startDate: command.startDate,
-            endDate: command.endDate ?? null,
-          }, ownsSubmission)
-        : await this.service.create(command, ownsSubmission);
+      const result =
+        edit?.id && edit.rowVersion
+          ? await this.service.update(
+              edit.id,
+              {
+                rowVersion: edit.rowVersion,
+                seasonName: raw.seasonName.trim(),
+                zoneId: raw.zoneId,
+                varietyId: raw.varietyId,
+                currentLifecycleStageId: raw.currentLifecycleStageId,
+                initialSeasonalStageId: raw.initialSeasonalStageId,
+                baselineLifecycleId: baselineId,
+                startDate: command.startDate,
+                endDate: command.endDate ?? null,
+              },
+              ownsSubmission,
+            )
+          : await this.service.create(command, ownsSubmission);
       if (!ownsSubmission()) {
         return;
       }
 
       if (!result.ok) {
         if (result.error.kind !== 'discarded') {
-          if (edit && result.error.kind !== 'validation' && result.error.kind !== 'activeAlreadyExists') {
+          if (
+            edit &&
+            result.error.kind !== 'validation' &&
+            result.error.kind !== 'activeAlreadyExists'
+          ) {
             this.stale.set(true);
           }
           this.failure.set(result.error);
-          const focusField = !!edit && result.error.kind === 'validation' &&
+          const focusField =
+            !!edit &&
+            result.error.kind === 'validation' &&
             Object.keys(result.error.fieldErrors).some((field) => this.isVisibleField(field));
           if (focusField) this.focusInvalidEdit();
           this.actionToastOwned.set(result.handledGlobally === true);

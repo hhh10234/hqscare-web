@@ -24,7 +24,10 @@
         (onClick)="openForm()"
       />
     } @else if (!canCreate()) {
-      <p-tag severity="secondary" [value]="(detail().status === 'Cancelled' ? 'Cancelled' : 'Locked (Resolved)') | translate" />
+      <p-tag
+        severity="secondary"
+        [value]="(detail().status === 'Cancelled' ? 'Cancelled' : 'Locked (Resolved)') | translate"
+      />
     }
   </div>
 
