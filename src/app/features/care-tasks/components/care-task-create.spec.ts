@@ -993,6 +993,7 @@ describe('CareTaskCreate', () => {
     comp.form.controls.targetZoneId.setValue(ZONE_ID);
     comp.form.controls.executionDate.setValue(futureExecutionDate());
     comp.serverFieldErrors.set({ executionDate: 'Old error' });
+    await fixture.whenStable();
     const host: HTMLElement = fixture.nativeElement;
     const input = host.querySelector<HTMLInputElement>('#care-task-create-date');
     if (!input) throw new Error('Missing creation date');
