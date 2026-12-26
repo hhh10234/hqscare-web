@@ -1223,6 +1223,13 @@ export const NETWORK_ERROR_MESSAGE =
  * Standard English text key for unclassified or unexpected errors.
  */
 export const UNKNOWN_ERROR_MESSAGE = 'An unexpected error occurred.';
+
+/**
+ * Standard English text key for a list with more pages than the client reads.
+ */
+export const INCOMPLETE_LIST_MESSAGE =
+  'The list is too long to load completely. Contact the system administrator.';
+
 /**
  * Server detail sentinel returned by Backend temporary-password middleware on HTTP 403 Auth.Forbidden.
  */

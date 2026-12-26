@@ -5,6 +5,7 @@ import {
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
   SupplyRequestItemResponse as SupplyRequestItemDto,
 } from '@api/models';
+import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 
 /** Page size used when reading whole lists (backend maximum is 100). */
@@ -98,6 +99,7 @@ function joinParts(parts: readonly (string | null | undefined)[]): string {
  * @param fetch - Reads one 1-based page.
  * @param maxPages - Highest page number to read.
  * @returns {Promise<T[]>} Items of all pages in order.
+ * @throws {IncompleteListError} When pages remain after the bound, so no row is left out silently.
  */
 export async function collectPages<T>(
   fetch: (pageNumber: number) => Promise<{ items: T[]; metadata: PaginationMetadata }>,
@@ -107,9 +109,9 @@ export async function collectPages<T>(
   for (let page = 1; page <= maxPages; page++) {
     const result = await fetch(page);
     items.push(...result.items);
-    if (!result.metadata.hasNextPage) break;
+    if (!result.metadata.hasNextPage) return items;
   }
-  return items;
+  throw new IncompleteListError();
 }
 
 /**

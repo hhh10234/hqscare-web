@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectPages,
   isOnOrBefore,
   lotStatusLabel,
   supplementaryStatusLabel,
@@ -11,6 +12,24 @@ import {
 } from './supply-format.util';
 
 describe('supply-format.util', () => {
+  it('reports an incomplete list instead of returning only its first pages', async () => {
+    const fetch = (pageNumber: number) =>
+      Promise.resolve({
+        items: [pageNumber],
+        metadata: {
+          pageNumber,
+          pageSize: 1,
+          totalCount: 3,
+          totalPages: 3,
+          hasPreviousPage: pageNumber > 1,
+          hasNextPage: true,
+        },
+      });
+    await expect(collectPages(fetch, 2)).rejects.toThrow(
+      'The list is too long to load completely. Contact the system administrator.',
+    );
+  });
+
   it('flattens published requests into labelled item options', () => {
     const options = supplyItemOptions([
       {

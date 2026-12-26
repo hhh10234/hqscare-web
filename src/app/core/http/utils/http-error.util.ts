@@ -5,6 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import {
   getBackendErrorMessageKey,
   getHttpStatusMessageKey,
+  INCOMPLETE_LIST_MESSAGE,
   NETWORK_ERROR_MESSAGE,
   PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
   PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
@@ -65,6 +66,16 @@ export class ValidationErrors extends Error {
     this.traceId = options?.traceId;
     this.errorCode = options?.errorCode;
     this.detail = options?.detail;
+  }
+}
+
+/**
+ * Raised when a list has more pages than the client reads, so showing it would silently hide rows.
+ */
+export class IncompleteListError extends Error {
+  constructor() {
+    super(INCOMPLETE_LIST_MESSAGE);
+    this.name = 'IncompleteListError';
   }
 }
 

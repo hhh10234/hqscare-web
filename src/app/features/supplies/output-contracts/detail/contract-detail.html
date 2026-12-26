@@ -151,6 +151,10 @@
     </div>
   }
 
+  @if (lookupsIncomplete()) {
+    <p-message severity="warn" size="small">{{ incompleteListMessage | translate }}</p-message>
+  }
+
   @if (contract(); as c) {
     @if (c.status === 'Completed') {
       <p-message severity="success" size="small"

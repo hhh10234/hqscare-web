@@ -1984,6 +1984,7 @@
   "Remove document": "Bỏ tệp",
   "No documents attached.": "Chưa đính kèm chứng từ nào.",
   "The request could not be completed. Please try again.": "Không thực hiện được yêu cầu. Vui lòng thử lại.",
+  "The list is too long to load completely. Contact the system administrator.": "Danh sách quá dài nên không tải hết được. Hãy báo người quản trị hệ thống.",
   "Signed {{date}}": "Ký ngày {{date}}",
   "Expires {{date}}": "Hết hạn {{date}}",
   "This contract is completed. Its data is locked and no new delivery lots can be created.": "Hợp đồng đã hoàn tất. Dữ liệu đã khóa và không thể tạo thêm lô giao.",

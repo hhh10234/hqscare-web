@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { By } from '@angular/platform-browser';
 import { provideTranslateService } from '@ngx-translate/core';
+import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { EMPTY_LOOKUPS } from '../models/contract-lookups.model';
 import { ShipmentPanel } from '../components/shipment-panel/shipment-panel';
 import { OutputContractsService } from '../services/output-contracts.service';
@@ -34,6 +35,36 @@ const contract = {
     },
   ],
 } satisfies Awaited<ReturnType<OutputContractsService['getContract']>>;
+type SupplyRequestPage = Awaited<ReturnType<OutputContractsService['listSupplyRequests']>>;
+const publishedRequest = {
+  id: '99999999-9999-4999-8999-999999999999',
+  outputContractId: id,
+  requestCode: 'TB-1',
+  status: 'Published',
+  notes: null,
+  publishedDate: '2026-12-01T00:00:00Z',
+  rowVersion: 'version',
+  items: [
+    {
+      id: 'request-item',
+      contractItemId: itemId,
+      fruitTypeId: 'fruit',
+      fruitTypeName: 'Pomelo',
+      varietyId: null,
+      varietyName: null,
+      grade: null,
+      unitId: 'unit',
+      unitCode: 'kg',
+      unitName: 'Kilogram',
+      qualityCriteria: 'Grade A',
+      quantityNeeded: 100,
+      memberPurchasePrice: 10000,
+      responseDeadline: '2026-12-20',
+      deliveryDeadline: '2026-12-31',
+      termsVersion: 1,
+    },
+  ],
+} satisfies SupplyRequestPage['items'][number];
 const page = { pageNumber: 1, pageSize: 100 };
 const empty = {
   items: [],
@@ -128,6 +159,100 @@ describe('Contract workspace reads', () => {
     expect(
       Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
     ).not.toContainEqual(expect.stringMatching(/^(?:Refresh|Reload record|Retry)$/i));
+  });
+
+  it('hides the previous contract while the next one is still loading', async () => {
+    const nextId = '88888888-8888-4888-8888-888888888888';
+    service.getContract.mockImplementation(({ id: requested }) =>
+      requested === id ? Promise.resolve(contract) : new Promise(() => undefined),
+    );
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement;
+    if (!root) throw new Error('Missing contract page');
+    expect(root.textContent).toContain('C-18');
+
+    await harness.navigateByUrl('/contracts/' + nextId);
+    await harness.fixture.whenStable();
+    expect(service.getContract).toHaveBeenLastCalledWith({ id: nextId });
+    expect(root.textContent).not.toContain('C-18');
+    expect(root.querySelector('app-supply-request-panel')).toBeNull();
+  });
+
+  it('keeps an invalid address free of the contract that was still loading', async () => {
+    /** Finishes the read of the contract the user has already left. */
+    let finish: (value: typeof contract) => void = () => undefined;
+    service.getContract.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    const root = harness.routeNativeElement;
+    if (!root) throw new Error('Missing contract page');
+    await harness.navigateByUrl('/contracts/not-a-contract');
+    finish(contract);
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+    expect(root.textContent).toContain('Requested resource not found.');
+    expect(root.textContent).not.toContain('C-18');
+  });
+
+  it('leaves the dialogs and reminder of the previous contract behind', async () => {
+    const nextId = '88888888-8888-4888-8888-888888888888';
+    /** Finishes the supply requests read for the amended contract the user has already left. */
+    let finish: (value: SupplyRequestPage) => void = () => undefined;
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await harness.fixture.whenStable();
+    const page: unknown = harness.routeDebugElement?.componentInstance;
+    if (!(page instanceof ContractDetail)) throw new Error('Missing contract page');
+    page['completing'].set(true);
+    page['closing'].set(true);
+    page['amending'].set(true);
+    service.listSupplyRequests.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const reminder = page['onAmended']({
+      ...contract,
+      items: [{ ...contract.items[0], qualityCriteria: 'Grade B' }],
+    });
+
+    await harness.navigateByUrl('/contracts/' + nextId);
+    finish({ ...empty, items: [publishedRequest] });
+    await reminder;
+    await harness.fixture.whenStable();
+    expect(page['supplyRequestReminder']()).toBe(false);
+    expect([page['completing'](), page['closing'](), page['amending']()]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('tells the user why labels are missing when a catalog is too long to load', async () => {
+    service.lookups.mockRejectedValue(new IncompleteListError());
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement?.textContent).toContain('C-18');
+    expect(harness.routeNativeElement?.textContent).toContain(
+      'The list is too long to load completely. Contact the system administrator.',
+    );
+  });
+
+  it('tells the user when a panel list is too long to load completely', async () => {
+    service.listSupplyRequests.mockImplementation(({ pageNumber }) =>
+      Promise.resolve({
+        items: [],
+        metadata: {
+          pageNumber: pageNumber ?? 1,
+          pageSize: 100,
+          totalCount: 9_999,
+          totalPages: 100,
+          hasPreviousPage: false,
+          hasNextPage: true,
+        },
+      }),
+    );
+    const harness = await RouterTestingHarness.create('/contracts/' + id);
+    await vi.waitFor(() =>
+      expect(harness.routeNativeElement?.textContent).toContain(
+        'The list is too long to load completely. Contact the system administrator.',
+      ),
+    );
   });
 
   it('shows the shipped quantity of each delivery after a shipment is recorded', async () => {
