@@ -142,6 +142,11 @@ describe('InputProductList', () => {
     loading: WritableSignal<boolean>;
     loadError: WritableSignal<ParsedInputProductError | null>;
     canManage: WritableSignal<boolean>;
+    saving: WritableSignal<boolean>;
+    categories: WritableSignal<readonly string[]>;
+    categoriesLoading: WritableSignal<boolean>;
+    categoriesFailed: WritableSignal<boolean>;
+    loadCategories: ReturnType<typeof vi.fn>;
     load: ReturnType<typeof vi.fn>;
     getById: ReturnType<typeof vi.fn>;
     setFilter: ReturnType<typeof vi.fn>;
@@ -166,6 +171,11 @@ describe('InputProductList', () => {
       loading: mockLoading,
       loadError: mockLoadError,
       canManage: mockCanManage,
+      saving: signal(false),
+      categories: signal<readonly string[]>(['Fertilizer', 'Pesticide']),
+      categoriesLoading: signal(false),
+      categoriesFailed: signal(false),
+      loadCategories: vi.fn().mockResolvedValue(undefined),
       load: vi.fn().mockResolvedValue(undefined),
       getById: vi.fn().mockResolvedValue({ ok: true, value: sampleProduct1 }),
       setFilter: vi.fn().mockImplementation((f: InputProductFilter, e: PageChangeEvent) => {
@@ -332,7 +342,7 @@ describe('InputProductList', () => {
     expect(fixture.nativeElement.textContent).toContain('NPK 20-20-15 Standard');
   });
 
-  it('keeps VietGAP in the table and product status in the filter in both locales', async () => {
+  it('shows VietGAP in the table and product status neither there nor in the filter', async () => {
     mockItems.set([{ ...sampleProduct1, vietGapPermittedStatus: 'Permitted' }, sampleProduct2]);
     mockTotalCount.set(2);
     fixture.detectChanges();
@@ -355,12 +365,7 @@ describe('InputProductList', () => {
     const filter = fixture.debugElement
       .query(By.directive(AppFilterComponent))
       .injector.get(AppFilterComponent);
-    expect(filter.fields().find((field) => field.key === 'status')).toMatchObject({
-      options: [
-        { labelKey: 'Currently in use', value: 'Active' },
-        { labelKey: 'No longer in use', value: 'Inactive' },
-      ],
-    });
+    expect(filter.fields().map((field) => field.key)).toEqual(['searchTerm', 'category']);
 
     translate.setTranslation('en', {});
     translate.use('en');
@@ -405,7 +410,6 @@ describe('InputProductList', () => {
       values: {
         searchTerm: 'Bio',
         category: 'Pesticide',
-        status: 'Inactive',
       },
       sort: null,
     });
@@ -415,7 +419,7 @@ describe('InputProductList', () => {
       {
         searchTerm: 'Bio',
         category: 'Pesticide',
-        status: 'Inactive',
+        status: null,
       },
       { first: 0, pageIndex: 0, pageSize: 12 },
     );
@@ -724,7 +728,8 @@ describe('InputProductList', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(formStub.visible()).toBe(true);
+    await vi.waitFor(() => expect(formStub.visible()).toBe(true));
+    expect(fakeService.getById).toHaveBeenCalledExactlyOnceWith(sampleProduct1.id);
     expect(formStub.mode()).toBe('edit');
     expect(formStub.product()).toEqual(sampleProduct1);
     expect(detailStub.visible()).toBe(false);
@@ -813,6 +818,7 @@ describe('InputProductList', () => {
     await fixture.whenStable();
 
     fakeService.load.mockClear();
+    fakeService.getById.mockClear();
     const currentProduct = {
       ...sampleProduct1,
       productName: 'Latest product',
@@ -936,7 +942,9 @@ describe('InputProductList', () => {
     });
     await fixture.whenStable();
     const pending = deferred<InputProductResult<InputProductDto>>();
-    fakeService.getById.mockReturnValueOnce(pending.promise);
+    fakeService.getById
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ ok: true, value: sampleProduct2 });
     document.querySelectorAll('button').forEach((button) => {
       if (button.textContent?.trim() === viCatalog['Reload latest data']) button.click();
     });

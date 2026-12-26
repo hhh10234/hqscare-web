@@ -57,7 +57,7 @@ describe('InputProductUnitEditor', () => {
    */
   async function click(label: string): Promise<void> {
     const button = Array.from(root.querySelectorAll('button')).find(
-      (item) => item.textContent?.trim() === label,
+      (item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label,
     );
     if (!button) throw new Error('Missing action ' + label);
     button.click();
@@ -78,9 +78,18 @@ describe('InputProductUnitEditor', () => {
     await fixture.whenStable();
   });
   it('keeps selected units across active server pages and emits drafts', async () => {
-    lookup.mockResolvedValueOnce(page(1)).mockResolvedValueOnce(page(2));
+    lookup
+      .mockResolvedValueOnce(page(1))
+      .mockResolvedValueOnce(page(1))
+      .mockResolvedValueOnce(page(2));
     const changed = vi.fn();
     fixture.componentInstance.units.subscribe(changed);
+    await click('Add unit of measure');
+    expect(lookup).toHaveBeenCalledExactlyOnceWith({
+      PageNumber: 1,
+      PageSize: 10,
+      Status: 'Active',
+    });
     const search = root.querySelector('input');
     if (!search) throw new Error('Missing search');
     search.value = ' kg ';
@@ -112,7 +121,7 @@ describe('InputProductUnitEditor', () => {
       )
       .mockRejectedValueOnce(new Error())
       .mockResolvedValueOnce(page(2));
-    await click('Search');
+    await click('Add unit of measure');
     await click('Search');
     expect(root.textContent).toContain('Could not load units.');
     await click('Retry');

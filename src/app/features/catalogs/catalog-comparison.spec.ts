@@ -9,7 +9,6 @@ import {
   Type,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { FruitTypeResponse, UnitResponse, VarietyResponse } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
@@ -25,7 +24,6 @@ import {
 } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
-import { Select } from 'primeng/select';
 import { of } from 'rxjs';
 import { FruitTypeDialog } from './crops/components/fruit-type-dialog/fruit-type-dialog';
 import { VarietyDialog } from './crops/varieties/components/variety-dialog/variety-dialog';
@@ -609,19 +607,12 @@ describe.each(pages)(
 
     it('shows contextual Vietnamese and English labels and keeps owner access read-only', async () => {
       const translate = TestBed.inject(TranslateService);
-      const selectNode = fixture.debugElement.query(By.directive(Select));
-      const statusSelect = selectNode?.injector.get(Select);
       if (!dialog) {
-        expect(statusSelect?.options).toEqual([
-          { label: viCatalog['All statuses'], value: '' },
-          { label: 'Đang sử dụng', value: 'Active' },
-          { label: 'Ngừng sử dụng', value: 'Inactive' },
-        ]);
         const table = document.querySelector('app-table');
-        expect(table?.querySelectorAll('thead th')).toHaveLength(3);
+        expect(table?.querySelectorAll('thead th')).toHaveLength(4);
         expect(table?.querySelector('thead')?.textContent).not.toContain(viCatalog['Code']);
         expect(table?.textContent).toContain(original.name);
-        expect(table?.querySelector('tbody tr')?.children).toHaveLength(3);
+        expect(table?.querySelector('tbody tr')?.children).toHaveLength(4);
         expect(table?.textContent).not.toContain('Đang sử dụng');
         expect(table?.textContent).not.toContain('Ngừng sử dụng');
         expect(button('Stop using')).toBeDefined();
@@ -650,10 +641,6 @@ describe.each(pages)(
       expect(document.body.textContent).toContain('Currently in use');
       if (!dialog) {
         expect(document.querySelector('app-table')?.textContent).not.toContain('No longer in use');
-        expect(statusSelect?.options).toContainEqual({
-          label: 'Currently in use',
-          value: 'Active',
-        });
       }
       expect(document.querySelector('label[for$="edit-description"]')?.textContent?.trim()).toBe(
         'Catalog description',

@@ -10,20 +10,21 @@ import { SettlementState } from '@core/i18n/models/language.model';
 import {
   UnitResponse as UnitDto,
   UnitNameOptionResponse,
+  PaginatedListOfInputProductResponse,
   PaginatedListOfUnitNameOptionResponse,
 } from '@api/models';
 import { CatalogsService } from '../services/catalogs.service';
+import { UnitProductLookupService } from './components/unit-product-lookup.service';
 import { Units } from './units';
 
 class UnitsHarness extends Units {
   readonly testing = {
     rows: this.rows,
+    loading: this.loading,
     filterFields: this.filterFields,
     metadata: this.metadata,
     form: this.form,
-    status: this.status,
-    captureFilterDraft: this.captureFilterDraft.bind(this),
-    clearFilterStatus: this.clearFilterStatus.bind(this),
+    filterProduct: this.filterProduct,
     resetFilters: this.resetFilters.bind(this),
     latest: this.latest,
     selected: this.selected,
@@ -81,6 +82,41 @@ const page = {
   },
 } satisfies PaginatedListOfUnitNameOptionResponse;
 
+const products = {
+  items: [],
+  metadata: { ...page.metadata, totalCount: 0, totalPages: 0 },
+} satisfies PaginatedListOfInputProductResponse;
+
+/**
+ * Renders the page, because saving also validates the product links editor inside the dialog.
+ * @returns Page members used by the write tests, settled after every dialog change.
+ */
+async function render() {
+  const fixture = TestBed.createComponent(Units);
+  const unit = fixture.componentInstance;
+  await fixture.whenStable();
+  return {
+    form: unit['form'],
+    error: unit['error'],
+    latest: unit['latest'],
+    selected: unit['selected'],
+    saving: unit['saving'],
+    versionReady: unit['versionReady'],
+    create: async (): Promise<void> => {
+      unit['create']();
+      await fixture.whenStable();
+    },
+    open: async (id: string, edit: boolean): Promise<void> => {
+      await unit['open'](id, edit);
+      await fixture.whenStable();
+    },
+    save: unit['save'].bind(unit),
+    compare: unit['compare'].bind(unit),
+    accept: unit['acceptLatest'].bind(unit),
+    retryDetail: unit['retryDetail'].bind(unit),
+  };
+}
+
 describe('Units page behavior', () => {
   const role = signal<string | null>('CooperativeRepresentative');
   const service = {
@@ -103,6 +139,8 @@ describe('Units page behavior', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: CatalogsService, useValue: service },
+        { provide: UnitProductLookupService, useValue: { list: () => Promise.resolve(products) } },
+        provideTranslateService({ lang: 'en' }),
         {
           provide: AuthService,
           useValue: { role, sessionState: signal('authenticated'), sessionEpoch: signal(1) },
@@ -111,7 +149,7 @@ describe('Units page behavior', () => {
     });
   });
   it('loads current detail and sends only name, description and the opaque version when editing', async () => {
-    const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
+    const unit = await render();
     await unit.open(row.id, true);
     unit.form.controls.name.setValue(' New name ');
     await unit.save();
@@ -124,7 +162,7 @@ describe('Units page behavior', () => {
     expect(unit.saving()).toBe(false);
   });
   it('keeps the draft on conflict and requires deliberate version acceptance before saving again', async () => {
-    const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
+    const unit = await render();
     await unit.open(row.id, true);
     unit.form.controls.name.setValue('My draft');
     service.unitsUpdate.mockRejectedValue(
@@ -197,22 +235,24 @@ describe('Units page behavior', () => {
     await old.promise;
     expect(unit.rows()[0]?.name).toBe('New result');
   });
-  it('applies a catalog status on search, clears it explicitly and resets the default page', () => {
+  it('applies the selected product with the search, clears it and resets the default page', async () => {
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
     unit.paginate({ pageIndex: 0, pageSize: 50, first: 0 });
     const calls = service.unitsGetNameOptions.mock.calls.length;
-    unit.status.setValue('Active');
+    const product = { id: '22222222-2222-4222-8222-222222222222', name: 'NPK 16-16-8' };
     const values = { searchTerm: ' kg ' };
-    unit.captureFilterDraft({ values, valid: true, dirty: true, sort: null });
+    unit.filterProduct.set(product);
     expect(service.unitsGetNameOptions).toHaveBeenCalledTimes(calls);
     unit.filter({ values, sort: null });
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
       PageNumber: 1,
       PageSize: 50,
       SearchTerm: 'kg',
-      Status: 'Active',
+      InputProductId: product.id,
     });
-    unit.clearFilterStatus();
+    await vi.waitFor(() => expect(unit.loading()).toBe(false));
+    unit.filterProduct.set(null);
+    unit.filter({ values, sort: null });
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
       PageNumber: 1,
       PageSize: 50,
@@ -226,12 +266,11 @@ describe('Units page behavior', () => {
     const toast = vi.fn();
     TestBed.configureTestingModule({
       providers: [
-        provideTranslateService(),
         { provide: MessageService, useValue: { add: toast } },
         { provide: LanguageService, useValue: { waitForSettlement: () => settlements } },
       ],
     });
-    const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
+    const unit = await render();
     await unit.open(row.id, true);
     service.unitsGetById.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
     await unit.save();
@@ -249,8 +288,8 @@ describe('Units page behavior', () => {
     expect(service.unitsUpdate).toHaveBeenCalledTimes(1);
   });
   it('creates by name without a code field, avoids duplicate pending submits, and maps Unit.NameAlreadyExists inline', async () => {
-    const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
-    unit.create();
+    const unit = await render();
+    await unit.create();
     expect('code' in unit.form.controls).toBe(false);
     unit.form.patchValue({ name: ' Kilogram ', description: ' ' });
     const pending = deferred<{ id: string }>();
@@ -261,12 +300,12 @@ describe('Units page behavior', () => {
     pending.resolve({ id: row.id });
     await Promise.all([saving, second]);
     expect(service.unitsCreateByName).toHaveBeenCalledWith({
-      body: { name: 'Kilogram', description: null },
+      body: { inputProductLinks: [], name: 'Kilogram', description: null },
     });
     expect(service.unitsCreate).not.toHaveBeenCalled();
     expect(service.unitsGetById).toHaveBeenCalledWith({ id: row.id });
 
-    unit.create();
+    await unit.create();
     unit.form.patchValue({ name: 'Kilogram', description: '' });
     service.unitsCreateByName.mockRejectedValueOnce(
       new HttpErrorResponse({
