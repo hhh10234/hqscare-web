@@ -21,7 +21,9 @@ import {
 } from '@api/models';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { isRecordId } from '@core/routing/utils/route-url.util';
+import { INCOMPLETE_LIST_MESSAGE } from '@core/http/constants/http-error.constants';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
@@ -144,6 +146,9 @@ export class ContractDetail {
   protected readonly lookups = signal<ContractLookups>(EMPTY_LOOKUPS);
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
+  /** Whether a catalog has more rows than the page reads, so row labels are missing. */
+  protected readonly lookupsIncomplete = signal(false);
+  protected readonly incompleteListMessage = INCOMPLETE_LIST_MESSAGE;
   protected readonly tab = signal<ContractTab>('supply');
   protected readonly record = signal<ContractRecord>('contributions');
   protected readonly completing = signal(false);
@@ -289,6 +294,9 @@ export class ContractDetail {
     this.summary.set(null);
     this.amendmentCount.set(0);
     this.supplyRequestReminder.set(false);
+    this.completing.set(false);
+    this.closing.set(false);
+    this.amending.set(false);
     this.loading.set(false);
     this.error.set(null);
   }
@@ -345,7 +353,7 @@ export class ContractDetail {
       const requests = await collectPages((pageNumber) =>
         this.service.listSupplyRequests({ pageNumber, pageSize: LOOKUP_PAGE_SIZE }),
       );
-      if (this.destroy.destroyed) return;
+      if (this.destroy.destroyed || detail.id !== this.contractId()) return;
       this.supplyRequestReminder.set(needsSupplyRequestUpdate(changed, detail.id, requests));
     } catch {
       // The reminder is a hint only; the amendment itself already succeeded.
@@ -416,8 +424,9 @@ export class ContractDetail {
     try {
       const lookups = await this.service.lookups();
       if (!this.destroy.destroyed) this.lookups.set(lookups);
-    } catch {
+    } catch (error: unknown) {
       // Rows fall back to a dash when a label is unknown.
+      if (!this.destroy.destroyed) this.lookupsIncomplete.set(error instanceof IncompleteListError);
     }
   }
 

@@ -25,7 +25,9 @@
         ></a>
       </p>
 
-      @if (lookupsFailed()) {
+      @if (lookupsIncomplete()) {
+        <p-message severity="warn" size="small">{{ incompleteListMessage | translate }}</p-message>
+      } @else if (lookupsFailed()) {
         <div class="flex flex-wrap items-center gap-3">
           <p-message severity="warn" size="small">{{
             'Catalogs could not be loaded. Item pickers may be empty.' | translate

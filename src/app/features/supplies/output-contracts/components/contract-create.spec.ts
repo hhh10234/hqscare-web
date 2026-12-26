@@ -5,6 +5,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService, TranslatePipe } from '@ngx-translate/core';
+import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
@@ -379,6 +380,20 @@ describe('ContractCreate dependent varieties', () => {
     expect(page.lookupsFailed()).toBe(false);
     expect(page.form.controls.items.at(0).controls.varietyId.value).toBe('variety-a');
     expect(page.varieties(page.form.controls.items.at(0))).toEqual([catalogs.varieties[0]]);
+  });
+
+  it('explains a catalog that is too long instead of suggesting a retry', async () => {
+    service.lookups.mockRejectedValue(new IncompleteListError());
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain(
+      'The list is too long to load completely. Contact the system administrator.',
+    );
+    expect(root.textContent).not.toContain('Catalogs could not be loaded.');
+    expect(
+      Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
+    ).not.toContain('Retry');
   });
 
   it('ignores a failed older catalog request after the latest retry succeeds', async () => {

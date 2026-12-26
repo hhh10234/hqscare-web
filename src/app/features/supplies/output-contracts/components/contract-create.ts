@@ -29,6 +29,8 @@ import {
   featureError,
   resolveValidationControl,
 } from '@core/http/utils/form-error.util';
+import { INCOMPLETE_LIST_MESSAGE } from '@core/http/constants/http-error.constants';
+import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
@@ -117,6 +119,9 @@ export class ContractCreate implements HasUnsavedChanges {
     this.service.gradeSuggestions({ varietyId }),
   );
   protected readonly lookupsFailed = signal(false);
+  /** Whether a catalog has more rows than the form reads; reading it again would not help. */
+  protected readonly lookupsIncomplete = signal(false);
+  protected readonly incompleteListMessage = INCOMPLETE_LIST_MESSAGE;
   protected readonly documents = signal<StagedContractUploadReceipt[]>([]);
   protected readonly uploading = signal(false);
   protected readonly uploadError = signal<string | null>(null);
@@ -252,11 +257,14 @@ export class ContractCreate implements HasUnsavedChanges {
   protected async loadLookups(): Promise<void> {
     const ticket = ++this.lookupSequence;
     this.lookupsFailed.set(false);
+    this.lookupsIncomplete.set(false);
     try {
       const lookups = await this.service.lookups();
       if (!this.destroy.destroyed && ticket === this.lookupSequence) this.lookups.set(lookups);
-    } catch {
-      if (!this.destroy.destroyed && ticket === this.lookupSequence) this.lookupsFailed.set(true);
+    } catch (error: unknown) {
+      if (this.destroy.destroyed || ticket !== this.lookupSequence) return;
+      if (error instanceof IncompleteListError) this.lookupsIncomplete.set(true);
+      else this.lookupsFailed.set(true);
     }
   }
 
