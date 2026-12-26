@@ -1,3 +1,4 @@
+import { MessageService } from 'primeng/api';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal, type WritableSignal } from '@angular/core';
@@ -11,6 +12,7 @@ import type { NotificationResponse as NotificationDto } from '@api/models/notifi
 import type { PaginatedListOfNotificationResponse as PaginatedListOfNotificationDto } from '@api/models/paginated-list-of-notification-response';
 import { AuthService } from '@core/auth/auth.service';
 import type { SessionState } from '@core/auth/models/auth.model';
+import { NotificationDeleteService } from '../services/notification-delete.service';
 import { Notifications } from '../notifications';
 
 export class TestMissingTranslationHandler implements MissingTranslationHandler {
@@ -101,6 +103,8 @@ export async function setupNotificationsPageTestContext(): Promise<Notifications
         },
       }),
       { provide: AuthService, useValue: authStub },
+      { provide: NotificationDeleteService, useValue: { unreadTotal: async () => 0 } },
+      MessageService,
     ],
   }).compileComponents();
 

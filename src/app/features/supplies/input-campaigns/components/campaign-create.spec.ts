@@ -885,7 +885,8 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
       const fixture = TestBed.createComponent(Harness);
       page = fixture.componentInstance;
       validDraft();
-      page.t.rows.set([{ ...row, product: null, unit: null }]);
+      // A unit can only be picked for an active product.
+      page.t.rows.set([{ ...row, product: kind === 'product' ? null : row.product, unit: null }]);
       await fixture.whenStable();
       const root: HTMLElement = fixture.nativeElement;
       const trigger = root.querySelector<HTMLButtonElement>('button#stable-' + kind);

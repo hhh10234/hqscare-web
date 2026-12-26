@@ -12,12 +12,7 @@ import {
 import { AuthService } from '@core/auth/auth.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
-import {
-  MissingTranslationHandler,
-  provideTranslateService,
-  TranslateService,
-} from '@ngx-translate/core';
-import { Select } from 'primeng/select';
+import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { filter, firstValueFrom } from 'rxjs';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
@@ -41,7 +36,7 @@ const B = {
   varietyCount: 0,
   hasMatchingVarieties: false,
 } satisfies CropCatalogFruitTypeResponse;
-const filters = { SearchTerm: undefined, Status: undefined, FilterScope: undefined };
+const filters = { SearchTerm: undefined, FilterScope: undefined };
 
 /**
  * Creates a generated parent response for the catalog fixture.
@@ -199,35 +194,21 @@ describe('Crops', () => {
     expect(listVarieties).not.toHaveBeenCalled();
   });
 
-  it('opens only the projected picker without applying filters and makes it inert on close', async () => {
-    catalog.fruitTypesGetPaged.mockResolvedValue({ items: [], metadata: typePage([]).metadata });
-    const fixture = await render();
-    const root: HTMLElement = fixture.nativeElement;
-    const toggle = button(root, '[data-crop-filter-toggle]');
-    const panel = root.querySelector('#crop-catalog-type-panel');
-    expect(toggle.type).toBe('button');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-controls')).toBe(panel?.id);
-    expect(panel?.querySelector('app-fruit-type-picker')).toBeNull();
-    expect(catalog.fruitTypesGetPaged).not.toHaveBeenCalled();
-
-    toggle.click();
-    await fixture.whenStable();
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(panel?.hasAttribute('inert')).toBe(false);
-    expect(panel?.querySelector('app-fruit-type-picker')).not.toBeNull();
-    expect(catalog.fruitTypesGetPaged).toHaveBeenCalledExactlyOnceWith({
+  it('drops the retired status and fruit type filters of an old link and keeps its search', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(
+      '/catalogs/crops?SearchTerm=Mango&Status=Active&FruitTypeId=' + A.id + '#results',
+      Crops,
+    );
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/catalogs/crops?SearchTerm=Mango#results');
+    expect(listTypes).toHaveBeenCalledExactlyOnceWith({
+      ...filters,
+      FruitTypeId: undefined,
+      SearchTerm: 'Mango',
       PageNumber: 1,
-      PageSize: 20,
+      PageSize: 12,
     });
-    expect(listTypes).toHaveBeenCalledTimes(1);
-    expect(listVarieties).not.toHaveBeenCalled();
-
-    toggle.click();
-    await fixture.whenStable();
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(panel?.hasAttribute('inert')).toBe(true);
-    expect(listTypes).toHaveBeenCalledTimes(1);
   });
 
   it('clears a legacy scope on apply and restores the parent filters through history without loading varieties', async () => {
@@ -236,8 +217,7 @@ describe('Crops', () => {
     const router = TestBed.inject(Router);
     const location = TestBed.inject(Location);
     router.setUpLocationChangeListener();
-    const original =
-      '/catalogs/crops?SearchTerm=Sweet&Status=Active&FilterScope=Variety&PageNumber=2#results';
+    const original = '/catalogs/crops?SearchTerm=Sweet&FilterScope=Variety&PageNumber=2#results';
     await harness.navigateByUrl(original, Crops);
     await harness.fixture.whenStable();
     const appFilter: AppFilterComponent = harness.routeDebugElement?.query(
@@ -247,19 +227,18 @@ describe('Crops', () => {
       router.events.pipe(filter((event) => event instanceof NavigationEnd)),
     );
     appFilter.filterApply.emit({
-      values: { searchTerm: ' Mango ', status: 'Inactive' },
+      values: { searchTerm: ' Mango ' },
       sort: null,
     });
     await navigation;
     await harness.fixture.whenStable();
-    const applied = '/catalogs/crops?SearchTerm=Mango&Status=Inactive#results';
+    const applied = '/catalogs/crops?SearchTerm=Mango#results';
     expect(router.url).toBe(applied);
     expect(listTypes).toHaveBeenLastCalledWith({
       PageNumber: 1,
       PageSize: 12,
       FruitTypeId: undefined,
       SearchTerm: 'Mango',
-      Status: 'Inactive',
       FilterScope: undefined,
     });
     navigation = firstValueFrom(
@@ -334,37 +313,13 @@ describe('Crops', () => {
     expect(catalog.fruitTypesUpdateStatus).not.toHaveBeenCalled();
   });
 
-  it('translates the status filter without showing statuses in the fruit type table', async () => {
+  it('offers no status filter and shows no status in the fruit type table', async () => {
     role.set('OrchardOwner');
     const fixture = await render();
     const root: HTMLElement = fixture.nativeElement;
-    const translate = TestBed.inject(TranslateService);
-    translate.setTranslation('vi', {
-      'Currently in use': 'Đang sử dụng',
-      'No longer in use': 'Ngừng sử dụng',
-    });
-    translate.use('vi');
-    await fixture.whenStable();
-    const statuses = fixture.debugElement.query(By.directive(Select)).injector.get(Select);
-    expect(statuses.options).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: 'Đang sử dụng', value: 'Active' }),
-        expect.objectContaining({ label: 'Ngừng sử dụng', value: 'Inactive' }),
-      ]),
-    );
+    expect(root.querySelector('app-filter [role="combobox"]')).toBeNull();
     const table = root.querySelector('[data-crop-types]');
-    expect(table?.textContent).not.toContain('Đang sử dụng');
-    expect(table?.textContent).not.toContain('Ngừng sử dụng');
-
-    translate.setTranslation('en', {});
-    translate.use('en');
-    await fixture.whenStable();
-    expect(statuses.options).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ label: 'Currently in use', value: 'Active' }),
-        expect.objectContaining({ label: 'No longer in use', value: 'Inactive' }),
-      ]),
-    );
+    expect(table?.textContent).toContain(B.name);
     expect(table?.textContent).not.toContain('Currently in use');
     expect(table?.textContent).not.toContain('No longer in use');
   });
@@ -499,8 +454,7 @@ describe('Crops', () => {
     });
     const harness = await RouterTestingHarness.create();
     const router = TestBed.inject(Router);
-    const original =
-      '/catalogs/crops?SearchTerm=Sweet&Status=Active&FilterScope=Variety&PageNumber=2#results';
+    const original = '/catalogs/crops?SearchTerm=Sweet&FilterScope=Variety&PageNumber=2#results';
     await harness.navigateByUrl(original, Crops);
     await harness.fixture.whenStable();
     const root = harness.routeNativeElement;
@@ -516,7 +470,6 @@ describe('Crops', () => {
       PageSize: 12,
       FruitTypeId: undefined,
       SearchTerm: 'Sweet',
-      Status: 'Active',
       FilterScope: 'Variety',
     });
     expect(listVarieties).not.toHaveBeenCalled();
@@ -547,7 +500,6 @@ describe('Crops', () => {
       PageSize: 20,
       Cursor: undefined,
       SearchTerm: 'Sweet',
-      Status: 'Active',
       FilterScope: 'Variety',
     });
 

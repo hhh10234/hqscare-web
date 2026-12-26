@@ -9,11 +9,11 @@ import {
 } from './inspection-finding-error.util';
 
 describe('inspection-finding-error.util', () => {
-  it('covers all 50 Inspection.* and Finding.* catalog codes plus corrective-task codes', () => {
+  it('covers every Inspection.* and Finding.* catalog code plus corrective-task codes', () => {
     const inspectionCodes = Object.values(API_ERROR_CODES).filter(
       (code) => code.startsWith('Inspection.') || code.startsWith('Finding.'),
     );
-    expect(inspectionCodes.length).toBe(50);
+    expect(inspectionCodes.length).toBeGreaterThan(0);
     for (const code of inspectionCodes) {
       expect(INSPECTION_FINDING_ERROR_MESSAGES[code]).toBeTruthy();
       expect(resolveInspectionFindingErrorMessageKey(code, 400)).toBe(

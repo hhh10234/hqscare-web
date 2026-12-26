@@ -515,7 +515,7 @@ describe('CooperativeDashboard', () => {
     );
     await fixture.whenStable();
 
-    expect(select.getAttribute('aria-expanded')).toBe('false');
+    await vi.waitFor(() => expect(select.getAttribute('aria-expanded')).toBe('false'));
     await vi.waitFor(() => expect(optionList.isConnected).toBe(false));
     expect(select.textContent?.trim()).toBe('Summer 2026 · Compost (kg)');
     expect(chart.model()).toMatchObject({
