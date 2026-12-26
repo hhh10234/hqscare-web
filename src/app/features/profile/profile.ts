@@ -176,7 +176,7 @@ export class Profile {
    * @param error - Rejection of the current action.
    * @param owns - Whether the action still owns the form.
    * @param editable - Checks that a path belongs to an editable, rendered field.
-   * @param keepConflict - Preserves personal conflict state for the reload action.
+   * @param keepConflict - Preserves the conflict state, so the section offers the reload action.
    * @returns Failure state needed for inline validation or conflict recovery.
    */
   private presentFailure(
@@ -377,7 +377,7 @@ export class Profile {
       await this.service.requestVerification(current.rowVersion);
       if (!this.destroy.destroyed) this.verificationRequested.set(true);
     } catch (error: unknown) {
-      if (owns()) this.verificationError.set(this.presentFailure(error, owns, () => false));
+      if (owns()) this.verificationError.set(this.presentFailure(error, owns, () => false, true));
     } finally {
       if (!this.destroy.destroyed) this.verifying.set(false);
     }
@@ -421,12 +421,32 @@ export class Profile {
             error,
             owns,
             (path) => path === 'code' && this.verificationCode.enabled,
+            true,
           ),
         );
     } finally {
       if (!this.destroy.destroyed) this.verifying.set(false);
     }
   }
+  /**
+   * Loads the latest profile version after an email action hit a version conflict. A code the owner
+   * requested belongs to the old version and has to be sent again; one sent by the cooperative stays
+   * valid, so it is kept.
+   * @returns {Promise<void>} Completion of the profile request.
+   */
+  protected async reloadForEmail(): Promise<void> {
+    if (this.loading() || this.verifying() || this.savingEmail()) return;
+    this.verificationRequested.set(false);
+    this.verificationCode.reset('');
+    this.verificationError.set(null);
+    if (this.emailStep() === 'confirm' && !this.externalEmailCode()) {
+      this.email.controls.code.reset('');
+      this.emailStep.set('request');
+    }
+    this.emailError.set(null);
+    await this.load();
+  }
+
   /** Opens confirmation of an email code already sent by the cooperative. */
   protected confirmExistingEmailCode(): void {
     this.externalEmailCode.set(true);
@@ -484,6 +504,7 @@ export class Profile {
             error,
             owns,
             (path) => path === 'email' && !!resolveValidationControl(this.email, path),
+            true,
           ),
         );
     } finally {
@@ -522,7 +543,12 @@ export class Profile {
     } catch (error: unknown) {
       if (owns())
         this.emailError.set(
-          this.presentFailure(error, owns, (path) => !!resolveValidationControl(this.email, path)),
+          this.presentFailure(
+            error,
+            owns,
+            (path) => !!resolveValidationControl(this.email, path),
+            true,
+          ),
         );
     } finally {
       if (!this.destroy.destroyed) this.savingEmail.set(false);
