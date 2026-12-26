@@ -65,8 +65,12 @@
               {{ 'Round code' | translate }}: {{ round.campaignCode }}
             </p>
             <p class="mt-2 text-muted-color">
-              {{ (round.storedStatus === 'RegistrationClosed'
-                ? 'Original registration deadline' : 'Registration deadline') | translate }}:
+              {{
+                (round.storedStatus === 'RegistrationClosed'
+                  ? 'Original registration deadline'
+                  : 'Registration deadline'
+                ) | translate
+              }}:
               {{
                 round.registrationDeadline + 'T00:00:00+07:00'
                   | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
@@ -88,57 +92,122 @@
       @if (available() && (allowed('edit', round) || allowed('cancel', round))) {
         <div class="flex flex-wrap gap-2">
           @if (allowed('edit', round)) {
-            <p-button type="button" [label]="'Edit purchase round' | translate" (onClick)="editDraft()" />
-            <p-button type="button" severity="danger" [outlined]="true"
-              [label]="labels.delete | translate" (onClick)="reviewChange('delete')" />
+            <p-button
+              type="button"
+              [label]="'Edit purchase round' | translate"
+              (onClick)="editDraft()"
+            />
+            <p-button
+              type="button"
+              severity="danger"
+              [outlined]="true"
+              [label]="labels.delete | translate"
+              (onClick)="reviewChange('delete')"
+            />
           }
           @if (allowed('close', round)) {
-            <p-button type="button" [label]="labels.close | translate" (onClick)="reviewChange('close')" />
+            <p-button
+              type="button"
+              [label]="labels.close | translate"
+              (onClick)="reviewChange('close')"
+            />
           }
           @if (allowed('cancel', round)) {
-            <p-button type="button" severity="danger" [outlined]="true"
-              [label]="labels.cancel | translate" (onClick)="reviewChange('cancel')" />
+            <p-button
+              type="button"
+              severity="danger"
+              [outlined]="true"
+              [label]="labels.cancel | translate"
+              (onClick)="reviewChange('cancel')"
+            />
           }
         </div>
       }
       @if (draft(); as source) {
-        <p-dialog [visible]="true" [appModalFocus]="true" [focusOnShow]="false"
-          [modal]="true" [draggable]="false" [resizable]="false" [closable]="false"
-          [closeOnEscape]="false" (keydown.escape)="draftForm.escape($event)" styleClass="w-11/12 max-w-5xl"
-          [header]="'Edit purchase round' | translate">
-          <app-campaign-create #draftForm [draft]="source" (completed)="refreshRound()" (cancelled)="closeDraft()" />
+        <p-dialog
+          [visible]="true"
+          [appModalFocus]="true"
+          [focusOnShow]="false"
+          [modal]="true"
+          [draggable]="false"
+          [resizable]="false"
+          [closable]="false"
+          [closeOnEscape]="false"
+          (keydown.escape)="draftForm.escape($event)"
+          styleClass="w-11/12 max-w-5xl"
+          [header]="'Edit purchase round' | translate"
+        >
+          <app-campaign-create
+            #draftForm
+            [draft]="source"
+            (completed)="refreshRound()"
+            (cancelled)="closeDraft()"
+          />
         </p-dialog>
       }
       @if (pending(); as action) {
-        <p-dialog [visible]="true" [appModalFocus]="true" [focusOnShow]="false"
-          [modal]="true" [draggable]="false" [resizable]="false" [closable]="false"
-          [closeOnEscape]="false" (keydown.escape)="state() !== 'saving' && pending.set(null)" styleClass="w-11/12 max-w-lg"
-          [header]="labels[action] | translate">
+        <p-dialog
+          [visible]="true"
+          [appModalFocus]="true"
+          [focusOnShow]="false"
+          [modal]="true"
+          [draggable]="false"
+          [resizable]="false"
+          [closable]="false"
+          [closeOnEscape]="false"
+          (keydown.escape)="state() !== 'saving' && pending.set(null)"
+          styleClass="w-11/12 max-w-lg"
+          [header]="labels[action] | translate"
+        >
           <div class="flex flex-col gap-3">
             <strong class="break-words">{{ round.campaignCode }} · {{ round.campaignName }}</strong>
             <p>{{ consequences[action] | translate }}</p>
             @if (action === 'close') {
-              <p>{{ 'You can confirm the purchase immediately after closing registration.' | translate }}</p>
+              <p>
+                {{
+                  'You can confirm the purchase immediately after closing registration.' | translate
+                }}
+              </p>
             }
             @if (action !== 'delete') {
               <label for="round-change-reason">{{ 'Reason' | translate }}</label>
-              <textarea #reasonInput pTextarea id="round-change-reason" rows="3" required [formControl]="reason"
-                [readOnly]="state() === 'saving'" [invalid]="reason.invalid && reason.touched"
+              <textarea
+                #reasonInput
+                pTextarea
+                id="round-change-reason"
+                rows="3"
+                required
+                [formControl]="reason"
+                [readOnly]="state() === 'saving'"
+                [invalid]="reason.invalid && reason.touched"
                 [attr.aria-invalid]="reason.invalid && reason.touched"
-                [attr.aria-describedby]="reason.invalid && reason.touched ? 'round-change-error' : null"></textarea>
+                [attr.aria-describedby]="
+                  reason.invalid && reason.touched ? 'round-change-error' : null
+                "
+              ></textarea>
               @if (reason.invalid && reason.touched) {
                 <p-message id="round-change-error" severity="error" variant="simple" size="small">
-                  {{ (reason.errors?.['message'] ?? 'This field is required.') | translate }}
+                  {{ reason.errors?.['message'] ?? 'This field is required.' | translate }}
                 </p-message>
               }
             }
           </div>
           <ng-template #footer>
-            <p-button type="button" severity="secondary" [label]="'Back' | translate"
-              [disabled]="state() === 'saving'" (onClick)="pending.set(null)" />
-            <p-button type="button" [severity]="action === 'close' ? 'primary' : 'danger'"
-              [label]="labels[action] | translate" [loading]="state() === 'saving'"
-              [disabled]="state() === 'saving'" (onClick)="confirmChange()" />
+            <p-button
+              type="button"
+              severity="secondary"
+              [label]="'Back' | translate"
+              [disabled]="state() === 'saving'"
+              (onClick)="pending.set(null)"
+            />
+            <p-button
+              type="button"
+              [severity]="action === 'close' ? 'primary' : 'danger'"
+              [label]="labels[action] | translate"
+              [loading]="state() === 'saving'"
+              [disabled]="state() === 'saving'"
+              (onClick)="confirmChange()"
+            />
           </ng-template>
         </p-dialog>
       }
@@ -159,39 +228,41 @@
       }
       @if (round.effectiveStatus === 'Cancelled') {
         <p-message severity="info">
-          {{ 'This purchase round was cancelled. Registration and purchasing are closed.' | translate }}
+          {{
+            'This purchase round was cancelled. Registration and purchasing are closed.' | translate
+          }}
         </p-message>
       } @else {
-      <ol
-        class="grid gap-3 rounded-xl border border-surface bg-surface-0 p-4 sm:grid-cols-4 dark:bg-surface-900"
-        [attr.aria-label]="'Round progress' | translate"
-      >
-        @for (
-          step of ['Draft', 'Open', 'RegistrationClosed', 'Purchased'];
-          track step;
-          let index = $index
-        ) {
-          <li
-            class="flex items-center gap-3 rounded-lg p-2"
-            [class.bg-highlight]="round.effectiveStatus === step"
-            [attr.aria-current]="round.effectiveStatus === step ? 'step' : null"
-          >
-            <span
-              class="flex size-7 shrink-0 items-center justify-center rounded-full border border-surface text-sm"
-              >{{ index + 1 }}</span
-            ><span class="text-sm">{{
-              (step === 'Draft'
-                ? statuses.Draft
-                : step === 'Open'
-                  ? statuses.Open
-                  : step === 'RegistrationClosed'
-                    ? statuses.RegistrationClosed
-                    : statuses.Purchased
-              ) | translate
-            }}</span>
-          </li>
-        }
-      </ol>
+        <ol
+          class="grid gap-3 rounded-xl border border-surface bg-surface-0 p-4 sm:grid-cols-4 dark:bg-surface-900"
+          [attr.aria-label]="'Round progress' | translate"
+        >
+          @for (
+            step of ['Draft', 'Open', 'RegistrationClosed', 'Purchased'];
+            track step;
+            let index = $index
+          ) {
+            <li
+              class="flex items-center gap-3 rounded-lg p-2"
+              [class.bg-highlight]="round.effectiveStatus === step"
+              [attr.aria-current]="round.effectiveStatus === step ? 'step' : null"
+            >
+              <span
+                class="flex size-7 shrink-0 items-center justify-center rounded-full border border-surface text-sm"
+                >{{ index + 1 }}</span
+              ><span class="text-sm">{{
+                (step === 'Draft'
+                  ? statuses.Draft
+                  : step === 'Open'
+                    ? statuses.Open
+                    : step === 'RegistrationClosed'
+                      ? statuses.RegistrationClosed
+                      : statuses.Purchased
+                ) | translate
+              }}</span>
+            </li>
+          }
+        </ol>
       }
       <div class="grid gap-5 lg:grid-cols-3">
         <article

@@ -32,7 +32,8 @@ const PHOTO_ATTACHMENT_ERROR_CODE_SET = new Set<string>(
 export const INSPECTION_FINDING_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   [API_ERROR_CODES.Finding_Reason_Invalid]: 'A reason is required. Maximum 500 characters.',
   [API_ERROR_CODES.Finding_AlreadyCancelled]: 'This finding has already been cancelled.',
-  [API_ERROR_CODES.Finding_CancelHasTasks]: 'A finding with linked corrective tasks cannot be cancelled.',
+  [API_ERROR_CODES.Finding_CancelHasTasks]:
+    'A finding with linked corrective tasks cannot be cancelled.',
   // Inspection.*
   [API_ERROR_CODES.Inspection_Reason_Invalid]: 'A reason is required. Maximum 500 characters.',
   [API_ERROR_CODES.Inspection_RowVersion_Invalid]:
@@ -573,12 +574,19 @@ export function parseInspectionFindingError(
     };
   }
 
-  if (errorCode === API_ERROR_CODES.Finding_AlreadyCancelled ||
-      errorCode === API_ERROR_CODES.Finding_CancelHasTasks) {
+  if (
+    errorCode === API_ERROR_CODES.Finding_AlreadyCancelled ||
+    errorCode === API_ERROR_CODES.Finding_CancelHasTasks
+  ) {
     return {
       kind: 'conflict',
       messageKey: INSPECTION_FINDING_ERROR_MESSAGES[errorCode],
-      errorCode, traceId, fieldErrors, resourceErrors, unmappedErrors, uncertain: false,
+      errorCode,
+      traceId,
+      fieldErrors,
+      resourceErrors,
+      unmappedErrors,
+      uncertain: false,
     };
   }
 

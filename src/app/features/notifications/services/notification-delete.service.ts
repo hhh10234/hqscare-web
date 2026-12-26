@@ -3,7 +3,10 @@ import { inject, Injectable } from '@angular/core';
 import { Api } from '@api/api';
 import { notificationsDeleteNotification } from '@api/fn/notifications/notifications-delete-notification';
 import { notificationsGetNotifications } from '@api/fn/notifications/notifications-get-notifications';
-import { FEATURE_FORM_ERRORS, FEATURE_REQUEST_OWNERSHIP } from '@core/constants/http-context.constants';
+import {
+  FEATURE_FORM_ERRORS,
+  FEATURE_REQUEST_OWNERSHIP,
+} from '@core/constants/http-context.constants';
 
 @Injectable({
   providedIn: 'root',
@@ -21,9 +24,7 @@ export class NotificationDeleteService {
     return this.api.invoke(
       notificationsDeleteNotification,
       { id },
-      new HttpContext()
-        .set(FEATURE_FORM_ERRORS, true)
-        .set(FEATURE_REQUEST_OWNERSHIP, ownsRequest),
+      new HttpContext().set(FEATURE_FORM_ERRORS, true).set(FEATURE_REQUEST_OWNERSHIP, ownsRequest),
     );
   }
 

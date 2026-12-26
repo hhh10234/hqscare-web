@@ -430,7 +430,11 @@ describe('CareTaskList', () => {
     const start = '2026-12-21';
     const end = '2026-12-23';
     for (const { dueWindowStart, dueWindowEnd, expected } of [
-      { dueWindowStart: start, dueWindowEnd: end, expected: ['Due window 21/12/2026 – 23/12/2026'] },
+      {
+        dueWindowStart: start,
+        dueWindowEnd: end,
+        expected: ['Due window 21/12/2026 – 23/12/2026'],
+      },
       { dueWindowStart: start, dueWindowEnd: null, expected: ['From date 21/12/2026'] },
       { dueWindowStart: null, dueWindowEnd: end, expected: ['Due date 23/12/2026'] },
       { dueWindowStart: null, dueWindowEnd: null, expected: [] },

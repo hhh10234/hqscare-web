@@ -3,10 +3,18 @@ import { InputText } from 'primeng/inputtext';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
-import { controlError, featureError, resolveValidationControl } from '@core/http/utils/form-error.util';
+import {
+  controlError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
-import { RECEIPT_VALUE_MAX, STOCK_ADJUSTMENT_REASONS, STOCK_ADJUSTMENT_REASON_LABELS } from '@core/inventory/constants/stock-movement.constants';
+import {
+  RECEIPT_VALUE_MAX,
+  STOCK_ADJUSTMENT_REASONS,
+  STOCK_ADJUSTMENT_REASON_LABELS,
+} from '@core/inventory/constants/stock-movement.constants';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   afterNextRender,
@@ -114,8 +122,12 @@ export class InventoryMovementHistoryDialog {
   protected readonly correction = new FormGroup({
     packagePrice: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.pattern(/\S/), Validators.max(RECEIPT_VALUE_MAX),
-        decimalValidator({ scale: 4, allowZero: false })],
+      validators: [
+        Validators.required,
+        Validators.pattern(/\S/),
+        Validators.max(RECEIPT_VALUE_MAX),
+        decimalValidator({ scale: 4, allowZero: false }),
+      ],
     }),
     reason: new FormControl('', { nonNullable: true, validators: Validators.required }),
   });
@@ -127,7 +139,8 @@ export class InventoryMovementHistoryDialog {
    */
   protected originalPrice(row: MovementRow): number | null {
     return row.amount && row.amount > 0 && row.packageQuantity && row.packageQuantity > 0
-      ? Number((row.amount / row.packageQuantity).toFixed(4)) : null;
+      ? Number((row.amount / row.packageQuantity).toFixed(4))
+      : null;
   }
 
   /**
@@ -137,13 +150,24 @@ export class InventoryMovementHistoryDialog {
    */
   protected canCorrect(row: MovementRow): boolean {
     const item = this.item();
-    return !!this.refresh && this.visible() && !this.service.loading() && !!item &&
-      item.itemType === 'ConsumableMaterial' && item.status === 'Active' &&
-      isRecordId(item.id) && isRecordId(item.orchardId) && this.service.owns(item.orchardId) &&
+    return (
+      !!this.refresh &&
+      this.visible() &&
+      !this.service.loading() &&
+      !!item &&
+      item.itemType === 'ConsumableMaterial' &&
+      item.status === 'Active' &&
+      isRecordId(item.id) &&
+      isRecordId(item.orchardId) &&
+      this.service.owns(item.orchardId) &&
       /^[A-Za-z0-9+/]{10}[AEIMQUYcgkosw048]=$/.test(item.rowVersion) &&
-      row.type === 'Receipt' && isRecordId(row.id) && this.originalPrice(row) !== null &&
+      row.type === 'Receipt' &&
+      isRecordId(row.id) &&
+      this.originalPrice(row) !== null &&
       this.service.movement(row.id)?.sourceType === 'PrivatePurchase' &&
-      !this.locked().has(row.id) && !this.service.corrected().has(row.id);
+      !this.locked().has(row.id) &&
+      !this.service.corrected().has(row.id)
+    );
   }
 
   /**
@@ -161,12 +185,15 @@ export class InventoryMovementHistoryDialog {
   /** Returns focus to the first editable invalid receipt field after rendering. */
   private focusCorrectionError(): void {
     const target = this.receipt();
-    afterNextRender(() => {
-      if (!target || this.receipt() !== target || this.saving() || this.stale()) return;
-      const { packagePrice, reason } = this.correction.controls;
-      if (packagePrice.invalid) document.getElementById('correct-price')?.focus();
-      else if (reason.invalid) document.getElementById('correct-price-reason')?.focus();
-    }, { injector: this.injector });
+    afterNextRender(
+      () => {
+        if (!target || this.receipt() !== target || this.saving() || this.stale()) return;
+        const { packagePrice, reason } = this.correction.controls;
+        if (packagePrice.invalid) document.getElementById('correct-price')?.focus();
+        else if (reason.invalid) document.getElementById('correct-price-reason')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Reloads stale inventory and history only on explicit dismissal. */
@@ -198,18 +225,26 @@ export class InventoryMovementHistoryDialog {
     if (this.correction.controls.packagePrice.valid && packagePrice === this.originalPrice(row)) {
       this.correction.controls.packagePrice.setErrors({ unchanged: true });
     }
-    if (this.correction.invalid || packagePrice === null ||
-        !this.reasons.some((reason) => reason === value.reason)) {
+    if (
+      this.correction.invalid ||
+      packagePrice === null ||
+      !this.reasons.some((reason) => reason === value.reason)
+    ) {
       this.focusCorrectionError();
       return;
     }
     /** @returns {boolean} Whether this history still owns the response. */
-    const owns = (): boolean => !this.destroy.destroyed && this.visible() &&
-      this.item()?.id === item.id && this.service.owns(item.orchardId);
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.visible() &&
+      this.item()?.id === item.id &&
+      this.service.owns(item.orchardId);
     this.saving.set(true);
     try {
       await this.service.correctPrice({
-        orchardId: item.orchardId, itemId: item.id, receiptId: row.id,
+        orchardId: item.orchardId,
+        itemId: item.id,
+        receiptId: row.id,
         body: { packagePrice, reason: value.reason, rowVersion: item.rowVersion },
       });
       if (!owns()) return;
@@ -218,7 +253,9 @@ export class InventoryMovementHistoryDialog {
       this.toast.show({ key: 'Receipt price corrected.', severity: 'success', owns });
       this.refresh?.(item.id);
       this.filterInitialValues.set({ fromDate: null, toDate: null });
-      const page = this.service.filtered() ? 0 : Math.floor(this.service.totalCount() / this.pageSize);
+      const page = this.service.filtered()
+        ? 0
+        : Math.floor(this.service.totalCount() / this.pageSize);
       await this.run({ fromDate: null, toDate: null }, page);
       const last = Math.ceil(this.service.totalCount() / this.pageSize) - 1;
       if (owns() && !this.service.error() && last > page) {
@@ -238,7 +275,10 @@ export class InventoryMovementHistoryDialog {
         }
       }
       this.stale.set(failure.status !== 400 || failure.conflict || !!failure.fields['rowVersion']);
-      if (extractProblemDetails(error)?.errorCode === API_ERROR_CODES.InventoryItem_ReceiptCorrectionLocked) {
+      if (
+        extractProblemDetails(error)?.errorCode ===
+        API_ERROR_CODES.InventoryItem_ReceiptCorrectionLocked
+      ) {
         this.locked.update((ids) => new Set(ids).add(row.id));
         this.stale.set(true);
         this.toast.show({

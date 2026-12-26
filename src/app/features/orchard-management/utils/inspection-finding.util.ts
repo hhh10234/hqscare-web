@@ -763,7 +763,12 @@ export function resolveFindingStatusDisplay(status: FindingStatus | string | nul
   labelKey: string;
   severity: InspectionFindingTagSeverity;
 } {
-  if (status === 'OpenMonitoring' || status === 'UnderTreatment' || status === 'Resolved' || status === 'Cancelled') {
+  if (
+    status === 'OpenMonitoring' ||
+    status === 'UnderTreatment' ||
+    status === 'Resolved' ||
+    status === 'Cancelled'
+  ) {
     return {
       labelKey: FINDING_STATUS_LABEL_KEYS[status],
       severity: FINDING_STATUS_SEVERITIES[status],

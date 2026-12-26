@@ -135,72 +135,79 @@
         } @else {
           @for (item of page.items; track item.id) {
             <div class="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-            <button
-              [disabled]="!!deleting()"
-              type="button"
-              class="notification-item-button sm:flex-1 text-left p-4 rounded-lg border transition-colors flex flex-col gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary min-w-0"
-              [class.bg-surface-0]="item.isRead"
-              [class.dark:bg-surface-900]="item.isRead"
-              [class.border-surface-200]="item.isRead"
-              [class.dark:border-surface-700]="item.isRead"
-              [class.bg-primary-50]="!item.isRead"
-              [class.dark:bg-primary-950]="!item.isRead"
-              [class.border-primary-200]="!item.isRead"
-              [class.dark:border-primary-800]="!item.isRead"
-              (click)="onOpen(item, $event)"
-            >
-              <div class="flex items-center justify-between gap-2 min-w-0">
-                <span
-                  class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
-                  [class.bg-surface-100]="item.isRead"
-                  [class.text-surface-600]="item.isRead"
-                  [class.dark:bg-surface-800]="item.isRead"
-                  [class.dark:text-surface-300]="item.isRead"
-                  [class.bg-primary-100]="!item.isRead"
-                  [class.text-primary-800]="!item.isRead"
-                  [class.dark:bg-primary-900]="!item.isRead"
-                  [class.dark:text-primary-200]="!item.isRead"
-                >
-                  {{ (item.isRead ? 'Read' : 'Unread') | translate }}
-                </span>
-                <span class="text-xs text-surface-400 dark:text-surface-500 shrink-0">
-                  {{ formatDateTime(item.createdAt) }}
-                </span>
-              </div>
-
-              <div class="flex items-start justify-between gap-4 min-w-0">
-                <div class="flex flex-col gap-1 min-w-0 flex-1">
-                  <p class="font-semibold text-surface-900 dark:text-surface-0 text-base truncate">
-                    {{ item.content }}
-                  </p>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-between text-xs text-primary font-medium pt-1">
-                <span class="truncate">
-                  @if (isEventTypeNameMapped(item.eventType)) {
-                    {{ getEventTypeName(item.eventType) | translate }}
-                  } @else {
-                    {{ getEventTypeName(item.eventType) }}
-                  }
-                </span>
-                <span class="shrink-0 flex items-center gap-1">
-                  {{ 'View details' | translate }} &rarr;
-                </span>
-              </div>
-            </button>
-            @if (!devSampleService.isSampleModeActive()) {
               <button
-                pButton
+                [disabled]="!!deleting()"
                 type="button"
-                class="p-button-text p-button-danger shrink-0 self-end sm:self-center"
-                [disabled]="!!deleting() || !!selectedId()"
-                (click)="confirmDelete(item)"
+                class="notification-item-button sm:flex-1 text-left p-4 rounded-lg border transition-colors flex flex-col gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary min-w-0"
+                [class.bg-surface-0]="item.isRead"
+                [class.dark:bg-surface-900]="item.isRead"
+                [class.border-surface-200]="item.isRead"
+                [class.dark:border-surface-700]="item.isRead"
+                [class.bg-primary-50]="!item.isRead"
+                [class.dark:bg-primary-950]="!item.isRead"
+                [class.border-primary-200]="!item.isRead"
+                [class.dark:border-primary-800]="!item.isRead"
+                (click)="onOpen(item, $event)"
               >
-                <i [class]="deleting() === item.id ? 'pi pi-spin pi-spinner' : 'pi pi-trash'" aria-hidden="true"></i>
-                {{ 'Delete notification' | translate }}
+                <div class="flex items-center justify-between gap-2 min-w-0">
+                  <span
+                    class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
+                    [class.bg-surface-100]="item.isRead"
+                    [class.text-surface-600]="item.isRead"
+                    [class.dark:bg-surface-800]="item.isRead"
+                    [class.dark:text-surface-300]="item.isRead"
+                    [class.bg-primary-100]="!item.isRead"
+                    [class.text-primary-800]="!item.isRead"
+                    [class.dark:bg-primary-900]="!item.isRead"
+                    [class.dark:text-primary-200]="!item.isRead"
+                  >
+                    {{ (item.isRead ? 'Read' : 'Unread') | translate }}
+                  </span>
+                  <span class="text-xs text-surface-400 dark:text-surface-500 shrink-0">
+                    {{ formatDateTime(item.createdAt) }}
+                  </span>
+                </div>
+
+                <div class="flex items-start justify-between gap-4 min-w-0">
+                  <div class="flex flex-col gap-1 min-w-0 flex-1">
+                    <p
+                      class="font-semibold text-surface-900 dark:text-surface-0 text-base truncate"
+                    >
+                      {{ item.content }}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  class="flex items-center justify-between text-xs text-primary font-medium pt-1"
+                >
+                  <span class="truncate">
+                    @if (isEventTypeNameMapped(item.eventType)) {
+                      {{ getEventTypeName(item.eventType) | translate }}
+                    } @else {
+                      {{ getEventTypeName(item.eventType) }}
+                    }
+                  </span>
+                  <span class="shrink-0 flex items-center gap-1">
+                    {{ 'View details' | translate }} &rarr;
+                  </span>
+                </div>
               </button>
-            }
+              @if (!devSampleService.isSampleModeActive()) {
+                <button
+                  pButton
+                  type="button"
+                  class="p-button-text p-button-danger shrink-0 self-end sm:self-center"
+                  [disabled]="!!deleting() || !!selectedId()"
+                  (click)="confirmDelete(item)"
+                >
+                  <i
+                    [class]="deleting() === item.id ? 'pi pi-spin pi-spinner' : 'pi pi-trash'"
+                    aria-hidden="true"
+                  ></i>
+                  {{ 'Delete notification' | translate }}
+                </button>
+              }
             </div>
           }
 

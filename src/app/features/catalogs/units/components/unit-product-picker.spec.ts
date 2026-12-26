@@ -171,12 +171,10 @@ describe('UnitProductPicker', () => {
 
   it('supports one historical filter, retains its name during empty searches and clears it', async () => {
     fixture.componentRef.setInput('mode', 'filter');
-    invoke
-      .mockResolvedValueOnce(page(1, 'Inactive'))
-      .mockResolvedValueOnce({
-        items: [],
-        metadata: { ...page(1).metadata, totalCount: 0, totalPages: 0, hasNextPage: false },
-      });
+    invoke.mockResolvedValueOnce(page(1, 'Inactive')).mockResolvedValueOnce({
+      items: [],
+      metadata: { ...page(1).metadata, totalCount: 0, totalPages: 0, hasNextPage: false },
+    });
     await fixture.whenStable();
     expect(invoke).toHaveBeenCalledWith(inputProductsGetPaged, { PageNumber: 1, PageSize: 12 });
     const select = fixture.debugElement.query(By.directive(Select));

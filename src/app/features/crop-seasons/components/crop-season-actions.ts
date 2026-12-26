@@ -1,6 +1,16 @@
 import {
-  afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef,
-  effect, inject, Injector, output, signal, viewChild,
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  effect,
+  inject,
+  Injector,
+  output,
+  signal,
+  viewChild,
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { CropSeasonDetailResponse } from '@api/models/crop-season-detail-response';
@@ -28,8 +38,17 @@ export type SeasonIntent = 'edit' | 'close' | 'cancel';
 @Component({
   selector: 'app-crop-season-actions',
   imports: [
-    ReactiveFormsModule, TranslatePipe, AppFormLabelComponent, ModalFocus, Button,
-    DatePicker, Dialog, InputText, Message, Textarea, CropSeasonCreate,
+    ReactiveFormsModule,
+    TranslatePipe,
+    AppFormLabelComponent,
+    ModalFocus,
+    Button,
+    DatePicker,
+    Dialog,
+    InputText,
+    Message,
+    Textarea,
+    CropSeasonCreate,
   ],
   templateUrl: './crop-season-actions.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,7 +61,8 @@ export class CropSeasonActions {
   private readonly epoch = this.auth.sessionEpoch();
   private readonly editor = viewChild(CropSeasonCreate);
   private readonly editorHost = viewChild<CropSeasonCreate, ElementRef<HTMLElement>>(
-    CropSeasonCreate, { read: ElementRef },
+    CropSeasonCreate,
+    { read: ElementRef },
   );
   private readonly injector = inject(Injector);
   private readonly actionForm = viewChild<ElementRef<HTMLFormElement>>('actionForm');
@@ -51,21 +71,43 @@ export class CropSeasonActions {
   private generation = 0;
   private orchard: string | null = null;
   readonly changed = output<void>();
-  readonly owner = computed(() => this.auth.sessionEpoch() === this.epoch &&
-    this.auth.sessionState() === 'authenticated' && this.auth.currentRole() === 'OrchardOwner');
+  readonly owner = computed(
+    () =>
+      this.auth.sessionEpoch() === this.epoch &&
+      this.auth.sessionState() === 'authenticated' &&
+      this.auth.currentRole() === 'OrchardOwner',
+  );
   readonly busy = computed(() => this.saving() || this.editor()?.busy() === true);
   protected readonly season = signal<CropSeasonDetailResponse | null>(null);
   protected readonly mode = signal<SeasonIntent | 'rename'>('edit');
   protected readonly discard = signal(false);
-  protected readonly visible = computed(() => this.owner() && this.service.orchardState() === 'ready' &&
-    !!this.season() && this.season()?.memberOrchardId === this.service.orchardId());
+  protected readonly visible = computed(
+    () =>
+      this.owner() &&
+      this.service.orchardState() === 'ready' &&
+      !!this.season() &&
+      this.season()?.memberOrchardId === this.service.orchardId(),
+  );
   readonly buttons = [
     { intent: 'edit', label: 'Edit crop season', icon: 'pi pi-pencil', severity: 'primary' },
-    { intent: 'close', label: 'Close crop season', icon: 'pi pi-check-circle', severity: 'secondary' },
-    { intent: 'cancel', label: 'Cancel crop season', icon: 'pi pi-times-circle', severity: 'danger' },
+    {
+      intent: 'close',
+      label: 'Close crop season',
+      icon: 'pi pi-check-circle',
+      severity: 'secondary',
+    },
+    {
+      intent: 'cancel',
+      label: 'Cancel crop season',
+      icon: 'pi pi-times-circle',
+      severity: 'danger',
+    },
   ] as const;
   private source: CropSeasonDetailResponse | null = null;
-  private readonly checked = new WeakMap<CropSeasonDetailResponse, CropSeasonDetailResponse | null>();
+  private readonly checked = new WeakMap<
+    CropSeasonDetailResponse,
+    CropSeasonDetailResponse | null
+  >();
 
   constructor() {
     effect(() => {
@@ -79,8 +121,16 @@ export class CropSeasonActions {
    * @returns {boolean} Whether the current owner can request a snapshot.
    */
   eligible(row: CropSeasonDetailResponse): boolean {
-    return this.owner() && this.service.orchardState() === 'ready' && !!this.service.orchardId?.() && row.status === 'Active' &&
-      !!row.id && isRecordId(row.id) && typeof row.rowVersion === 'string' && !!row.rowVersion.trim();
+    return (
+      this.owner() &&
+      this.service.orchardState() === 'ready' &&
+      !!this.service.orchardId?.() &&
+      row.status === 'Active' &&
+      !!row.id &&
+      isRecordId(row.id) &&
+      typeof row.rowVersion === 'string' &&
+      !!row.rowVersion.trim()
+    );
   }
 
   /**
@@ -89,11 +139,19 @@ export class CropSeasonActions {
    * @param preview - Matching detail response.
    * @returns {CropSeasonDetailResponse | null} Verified rights for this record.
    */
-  rights(row: CropSeasonDetailResponse, preview: CropSeasonDetailResponse | null): CropSeasonDetailResponse | null {
+  rights(
+    row: CropSeasonDetailResponse,
+    preview: CropSeasonDetailResponse | null,
+  ): CropSeasonDetailResponse | null {
     const checked = this.checked;
     const item = checked.has(row) ? checked.get(row) : preview;
-    return item && this.eligible(item) && item.id === row.id && item.rowVersion === row.rowVersion &&
-      item.memberOrchardId === this.service.orchardId() ? item : null;
+    return item &&
+      this.eligible(item) &&
+      item.id === row.id &&
+      item.rowVersion === row.rowVersion &&
+      item.memberOrchardId === this.service.orchardId()
+      ? item
+      : null;
   }
 
   /**
@@ -132,8 +190,11 @@ export class CropSeasonActions {
 
   /** @returns {boolean} Whether leaving would interrupt a write or discard a draft. */
   hasUnsavedChanges(): boolean {
-    return this.busy() || !!this.editor()?.hasUnsavedChanges() ||
-      (!!this.season() && (this.name.dirty || this.reason.dirty || this.end.dirty));
+    return (
+      this.busy() ||
+      !!this.editor()?.hasUnsavedChanges() ||
+      (!!this.season() && (this.name.dirty || this.reason.dirty || this.end.dirty))
+    );
   }
 
   /**
@@ -183,12 +244,21 @@ export class CropSeasonActions {
    * @param current - Host selection guard.
    * @returns {Promise<void>} Settles after foreground validation.
    */
-  async open(row: CropSeasonDetailResponse, intent: SeasonIntent, rights: CropSeasonDetailResponse | null,
-    trigger: EventTarget | null, current: () => boolean): Promise<void> {
-    if (this.season() || this.busy() || this.service.saving() || !current() || !this.eligible(row)) return;
+  async open(
+    row: CropSeasonDetailResponse,
+    intent: SeasonIntent,
+    rights: CropSeasonDetailResponse | null,
+    trigger: EventTarget | null,
+    current: () => boolean,
+  ): Promise<void> {
+    if (this.season() || this.busy() || this.service.saving() || !current() || !this.eligible(row))
+      return;
     const grant = this.rights(row, rights);
-    if ((intent === 'cancel' && grant?.canCancel !== true) ||
-        (intent === 'close' && !this.canClose(grant))) return;
+    if (
+      (intent === 'cancel' && grant?.canCancel !== true) ||
+      (intent === 'close' && !this.canClose(grant))
+    )
+      return;
     this.source = row;
     this.opener.set(trigger instanceof HTMLButtonElement ? trigger : null);
     await this.load(row, intent, current);
@@ -210,14 +280,22 @@ export class CropSeasonActions {
    * @param current - Host selection guard.
    * @returns {Promise<void>} Settles after validation.
    */
-  private async load(row: CropSeasonDetailResponse, intent: SeasonIntent, current: () => boolean): Promise<void> {
+  private async load(
+    row: CropSeasonDetailResponse,
+    intent: SeasonIntent,
+    current: () => boolean,
+  ): Promise<void> {
     const id = row.id;
     const orchard = this.service.orchardId();
     if (!id || !orchard || !this.eligible(row)) return;
     const generation = ++this.generation;
     /** @returns {boolean} Whether this response belongs to the current selection. */
-    const owns = (): boolean => !this.destroy.destroyed && this.owner() &&
-      generation === this.generation && orchard === this.service.orchardId() && current();
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.owner() &&
+      generation === this.generation &&
+      orchard === this.service.orchardId() &&
+      current();
     this.saving.set(true);
     const result = await this.service.getById(id, owns);
     if (generation === this.generation) this.saving.set(false);
@@ -226,22 +304,29 @@ export class CropSeasonActions {
       this.checked.set(this.source, result.ok ? result.value : null);
     }
     if (!result.ok) {
-      afterNextRender(() => {
-        if (generation !== this.generation || !this.owner()) return;
-        const content = this.actionForm()?.nativeElement ?? this.editorHost()?.nativeElement;
-        const target = content?.closest<HTMLElement>('[role="dialog"]') ?? this.opener();
-        if (target?.ownerDocument.activeElement === target?.ownerDocument.body) target?.focus();
-      }, { injector: this.injector });
+      afterNextRender(
+        () => {
+          if (generation !== this.generation || !this.owner()) return;
+          const content = this.actionForm()?.nativeElement ?? this.editorHost()?.nativeElement;
+          const target = content?.closest<HTMLElement>('[role="dialog"]') ?? this.opener();
+          if (target?.ownerDocument.activeElement === target?.ownerDocument.body) target?.focus();
+        },
+        { injector: this.injector },
+      );
       if (result.error.kind !== 'discarded' && !result.handledGlobally) {
         this.toast.show({ key: result.error.messageKey, owns });
       }
       return;
     }
     const item = result.value;
-    if (!this.eligible(item) || item.id !== id || item.memberOrchardId !== orchard ||
-        (intent === 'cancel' && item.canCancel !== true) ||
-        (intent === 'close' && !this.canClose(item)) ||
-        (intent === 'edit' && item.canEditSetup === true && !item.baselineLifecycleId?.trim())) {
+    if (
+      !this.eligible(item) ||
+      item.id !== id ||
+      item.memberOrchardId !== orchard ||
+      (intent === 'cancel' && item.canCancel !== true) ||
+      (intent === 'close' && !this.canClose(item)) ||
+      (intent === 'edit' && item.canEditSetup === true && !item.baselineLifecycleId?.trim())
+    ) {
       this.toast.show({
         key: 'This season is unavailable for changes. Reload the latest data.',
         owns: () => this.owner() && !this.destroy.destroyed,
@@ -260,11 +345,14 @@ export class CropSeasonActions {
     this.end.reset(parseLocalDate(item.endDate));
     this.season.set({ ...item });
     if (reloaded) {
-      afterNextRender(() => {
-        if (generation !== this.generation || !this.visible()) return;
-        const content = this.actionForm()?.nativeElement ?? this.editorHost()?.nativeElement;
-        content?.closest<HTMLElement>('[role="dialog"]')?.focus();
-      }, { injector: this.injector });
+      afterNextRender(
+        () => {
+          if (generation !== this.generation || !this.visible()) return;
+          const content = this.actionForm()?.nativeElement ?? this.editorHost()?.nativeElement;
+          content?.closest<HTMLElement>('[role="dialog"]')?.focus();
+        },
+        { injector: this.injector },
+      );
     }
   }
 
@@ -282,14 +370,26 @@ export class CropSeasonActions {
   protected async save(): Promise<void> {
     const item = this.season();
     const mode = this.mode();
-    if (!this.visible() || this.discard() || !item?.id || !this.eligible(item) || !item.rowVersion ||
-        this.busy() || this.service.saving() || this.stale() ||
-        this.orchard !== this.service.orchardId()) return;
+    if (
+      !this.visible() ||
+      this.discard() ||
+      !item?.id ||
+      !this.eligible(item) ||
+      !item.rowVersion ||
+      this.busy() ||
+      this.service.saving() ||
+      this.stale() ||
+      this.orchard !== this.service.orchardId()
+    )
+      return;
     const { id, rowVersion } = item;
     const generation = this.generation;
     /** @returns {boolean} Whether this action still owns the dialog. */
-    const owns = (): boolean => !this.destroy.destroyed && this.owner() &&
-      generation === this.generation && this.orchard === this.service.orchardId();
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.owner() &&
+      generation === this.generation &&
+      this.orchard === this.service.orchardId();
     const seasonName = this.name.value.trim();
     const reason = this.reason.value.trim();
     const endDate = formatLocalDate(this.end.value);
@@ -312,7 +412,9 @@ export class CropSeasonActions {
         result = await this.service.cancel(id, { reason, rowVersion }, owns);
       } else if (mode === 'rename' && item.canEditSetup !== true) {
         if (!seasonName || seasonName.length > this.maxName) {
-          this.fieldError.set(seasonName ? 'Season name must not exceed 150 characters.' : 'Season name is required.');
+          this.fieldError.set(
+            seasonName ? 'Season name must not exceed 150 characters.' : 'Season name is required.',
+          );
           return;
         }
         result = await this.service.rename(id, { seasonName, rowVersion }, owns);
@@ -326,25 +428,35 @@ export class CropSeasonActions {
         if (this.stale() && this.source) this.checked.set(this.source, null);
         const message = error.fieldErrors[field];
         if (message) {
-          this.fieldError.set(mode === 'cancel'
-            ? 'Enter a cancellation reason of 1 to 500 characters.'
-            : message);
+          this.fieldError.set(
+            mode === 'cancel' ? 'Enter a cancellation reason of 1 to 500 characters.' : message,
+          );
         }
-        if (!result.handledGlobally && (!message || this.stale() || error.unmappedErrors.length ||
-            Object.keys(error.fieldErrors).some((key) => key !== field))) {
+        if (
+          !result.handledGlobally &&
+          (!message ||
+            this.stale() ||
+            error.unmappedErrors.length ||
+            Object.keys(error.fieldErrors).some((key) => key !== field))
+        ) {
           this.toast.show({ key: error.unmappedErrors[0] ?? error.messageKey, owns });
         }
       }
     } finally {
       if (generation === this.generation) this.saving.set(false);
       if (owns() && this.fieldError()) {
-        afterNextRender(() => {
-          if (owns() && !this.busy() && this.fieldError()) {
-            this.actionForm()?.nativeElement
-              .querySelector<HTMLElement>('#season-rename, #season-end, #season-reason')
-              ?.focus();
-          }
-        }, { injector: this.injector });
+        afterNextRender(
+          () => {
+            if (owns() && !this.busy() && this.fieldError()) {
+              this.actionForm()
+                ?.nativeElement.querySelector<HTMLElement>(
+                  '#season-rename, #season-end, #season-reason',
+                )
+                ?.focus();
+            }
+          },
+          { injector: this.injector },
+        );
       }
     }
   }

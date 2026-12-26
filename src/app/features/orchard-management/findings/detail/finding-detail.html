@@ -26,12 +26,22 @@
 
     @if (viewState() === 'ready' && canModify()) {
       @if (canAmend()) {
-        <p-button type="button" [label]="'Correct finding' | translate" [outlined]="true"
-          [disabled]="isBusy()" (onClick)="beginAmendment('correct')" />
+        <p-button
+          type="button"
+          [label]="'Correct finding' | translate"
+          [outlined]="true"
+          [disabled]="isBusy()"
+          (onClick)="beginAmendment('correct')"
+        />
         @if (canCancel()) {
-          <p-button type="button" severity="danger" [outlined]="true"
-            [label]="'Cancel finding' | translate" [disabled]="isBusy()"
-            (onClick)="beginAmendment('cancel')" />
+          <p-button
+            type="button"
+            severity="danger"
+            [outlined]="true"
+            [label]="'Cancel finding' | translate"
+            [disabled]="isBusy()"
+            (onClick)="beginAmendment('cancel')"
+          />
         }
       }
       <p-button
@@ -221,7 +231,12 @@
               {{ 'Observations' | translate }}
             </h2>
             @if (!canModify()) {
-              <p-tag severity="secondary" [value]="(detail()?.status === 'Cancelled' ? 'Cancelled' : 'Locked (Resolved)') | translate" />
+              <p-tag
+                severity="secondary"
+                [value]="
+                  (detail()?.status === 'Cancelled' ? 'Cancelled' : 'Locked (Resolved)') | translate
+                "
+              />
             }
           </div>
 
@@ -357,24 +372,37 @@
           (correctiveTaskCreated)="onCorrectiveTaskCreated($event)"
           (reloadRequested)="silentReload()"
         />
-        @if (historyEpoch() !== null && historyEpoch() === service.ownerEpoch() &&
-            d.id === findingId() && d.memberOrchardId && d.memberOrchardId === service.orchardId()) {
+        @if (
+          historyEpoch() !== null &&
+          historyEpoch() === service.ownerEpoch() &&
+          d.id === findingId() &&
+          d.memberOrchardId &&
+          d.memberOrchardId === service.orchardId()
+        ) {
           <section class="mt-3 min-w-0 rounded-lg border border-surface p-3 text-sm wrap-anywhere">
             <h3 class="m-0 text-base font-semibold">{{ 'Recent corrections' | translate }}</h3>
             @if (d.recentCorrections == null) {
-              <p class="mt-2 mb-0 text-muted-color">{{ 'Correction history is unavailable.' | translate }}</p>
+              <p class="mt-2 mb-0 text-muted-color">
+                {{ 'Correction history is unavailable.' | translate }}
+              </p>
             } @else {
               <ol class="m-0 list-none p-0">
                 @for (entry of d.recentCorrections.slice(0, 20); track entry.id) {
                   <li class="mt-3 border-t border-surface pt-3">
                     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                      <strong class="min-w-0">{{ entry.changedByName?.trim() || ('Name unavailable' | translate) }}</strong>
-                      <time class="text-muted-color" [attr.datetime]="entry.changedAt">{{ entry.changedAt | date }}</time>
+                      <strong class="min-w-0">{{
+                        entry.changedByName?.trim() || ('Name unavailable' | translate)
+                      }}</strong>
+                      <time class="text-muted-color" [attr.datetime]="entry.changedAt">{{
+                        entry.changedAt | date
+                      }}</time>
                     </div>
                     <p class="mt-1 mb-0 whitespace-pre-wrap">{{ entry.reason }}</p>
                   </li>
                 } @empty {
-                  <li class="mt-2 text-muted-color">{{ 'No corrections recorded.' | translate }}</li>
+                  <li class="mt-2 text-muted-color">
+                    {{ 'No corrections recorded.' | translate }}
+                  </li>
                 }
               </ol>
             }
@@ -395,27 +423,49 @@
     [closeOnEscape]="false"
     appendTo="body"
     class="w-11/12 max-w-xl"
-    [header]="(action() === 'cancel'
-      ? (confirming() ? 'Confirm finding cancellation' : 'Cancel finding')
-      : (confirming() ? 'Confirm finding correction' : 'Correct finding')) | translate"
+    [header]="
+      (action() === 'cancel'
+        ? confirming()
+          ? 'Confirm finding cancellation'
+          : 'Cancel finding'
+        : confirming()
+          ? 'Confirm finding correction'
+          : 'Correct finding'
+      ) | translate
+    "
   >
     <div class="app-dialog-shell">
       <div class="app-dialog-body flex flex-col gap-3">
-        <p class="m-0 break-words">{{ targetHierarchy() }} · {{ formatDate(detail()?.recordedDate) }}</p>
+        <p class="m-0 break-words">
+          {{ targetHierarchy() }} · {{ formatDate(detail()?.recordedDate) }}
+        </p>
         @if (action() === 'cancel') {
           <p class="m-0 break-words">{{ detail()?.description }}</p>
         }
-        <fieldset #editor class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
-          [formGroup]="amendment" [disabled]="confirming() || stale() || writing()">
+        <fieldset
+          #editor
+          class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0"
+          [formGroup]="amendment"
+          [disabled]="confirming() || stale() || writing()"
+        >
           @for (field of fields(); track field.name) {
             @let id = 'finding-amend-' + field.name;
             @let error = errors()[field.name];
             <div>
-              <app-form-label [for]="id" [required]="field.required">{{ field.label | translate }}</app-form-label>
-              <textarea pTextarea rows="3" class="w-full" [id]="id" [formControlName]="field.name"
-                [attr.aria-invalid]="!!error" [invalid]="!!error"
+              <app-form-label [for]="id" [required]="field.required">{{
+                field.label | translate
+              }}</app-form-label>
+              <textarea
+                pTextarea
+                rows="3"
+                class="w-full"
+                [id]="id"
+                [formControlName]="field.name"
+                [attr.aria-invalid]="!!error"
+                [invalid]="!!error"
                 [attr.aria-describedby]="error ? id + '-error' : null"
-                (input)="clearAmendmentError(field.name)"></textarea>
+                (input)="clearAmendmentError(field.name)"
+              ></textarea>
               @if (error) {
                 <p-message [id]="id + '-error'" severity="error" variant="simple" size="small">
                   {{ error | translate }}
@@ -426,15 +476,28 @@
         </fieldset>
       </div>
       <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
-        <p-button type="button" severity="secondary" [disabled]="writing()"
+        <p-button
+          type="button"
+          severity="secondary"
+          [disabled]="writing()"
           [label]="(confirming() ? 'Back' : 'Cancel') | translate"
-          (onClick)="confirming() ? confirming.set(false) : dismissAmendment()" />
+          (onClick)="confirming() ? confirming.set(false) : dismissAmendment()"
+        />
         @if (stale()) {
-          <p-button type="button" [label]="'Reload' | translate" (onClick)="dismissAmendment(true)" />
+          <p-button
+            type="button"
+            [label]="'Reload' | translate"
+            (onClick)="dismissAmendment(true)"
+          />
         } @else {
-          <p-button type="button" [severity]="action() === 'cancel' ? 'danger' : 'primary'"
-            [loading]="writing()" [disabled]="isBusy()"
-            [label]="(confirming() ? 'Confirm' : 'Save') | translate" (onClick)="submitAmendment()" />
+          <p-button
+            type="button"
+            [severity]="action() === 'cancel' ? 'danger' : 'primary'"
+            [loading]="writing()"
+            [disabled]="isBusy()"
+            [label]="(confirming() ? 'Confirm' : 'Save') | translate"
+            (onClick)="submitAmendment()"
+          />
         }
       </div>
     </div>

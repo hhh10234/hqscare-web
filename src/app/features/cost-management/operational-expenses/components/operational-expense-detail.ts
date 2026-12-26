@@ -30,7 +30,17 @@ import {
  */
 @Component({
   selector: 'app-operational-expense-detail',
-  imports: [DatePipe, DecimalPipe, TranslatePipe, Button, Dialog, ModalFocus, Message, Skeleton, Tag],
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    TranslatePipe,
+    Button,
+    Dialog,
+    ModalFocus,
+    Message,
+    Skeleton,
+    Tag,
+  ],
   templateUrl: './operational-expense-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

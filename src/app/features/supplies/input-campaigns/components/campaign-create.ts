@@ -1,4 +1,9 @@
-import { CampaignDetailResponse, CampaignItemResponse, InputProductResponse, UnitResponse } from '@api/models';
+import {
+  CampaignDetailResponse,
+  CampaignItemResponse,
+  InputProductResponse,
+  UnitResponse,
+} from '@api/models';
 import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { ValidationErrors, extractProblemDetails } from '@core/http/utils/http-error.util';
 import { coordinationNumberText } from '../utils/coordination-number.util';

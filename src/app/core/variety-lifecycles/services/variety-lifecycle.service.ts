@@ -19,7 +19,10 @@ import { ProtocolLifecycleStatus } from '@api/models/protocol-lifecycle-status';
 import { ProtocolAdoptionResponse as ProtocolAdoptionDto } from '@api/models/protocol-adoption-response';
 import { varietyLifecyclesAcknowledgeAdoption } from '@api/fn/variety-lifecycles/variety-lifecycles-acknowledge-adoption';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
-import { varietyLifecyclesDeleteDraft, VarietyLifecyclesDeleteDraft$Params } from '@api/fn/variety-lifecycles/variety-lifecycles-delete-draft';
+import {
+  varietyLifecyclesDeleteDraft,
+  VarietyLifecyclesDeleteDraft$Params,
+} from '@api/fn/variety-lifecycles/variety-lifecycles-delete-draft';
 import { varietyLifecyclesCreate } from '@api/fn/variety-lifecycles/variety-lifecycles-create';
 import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
 import { varietyLifecyclesGetCurrentByVariety } from '@api/fn/variety-lifecycles/variety-lifecycles-get-current-by-variety';
@@ -741,7 +744,8 @@ export class VarietyLifecycleService {
     params: VarietyLifecyclesDeleteDraft$Params,
     owns: () => boolean,
   ): Promise<VarietyLifecycleResult<void>> {
-    if (!this.isCooperative() || this.saving() || !owns()) return Promise.resolve(discardedResult());
+    if (!this.isCooperative() || this.saving() || !owns())
+      return Promise.resolve(discardedResult());
     return this.runMutation(
       () => this.api.invoke(varietyLifecyclesDeleteDraft, params, buildFeatureHttpContext(owns)),
       { stages: [] },

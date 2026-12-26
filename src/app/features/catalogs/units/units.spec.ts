@@ -181,7 +181,9 @@ describe('Units page behavior', () => {
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 3, PageSize: 50 });
     const old = deferred<PaginatedListOfUnitNameOptionResponse>();
     const recent = deferred<PaginatedListOfUnitNameOptionResponse>();
-    service.unitsGetNameOptions.mockReturnValueOnce(old.promise).mockReturnValueOnce(recent.promise);
+    service.unitsGetNameOptions
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(recent.promise);
     unit.filter({ values: { searchTerm: 'old' }, sort: null });
     unit.filter({ values: { searchTerm: 'new' }, sort: null });
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({

@@ -306,7 +306,9 @@
                             >
                               <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-medium text-color">{{
-                                  (actionLabelKey(care.careType) | translate) || care.careType?.trim() || '—'
+                                  (actionLabelKey(care.careType) | translate) ||
+                                    care.careType?.trim() ||
+                                    '—'
                                 }}</span>
                                 <p-tag
                                   severity="secondary"
@@ -625,7 +627,9 @@
             }
           </section>
         } @else if (current.status === 'Cancelled') {
-          <p-message severity="info">{{ 'This season was cancelled. Its history is read-only.' | translate }}</p-message>
+          <p-message severity="info">{{
+            'This season was cancelled. Its history is read-only.' | translate
+          }}</p-message>
         } @else if (current.status === 'Closed') {
           <!-- Branch 3: Closed without Care Plan (Read-only notice) -->
           <p-message severity="info" size="small" class="w-full">

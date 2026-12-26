@@ -207,7 +207,8 @@ export class FindingService {
   readonly orchardId = computed(() => this.context.orchardId());
   readonly ownerEpoch = computed(() =>
     this.authService.sessionState() === 'authenticated' &&
-    this.authService.role() === 'OrchardOwner' && this.orchardId()
+    this.authService.role() === 'OrchardOwner' &&
+    this.orchardId()
       ? this.authService.sessionEpoch()
       : null,
   );
@@ -225,12 +226,16 @@ export class FindingService {
     owns: () => boolean,
   ): Promise<InspectionFindingResult<void>> {
     if (this.ownerEpoch() === null || this.saving()) return Promise.resolve(discardedResult());
-    return this.runMutation((orchardId) => {
-      const context = buildFeatureHttpContext(owns);
-      return 'description' in body
-        ? this.api.invoke(findingsCorrect, { orchardId, findingId, body }, context)
-        : this.api.invoke(findingsCancel, { orchardId, findingId, body }, context);
-    }, undefined, owns);
+    return this.runMutation(
+      (orchardId) => {
+        const context = buildFeatureHttpContext(owns);
+        return 'description' in body
+          ? this.api.invoke(findingsCorrect, { orchardId, findingId, body }, context)
+          : this.api.invoke(findingsCancel, { orchardId, findingId, body }, context);
+      },
+      undefined,
+      owns,
+    );
   }
   readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
   readonly zones = this._zones.asReadonly();
