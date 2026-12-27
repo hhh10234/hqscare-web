@@ -125,6 +125,8 @@ describe('FindingDetail', () => {
           provide: FindingService,
           useValue: {
             orchardState,
+            orchardId: signal('orchard-1'),
+            ownerEpoch: signal(1),
             saving,
             inventoryItems,
             ensureOrchardReady: vi.fn().mockResolvedValue('orchard-1'),
