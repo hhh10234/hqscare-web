@@ -122,6 +122,7 @@ export type { CorrectOperationalExpenseRequest } from './models/correct-operatio
 export type { CorrectOrchardInspectionRequest } from './models/correct-orchard-inspection-request';
 export type { CorrectPhiEvidenceRequest } from './models/correct-phi-evidence-request';
 export type { CorrectPlantPositionCoordinatesRequest } from './models/correct-plant-position-coordinates-request';
+export type { CorrectReceiptRequest } from './models/correct-receipt-request';
 export type { CorrectSupplementaryRequestBody } from './models/correct-supplementary-request-body';
 export type { CostBreakdownResponse } from './models/cost-breakdown-response';
 export type { CostSummaryRowResponse } from './models/cost-summary-row-response';
@@ -408,6 +409,7 @@ export type { ProtocolScopeType } from './models/protocol-scope-type';
 export type { PublishedSeasonSummaryResponse } from './models/published-season-summary-response';
 export type { PublishSupplyRequestBody } from './models/publish-supply-request-body';
 export type { PurchaseItemInput } from './models/purchase-item-input';
+export type { ReceiveDeliveryLotRequest } from './models/receive-delivery-lot-request';
 export type { ReconfirmCommitmentRequest } from './models/reconfirm-commitment-request';
 export type { RecordHarvestRequest } from './models/record-harvest-request';
 export type { RecordHarvestResponse } from './models/record-harvest-response';
@@ -440,6 +442,7 @@ export type { ResetOrchardOwnerAccessRequest } from './models/reset-orchard-owne
 export type { ResolveFindingRequest } from './models/resolve-finding-request';
 export type { ResourceResponse } from './models/resource-response';
 export type { ResourceVerificationItem } from './models/resource-verification-item';
+export type { RespondToReceiptRequest } from './models/respond-to-receipt-request';
 export type { RetireHarvestGradeRequest } from './models/retire-harvest-grade-request';
 export type { ReviewPhiEvidenceRequest } from './models/review-phi-evidence-request';
 export type { ReviewProtocolExceptionRequest } from './models/review-protocol-exception-request';

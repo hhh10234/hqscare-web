@@ -1586,6 +1586,18 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_DeliveryTripReferenceTooLong: 'DeliveryLot.DeliveryTripReferenceTooLong',
   /**
+   * Destroying rejected fruit requires a reason.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Destroyed quantity > 0 and the destruction reason is empty.
+   */
+  DeliveryLot_DestructionReasonRequired: 'DeliveryLot.DestructionReasonRequired',
+  /**
+   * The item has no substandard purchase price.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Downgraded quantity > 0 while the supply request item has no DowngradedMemberPrice (MSG-108).
+   */
+  DeliveryLot_DowngradedPriceMissing: 'DeliveryLot.DowngradedPriceMissing',
+  /**
    * The lot exceeds what is left of its harvest record.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Kilograms of the non-cancelled lots of the harvest record in any contract, plus this lot, exceed the harvested total (MSG-100).
@@ -1616,15 +1628,15 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_HarvestUnitMismatch: 'DeliveryLot.HarvestUnitMismatch',
   /**
-   * Delivery lot is not in Delivered status for quality inspection.
+   * Delivery lot is not in Received status for quality inspection.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: DeliveryLot.Status != DeliveryLotStatus.Delivered.
+   * Conditions: DeliveryLot.Status != DeliveryLotStatus.Received (weigh the lot first, AMENDMENT-v0.7).
    */
   DeliveryLot_InvalidStatusForInspection: 'DeliveryLot.InvalidStatusForInspection',
   /**
    * QC mass conservation violation or scale limit exceeded.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: AcceptedQuantity + RejectedQuantity != DeliveredQuantity or scale exceeds 4 decimal places.
+   * Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places.
    */
   DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
   /**
@@ -1633,6 +1645,12 @@ export const API_ERROR_CODES = {
    * Conditions: Every submitted value equals the current value of the lot.
    */
   DeliveryLot_NoChanges: 'DeliveryLot.NoChanges',
+  /**
+   * Only a lot awaiting receipt can be weighed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Recording a receipt for a lot that is not in Delivered status.
+   */
+  DeliveryLot_NotDelivered: 'DeliveryLot.NotDelivered',
   /**
    * The delivery lot can no longer be edited or cancelled.
    * HTTP 409 | Default location hint: errorCode
@@ -1651,6 +1669,12 @@ export const API_ERROR_CODES = {
    * Conditions: The lot is still awaiting inspection or has been cancelled.
    */
   DeliveryLot_NotInspected: 'DeliveryLot.NotInspected',
+  /**
+   * The lot is not weighed and awaiting inspection.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Correcting or responding to a weighing of a lot that is not in Received status.
+   */
+  DeliveryLot_NotReceived: 'DeliveryLot.NotReceived',
   /**
    * Orchard is not eligible for delivery for this contract item.
    * HTTP 400 | Default location hint: errorCode
@@ -1694,6 +1718,30 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_Reason_TooLong: 'DeliveryLot.Reason.TooLong',
   /**
+   * Disputing a weighing requires a reason.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The owner disputes a receipt without a reason.
+   */
+  DeliveryLot_ReceiptDisputeReasonRequired: 'DeliveryLot.ReceiptDisputeReasonRequired',
+  /**
+   * A weighing note, dispute reason or destruction reason exceeds 500 characters.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The trimmed text is longer than 500 characters.
+   */
+  DeliveryLot_ReceiptTextTooLong: 'DeliveryLot.ReceiptTextTooLong',
+  /**
+   * The weighed quantity must be greater than zero with at most 4 decimal places.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: ReceivedQuantity <= 0 or has more than 4 decimal places.
+   */
+  DeliveryLot_ReceivedQuantityInvalid: 'DeliveryLot.ReceivedQuantityInvalid',
+  /**
+   * The rejected quantity must be split into substandard purchase, return and destruction.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107).
+   */
+  DeliveryLot_RejectionDispositionRequired: 'DeliveryLot.RejectionDispositionRequired',
+  /**
    * Rejection reason is required when rejected quantity is positive.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.
@@ -1711,6 +1759,12 @@ export const API_ERROR_CODES = {
    * Conditions: Creating a lot, or raising a lot's quantity, while the orchard's commitment for the item awaits reconfirmation of changed terms (MSG-98).
    */
   DeliveryLot_TermsReconfirmationRequired: 'DeliveryLot.TermsReconfirmationRequired',
+  /**
+   * A weighing note is required for a difference above 5%.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: |declared - weighed| / declared > 5% and the weighing note is empty (MSG-105).
+   */
+  DeliveryLot_WeighingNoteRequired: 'DeliveryLot.WeighingNoteRequired',
   /**
    * Affected plant identifier cannot be empty.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6449,6 +6503,12 @@ export const API_ERROR_CODES = {
   SupplierDelivery_ReceivedQuantityMustBePositive:
     'SupplierDelivery.ReceivedQuantityMustBePositive',
   /**
+   * The substandard purchase price must be positive, have at most two decimals and be below the member purchase price.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: DowngradedMemberPrice <= 0, has more than two decimals, or is not lower than the item's member purchase price.
+   */
+  SupplyRequestItem_DowngradedPriceInvalid: 'SupplyRequestItem.DowngradedPriceInvalid',
+  /**
    * The item has active commitments.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Lowering the quantity or changing quality criteria or member purchase price of an item with a commitment that is not withdrawn (MSG-14).
@@ -8266,23 +8326,32 @@ export const ROOT_ERROR_CODES = {
   DeliveryLot_DeliveryInformationRequired: 'DeliveryLot.DeliveryInformationRequired',
   DeliveryLot_DeliveryInformationTooLong: 'DeliveryLot.DeliveryInformationTooLong',
   DeliveryLot_DeliveryTripReferenceTooLong: 'DeliveryLot.DeliveryTripReferenceTooLong',
+  DeliveryLot_DestructionReasonRequired: 'DeliveryLot.DestructionReasonRequired',
+  DeliveryLot_DowngradedPriceMissing: 'DeliveryLot.DowngradedPriceMissing',
   DeliveryLot_ExceedsHarvestRemaining: 'DeliveryLot.ExceedsHarvestRemaining',
   DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
   DeliveryLot_HarvestUnitMismatch: 'DeliveryLot.HarvestUnitMismatch',
   DeliveryLot_InvalidStatusForInspection: 'DeliveryLot.InvalidStatusForInspection',
   DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
   DeliveryLot_NoChanges: 'DeliveryLot.NoChanges',
+  DeliveryLot_NotDelivered: 'DeliveryLot.NotDelivered',
   DeliveryLot_NotEditable: 'DeliveryLot.NotEditable',
   DeliveryLot_NotFound: 'DeliveryLot.NotFound',
   DeliveryLot_NotInspected: 'DeliveryLot.NotInspected',
+  DeliveryLot_NotReceived: 'DeliveryLot.NotReceived',
   DeliveryLot_OrchardNotEligibleForDelivery: 'DeliveryLot.OrchardNotEligibleForDelivery',
   DeliveryLot_OriginOrchardMismatch: 'DeliveryLot.OriginOrchardMismatch',
   DeliveryLot_PhiEvidenceInsufficient: 'DeliveryLot.PhiEvidenceInsufficient',
   DeliveryLot_PhiViolation: 'DeliveryLot.PhiViolation',
   DeliveryLot_QualityResultRequired: 'DeliveryLot.QualityResultRequired',
+  DeliveryLot_ReceiptDisputeReasonRequired: 'DeliveryLot.ReceiptDisputeReasonRequired',
+  DeliveryLot_ReceiptTextTooLong: 'DeliveryLot.ReceiptTextTooLong',
+  DeliveryLot_ReceivedQuantityInvalid: 'DeliveryLot.ReceivedQuantityInvalid',
+  DeliveryLot_RejectionDispositionRequired: 'DeliveryLot.RejectionDispositionRequired',
   DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
   DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
   DeliveryLot_TermsReconfirmationRequired: 'DeliveryLot.TermsReconfirmationRequired',
+  DeliveryLot_WeighingNoteRequired: 'DeliveryLot.WeighingNoteRequired',
   Finding_AlreadyCancelled: 'Finding.AlreadyCancelled',
   Finding_AlreadyResolved: 'Finding.AlreadyResolved',
   Finding_CancelHasTasks: 'Finding.CancelHasTasks',
@@ -8623,6 +8692,7 @@ export const ROOT_ERROR_CODES = {
   SupplierDelivery_NotFound: 'SupplierDelivery.NotFound',
   SupplierDelivery_ReceivedQuantityMustBePositive:
     'SupplierDelivery.ReceivedQuantityMustBePositive',
+  SupplyRequestItem_DowngradedPriceInvalid: 'SupplyRequestItem.DowngradedPriceInvalid',
   SupplyRequestItem_HasActiveCommitments: 'SupplyRequestItem.HasActiveCommitments',
   SupplyRequestItem_MemberPurchasePriceInvalid: 'SupplyRequestItem.MemberPurchasePriceInvalid',
   SupplyRequestItem_MemberPurchasePriceRequired: 'SupplyRequestItem.MemberPurchasePriceRequired',

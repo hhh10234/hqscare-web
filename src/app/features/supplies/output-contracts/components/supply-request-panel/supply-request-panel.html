@@ -154,6 +154,14 @@
           } @else {
             —
           }
+          @if (item.downgradedMemberPrice) {
+            <span class="block text-xs text-muted-color">
+              {{ 'Substandard' | translate }}:
+              {{ item.downgradedMemberPrice | number: '1.0-2' }} VND/{{
+                unitLabel(item.contractItemId)
+              }}
+            </span>
+          }
         </ng-template>
         <ng-template appTableCell="responseDeadline" [appTableCellType]="request.items" let-item>
           {{ item.responseDeadline | date: 'dd/MM/yyyy' }}
@@ -302,6 +310,35 @@
                 [disabled]="form.controls.items.length === 1"
                 (onClick)="removeItem(i)"
               />
+            </div>
+            <div class="flex flex-col gap-2">
+              <label [for]="'sr-downgraded-' + i">{{
+                'Substandard purchase price (VND)' | translate
+              }}</label>
+              <input
+                pInputText
+                [id]="'sr-downgraded-' + i"
+                formControlName="downgradedMemberPrice"
+                inputmode="decimal"
+                [placeholder]="'0'"
+                [invalid]="
+                  row.controls.downgradedMemberPrice.touched &&
+                  (row.controls.downgradedMemberPrice.invalid || row.hasError('downgradedNotBelow'))
+                "
+              />
+              <small class="text-muted-color">{{
+                'Optional. Price paid for fruit below the standard that the cooperative still buys.'
+                  | translate
+              }}</small>
+              @if (
+                row.controls.downgradedMemberPrice.touched &&
+                (row.controls.downgradedMemberPrice.invalid || row.hasError('downgradedNotBelow'))
+              ) {
+                <p-message severity="error" variant="simple" size="small" role="alert">{{
+                  'Enter a positive price lower than the member purchase price, with at most two decimals.'
+                    | translate
+                }}</p-message>
+              }
             </div>
             <div class="flex flex-col gap-2">
               <label [for]="'sr-resp-' + i">{{ 'Respond by' | translate }} *</label>
@@ -536,6 +573,37 @@
                   ) {
                     <p-message severity="error" variant="simple" size="small" role="alert">{{
                       'Enter a member purchase price that is not negative, with at most two decimals.'
+                        | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2">
+                  <label [for]="'sc-downgraded-' + i">{{
+                    'Substandard purchase price (VND)' | translate
+                  }}</label>
+                  <input
+                    pInputText
+                    [id]="'sc-downgraded-' + i"
+                    formControlName="downgradedMemberPrice"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="
+                      row.controls.downgradedMemberPrice.touched &&
+                      (row.controls.downgradedMemberPrice.invalid ||
+                        row.hasError('downgradedNotBelow'))
+                    "
+                  />
+                  <small class="text-muted-color">{{
+                    'Optional. Price paid for fruit below the standard that the cooperative still buys.'
+                      | translate
+                  }}</small>
+                  @if (
+                    row.controls.downgradedMemberPrice.touched &&
+                    (row.controls.downgradedMemberPrice.invalid ||
+                      row.hasError('downgradedNotBelow'))
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      'Enter a positive price lower than the member purchase price, with at most two decimals.'
                         | translate
                     }}</p-message>
                   }

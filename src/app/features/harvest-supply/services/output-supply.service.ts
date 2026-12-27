@@ -18,6 +18,7 @@ import {
   OrchardSupplyContributionResponse as OrchardSupplyContributionDto,
   OutputCommitmentDetailResponse as OutputCommitmentDetailDto,
   ReconfirmCommitmentRequest as ReconfirmCommitmentBody,
+  RespondToReceiptRequest as RespondToReceiptBody,
   ReviseCommitmentRequest as ReviseCommitmentBody,
   SubmitCommitmentItem,
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
@@ -36,6 +37,7 @@ import { deliveryLotsGetPaged } from '@api/fn/delivery-lots/delivery-lots-get-pa
 import { deliveryLotsCreate } from '@api/fn/delivery-lots/delivery-lots-create';
 import { deliveryLotsUpdate } from '@api/fn/delivery-lots/delivery-lots-update';
 import { deliveryLotsCancel } from '@api/fn/delivery-lots/delivery-lots-cancel';
+import { deliveryLotsRespondToReceipt } from '@api/fn/delivery-lots/delivery-lots-respond-to-receipt';
 import { supplementaryRequestsGetPaged } from '@api/fn/supplementary-requests/supplementary-requests-get-paged';
 import { orchardSupplyContributionsGetPaged } from '@api/fn/orchard-supply-contributions/orchard-supply-contributions-get-paged';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
@@ -257,6 +259,16 @@ export class OutputSupplyService {
    */
   cancelDeliveryLot(id: string, body: CancelDeliveryLotBody): Promise<DeliveryLotMutationDto> {
     return this.api.invoke(deliveryLotsCancel, { id, body }, this.context());
+  }
+
+  /**
+   * Agrees with or disputes the cooperative's weighing of the owner's lot (UC-091 Step 5.1).
+   * @param id - Delivery lot UUID.
+   * @param body - Action, optional dispute reason and row version.
+   * @returns {Promise<DeliveryLotMutationDto>} Lot summary.
+   */
+  respondToReceipt(id: string, body: RespondToReceiptBody): Promise<DeliveryLotMutationDto> {
+    return this.api.invoke(deliveryLotsRespondToReceipt, { id, body }, this.context());
   }
 
   /**

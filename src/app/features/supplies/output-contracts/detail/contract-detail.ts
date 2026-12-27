@@ -80,7 +80,7 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
   { value: 'commitments', label: 'Commitments', step: 2 },
   { value: 'allocation', label: 'Allocation', step: 3 },
   { value: 'lots', label: 'Lots', step: 4 },
-  { value: 'inspection', label: 'Inspection', step: 5 },
+  { value: 'inspection', label: 'Receiving and inspection', step: 5 },
   { value: 'supplementary', label: 'Supplementary', step: 6 },
   { value: 'records', label: 'Records', step: null },
 ];

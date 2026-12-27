@@ -52,7 +52,10 @@ import {
   REASON_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 import {
+  dispositionBalanced,
+  inspectedBase,
   massBalanced,
+  needsWeighingNote,
   permitsLotInspection,
 } from '@app/features/supplies/output-contracts/utils/inspection.util';
 
@@ -94,16 +97,19 @@ export class DeliveryLotPanel {
   private sequence = 0;
   private inspectionSequence = 0;
   private detailSequence = 0;
+  private receiptSequence = 0;
+  /** Substandard purchase price of each supply request item of this contract, loaded on first inspection. */
+  private downgradedPrices: Map<string, number | null> | null = null;
   readonly context = input.required<ContractContext>();
-  /** When true the panel is the inspection queue: only lots awaiting inspection are listed. */
+  /** When true the panel is the receiving and inspection queue: only lots awaiting receipt or inspection are listed. */
   readonly queue = input(false);
   /** Emits after a lot has been inspected. */
   readonly changed = output<void>();
   protected readonly lots = signal<LotRow[]>([]);
   protected readonly status = signal<DeliveryLotStatus | null>(null);
-  /** Status the list is loaded with: the queue always shows lots awaiting inspection. */
+  /** Status the list is loaded with: the queue loads every status and keeps lots awaiting receipt or inspection. */
   protected readonly listStatus = computed<DeliveryLotStatus | null>(() =>
-    this.queue() ? 'Delivered' : this.status(),
+    this.queue() ? null : this.status(),
   );
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
@@ -116,6 +122,12 @@ export class DeliveryLotPanel {
   /** True when the dialog corrects an earlier inspection instead of recording a new one. */
   protected readonly correcting = signal(false);
   protected readonly detail = signal<DeliveryLotDetailDto | null>(null);
+  /** Lot whose weighing is being recorded or corrected. */
+  protected readonly receiving = signal<DeliveryLotDetailDto | null>(null);
+  /** True when the receipt dialog corrects an earlier weighing. */
+  protected readonly correctingReceipt = signal(false);
+  /** Whether the item of the lot being inspected has a substandard purchase price. */
+  protected readonly hasDowngradedPrice = signal(false);
   protected readonly detailError = signal<FeatureError | null>(null);
   protected readonly saving = signal(false);
   protected readonly formTick = signal(0);
@@ -131,7 +143,8 @@ export class DeliveryLotPanel {
       labelKey: 'Status',
       allLabelKey: 'All statuses',
       options: [
-        { value: 'Delivered', labelKey: 'Awaiting inspection' },
+        { value: 'Delivered', labelKey: 'Awaiting receipt' },
+        { value: 'Received', labelKey: 'Awaiting inspection' },
         { value: 'Inspected', labelKey: 'Inspected' },
         { value: 'Cancelled', labelKey: 'Lot cancelled' },
       ],
@@ -145,7 +158,12 @@ export class DeliveryLotPanel {
   protected onStatusFilterChange({ values }: FilterChangePayload): void {
     const status = values['status'];
     this.status.set(
-      status === 'Delivered' || status === 'Inspected' || status === 'Cancelled' ? status : null,
+      status === 'Delivered' ||
+        status === 'Received' ||
+        status === 'Inspected' ||
+        status === 'Cancelled'
+        ? status
+        : null,
     );
   }
 
@@ -162,8 +180,39 @@ export class DeliveryLotPanel {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(500)],
     }),
-    grade: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
     rejectionReason: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(500)],
+    }),
+    downgradedQuantity: new FormControl('0', {
+      nonNullable: true,
+      validators: [decimalValidator({ scale: 4, allowZero: true })],
+    }),
+    returnedQuantity: new FormControl('0', {
+      nonNullable: true,
+      validators: [decimalValidator({ scale: 4, allowZero: true })],
+    }),
+    destroyedQuantity: new FormControl('0', {
+      nonNullable: true,
+      validators: [decimalValidator({ scale: 4, allowZero: true })],
+    }),
+    destructionReason: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(500)],
+    }),
+    correctionReason: new FormControl(
+      { value: '', disabled: true },
+      { nonNullable: true, validators: REASON_VALIDATORS },
+    ),
+  });
+
+  /** Weighing form of the receipt dialog (AMENDMENT-v0.7 §A2). */
+  protected readonly receiptForm = new FormGroup({
+    receivedQuantity: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+    }),
+    weighingNote: new FormControl('', {
       nonNullable: true,
       validators: [Validators.maxLength(500)],
     }),
@@ -177,22 +226,74 @@ export class DeliveryLotPanel {
     initialValue: this.form.getRawValue(),
   });
 
-  /** Whether accepted plus rejected equals the delivered quantity of the lot being inspected. */
+  private readonly receiptValue = toSignal(this.receiptForm.valueChanges, {
+    initialValue: this.receiptForm.getRawValue(),
+  });
+
+  /** Quantity the inspection splits: the weighed quantity, or the declared one for lots inspected before weighing existed. */
+  /** Grade the accepted quantity takes: always the grade of the contract item (AMENDMENT-v0.7 F1 a). */
+  protected readonly inspectionGrade = computed(() => {
+    const lot = this.inspecting();
+    const row = lot ? this.lots().find((l) => l.id === lot.id) : undefined;
+    return this.context().items.find((i) => i.id === row?.contractItemId)?.grade ?? null;
+  });
+  protected readonly inspectionBase = computed(() => {
+    const lot = this.inspecting();
+    return lot ? inspectedBase(lot) : 0;
+  });
+
+  /** Whether accepted plus rejected equals the weighed quantity of the lot being inspected. */
   protected readonly balanced = computed(() => {
     const lot = this.inspecting();
     const value = this.formValue();
     if (!lot) return false;
     return massBalanced(
-      lot.deliveredQuantity,
+      inspectedBase(lot),
       parseDecimal(value.acceptedQuantity),
       parseDecimal(value.rejectedQuantity),
     );
+  });
+
+  /** Whether the downgraded, returned and destroyed parts add up to the rejected quantity. */
+  protected readonly dispositionOk = computed(() => {
+    const value = this.formValue();
+    const rejected = parseDecimal(value.rejectedQuantity) ?? 0;
+    if (rejected <= 0) return true;
+    return dispositionBalanced(
+      rejected,
+      parseDecimal(value.downgradedQuantity),
+      parseDecimal(value.returnedQuantity),
+      parseDecimal(value.destroyedQuantity),
+    );
+  });
+
+  /** Whether part of the rejected quantity is destroyed, so a destruction reason is required. */
+  protected readonly needsDestructionReason = computed(
+    () =>
+      (parseDecimal(this.formValue().rejectedQuantity) ?? 0) > 0 &&
+      (parseDecimal(this.formValue().destroyedQuantity) ?? 0) > 0,
+  );
+
+  /** Whether the weighed quantity differs from the declared one by more than 5%, so a note is required. */
+  protected readonly needsNote = computed(() => {
+    const lot = this.receiving();
+    const received = parseDecimal(this.receiptValue().receivedQuantity);
+    return !!lot && received !== null && needsWeighingNote(lot.deliveredQuantity, received);
+  });
+
+  /** Declared minus weighed quantity while the receipt form is valid. */
+  protected readonly draftShrinkage = computed(() => {
+    const lot = this.receiving();
+    const received = parseDecimal(this.receiptValue().receivedQuantity);
+    if (!lot || received === null) return null;
+    return Math.round((lot.deliveredQuantity - received) * 10_000) / 10_000;
   });
 
   /** Whether the dialog may be saved: a new inspection follows the PHI rule, a correction (no PHI check) needs an inspected lot. */
   protected readonly inspectionPermitted = computed(() => {
     const lot = this.inspecting();
     if (this.correcting()) return !!lot?.rowVersion && lot.status === 'Inspected';
+    // Lots inspected before weighing existed are corrected against the declared quantity; new ones need a weighing.
     return permitsLotInspection(lot, parseDecimal(this.formValue().acceptedQuantity));
   });
 
@@ -230,7 +331,9 @@ export class DeliveryLotPanel {
       this.inspectionSequence++;
       this.detailSequence++;
       this.inspecting.set(null);
+      this.receiving.set(null);
       this.expanded.set(null);
+      this.downgradedPrices = null;
       untracked(() => void this.load());
     });
   }
@@ -289,7 +392,11 @@ export class DeliveryLotPanel {
               pageSize: LOOKUP_PAGE_SIZE,
             }),
           );
-          return lots.map((lot) => ({ ...lot, contractItemId: item.id }));
+          return lots
+            .filter(
+              (lot) => !this.queue() || lot.status === 'Delivered' || lot.status === 'Received',
+            )
+            .map((lot) => ({ ...lot, contractItemId: item.id }));
         }),
       );
       if (this.destroy.destroyed || ticket !== this.sequence) return;
@@ -358,18 +465,25 @@ export class DeliveryLotPanel {
       if (
         this.destroy.destroyed ||
         ticket !== this.inspectionSequence ||
-        latest.status !== 'Delivered'
+        latest.status !== 'Received'
       )
         return;
+      const hasPrice = await this.itemHasDowngradedPrice(latest.supplyRequestItemId);
+      if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
       const permitted = latest.phiAssessment?.permitsAcceptance === true;
+      const base = String(inspectedBase(latest));
       this.form.reset({
-        acceptedQuantity: permitted ? String(latest.deliveredQuantity) : '0',
-        rejectedQuantity: permitted ? '0' : String(latest.deliveredQuantity),
+        acceptedQuantity: permitted ? base : '0',
+        rejectedQuantity: permitted ? '0' : base,
         qualityResult: '',
-        grade: '',
         rejectionReason: '',
+        downgradedQuantity: '0',
+        returnedQuantity: permitted ? '0' : base,
+        destroyedQuantity: '0',
+        destructionReason: '',
         correctionReason: '',
       });
+      this.hasDowngradedPrice.set(hasPrice);
       this.form.controls.correctionReason.disable();
       this.correcting.set(false);
       this.inspecting.set(latest);
@@ -395,14 +509,26 @@ export class DeliveryLotPanel {
         latest.status !== 'Inspected'
       )
         return;
+      const hasPrice = await this.itemHasDowngradedPrice(latest.supplyRequestItemId);
+      if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
+      const rejected = latest.rejectedQuantity ?? 0;
+      const legacy =
+        rejected > 0 &&
+        latest.downgradedQuantity == null &&
+        latest.returnedQuantity == null &&
+        latest.destroyedQuantity == null;
       this.form.reset({
-        acceptedQuantity: String(latest.acceptedQuantity ?? latest.deliveredQuantity),
-        rejectedQuantity: String(latest.rejectedQuantity ?? 0),
+        acceptedQuantity: String(latest.acceptedQuantity ?? inspectedBase(latest)),
+        rejectedQuantity: String(rejected),
         qualityResult: latest.qualityResult ?? '',
-        grade: latest.grade ?? '',
         rejectionReason: latest.rejectionReason ?? '',
+        downgradedQuantity: String(latest.downgradedQuantity ?? 0),
+        returnedQuantity: String(legacy ? rejected : (latest.returnedQuantity ?? 0)),
+        destroyedQuantity: String(latest.destroyedQuantity ?? 0),
+        destructionReason: latest.destructionReason ?? '',
         correctionReason: '',
       });
+      this.hasDowngradedPrice.set(hasPrice);
       this.form.controls.correctionReason.enable();
       this.correcting.set(true);
       this.inspecting.set(latest);
@@ -415,15 +541,131 @@ export class DeliveryLotPanel {
   }
 
   /**
-   * Fills the rejected quantity so the two quantities add up to the delivered quantity.
+   * Fills the rejected quantity so the two quantities add up to the weighed quantity, and
+   * puts the whole rejected quantity under "returned to the orchard" until the user splits it.
    * @returns {void}
    */
   protected balanceRejected(): void {
     const lot = this.inspecting();
     const accepted = parseDecimal(this.form.controls.acceptedQuantity.value);
-    if (!lot || accepted === null || accepted > lot.deliveredQuantity) return;
-    const rest = Math.round((lot.deliveredQuantity - accepted) * 10_000) / 10_000;
+    if (!lot || accepted === null || accepted > inspectedBase(lot)) return;
+    const rest = Math.round((inspectedBase(lot) - accepted) * 10_000) / 10_000;
     this.form.controls.rejectedQuantity.setValue(String(rest));
+    this.form.patchValue({
+      downgradedQuantity: '0',
+      returnedQuantity: String(rest),
+      destroyedQuantity: '0',
+    });
+  }
+
+  /**
+   * Reads whether the supply request item of a lot has a substandard purchase price.
+   * @param supplyRequestItemId - Supply request item UUID of the lot.
+   * @returns {Promise<boolean>} True when the item has a substandard purchase price.
+   */
+  private async itemHasDowngradedPrice(supplyRequestItemId: string): Promise<boolean> {
+    if (!this.downgradedPrices) {
+      const contractId = this.context().contractId;
+      const requests = await collectPages((pageNumber) =>
+        this.service.listSupplyRequests({ pageNumber, pageSize: LOOKUP_PAGE_SIZE }),
+      );
+      this.downgradedPrices = new Map(
+        requests
+          .filter((r) => r.outputContractId === contractId)
+          .flatMap((r) => r.items.map((i) => [i.id, i.downgradedMemberPrice ?? null] as const)),
+      );
+    }
+    return (this.downgradedPrices.get(supplyRequestItemId) ?? null) !== null;
+  }
+
+  /**
+   * Opens the receipt dialog to weigh a lot awaiting receipt, or to correct the weighing of a received lot.
+   * @param lot - Lot awaiting receipt or inspection.
+   * @param correct - True to correct an earlier weighing.
+   * @returns {Promise<void>} Completion of the lot reload.
+   */
+  protected async startReceipt(lot: DeliveryLotDetailDto, correct = false): Promise<void> {
+    this.dialogError.set(null);
+    const ticket = ++this.receiptSequence;
+    try {
+      const latest = await this.service.getDeliveryLot({ id: lot.id });
+      if (
+        this.destroy.destroyed ||
+        ticket !== this.receiptSequence ||
+        latest.status !== (correct ? 'Received' : 'Delivered')
+      )
+        return;
+      this.receiptForm.reset({
+        receivedQuantity: String(latest.receivedQuantity ?? latest.deliveredQuantity),
+        weighingNote: latest.weighingNote ?? '',
+        correctionReason: '',
+      });
+      if (correct) this.receiptForm.controls.correctionReason.enable();
+      else this.receiptForm.controls.correctionReason.disable();
+      this.correctingReceipt.set(correct);
+      this.receiving.set(latest);
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.error.set(featureError(error));
+    }
+  }
+
+  /**
+   * Closes the receipt dialog unless a save is in flight.
+   * @param visible - New dialog visibility.
+   * @returns {void}
+   */
+  protected closeReceipt(visible: boolean): void {
+    if (!visible && !this.saving()) this.receiving.set(null);
+  }
+
+  /**
+   * Saves the weighing, or its correction, after the client-side note check.
+   * @returns {Promise<void>} Completion of the receipt request.
+   */
+  protected async receive(): Promise<void> {
+    const lot = this.receiving();
+    if (!lot || this.saving()) return;
+    this.receiptForm.markAllAsTouched();
+    const value = this.receiptForm.getRawValue();
+    if (this.receiptForm.invalid) return;
+    if (this.needsNote() && !value.weighingNote.trim()) return;
+    const ticket = this.receiptSequence;
+    const correct = this.correctingReceipt();
+    this.saving.set(true);
+    this.dialogError.set(null);
+    const body = {
+      rowVersion: lot.rowVersion,
+      receivedQuantity: parseDecimal(value.receivedQuantity),
+      weighingNote: value.weighingNote.trim() || null,
+    };
+    try {
+      if (correct)
+        await this.service.correctReceipt({
+          id: lot.id,
+          body: { ...body, reason: value.correctionReason.trim() },
+        });
+      else await this.service.receiveDeliveryLot({ id: lot.id, body });
+      if (this.destroy.destroyed || ticket !== this.receiptSequence) return;
+      this.receiving.set(null);
+      this.announce(correct ? 'Weighing corrected.' : 'Lot received.');
+      this.changed.emit();
+      await this.load();
+    } catch (error: unknown) {
+      if (this.destroy.destroyed || ticket !== this.receiptSequence) return;
+      const failure = featureError(error);
+      this.dialogError.set(failure);
+      if (failure?.conflict) {
+        try {
+          const latest = await this.service.getDeliveryLot({ id: lot.id });
+          if (!this.destroy.destroyed && ticket === this.receiptSequence)
+            this.receiving.set(latest);
+        } catch {
+          // Keep the draft visible.
+        }
+      }
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
   }
 
   /**
@@ -447,6 +689,8 @@ export class DeliveryLotPanel {
     const value = this.form.getRawValue();
     if (this.form.invalid || !this.balanced() || !this.inspectionPermitted()) return;
     if (this.needsReason() && !value.rejectionReason.trim()) return;
+    if (!this.dispositionOk()) return;
+    if (this.needsDestructionReason() && !value.destructionReason.trim()) return;
     const ticket = this.inspectionSequence;
     const scope = this.context().contractId;
     const targetAtSubmit = this.inspecting();
@@ -467,8 +711,16 @@ export class DeliveryLotPanel {
       acceptedQuantity: parseDecimal(value.acceptedQuantity),
       rejectedQuantity: parseDecimal(value.rejectedQuantity),
       qualityResult: value.qualityResult.trim(),
-      grade: value.grade.trim() || null,
+      grade: null,
       rejectionReason: value.rejectionReason.trim() || null,
+      ...(this.needsReason()
+        ? {
+            downgradedQuantity: parseDecimal(value.downgradedQuantity) ?? 0,
+            returnedQuantity: parseDecimal(value.returnedQuantity) ?? 0,
+            destroyedQuantity: parseDecimal(value.destroyedQuantity) ?? 0,
+            destructionReason: value.destructionReason.trim() || null,
+          }
+        : {}),
     };
     const correcting = this.correcting();
     try {
@@ -514,5 +766,14 @@ export class DeliveryLotPanel {
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
+  }
+
+  /**
+   * Announces a finished action as a success toast.
+   * @param key - Translation key of the message.
+   * @returns {void}
+   */
+  private announce(key: string): void {
+    this.modalToast.show({ key, severity: 'success', owns: () => !this.destroy.destroyed });
   }
 }

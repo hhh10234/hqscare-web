@@ -13,6 +13,9 @@ export interface DeliveryLotDetailResponse {
   deliveryDate: string;
   deliveryInformation: string;
   deliveryTripReference: (string | null);
+  destroyedQuantity?: (number | null);
+  destructionReason?: (string | null);
+  downgradedQuantity?: (number | null);
   grade: (string | null);
   harvestRecordId: (string | null);
   hasPhiWarning?: boolean;
@@ -24,11 +27,19 @@ export interface DeliveryLotDetailResponse {
   phiAssessment?: PhiAssessmentResponse;
   phiWarningDetails?: (string | null);
   qualityResult: (string | null);
+  receiptAcknowledgedAt?: (string | null);
+  receiptDisputeReason?: (string | null);
+  receiptDisputedAt?: (string | null);
+  receivedAt?: (string | null);
+  receivedQuantity?: (number | null);
   rejectedQuantity: (number | null);
   rejectionReason: (string | null);
+  returnedQuantity?: (number | null);
   rowVersion: string;
+  shrinkage?: (number | null);
   status: DeliveryLotStatus;
   supplementaryRequestId: (string | null);
   supplyRequestItemId: string;
+  weighingNote?: (string | null);
   zoneId: string;
 }

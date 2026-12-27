@@ -313,7 +313,13 @@
                   [invalid]="!!gradeError"
                   [attr.aria-invalid]="gradeError ? true : null"
                   [attr.aria-describedby]="gradeError ? 'amend-grade-' + i + '-server-error' : null"
+                  [attr.list]="'amend-grade-options-' + i"
                 />
+                <datalist [id]="'amend-grade-options-' + i">
+                  @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
+                    <option [value]="name"></option>
+                  }
+                </datalist>
                 @if (gradeError) {
                   <p-message
                     [id]="'amend-grade-' + i + '-server-error'"
