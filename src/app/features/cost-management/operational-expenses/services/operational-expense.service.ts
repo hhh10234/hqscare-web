@@ -309,13 +309,17 @@ export class OperationalExpenseService {
     body: CorrectOperationalExpenseRequest | VoidOperationalExpenseRequest,
   ): Promise<OperationalExpenseResult<void>> {
     if (!this.ownerScope() || this.saving()) {
-      return Promise.resolve({ ok: false, error: this.parseError({ name: 'SessionDiscardedError' }) });
+      return Promise.resolve({
+        ok: false,
+        error: this.parseError({ name: 'SessionDiscardedError' }),
+      });
     }
     const context = new HttpContext().set(FEATURE_FORM_ERRORS, true);
-    return this.runMutation((orchardId) =>
-      'amount' in body
-        ? this.api.invoke(operationalExpensesCorrect, { orchardId, expenseId, body }, context)
-        : this.api.invoke(operationalExpensesVoid, { orchardId, expenseId, body }, context),
+    return this.runMutation(
+      (orchardId) =>
+        'amount' in body
+          ? this.api.invoke(operationalExpensesCorrect, { orchardId, expenseId, body }, context)
+          : this.api.invoke(operationalExpensesVoid, { orchardId, expenseId, body }, context),
       false,
     );
   }

@@ -71,7 +71,9 @@ describe('INPUT_PRODUCTS_ROUTES', () => {
           },
         ],
       });
-      vi.spyOn(TestBed.inject(InputProductService), 'setFilter').mockResolvedValue(undefined);
+      const products = TestBed.inject(InputProductService);
+      vi.spyOn(products, 'setFilter').mockResolvedValue(undefined);
+      vi.spyOn(products, 'loadCategories').mockResolvedValue(undefined);
     });
 
     afterEach(() => {
