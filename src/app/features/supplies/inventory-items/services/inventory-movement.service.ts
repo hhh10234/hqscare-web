@@ -1,5 +1,8 @@
 import { HttpContext } from '@angular/common/http';
-import { inventoryItemsCorrectReceiptPrice, InventoryItemsCorrectReceiptPrice$Params } from '@api/fn/inventory-items/inventory-items-correct-receipt-price';
+import {
+  inventoryItemsCorrectReceiptPrice,
+  InventoryItemsCorrectReceiptPrice$Params,
+} from '@api/fn/inventory-items/inventory-items-correct-receipt-price';
 import { InventoryMovementResponse } from '@api/models/inventory-movement-response';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import { computed, inject, Injectable, InjectionToken, signal } from '@angular/core';
@@ -49,9 +52,12 @@ export class InventoryMovementService {
    * @returns {boolean} Whether the original session is active.
    */
   owns(orchardId: string): boolean {
-    return this.authService.sessionEpoch() === this.epoch &&
+    return (
+      this.authService.sessionEpoch() === this.epoch &&
       this.authService.sessionState() === 'authenticated' &&
-      this.authService.currentRole() === 'OrchardOwner' && this.context.orchardId() === orchardId;
+      this.authService.currentRole() === 'OrchardOwner' &&
+      this.context.orchardId() === orchardId
+    );
   }
 
   /**
@@ -60,8 +66,11 @@ export class InventoryMovementService {
    * @returns {Promise<void>} Settles after the atomic correction.
    */
   correctPrice(params: InventoryItemsCorrectReceiptPrice$Params): Promise<void> {
-    return this.api.invoke(inventoryItemsCorrectReceiptPrice, params,
-      new HttpContext().set(FEATURE_FORM_ERRORS, true));
+    return this.api.invoke(
+      inventoryItemsCorrectReceiptPrice,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
   }
 
   private readonly _rows = signal<MovementRow[]>([]);

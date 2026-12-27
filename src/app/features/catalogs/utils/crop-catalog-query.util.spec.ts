@@ -11,15 +11,13 @@ describe('crop catalog query', () => {
   it('uses parent page one and twelve rows by default', () => {
     expect(readCropCatalogQuery(convertToParamMap({}))).toEqual({
       searchTerm: '',
-      status: '',
-      fruitTypeId: '',
       filterScope: null,
       pageNumber: 1,
       pageSize: 12,
     });
   });
 
-  it('keeps the old parent page and supported filters while dropping child or unknown parameters', () => {
+  it('keeps the old parent page and search while dropping retired, child or unknown parameters', () => {
     const query = convertToParamMap({
       SearchTerm: '  Bưởi  ',
       Status: 'Active',
@@ -31,16 +29,13 @@ describe('crop catalog query', () => {
     });
     expect(legacyCropCatalogParams(query, 'fruit-types')).toEqual({
       SearchTerm: 'Bưởi',
-      Status: 'Active',
       FilterScope: 'FruitType',
       PageNumber: 2,
       PageSize: 25,
     });
     expect(legacyCropCatalogParams(query, 'varieties')).toEqual({
       SearchTerm: 'Bưởi',
-      Status: 'Active',
       FilterScope: 'Variety',
-      FruitTypeId: parent,
     });
   });
 
@@ -84,7 +79,7 @@ describe('crop catalog query', () => {
     );
     expect(byVariety.filterScope).toBe('Variety');
     expect(cropCatalogFilterKey(byVariety)).not.toBe(cropCatalogFilterKey(original));
-    expect(cropCatalogFilterKey({ ...paged, status: 'Inactive' })).not.toBe(
+    expect(cropCatalogFilterKey({ ...paged, searchTerm: 'cam' })).not.toBe(
       cropCatalogFilterKey(original),
     );
   });

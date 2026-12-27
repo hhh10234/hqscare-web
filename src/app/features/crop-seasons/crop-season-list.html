@@ -298,16 +298,32 @@
                   </a>
                 }
                 @if (actions.eligible(row)) {
-                  @let grant = service.loading() ? null : actions.rights(row, previews().get(row) ?? null);
+                  @let grant =
+                    service.loading() ? null : actions.rights(row, previews().get(row) ?? null);
                   @for (button of actions.buttons; track button.intent) {
                     @if (button.intent !== 'cancel' || grant?.canCancel === true) {
-                      <p-button type="button" [outlined]="true" [icon]="button.icon"
-                        styleClass="size-10" [severity]="button.severity"
-                        [ariaLabel]="(button.label | translate) + ' · ' + (row.seasonName || row.zoneName || '—')"
-                        [pTooltip]="button.label | translate" tooltipPosition="top" tooltipEvent="both"
-                        [disabled]="actions.busy() || service.loading() || createModalOpen() ||
-                          (button.intent === 'close' && !actions.canClose(grant))"
-                        (onClick)="openAction(row, button.intent, $event.currentTarget)" />
+                      <p-button
+                        type="button"
+                        [outlined]="true"
+                        [icon]="button.icon"
+                        styleClass="size-10"
+                        [severity]="button.severity"
+                        [ariaLabel]="
+                          (button.label | translate) +
+                          ' · ' +
+                          (row.seasonName || row.zoneName || '—')
+                        "
+                        [pTooltip]="button.label | translate"
+                        tooltipPosition="top"
+                        tooltipEvent="both"
+                        [disabled]="
+                          actions.busy() ||
+                          service.loading() ||
+                          createModalOpen() ||
+                          (button.intent === 'close' && !actions.canClose(grant))
+                        "
+                        (onClick)="openAction(row, button.intent, $event.currentTarget)"
+                      />
                     }
                   }
                 }
