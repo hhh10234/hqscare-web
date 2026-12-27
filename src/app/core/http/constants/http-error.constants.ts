@@ -63,6 +63,41 @@ const ALLOCATION_ROW_COUNT_MESSAGE = 'Select between one and 100 allocation rows
  * Partial mapping from backend error codes to standard English text translation keys.
  */
 export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  [API_ERROR_CODES.CropSeason_EditFieldsLocked]:
+    'Season setup is locked. Only the name can be changed.',
+  [API_ERROR_CODES.CropSeason_CancelDependenciesExist]:
+    'Seasons with related records cannot be cancelled.',
+  [API_ERROR_CODES.VarietyLifecycle_DraftDeletionNotAllowed]:
+    'Only unreferenced drafts can be deleted.',
+  [API_ERROR_CODES.Finding_AlreadyCancelled]: 'This finding has already been cancelled.',
+  [API_ERROR_CODES.Finding_CancelHasTasks]:
+    'A finding with linked corrective tasks cannot be cancelled.',
+  [API_ERROR_CODES.Inspection_LinkedFieldsLocked]:
+    'A finding is linked. Reload to correct notes only.',
+  [API_ERROR_CODES.InputCampaign_CancellationNotAllowed]:
+    'Only open or registration-closed purchase rounds without purchase activity can be cancelled.',
+  [API_ERROR_CODES.ProductUnit_InvalidConfiguration]: 'The product unit configuration is invalid.',
+  [API_ERROR_CODES.ProductUnit_Inactive]:
+    'The product or unit is inactive. Select an active product and unit.',
+  [API_ERROR_CODES.ProductUnit_InUse]:
+    'This product and unit link is in use and cannot be changed.',
+  [API_ERROR_CODES.InventoryItem_ReceiptCorrectionLocked]:
+    'This receipt cannot be corrected again or its stock history prevents a price change.',
+  [API_ERROR_CODES.InventoryItem_ReceiptNotFound]: 'The stock receipt was not found.',
+  [API_ERROR_CODES.SupplementaryRequest_EditHasDeliveries]:
+    'This request has delivery lots and can no longer be edited.',
+  [API_ERROR_CODES.WorkerPortal_TaskAlreadyAssigned]:
+    'This task is already assigned. Contact the orchard owner to check your access.',
+  [API_ERROR_CODES.SeasonOperation_Conflict]:
+    'The season operation conflicts with the current record.',
+  [API_ERROR_CODES.SeasonOperation_Missing]: 'The season record is unavailable.',
+  [API_ERROR_CODES.SeasonOperation_Input_Invalid]: 'Check the season operation details.',
+  [API_ERROR_CODES.DeliveryHold_Active]: 'An active safety hold prevents delivery.',
+  [API_ERROR_CODES.DeliveryHold_Conflict]:
+    'The safety hold decision conflicts with the current record.',
+  [API_ERROR_CODES.DeliveryHold_NotFound]: 'The safety hold is not available.',
+  [API_ERROR_CODES.DeliveryHold_Decision_Invalid]: 'A decision must place or release one hold.',
+  [API_ERROR_CODES.DeliveryHold_Field_Required]: 'A safety hold identifier is required.',
   [API_ERROR_CODES.DeliveryLot_PhiViolation]: 'This delivery lot violates PHI.',
   [API_ERROR_CODES.DeliveryLot_PhiEvidenceInsufficient]:
     'PHI evidence is insufficient for this delivery lot.',
@@ -715,6 +750,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Provide an expected date for every one-time care action in the initial seasonal stage.',
   [API_ERROR_CODES.CropSeason_PendingExceptionAlreadyExists]:
     'A request for cooperative exception review is already pending for this care action.',
+  [API_ERROR_CODES.CropSeason_ProtocolNotEffective]:
+    'This protocol is not effective for the orchard. Reload the protocol before continuing.',
   [API_ERROR_CODES.CropSeason_ProtocolNotPublished]:
     'The selected VietGAP protocol version must be published.',
   [API_ERROR_CODES.CropSeason_ProtocolScopeExcluded]:
@@ -971,6 +1008,10 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Care action recurrence configuration is invalid.',
   [API_ERROR_CODES.VarietyLifecycle_InvalidStageOrder]: 'Stage order must be greater than 0.',
   [API_ERROR_CODES.VarietyLifecycle_InvalidVersion]: 'Lifecycle version must be at least 1.',
+  [API_ERROR_CODES.VarietyLifecycle_ImpactChanged]:
+    'Review the current publication impact before publishing.',
+  [API_ERROR_CODES.VarietyLifecycle_ScopeConflict]:
+    'The protocol dates or orchard scopes conflict. Contact the cooperative.',
   [API_ERROR_CODES.VarietyLifecycle_NotFound]: 'Variety lifecycle template was not found.',
   [API_ERROR_CODES.VarietyLifecycle_SeasonalStagesRequired]:
     'At least one growth stage must contain at least one seasonal stage.',

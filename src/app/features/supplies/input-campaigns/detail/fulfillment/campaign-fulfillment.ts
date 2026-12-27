@@ -11,6 +11,7 @@ import {
   input,
   output,
   signal,
+  OnInit,
 } from '@angular/core';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -43,16 +44,16 @@ import { Message } from 'primeng/message';
 import { InputText } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { Tooltip } from 'primeng/tooltip';
-import { CampaignFulfillmentService } from '@features/supplies/input-campaigns/services/campaign-fulfillment.service';
-import { InputCampaignsService } from '@features/supplies/input-campaigns/services/input-campaigns.service';
-import { coordinationFailure } from '@features/supplies/input-campaigns/utils/coordination-error.util';
-import { coordinationNumber } from '@features/supplies/input-campaigns/utils/coordination-number.util';
+import { CampaignFulfillmentService } from '@app/features/supplies/input-campaigns/services/campaign-fulfillment.service';
+import { InputCampaignsService } from '@app/features/supplies/input-campaigns/services/input-campaigns.service';
+import { coordinationFailure } from '@app/features/supplies/input-campaigns/utils/coordination-error.util';
+import { coordinationNumber } from '@app/features/supplies/input-campaigns/utils/coordination-number.util';
 import {
   bindFulfillmentErrors,
   fulfillmentRow,
   FulfillmentRow,
   scaled,
-} from '@features/supplies/input-campaigns/utils/fulfillment-form.util';
+} from '@app/features/supplies/input-campaigns/utils/fulfillment-form.util';
 
 type Ticket = SupplierDeliveryResponse | InputHandoverResponse;
 type Line = SupplierDeliveryLineResponse | InputHandoverLineResponse;
@@ -77,7 +78,7 @@ const DUPLICATE_HANDOVER_CODE = 'This handover code is already in use. Enter a d
   templateUrl: './campaign-fulfillment.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CampaignFulfillment {
+export class CampaignFulfillment implements OnInit {
   readonly round = input.required<CampaignDetailResponse>();
   readonly cooperative = input.required<boolean>();
   readonly orchard = input.required<OrchardMapResponse | null>();
@@ -167,10 +168,14 @@ export class CampaignFulfillment {
         : this.total(),
   );
   private snapshot = '';
+  private orchardSnapshot?: string;
+  private cooperativeSnapshot = false;
   private version = '';
 
   ngOnInit(): void {
     this.snapshot = this.round().id;
+    this.cooperativeSnapshot = this.cooperative();
+    this.orchardSnapshot = this.orchard()?.orchardId;
     this.version = this.round().version;
     void this.history(this.cooperative() && this.initialSupplier());
     if (this.cooperative()) void this.refreshBalances();
@@ -205,7 +210,9 @@ export class CampaignFulfillment {
     this.round().id === this.snapshot &&
     this.round().version === this.version &&
     this.round().effectiveStatus === 'Purchased' &&
-    (this.cooperative() || !!this.orchard()?.orchardId);
+    this.cooperativeSnapshot === this.cooperative() &&
+    (this.cooperative() ||
+      (!!this.orchardSnapshot && this.orchardSnapshot === this.orchard()?.orchardId));
 
   /** Restricts returned documents to the current campaign and orchard.
    * @param ticket - Server record.

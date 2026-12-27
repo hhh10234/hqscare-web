@@ -1,0 +1,35 @@
+<fieldset class="grid gap-3 md:grid-cols-2" [formGroup]="form()">
+  <label class="flex flex-col gap-1" [for]="idPrefix() + '-effective-to'">
+    {{ 'Last effective day' | translate }}
+    <input
+      type="date"
+      class="rounded border border-surface bg-transparent p-2"
+      [id]="idPrefix() + '-effective-to'"
+      formControlName="effectiveTo"
+    />
+  </label>
+  <label class="flex flex-col gap-1" [for]="idPrefix() + '-review-on'">
+    {{ 'Review date' | translate }}
+    <input
+      type="date"
+      class="rounded border border-surface bg-transparent p-2"
+      [id]="idPrefix() + '-review-on'"
+      formControlName="reviewOn"
+    />
+  </label>
+  <div class="flex flex-col gap-1 md:col-span-2">
+    <label [for]="idPrefix() + '-excluded-orchards'">{{ 'Exclude orchards' | translate }}</label>
+    <p-multiselect
+      [inputId]="idPrefix() + '-excluded-orchards'"
+      [options]="orchards()"
+      optionLabel="orchardName"
+      optionValue="id"
+      formControlName="excludedOrchardIds"
+      appendTo="body"
+      class="w-full"
+    />
+    <span class="text-sm text-muted-color">{{
+      'Provide a reason when excluding an orchard.' | translate
+    }}</span>
+  </div>
+</fieldset>

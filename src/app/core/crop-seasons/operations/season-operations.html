@@ -1,0 +1,323 @@
+<section
+  class="my-4 grid min-w-0 grid-cols-1 gap-4 wrap-anywhere rounded-xl border border-surface p-5"
+  [attr.aria-busy]="busy()"
+>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 class="text-lg font-semibold">{{ copy['head'] | translate }}</h3>
+    <button type="button" class="text-primary underline" [disabled]="busy()" (click)="refresh()">
+      {{ copy['load'] | translate }}
+    </button>
+  </div>
+  @if (busy()) {
+    <p role="status">{{ copy['status'] | translate }}</p>
+  }
+  @if (message()) {
+    <p #errorAlert role="alert" tabindex="-1" class="font-medium">
+      {{ copy[message()] || message() | translate }}
+    </p>
+  }
+  @if (workspace(); as w) {
+    <div class="rounded-lg bg-emphasis p-3">
+      <strong>{{ w.season }}</strong> · {{ w.currentProtocol }}
+      @if (w.onHold) {
+        <p class="font-bold">{{ copy['held'] | translate }}</p>
+      }
+      @if (w.revenue !== null) {
+        <p>{{ copy['total'] | translate }} · {{ w.revenue }}</p>
+      }
+    </div>
+    @if (w.isCooperative) {
+      <div class="grid grid-cols-2 gap-2 lg:grid-cols-3">
+        @for (metric of reports(); track metric.key) {
+          <div class="rounded-lg border border-surface p-3">
+            <span class="text-sm text-muted-color">{{
+              copy[metric.key] || metric.key | translate
+            }}</span>
+            <strong class="block text-lg">{{ metric.value }}</strong>
+          </div>
+        }
+      </div>
+      @if (w.trace.length) {
+        <details open class="rounded-lg border border-surface p-3">
+          <summary class="cursor-pointer font-semibold">
+            {{ copy['lineage'] | translate }}
+          </summary>
+          @for (node of w.trace; track node.id) {
+            <div class="my-2 border-t border-surface pt-2">
+              @for (root of node.sources; track root) {
+                @if (root !== node.id) {
+                  <span>{{ nameOf(root, w) }} → </span>
+                }
+              }
+              <strong>{{ node.caption }}</strong> · {{ node.availableKg }} kg
+              <span class="block font-medium" [class.font-bold]="node.phiStatus !== 'Compliant'">
+                {{ copy[node.phiStatus] || copy['InsufficientEvidence'] | translate }}
+              </span>
+              @if (node.held) {
+                <span class="font-semibold">{{ copy['held'] | translate }}</span>
+              }
+            </div>
+          }
+        </details>
+      }
+      @for (item of w.investigations; track $index) {
+        <p>
+          {{ copy['investigate'] | translate }} · {{ item.lotCode }} ·
+          {{ (item.completed ? copy['done'] : copy['pending']) | translate }}
+        </p>
+      }
+      @for (balance of balances(); track $index) {
+        <div class="rounded-lg bg-emphasis p-3">
+          <strong>{{ balance.reference }} · {{ balance.name }}</strong>
+          <p>
+            {{ copy['received'] | translate }} {{ balance.returned }} / {{ balance.kg }} kg ·
+            {{ copy['remaining'] | translate }} {{ balance.remaining }} kg
+            @if (balance.contacted) {
+              <span>{{ copy['contacted'] | translate }}</span>
+            } @else {
+              <strong>{{ copy['contactMissing'] | translate }}</strong>
+            }
+            @if (balance.remaining > 0) {
+              <strong>{{ copy['pendingReturn'] | translate }}</strong>
+            }
+          </p>
+        </div>
+      }
+    }
+    @if (actions().length) {
+      <label class="grid gap-1 font-medium"
+        >{{ copy['action'] | translate }}
+        <select
+          class="w-full min-w-0 rounded-md border border-surface bg-surface-0 p-2 dark:bg-surface-900"
+          #action
+          [disabled]="busy()"
+          [value]="kind()"
+          (change)="choose(action.value)"
+        >
+          <option value="">{{ copy['choose'] | translate }}</option>
+          @for (item of actions(); track item.id) {
+            <option [value]="item.id">{{ copy[item.id] || item.id | translate }}</option>
+          }
+        </select>
+      </label>
+    }
+    @for (
+      mode of kind() && !readOnly() && !(kind() === 'execute' && planBusy()) ? [kind()] : [];
+      track mode
+    ) {
+      <form #form class="grid gap-4" (submit)="$event.preventDefault(); save(form, w)">
+        <fieldset [disabled]="busy()" class="grid min-w-0 gap-3 sm:grid-cols-2">
+          @for (key of fields(); track key) {
+            @let field = key.startsWith('@') ? 'parent' : key;
+            @let pick = options(key, w);
+            @let types = labels.get(key);
+            @let check = ['mandatory', 'blocking'].includes(key);
+            @let required = !optional.includes(key) && !check;
+            <label
+              [for]="seasonId() + '-' + field"
+              class="grid min-w-0 gap-1"
+              [class.col-span-full]="field === 'reference' || field === 'parent'"
+            >
+              <span>{{ copy[field] || field | translate }} {{ required ? '*' : '' }}</span>
+              @if (key === 'clauses') {
+                <textarea
+                  [id]="seasonId() + '-' + field"
+                  rows="5"
+                  class="rounded border border-surface p-2"
+                  name="clauses"
+                  required
+                ></textarea>
+              } @else if (pick || types) {
+                <select
+                  [id]="seasonId() + '-' + field"
+                  #choice
+                  [name]="field"
+                  [required]="required"
+                  (change)="select(key, choice.value)"
+                  class="w-full min-w-0 rounded border border-surface bg-surface-0 p-2 dark:bg-surface-900"
+                >
+                  <option value="">{{ copy['choose'] | translate }}</option>
+                  @for (option of pick; track $index) {
+                    <option [value]="option.id">{{ option.caption }}</option>
+                  }
+                  @for (type of types; track type) {
+                    <option [value]="type">{{ copy[type] || type | translate }}</option>
+                  }
+                </select>
+              } @else if (check) {
+                <input
+                  type="checkbox"
+                  [id]="seasonId() + '-' + field"
+                  [name]="key"
+                  class="size-5"
+                />
+              } @else {
+                @let numeric = numerical.includes(key);
+                <input
+                  class="w-full rounded border border-surface bg-transparent p-2"
+                  [id]="seasonId() + '-' + field"
+                  [name]="key"
+                  [required]="required"
+                  [type]="
+                    numeric ? 'number' : ['date', 'end', 'until'].includes(key) ? 'date' : 'text'
+                  "
+                  [attr.min]="
+                    numeric
+                      ? ['price', 'amount'].includes(key)
+                        ? 0.01
+                        : key === 'weight'
+                          ? 0.0001
+                          : 0.001
+                      : null
+                  "
+                  [attr.step]="
+                    numeric
+                      ? ['price', 'amount'].includes(key)
+                        ? 0.01
+                        : key === 'weight'
+                          ? 0.0001
+                          : 0.001
+                      : null
+                  "
+                  [attr.maxlength]="['reference', 'note', 'detail'].includes(key) ? 500 : 100"
+                />
+              }
+            </label>
+          }
+        </fieldset>
+        @if (mode === 'approve' || mode === 'execute' || (mode === 'propose' && target())) {
+          <div class="grid gap-3 sm:grid-cols-2">
+            <section class="rounded-md border border-surface p-3">
+              <h4 class="font-semibold">{{ copy['current'] | translate }}</h4>
+              @for (a of currentActions(); track $index) {
+                <p class="my-1">{{ a.caption }}</p>
+              }
+            </section>
+            <section class="rounded-md border border-surface p-3">
+              <h4 class="font-semibold">{{ copy['protocol'] | translate }}</h4>
+              @for (a of w.actions; track $index) {
+                @if (a.protocolId === comparisonTarget()) {
+                  <p class="my-1">{{ a.caption }}</p>
+                }
+              }
+            </section>
+          </div>
+        }
+        @if (mode === 'propose' && target()) {
+          <fieldset [disabled]="busy()" class="grid gap-2">
+            <legend class="font-semibold">{{ copy['mapping'] | translate }}</legend>
+            @for (a of due(); track a.id) {
+              <label class="grid gap-1">
+                {{ copy['due'] | translate }} · {{ a.caption }}
+                <input
+                  class="rounded border border-surface p-2"
+                  type="date"
+                  [name]="'due-' + a.id"
+                />
+              </label>
+            }
+            @for (task of w.tasks; track task.id) {
+              @if (task.needsMapping) {
+                <label class="grid gap-1"
+                  >{{ task.caption }}
+                  <select
+                    required
+                    class="rounded border border-surface bg-surface-0 p-2 dark:bg-surface-900"
+                    #map
+                    [name]="task.id"
+                    (change)="mapTask(task.id, map.value)"
+                  >
+                    <option value="">{{ copy['choose'] | translate }}</option>
+                    @for (a of maps(); track a.id) {
+                      <option [value]="a.id">{{ a.caption }}</option>
+                    }
+                    @if (task.canCancel) {
+                      <option value="cancel">{{ copy['cancel'] | translate }}</option>
+                    }
+                  </select>
+                </label>
+                @if (selections()[task.id] === 'cancel') {
+                  <label
+                    >{{ copy['reason'] | translate
+                    }}<input
+                      required
+                      class="w-full rounded border border-surface bg-transparent p-2"
+                      [name]="'why' + task.id"
+                      maxlength="500"
+                  /></label>
+                }
+              }
+            }
+          </fieldset>
+        }
+        <button
+          class="justify-self-start rounded-md bg-primary px-4 py-2 font-semibold text-primary-contrast"
+          type="submit"
+          [disabled]="busy() || (kind() === 'move' && !origin())"
+        >
+          {{ copy['send'] | translate }}
+        </button>
+      </form>
+    }
+    <h4 class="font-semibold">{{ copy['history'] | translate }} · {{ w.history.length }}</h4>
+    <div class="grid max-h-96 gap-3 overflow-auto">
+      @for (row of w.history; track row.id) {
+        <article class="grid gap-1 wrap-anywhere border-b border-surface pb-3">
+          <div class="flex flex-wrap justify-between gap-2">
+            <strong>{{ copy[row.kind] || row.kind | translate }}</strong
+            ><span class="text-sm text-muted-color">{{ row.recordedAt.slice(0, 10) }}</span>
+          </div>
+          @if (['alert', 'finding', 'recall'].includes(row.kind)) {
+            <span>{{ copy[open(row, w) ? 'activeCase' : 'resolved'] | translate }}</span>
+          }
+          @if (row.subjectId) {
+            @for (lot of w.deliveries; track lot.id) {
+              @if (lot.id === row.subjectId) {
+                <span>{{ lot.caption }}</span>
+              }
+            }
+          }
+          @if (row.kilograms) {
+            <span>{{ row.kilograms }} kg</span>
+          }
+          <p>
+            {{ row.reference }} {{ row.code }} {{ row.version }} {{ row.groupCode }}
+            {{ row.detail }}
+          </p>
+          @for (clause of clausesOf(row); track clause.code) {
+            <p>
+              <b>{{ clause.code }}</b> · {{ clause.clause }}
+              @if (clause.mandatory) {
+                <strong>{{ copy['mandatory'] | translate }}</strong>
+              }
+            </p>
+          }
+          @if (row.severity) {
+            <strong>{{ copy[row.severity] || row.severity | translate }}</strong>
+          }
+          @if (row.certificateStatus) {
+            <span class="font-medium">{{
+              copy[row.certificateStatus] || copy['Unverified'] | translate
+            }}</span>
+          }
+          @if (row.from || row.through) {
+            <span>{{ row.from }} – {{ row.through }}</span>
+          }
+          @if (row.kind === 'coverage' || row.kind === 'assess') {
+            @for (metric of metrics(row); track metric.key) {
+              <span>{{ metric.key | translate }} · {{ metric.value | translate }}</span>
+            }
+          } @else if (
+            !row.outcome.startsWith('{') &&
+            !row.outcome.startsWith('[') &&
+            row.outcome !== row.reference
+          ) {
+            <p>{{ row.outcome }}</p>
+          }
+        </article>
+      } @empty {
+        <p>{{ copy['empty'] | translate }}</p>
+      }
+    </div>
+  }
+</section>

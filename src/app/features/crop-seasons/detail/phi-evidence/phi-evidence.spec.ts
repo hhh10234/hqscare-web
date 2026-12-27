@@ -109,8 +109,7 @@ describe('PhiEvidence', () => {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
       });
     }
-    const root = ownerForm();
-    const combobox = root.querySelector<HTMLElement>(`#${id}[role="combobox"]`);
+    const combobox = document.getElementById(id);
     const select = fixture.debugElement
       .queryAll(By.directive(Select))
       .map((element) => element.injector.get(Select))
@@ -129,7 +128,7 @@ describe('PhiEvidence', () => {
     await fixture.whenStable();
 
     const listboxId = combobox.getAttribute('aria-controls');
-    const listbox = listboxId ? root.ownerDocument.getElementById(listboxId) : null;
+    const listbox = listboxId ? combobox.ownerDocument.getElementById(listboxId) : null;
     expect(listbox?.getAttribute('role')).toBe('listbox');
     const options = Array.from(listbox?.querySelectorAll('[role="option"]') ?? []);
     const index = options.findIndex((option) => option.getAttribute('aria-label') === label);
@@ -734,7 +733,10 @@ describe('PhiEvidence', () => {
     page['openReview']();
     await harness.fixture.whenStable();
     expect(page['reviewOpen']()).toBe(true);
-    const review = harness.routeNativeElement?.querySelector('form button[type="submit"]');
+    const review = document
+      .getElementById('phi-evidence-decision')
+      ?.closest('form')
+      ?.querySelector('button[type="submit"]');
     expect(review?.textContent?.trim()).toBe('Save decision');
     expect(review?.querySelectorAll('.pi')).toHaveLength(0);
     page['review'].controls.reason.setValue(' Insufficient records ');

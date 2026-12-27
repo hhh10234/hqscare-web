@@ -210,7 +210,11 @@ describe('VarietyLifecycleDetail', () => {
     role.set('OrchardOwner');
     getByIdSpy.mockResolvedValue({
       ok: true,
-      value: { ...buildDetailFixture(true), currentOrchardAdoptionStatus: 'Adopted' },
+      value: {
+        ...buildDetailFixture(true),
+        canSelectForNewSeason: true,
+        currentOrchardAdoptionStatus: 'Adopted',
+      },
     });
     paramMap$.next(convertToParamMap({ id: CURRENT_ID }));
     await fixture.whenStable();
@@ -431,10 +435,14 @@ describe('VarietyLifecycleDetail', () => {
     expect(root.querySelector('#edit-approval-title-error')).not.toBeNull();
     expect(root.querySelector('#edit-approval-credential-error')).not.toBeNull();
 
+    await expect
+      .poll(() => title.checkVisibility?.({ visibilityProperty: true }) ?? true)
+      .toBe(true);
     title.focus();
+    expect(document.activeElement).toBe(title);
     toggle.click();
     await fixture.whenStable();
-    expect(document.activeElement).toBe(toggle);
+    await expect.poll(() => document.activeElement).toBe(toggle);
     expect(approval.hasAttribute('inert')).toBe(true);
     for (const input of [title, credential]) {
       expect(input.isConnected).toBe(true);
@@ -557,6 +565,9 @@ describe('VarietyLifecycleDetail', () => {
     expect(root.querySelector('#edit-orchards-error')).toBeNull();
     if (!reason || !orchards || !save) throw new Error('Draft controls are missing');
 
+    await expect
+      .poll(() => orchards.checkVisibility?.({ visibilityProperty: true }) ?? true)
+      .toBe(true);
     reason.value = 'Field notes';
     reason.dispatchEvent(new Event('input', { bubbles: true }));
     save.click();
@@ -573,7 +584,7 @@ describe('VarietyLifecycleDetail', () => {
     expect(orchards.getAttribute('aria-invalid')).toBe('true');
     expect(orchards.getAttribute('aria-labelledby')).toBe('edit-designated-orchards-label');
     expect(orchards.getAttribute('aria-required')).toBe('true');
-    expect(document.activeElement).toBe(orchards);
+    await expect.poll(() => document.activeElement).toBe(orchards);
     expect(reason.value).toBe('Field notes');
 
     await chooseOption(orchards, 'Vườn A');
@@ -812,6 +823,131 @@ describe('VarietyLifecycleDetail', () => {
     expect(comp['editMode']()).toBe(false);
     expect(getByIdSpy).toHaveBeenCalledWith(CURRENT_ID, expect.any(Function));
   });
+
+  it('only uses a newer scoped draft token after discarding the local edits', async () => {
+    await fixture.whenStable();
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(true),
+      status: 'Draft',
+      isCurrent: false,
+      canRevise: true,
+      orchardScopesEnabled: true,
+    };
+    getByIdSpy.mockResolvedValue({ ok: true, value: draft });
+    const comp = fixture.componentInstance;
+    comp['onRetryLoad']();
+    await fixture.whenStable();
+    comp['enterEdit']();
+    await fixture.whenStable();
+    expect(comp['editMode']()).toBe(true);
+    expect(comp['editForm'].valid).toBe(true);
+    comp['editForm'].controls.metadata.controls.protocolName.setValue('Local edits');
+    comp['editForm'].markAsDirty();
+
+    const conflict = {
+      ok: false,
+      error: {
+        kind: 'conflict',
+        errorCode: API_ERROR_CODES.Common_ConcurrencyConflict,
+        messageKey: 'Reload the latest version before saving.',
+        rootFieldErrors: {},
+        nodeErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    };
+    updateSpy.mockResolvedValue(conflict);
+    await comp['submitUpdate']();
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      CURRENT_ID,
+      expect.objectContaining({ protocolName: 'Local edits', rowVersion: draft.rowVersion }),
+      expect.anything(),
+      expect.any(Function),
+    );
+
+    comp['keepDraftAfterConflict']();
+    await comp['submitUpdate']();
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      CURRENT_ID,
+      expect.objectContaining({ protocolName: 'Local edits', rowVersion: draft.rowVersion }),
+      expect.anything(),
+      expect.any(Function),
+    );
+
+    getByIdSpy.mockClear().mockResolvedValue({
+      ok: true,
+      value: { ...draft, protocolName: 'Other tab edits', rowVersion: 'other-tab-token' },
+    });
+    const reloading = comp['reloadAfterConflict']();
+    expect(comp['discardVisible']()).toBe(true);
+    expect(getByIdSpy).not.toHaveBeenCalled();
+    comp['resolveDiscard'](false);
+    await reloading;
+    expect(comp['editForm'].controls.metadata.controls.protocolName.value).toBe('Local edits');
+    expect(getByIdSpy).not.toHaveBeenCalled();
+
+    const confirmedReload = comp['reloadAfterConflict']();
+    comp['resolveDiscard'](true);
+    await confirmedReload;
+    await fixture.whenStable();
+
+    expect(updateSpy).toHaveBeenCalledTimes(2);
+    comp['enterEdit']();
+    await comp['submitUpdate']();
+    expect(updateSpy).toHaveBeenLastCalledWith(
+      CURRENT_ID,
+      expect.objectContaining({ protocolName: 'Other tab edits', rowVersion: 'other-tab-token' }),
+      expect.anything(),
+      expect.any(Function),
+    );
+  });
+
+  it.each([
+    { serverStatus: 'Published', expectedView: 'ready' },
+    { serverStatus: 'Deleted', expectedView: 'notFound' },
+  ])(
+    'keeps the scoped editor closed when the other tab leaves the draft $serverStatus',
+    async ({ serverStatus, expectedView }) => {
+      await fixture.whenStable();
+      const draft: VarietyLifecycleDetailDto = {
+        ...buildDetailFixture(true),
+        status: 'Draft',
+        isCurrent: false,
+        canRevise: true,
+        orchardScopesEnabled: true,
+      };
+      const comp = fixture.componentInstance;
+      getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+      comp['onRetryLoad']();
+      await fixture.whenStable();
+      comp['enterEdit']();
+      comp['editForm'].markAsDirty();
+
+      const latest =
+        serverStatus === 'Published'
+          ? { ok: true, value: { ...draft, status: 'Published', rowVersion: 'published-token' } }
+          : {
+              ok: false,
+              error: {
+                kind: 'notFound',
+                messageKey: 'The draft no longer exists.',
+                rootFieldErrors: {},
+                nodeErrors: {},
+                unmappedErrors: [],
+                uncertain: false,
+              },
+            };
+      getByIdSpy.mockResolvedValueOnce(latest);
+      const reloading = comp['reloadAfterConflict']();
+      comp['resolveDiscard'](true);
+      await reloading;
+      await fixture.whenStable();
+
+      expect(comp['viewState']()).toBe(expectedView);
+      expect(comp['editMode']()).toBe(false);
+      expect(updateSpy).not.toHaveBeenCalled();
+    },
+  );
 
   it('locks edit mode and reloads detail when PUT returns 409 CannotUpdateHistoricalVersion', async () => {
     await fixture.whenStable();

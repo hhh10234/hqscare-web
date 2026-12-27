@@ -522,9 +522,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
 
     this.rescheduleForm.controls.newExecutionDate.valueChanges
       .pipe(takeUntilDestroyed())
-      .subscribe(() => {
-        if (this.dateWindow().linked) this.clearRescheduleDateError();
-      });
+      .subscribe(() => this.clearRescheduleDateError());
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.discardResolve?.(false);

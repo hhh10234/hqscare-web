@@ -74,9 +74,10 @@ describe('UnitProductPicker', () => {
   /**
    * Click a visible action by its translated English label.
    * @param label - Expected button text.
+   * @param container - Component or mounted overlay holding the action.
    */
-  function click(label: string): void {
-    const button = Array.from(root.querySelectorAll('button')).find(
+  function click(label: string, container: ParentNode = root): void {
+    const button = Array.from(container.querySelectorAll('button')).find(
       (item) => item.textContent?.trim() === label,
     );
     if (!button) throw new Error('Missing button ' + label);
@@ -86,9 +87,10 @@ describe('UnitProductPicker', () => {
   /**
    * Submit the real search field with Enter.
    * @param term - Draft search text.
+   * @param container - Component or mounted overlay holding the input.
    */
-  function search(term: string): void {
-    const field = root.querySelector('input[type="search"]');
+  function search(term: string, container: ParentNode = root): void {
+    const field = container.querySelector('input[type="search"]');
     if (!(field instanceof HTMLInputElement)) throw new Error('Missing search field');
     field.value = term;
     field.dispatchEvent(new Event('input'));
@@ -171,23 +173,25 @@ describe('UnitProductPicker', () => {
 
   it('supports one historical filter, retains its name during empty searches and clears it', async () => {
     fixture.componentRef.setInput('mode', 'filter');
-    invoke
-      .mockResolvedValueOnce(page(1, 'Inactive'))
-      .mockResolvedValueOnce({
-        items: [],
-        metadata: { ...page(1).metadata, totalCount: 0, totalPages: 0, hasNextPage: false },
-      });
+    invoke.mockResolvedValueOnce(page(1, 'Inactive')).mockResolvedValueOnce({
+      items: [],
+      metadata: { ...page(1).metadata, totalCount: 0, totalPages: 0, hasNextPage: false },
+    });
     await fixture.whenStable();
     expect(invoke).toHaveBeenCalledWith(inputProductsGetPaged, { PageNumber: 1, PageSize: 12 });
     const select = fixture.debugElement.query(By.directive(Select));
     select.triggerEventHandler('ngModelChange', 'internal-1');
     await fixture.whenStable();
-    search('missing');
+    select.injector.get(Select).show();
     await fixture.whenStable();
-    expect(root.textContent).toContain('No matching input products');
-    expect(select.injector.get(Select).options).toEqual([{ id: 'internal-1', name: 'Lime' }]);
+    search('missing', root.ownerDocument.body);
+    await fixture.whenStable();
+    expect(root.ownerDocument.body.textContent).toContain('No matching input products');
+    expect(select.injector.get(Select).options).toEqual([]);
+    expect(select.injector.get(Select).placeholder()).toBe('Lime');
+    expect(select.nativeElement.textContent).toContain('Lime');
     expect(fixture.componentInstance.filterProduct()).toEqual({ id: 'internal-1', name: 'Lime' });
-    click('Clear filter');
+    click('Clear filter', root.ownerDocument.body);
     await fixture.whenStable();
     expect(fixture.componentInstance.filterProduct()).toBeNull();
     expect(invoke).toHaveBeenCalledTimes(2);

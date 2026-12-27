@@ -391,9 +391,15 @@ describe('VarietyLifecycleTreeEditor', () => {
       'Vật tư này không nằm trong danh mục đang sử dụng. Cấm sử dụng',
     );
 
-    first?.click();
-    await fixture.whenStable();
-    expect(root.querySelector<HTMLInputElement>('[role="searchbox"]')?.value).toBe('');
+    await vi.waitFor(() => expect(root.querySelector('[role="searchbox"]')).toBeNull());
+    const materialPicker = root.querySelector<HTMLElement>(
+      '#action-action-1-material[role="combobox"]',
+    );
+    expect(materialPicker).not.toBeNull();
+    materialPicker?.click();
+    await vi.waitFor(() => {
+      expect(root.querySelector<HTMLInputElement>('[role="searchbox"]')?.value).toBe('');
+    });
     expect(
       root.querySelector(
         '[role="option"][aria-label="Restricted material REG-01 Hạn chế có điều kiện"]',

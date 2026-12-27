@@ -1,10 +1,7 @@
 import { FormControl, ValidationErrors } from '@angular/forms';
 import { CareTaskDetailResponse } from '@api/models/care-task-detail-response';
 import { CARE_TASK_DATE_BOUNDS } from '@core/care-tasks/constants/care-task.constants';
-import {
-  isCalendarDateNotInPastVietnam,
-  todayVietnamMinDate,
-} from '@core/care-tasks/utils/care-task.util';
+import { todayVietnamMinDate } from '@core/care-tasks/utils/care-task.util';
 import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { Observable, timer } from 'rxjs';
 
@@ -62,9 +59,6 @@ export function careDateWindow(
 export function careDateErrors(value: unknown, window: CareDateWindow): ValidationErrors | null {
   if (window.blocked) return { careDate: window.blocked };
   if (value == null || value === '') return null;
-  if (!window.linked && value instanceof Date) {
-    return isCalendarDateNotInPastVietnam(value) ? null : { pastDate: true };
-  }
   if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
     return { careDate: 'Enter a valid date in dd/mm/yyyy format.' };
   }

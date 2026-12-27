@@ -5,9 +5,12 @@ import { ProtocolLifecycleStatus } from '../models/protocol-lifecycle-status';
 export interface VarietyLifecycleVersionResponse {
   approverFullName?: (string | null);
   approverTechnicalTitle?: (string | null);
+  availability?: (string | null);
+  baseLifecycleId?: (string | null);
   changeSummary?: (string | null);
   createdAt?: string;
   effectiveDate?: string;
+  effectiveTo?: (string | null);
   id?: string;
   isCurrent?: boolean;
   protocolCode?: string;

@@ -749,11 +749,8 @@
             inputId="care-task-reschedule-date"
             formControlName="newExecutionDate"
             dateFormat="dd/mm/yy"
-            [keepInvalid]="dateWindow().linked"
-            (input)="
-              dateWindow().linked &&
-                captureCareDate($event, rescheduleForm.controls.newExecutionDate)
-            "
+            [keepInvalid]="true"
+            (input)="captureCareDate($event, rescheduleForm.controls.newExecutionDate)"
             [defaultDate]="dateWindow().linked ? dateWindow().min : null"
             [minDate]="dateWindow().min"
             [maxDate]="dateWindow().max"

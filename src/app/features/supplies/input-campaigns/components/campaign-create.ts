@@ -1,4 +1,9 @@
-import { CampaignDetailResponse, CampaignItemResponse, InputProductResponse, UnitResponse } from '@api/models';
+import {
+  CampaignDetailResponse,
+  CampaignItemResponse,
+  InputProductResponse,
+  UnitResponse,
+} from '@api/models';
 import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { ValidationErrors, extractProblemDetails } from '@core/http/utils/http-error.util';
 import { coordinationNumberText } from '../utils/coordination-number.util';
@@ -18,6 +23,7 @@ import {
   output,
   signal,
   viewChild,
+  OnInit,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -129,7 +135,7 @@ function campaignTextValidator(limit: number): ValidatorFn {
   templateUrl: './campaign-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CampaignCreate implements HasUnsavedChanges {
+export class CampaignCreate implements HasUnsavedChanges, OnInit {
   private readonly modeSelect = viewChild<Select>('modeSelect');
   private readonly body = viewChild<ElementRef<HTMLElement>>('campaignBody');
   private readonly injector = inject(Injector);

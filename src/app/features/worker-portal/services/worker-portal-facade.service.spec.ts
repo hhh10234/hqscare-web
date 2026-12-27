@@ -186,7 +186,8 @@ describe('WorkerPortalFacadeService', () => {
       status: 409,
       error: { status: 409, errorCode: 'WorkerPortal.TaskAlreadyAssigned', detail: 'private' },
     });
-    const message = 'This task is already assigned. Contact the orchard owner to check your access.';
+    const message =
+      'This task is already assigned. Contact the orchard owner to check your access.';
     session.setWorkerJoinPrincipal({
       scheme: 'WorkerJoin',
       taskId,

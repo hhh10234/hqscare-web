@@ -72,7 +72,9 @@ export const EXPENSE_LINK_TYPE_LABELS: Readonly<Record<ExpenseLinkType, string>>
 };
 
 /** English translation keys for crop season statuses. */
-export const CROP_SEASON_STATUS_LABELS: Readonly<Record<'Active' | 'Closed' | 'Cancelled', string>> = {
+export const CROP_SEASON_STATUS_LABELS: Readonly<
+  Record<'Active' | 'Closed' | 'Cancelled', string>
+> = {
   Cancelled: 'Cancelled',
   Active: 'Season in progress',
   Closed: 'Season ended',

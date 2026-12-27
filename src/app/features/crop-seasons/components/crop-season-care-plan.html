@@ -509,6 +509,28 @@
           </p-message>
         }
 
+        <div class="flex flex-col gap-1">
+          <app-form-label for="adjust-effective-date">{{
+            'Effective date' | translate
+          }}</app-form-label>
+          <p-datepicker
+            inputId="adjust-effective-date"
+            formControlName="effectiveDate"
+            dateFormat="dd/mm/yy"
+            [minDate]="seasonMinDate()"
+            [maxDate]="seasonMaxDate()"
+            [readonlyInput]="true"
+            [showClear]="true"
+            [showIcon]="true"
+            [fluid]="true"
+            appendTo="body"
+          />
+          <small>{{
+            'Leave blank for today in Vietnam. Future changes wait until the selected date.'
+              | translate
+          }}</small>
+        </div>
+
         <!-- Adjustment Mode -->
         <div class="flex flex-col gap-1">
           <span id="adjust-mode-label" class="text-sm font-medium text-color">

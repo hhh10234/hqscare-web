@@ -82,7 +82,10 @@
         novalidate
         class="app-dialog-form flex flex-col gap-6"
       >
-        <div class="app-dialog-body flex flex-col" [attr.inert]="editSeason() && saving() ? '' : null">
+        <div
+          class="app-dialog-body flex flex-col"
+          [attr.inert]="editSeason() && saving() ? '' : null"
+        >
           @if (embeddedModal() && !editSeason()) {
             <p class="text-sm text-muted-color mb-3">
               {{
@@ -423,6 +426,11 @@
                         @if (lc.standardCode) {
                           <p-tag severity="secondary" [value]="lc.standardCode" />
                         }
+                        @if (lc.effectiveDate) {
+                          <span class="text-xs text-muted-color">
+                            {{ 'Effective date' | translate }} {{ lc.effectiveDate }}
+                          </span>
+                        }
                         @if (lc.currentOrchardAdoptionStatus; as adoptionStatus) {
                           <p-tag
                             [severity]="adoptionStatus === 'Adopted' ? 'success' : 'warn'"
@@ -441,6 +449,16 @@
                         (onClick)="openProtocolDetailModal(lc.id)"
                       />
                     }
+                    @if (editSeason()?.canEditSetup && lc.canSelectForNewSeason !== true) {
+                      <p-button
+                        type="button"
+                        severity="secondary"
+                        size="small"
+                        [label]="'Select the current protocol' | translate"
+                        [disabled]="lifecycleLoading() || saving()"
+                        (onClick)="useCurrentProtocol()"
+                      />
+                    }
                   </div>
                 }
 
@@ -454,10 +472,16 @@
                     <div class="flex flex-wrap items-center justify-between gap-3 w-full">
                       <span>
                         {{
-                          'This variety does not have an active lifecycle template yet. Create one before starting a crop season.'
+                          'No VietGAP protocol is available to select. Reload the protocol or contact the cooperative.'
                             | translate
                         }}
                       </span>
+                      <p-button
+                        type="button"
+                        severity="secondary"
+                        [label]="'Reload protocol' | translate"
+                        (onClick)="onRetryBaselineLifecycle()"
+                      />
                     </div>
                   </p-message>
                 } @else if (lifecycleError(); as lcErr) {
@@ -476,6 +500,20 @@
                       />
                     </div>
                   </p-message>
+                }
+                @if (
+                  !editSeason() &&
+                  protocolReloadRequired() &&
+                  !lifecycleNotFoundVarietyId() &&
+                  !lifecycleError()
+                ) {
+                  <p-button
+                    type="button"
+                    severity="secondary"
+                    [label]="'Reload protocol' | translate"
+                    [disabled]="lifecycleLoading()"
+                    (onClick)="onRetryBaselineLifecycle()"
+                  />
                 }
 
                 <div
@@ -619,9 +657,11 @@
             (onClick)="onCancelClick()"
           />
           @if (stale()) {
-            <span>{{ 'Reloading discards your season changes.' | translate }}</span>
-            <p-button type="button" [label]="'Reload latest crop season' | translate"
-              (onClick)="reloadRequested.emit()" />
+            <p-button
+              type="button"
+              [label]="'Reload latest crop season' | translate"
+              (onClick)="reloadRequested.emit()"
+            />
           }
           <p-button
             #submitButton
@@ -629,7 +669,12 @@
             [icon]="editSeason() ? 'pi pi-check' : 'pi pi-plus'"
             [label]="(editSeason() ? 'Save changes' : 'Create crop season') | translate"
             [loading]="saving()"
-            [disabled]="saving() || stale() || (!!editSeason() && (lifecycleLoading() || !baselineLifecycleId()))"
+            [disabled]="
+              saving() ||
+              stale() ||
+              lifecycleLoading() ||
+              (editSeason() ? !baselineLifecycleId() : protocolReloadRequired())
+            "
           />
         </div>
       </form>

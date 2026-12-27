@@ -772,7 +772,6 @@ describe('AppRoutes', () => {
       '/catalogs/fruit-types?SearchTerm=%20Mango%20&Status=Active&PageNumber=2&PageSize=25#types',
       {
         SearchTerm: 'Mango',
-        Status: 'Active',
         FilterScope: 'FruitType',
         PageNumber: '2',
         PageSize: '25',
@@ -784,9 +783,7 @@ describe('AppRoutes', () => {
       '/catalogs/varieties?SearchTerm=Sweet&Status=Inactive&FruitTypeId=11111111-1111-4111-8111-111111111111&PageNumber=8&PageSize=50&Cursor=ignored#varieties',
       {
         SearchTerm: 'Sweet',
-        Status: 'Inactive',
         FilterScope: 'Variety',
-        FruitTypeId: '11111111-1111-4111-8111-111111111111',
       },
       'varieties',
     ],
@@ -843,7 +840,8 @@ describe('AppRoutes', () => {
       authServiceMock.role.set(null);
       await harness.navigateByUrl(link + '?Status=Active&unknown=bad#catalog', Login);
       const returnUrl = router.parseUrl(router.url).queryParamMap.get('returnUrl');
-      expect(returnUrl).toContain('/catalogs/crops?Status=Active');
+      expect(returnUrl?.split(/[?#]/)[0]).toBe('/catalogs/crops');
+      if (link !== links[0]) expect(returnUrl).not.toContain('Status');
       expect(returnUrl).toContain('#catalog');
       if (link !== links[0]) expect(returnUrl).not.toContain('unknown');
       authServiceMock.sessionState.set('authenticated');
@@ -2011,7 +2009,12 @@ describe('AppRoutes', () => {
         stages: [],
       });
     }
-    for (const r of httpTesting.match(`/api/variety-lifecycles/${detailId}/versions`)) {
+    const versions = httpTesting.match(
+      (req) => req.url === `/api/variety-lifecycles/${detailId}/versions`,
+    );
+    expect(versions).toHaveLength(1);
+    for (const r of versions) {
+      expect(r.request.params.get('orchardId')).toBe('11111111-1111-4111-8111-111111111111');
       r.flush([
         {
           id: detailId,

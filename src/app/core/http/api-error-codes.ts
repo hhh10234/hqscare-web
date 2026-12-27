@@ -1325,6 +1325,12 @@ export const API_ERROR_CODES = {
    */
   CropSeason_PendingExceptionAlreadyExists: 'CropSeason.PendingExceptionAlreadyExists',
   /**
+   * The selected cooperative VietGAP protocol is not effective.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Selecting or applying a protocol that is not effective for the orchard on the current Vietnam date.
+   */
+  CropSeason_ProtocolNotEffective: 'CropSeason.ProtocolNotEffective',
+  /**
    * Selected cooperative VietGAP protocol is not published.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to start a crop season or apply a care plan against a Draft, Superseded, or Retired protocol version.
@@ -1535,6 +1541,36 @@ export const API_ERROR_CODES = {
    * Conditions: RecordType path parameter does not match any allowed whitelist type.
    */
   Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
+  /**
+   * An active safety hold prevents delivery.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A safety hold still applies to the source season.
+   */
+  DeliveryHold_Active: 'DeliveryHold.Active',
+  /**
+   * The safety hold decision conflicts with the current record.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A duplicate identifier, changed evidence or invalid assignment prevents the decision.
+   */
+  DeliveryHold_Conflict: 'DeliveryHold.Conflict',
+  /**
+   * A decision must place or release one hold.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: An assignment, reason or evidence reference is missing, too long or inconsistent.
+   */
+  DeliveryHold_Decision_Invalid: 'DeliveryHold.Decision.Invalid',
+  /**
+   * A safety hold identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The season or request identifier is empty.
+   */
+  DeliveryHold_Field_Required: 'DeliveryHold.Field.Required',
+  /**
+   * The safety hold is not available.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The season or hold is missing or the reviewer is not assigned.
+   */
+  DeliveryHold_NotFound: 'DeliveryHold.NotFound',
   /**
    * The delivery exceeds the orchard allocation and must be confirmed.
    * HTTP 400 | Default location hint: errorCode
@@ -6056,6 +6092,24 @@ export const API_ERROR_CODES = {
    */
   RevenueTransaction_ZoneMismatchCropSeason: 'RevenueTransaction.ZoneMismatchCropSeason',
   /**
+   * The decision cannot be applied.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The revision, evidence, assignment, status or quantity is inconsistent.
+   */
+  SeasonOperation_Conflict: 'SeasonOperation.Conflict',
+  /**
+   * Invalid season operation.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: An identifier, action or supporting field is invalid.
+   */
+  SeasonOperation_Input_Invalid: 'SeasonOperation.Input.Invalid',
+  /**
+   * The record is unavailable.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The season or record is outside the current assignment.
+   */
+  SeasonOperation_Missing: 'SeasonOperation.Missing',
+  /**
    * Season production summary has already been published.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to publish a summary for a crop season that already has a published summary.
@@ -7283,6 +7337,12 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_ExceptionDecision_Required: 'VarietyLifecycle.ExceptionDecision.Required',
   /**
+   * Excluded orchard identifiers must be unique and nonempty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The excluded list has duplicate or empty identifiers or exceeds 500 entries.
+   */
+  VarietyLifecycle_ExcludedOrchardIds_Invalid: 'VarietyLifecycle.ExcludedOrchardIds.Invalid',
+  /**
    * Expected seasonal stage duration days must be greater than zero.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: ExpectedDurationDays is specified and less than or equal to zero.
@@ -7295,11 +7355,23 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_Id_Required: 'VarietyLifecycle.Id.Required',
   /**
+   * The publication impact must be reviewed again.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The preview is missing or its inputs, relevant records or effective day changed.
+   */
+  VarietyLifecycle_ImpactChanged: 'VarietyLifecycle.ImpactChanged',
+  /**
    * Default quantity must be greater than zero when specified.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to specify a non-positive default material quantity for a care action.
    */
   VarietyLifecycle_InvalidDefaultQuantity: 'VarietyLifecycle.InvalidDefaultQuantity',
+  /**
+   * The proposed publication dates are invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The effective end date precedes the start date or publication would be retroactive.
+   */
+  VarietyLifecycle_InvalidEffectiveRange: 'VarietyLifecycle.InvalidEffectiveRange',
   /**
    * Expected seasonal stage duration days must be greater than zero when specified.
    * HTTP 400 | Default location hint: errorCode
@@ -7360,6 +7432,12 @@ export const API_ERROR_CODES = {
    * Conditions: PreHarvestCutoffDays is specified and less than zero.
    */
   VarietyLifecycle_PreHarvestCutoffDays_Invalid: 'VarietyLifecycle.PreHarvestCutoffDays.Invalid',
+  /**
+   * A preview must be for one create or update proposal.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The payload contains both proposals, no proposal, or does not match its target identifier.
+   */
+  VarietyLifecycle_Preview_ProposalRequired: 'VarietyLifecycle.Preview.ProposalRequired',
   /**
    * Prohibited agricultural input product cannot be configured in a VietGAP protocol care action.
    * HTTP 400 | Default location hint: errorCode
@@ -7451,6 +7529,12 @@ export const API_ERROR_CODES = {
    * Conditions: Row version is missing, null, empty, or whitespace when updating a variety lifecycle template.
    */
   VarietyLifecycle_RowVersion_Required: 'VarietyLifecycle.RowVersion.Required',
+  /**
+   * Cooperative VietGAP protocol scopes or effective dates conflict.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: There is no unique effective protocol, or publication would replace a different orchard scope.
+   */
+  VarietyLifecycle_ScopeConflict: 'VarietyLifecycle.ScopeConflict',
   /**
    * Protocol scope type is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -8207,6 +8291,7 @@ export const ROOT_ERROR_CODES = {
   CropSeason_OneTimeDateNotAllowedForRecurring: 'CropSeason.OneTimeDateNotAllowedForRecurring',
   CropSeason_OneTimeExpectedDateRequired: 'CropSeason.OneTimeExpectedDateRequired',
   CropSeason_PendingExceptionAlreadyExists: 'CropSeason.PendingExceptionAlreadyExists',
+  CropSeason_ProtocolNotEffective: 'CropSeason.ProtocolNotEffective',
   CropSeason_ProtocolNotPublished: 'CropSeason.ProtocolNotPublished',
   CropSeason_ProtocolScopeExcluded: 'CropSeason.ProtocolScopeExcluded',
   CropSeason_SeasonNameRequired: 'CropSeason.SeasonNameRequired',
@@ -8220,6 +8305,9 @@ export const ROOT_ERROR_CODES = {
   CropSeason_VarietyMismatch: 'CropSeason.VarietyMismatch',
   Dashboard_NotFound: 'Dashboard.NotFound',
   Dashboard_OrchardNotFound: 'Dashboard.OrchardNotFound',
+  DeliveryHold_Active: 'DeliveryHold.Active',
+  DeliveryHold_Conflict: 'DeliveryHold.Conflict',
+  DeliveryHold_NotFound: 'DeliveryHold.NotFound',
   DeliveryLot_AllocationExceededConfirmationRequired:
     'DeliveryLot.AllocationExceededConfirmationRequired',
   DeliveryLot_ContextResolutionFailed: 'DeliveryLot.ContextResolutionFailed',
@@ -8522,6 +8610,8 @@ export const ROOT_ERROR_CODES = {
   RevenueTransaction_ZoneContextRequired: 'RevenueTransaction.ZoneContextRequired',
   RevenueTransaction_ZoneIdRequired: 'RevenueTransaction.ZoneIdRequired',
   RevenueTransaction_ZoneMismatchCropSeason: 'RevenueTransaction.ZoneMismatchCropSeason',
+  SeasonOperation_Conflict: 'SeasonOperation.Conflict',
+  SeasonOperation_Missing: 'SeasonOperation.Missing',
   SeasonProductionSummary_AlreadyPublished: 'SeasonProductionSummary.AlreadyPublished',
   SeasonProductionSummary_CropSeasonIdRequired: 'SeasonProductionSummary.CropSeasonIdRequired',
   SeasonProductionSummary_NoHarvestRecords: 'SeasonProductionSummary.NoHarvestRecords',
@@ -8637,7 +8727,9 @@ export const ROOT_ERROR_CODES = {
   VarietyLifecycle_EffectiveDatePrecedesCurrent: 'VarietyLifecycle.EffectiveDatePrecedesCurrent',
   VarietyLifecycle_ExceptionAdjustmentNotFound: 'VarietyLifecycle.ExceptionAdjustmentNotFound',
   VarietyLifecycle_ExceptionAlreadyReviewed: 'VarietyLifecycle.ExceptionAlreadyReviewed',
+  VarietyLifecycle_ImpactChanged: 'VarietyLifecycle.ImpactChanged',
   VarietyLifecycle_InvalidDefaultQuantity: 'VarietyLifecycle.InvalidDefaultQuantity',
+  VarietyLifecycle_InvalidEffectiveRange: 'VarietyLifecycle.InvalidEffectiveRange',
   VarietyLifecycle_InvalidExpectedDurationDays: 'VarietyLifecycle.InvalidExpectedDurationDays',
   VarietyLifecycle_InvalidPreHarvestCutoffDays: 'VarietyLifecycle.InvalidPreHarvestCutoffDays',
   VarietyLifecycle_InvalidRecurrenceRule: 'VarietyLifecycle.InvalidRecurrenceRule',
@@ -8646,6 +8738,7 @@ export const ROOT_ERROR_CODES = {
   VarietyLifecycle_InvalidVersion: 'VarietyLifecycle.InvalidVersion',
   VarietyLifecycle_NotFound: 'VarietyLifecycle.NotFound',
   VarietyLifecycle_ProhibitedInputProduct: 'VarietyLifecycle.ProhibitedInputProduct',
+  VarietyLifecycle_ScopeConflict: 'VarietyLifecycle.ScopeConflict',
   VarietyLifecycle_SeasonalStagesRequired: 'VarietyLifecycle.SeasonalStagesRequired',
   VarietyLifecycle_StageNameRequired: 'VarietyLifecycle.StageNameRequired',
   VarietyLifecycle_StagesRequired: 'VarietyLifecycle.StagesRequired',
@@ -8828,6 +8921,8 @@ export const VALIDATION_ERROR_CODES = {
   Dashboard_Indicator_Invalid: 'Dashboard.Indicator.Invalid',
   Dashboard_RecordId_Required: 'Dashboard.RecordId.Required',
   Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
+  DeliveryHold_Decision_Invalid: 'DeliveryHold.Decision.Invalid',
+  DeliveryHold_Field_Required: 'DeliveryHold.Field.Required',
   DeliveryLot_Field_InvalidValue: 'DeliveryLot.Field.InvalidValue',
   DeliveryLot_Field_Required: 'DeliveryLot.Field.Required',
   DeliveryLot_Reason_Required: 'DeliveryLot.Reason.Required',
@@ -9307,6 +9402,7 @@ export const VALIDATION_ERROR_CODES = {
   ProtocolCompliance_OrchardId_Required: 'ProtocolCompliance.OrchardId.Required',
   ProtocolCompliance_PeriodEnd_BeforeStart: 'ProtocolCompliance.PeriodEnd.BeforeStart',
   ProtocolCompliance_SeasonStatus_InvalidValue: 'ProtocolCompliance.SeasonStatus.InvalidValue',
+  SeasonOperation_Input_Invalid: 'SeasonOperation.Input.Invalid',
   SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
   SupplementaryRequest_Field_InvalidValue: 'SupplementaryRequest.Field.InvalidValue',
   SupplementaryRequest_Field_Required: 'SupplementaryRequest.Field.Required',
@@ -9420,11 +9516,13 @@ export const VALIDATION_ERROR_CODES = {
   VarietyLifecycle_EnforcementLevel_Invalid: 'VarietyLifecycle.EnforcementLevel.Invalid',
   VarietyLifecycle_ExceptionDecision_Invalid: 'VarietyLifecycle.ExceptionDecision.Invalid',
   VarietyLifecycle_ExceptionDecision_Required: 'VarietyLifecycle.ExceptionDecision.Required',
+  VarietyLifecycle_ExcludedOrchardIds_Invalid: 'VarietyLifecycle.ExcludedOrchardIds.Invalid',
   VarietyLifecycle_ExpectedDurationDays_Invalid: 'VarietyLifecycle.ExpectedDurationDays.Invalid',
   VarietyLifecycle_Id_Required: 'VarietyLifecycle.Id.Required',
   VarietyLifecycle_OneTimeRule_Invalid: 'VarietyLifecycle.OneTimeRule.Invalid',
   VarietyLifecycle_OrchardId_Invalid: 'VarietyLifecycle.OrchardId.Invalid',
   VarietyLifecycle_PreHarvestCutoffDays_Invalid: 'VarietyLifecycle.PreHarvestCutoffDays.Invalid',
+  VarietyLifecycle_Preview_ProposalRequired: 'VarietyLifecycle.Preview.ProposalRequired',
   VarietyLifecycle_ProtocolCode_Required: 'VarietyLifecycle.ProtocolCode.Required',
   VarietyLifecycle_ProtocolCode_TooLong: 'VarietyLifecycle.ProtocolCode.TooLong',
   VarietyLifecycle_ProtocolName_Required: 'VarietyLifecycle.ProtocolName.Required',

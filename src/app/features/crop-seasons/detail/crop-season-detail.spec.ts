@@ -131,7 +131,6 @@ describe('CropSeasonDetail', () => {
   let getByIdSpy: ReturnType<typeof vi.fn>;
   let getLifecycleByIdSpy: ReturnType<typeof vi.fn>;
   let applyCarePlanSpy: ReturnType<typeof vi.fn>;
-  let renameSpy: ReturnType<typeof vi.fn>;
   let getPublishedSummarySpy: ReturnType<typeof vi.fn>;
   let getPreviewSpy: ReturnType<typeof vi.fn>;
   let publishSummarySpy: ReturnType<typeof vi.fn>;
@@ -147,7 +146,6 @@ describe('CropSeasonDetail', () => {
     getByIdSpy = vi.fn();
     getLifecycleByIdSpy = vi.fn();
     applyCarePlanSpy = vi.fn();
-    renameSpy = vi.fn();
     getPublishedSummarySpy = vi.fn();
     getPreviewSpy = vi.fn();
     publishSummarySpy = vi.fn();
@@ -202,7 +200,6 @@ describe('CropSeasonDetail', () => {
             getById: getByIdSpy,
             getLifecycleById: getLifecycleByIdSpy,
             applyCarePlan: applyCarePlanSpy,
-            rename: renameSpy,
             getPublishedProductionSummary: getPublishedSummarySpy,
             getProductionSummaryPreview: getPreviewSpy,
             publishProductionSummary: publishSummarySpy,
@@ -219,53 +216,6 @@ describe('CropSeasonDetail', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
-  });
-
-  it('renames an active season with a care plan using only the display name and original version', async () => {
-    getByIdSpy
-      .mockResolvedValueOnce({ ok: true, value: buildSeasonFixture({ hasCarePlan: true }) })
-      .mockResolvedValueOnce({
-        ok: true,
-        value: buildSeasonFixture({
-          hasCarePlan: true,
-          seasonName: 'Updated season',
-          rowVersion: 'rv-updated',
-        }),
-      });
-    getPublishedSummarySpy.mockResolvedValue({ ok: true, value: null });
-    renameSpy.mockResolvedValue({ ok: true, value: undefined });
-    fixture = TestBed.createComponent(CropSeasonDetail);
-    await fixture.whenStable();
-
-    const component = fixture.componentInstance;
-    expect(fixture.nativeElement.textContent).toContain('Edit crop season');
-    component['openRename']();
-    expect(component['renameName'].value).toBe('Winter-Spring 2026');
-    component['renameName'].setValue('  Updated season  ');
-    await component['saveRename']();
-    await fixture.whenStable();
-
-    expect(renameSpy).toHaveBeenCalledExactlyOnceWith(
-      SEASON_ID,
-      { seasonName: 'Updated season', rowVersion: 'rv-initial' },
-      expect.any(Function),
-    );
-    expect(fixture.nativeElement.textContent).toContain('Updated season');
-    expect(component['detail']()?.rowVersion).toBe('rv-updated');
-    expect(component['renameVersion']()).toBeNull();
-  });
-
-  it('keeps the rename action unavailable on a closed season', async () => {
-    getByIdSpy.mockResolvedValue({ ok: true, value: buildSeasonFixture({ status: 'Closed' }) });
-    getPublishedSummarySpy.mockResolvedValue({ ok: true, value: null });
-    fixture = TestBed.createComponent(CropSeasonDetail);
-    await fixture.whenStable();
-
-    const component = fixture.componentInstance;
-    expect(component['canRename']()).toBe(false);
-    component['openRename']();
-    expect(component['renameVersion']()).toBeNull();
-    expect(renameSpy).not.toHaveBeenCalled();
   });
 
   it('rejects malformed :id without calling service APIs', async () => {
@@ -664,5 +614,235 @@ describe('CropSeasonDetail', () => {
     expect(getByIdSpy).toHaveBeenCalledTimes(2);
     expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(2);
     expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(2);
+  });
+
+  describe('season updates, conflicts and session ownership', () => {
+    function failure(kind: string, extra = {}) {
+      return {
+        ok: false,
+        error: {
+          kind,
+          messageKey: kind,
+          fieldErrors: {},
+          oneTimeDateErrors: {},
+          expectedReviewDateErrors: {},
+          unmappedErrors: [],
+          uncertain: false,
+          ...extra,
+        },
+      };
+    }
+
+    async function mount(overrides: Partial<CropSeasonDetailDto> = {}) {
+      getByIdSpy.mockResolvedValue({ ok: true, value: buildSeasonFixture(overrides) });
+      getPublishedSummarySpy.mockResolvedValue(failure('summaryNotFound'));
+      getLifecycleByIdSpy.mockResolvedValue({ ok: true, value: BASELINE_TEMPLATE });
+      fixture = TestBed.createComponent(CropSeasonDetail);
+      await fixture.whenStable();
+      return fixture.componentInstance;
+    }
+
+    it.each(['notFound', 'orchardNotFound', 'error'])(
+      'recovers from %s without showing a stale season',
+      async (kind) => {
+        getByIdSpy.mockResolvedValueOnce(failure(kind));
+        const comp = await mount();
+        expect(comp['viewState']()).toBe(kind);
+        expect(comp['detail']()).toBeNull();
+        comp['onRetryLoad']();
+        await fixture.whenStable();
+        expect(comp['detail']()?.id).toBe(SEASON_ID);
+        expect(comp['loadFailure']()).toBeNull();
+      },
+    );
+
+    it.each(['noOrchard', 'error'] as const)(
+      'stops before reading season data when orchard lookup returns %s',
+      async (state) => {
+        orchardState.set(state);
+        vi.mocked(TestBed.inject(CropSeasonService).ensureOrchardReady).mockResolvedValueOnce(null);
+        const comp = await mount();
+        expect(comp['viewState']()).toBe('error');
+        expect(comp['loadFailure']()?.kind).toBe(
+          state === 'noOrchard' ? 'orchardNotFound' : 'error',
+        );
+        expect(getByIdSpy).not.toHaveBeenCalled();
+        expect(getPublishedSummarySpy).not.toHaveBeenCalled();
+      },
+    );
+
+    it('retries the pinned baseline and keeps review-only edits after a conflict reload', async () => {
+      getLifecycleByIdSpy.mockResolvedValueOnce(failure('error'));
+      const comp = await mount();
+      expect(comp['baselineLoadError']()?.kind).toBe('error');
+      comp['onRetryBaselineLifecycle']();
+      await fixture.whenStable();
+      expect(comp['baselineLoadError']()).toBeNull();
+      const date = new Date(2026, 11, 12);
+      comp['expectedReviewDatesGroup'].controls[SS_INIT_ID].setValue(date);
+      comp['keepDraftAfterConflict']();
+      expect(comp['conflictDismissed']()).toBe(true);
+      getByIdSpy.mockResolvedValueOnce({
+        ok: true,
+        value: buildSeasonFixture({ rowVersion: 'latest' }),
+      });
+      comp['reloadAfterConflict']();
+      await fixture.whenStable();
+      expect(comp['conflictDismissed']()).toBe(false);
+      expect(comp['detail']()?.rowVersion).toBe('latest');
+      expect(comp['expectedReviewDatesGroup'].controls[SS_INIT_ID].value).toEqual(date);
+      expect(comp.hasUnsavedChanges()).toBe(true);
+      expect(applyCarePlanSpy).not.toHaveBeenCalled();
+    });
+
+    it('retains action dates only for the same baseline and resolves the latest discard request', async () => {
+      const comp = await mount();
+      const date = new Date(2026, 11, 3);
+      comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].setValue(date);
+      comp['reloadAfterConflict']();
+      await fixture.whenStable();
+      expect(comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].value).toEqual(date);
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      const first = comp.confirmDiscardChanges();
+      const latest = comp.confirmDiscardChanges();
+      expect(await first).toBe(false);
+      comp['resolveDiscard'](true);
+      expect(await latest).toBe(true);
+      expect(comp['discardVisible']()).toBe(false);
+      getByIdSpy.mockResolvedValueOnce({
+        ok: true,
+        value: buildSeasonFixture({ baselineLifecycleId: GS_ID }),
+      });
+      comp['reloadAfterConflict']();
+      await fixture.whenStable();
+      expect(comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].value).toBeNull();
+      expect(comp.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('shows server date feedback once and clears only the edited field', async () => {
+      const comp = await mount();
+      comp['clearOneTimeError'](ONE_TIME_ACTION_ID);
+      comp['clearExpectedReviewError'](SS_INIT_ID);
+      comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].setValue(new Date(2026, 11, 1));
+      applyCarePlanSpy.mockResolvedValueOnce(
+        failure('validation', {
+          oneTimeDateErrors: { [ONE_TIME_ACTION_ID]: 'action date' },
+          expectedReviewDateErrors: { [SS_INIT_ID]: 'review date' },
+          unmappedErrors: ['validation', 'other', 'other'],
+        }),
+      );
+      await comp['submitApplyCarePlan']();
+      expect(comp['applyBannerErrors']()).toEqual(['validation', 'other']);
+      expect(comp['getOneTimeError'](ONE_TIME_ACTION_ID)).toBe('action date');
+      expect(comp['getExpectedReviewError'](SS_INIT_ID)).toBe('review date');
+      comp['clearOneTimeError'](RECURRING_ACTION_ID);
+      comp['clearExpectedReviewError'](SS_SECOND_ID);
+      expect(comp['hasOneTimeError'](ONE_TIME_ACTION_ID)).toBe(true);
+      expect(comp['hasExpectedReviewError'](SS_INIT_ID)).toBe(true);
+      comp['clearOneTimeError'](ONE_TIME_ACTION_ID);
+      expect(comp['getOneTimeError'](ONE_TIME_ACTION_ID)).toBeNull();
+      expect(comp['getExpectedReviewError'](SS_INIT_ID)).toBe('review date');
+      comp['clearExpectedReviewError'](SS_INIT_ID);
+      expect(comp['getExpectedReviewError'](SS_INIT_ID)).toBeNull();
+      comp['expectedReviewDatesGroup'].controls[SS_INIT_ID].setValue(new Date(2027, 4, 1));
+      expect(comp['getExpectedReviewError'](SS_INIT_ID)).toContain('within the crop season');
+    });
+
+    it('refreshes the token on mutation and stage reload, ignoring a review from another season', async () => {
+      const comp = await mount({ hasCarePlan: true });
+      comp['toggleStageExpanded'](SS_INIT_ID);
+      expect(comp['isStageExpanded'](SS_INIT_ID)).toBe(true);
+      comp['toggleStageExpanded'](SS_INIT_ID);
+      expect(comp['isStageExpanded'](SS_INIT_ID)).toBe(false);
+      comp['openStageReviewDialog']();
+      expect(comp['stageReviewDialogVisible']()).toBe(false);
+      comp['closeStageReviewDialog']();
+      await comp['onStageReviewCompleted']({ cropSeasonId: BASELINE_ID });
+      expect(getByIdSpy).toHaveBeenCalledTimes(1);
+      getByIdSpy.mockResolvedValueOnce({
+        ok: true,
+        value: buildSeasonFixture({ hasCarePlan: true, rowVersion: 'adjusted' }),
+      });
+      await comp['onCarePlanMutated']();
+      expect(comp['detail']()?.rowVersion).toBe('adjusted');
+      const tick = comp['carePlanRefreshTick']();
+      await comp['onStageReviewReloadRequested']();
+      expect(comp['carePlanRefreshTick']()).toBe(tick + 1);
+      expect(getByIdSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('recovers from a summary read failure and publishes only once after explicit confirmation', async () => {
+      getPublishedSummarySpy.mockResolvedValueOnce(failure('error'));
+      const comp = await mount({ status: 'Closed' });
+      expect(comp['summaryState']()).toBe('error');
+      comp['onOpenPublishConfirm']();
+      expect(comp['publishConfirmVisible']()).toBe(false);
+      await comp['onRetryProductionSummary']();
+      expect(comp['summaryState']()).toBe('unpublished');
+      getPreviewSpy
+        .mockResolvedValueOnce(failure('noHarvestRecords'))
+        .mockResolvedValueOnce({ ok: true, value: { ...PUBLISHED_SUMMARY, isPublished: false } });
+      await comp['onPreviewProductionSummary']();
+      expect(comp['summaryError']()?.kind).toBe('noHarvestRecords');
+      const preview = comp['onPreviewProductionSummary']();
+      await comp['onPreviewProductionSummary']();
+      await preview;
+      expect(comp['productionPreview']()?.totalYield).toBe(1850);
+      expect(getPreviewSpy).toHaveBeenCalledTimes(2);
+      comp['onOpenPublishConfirm']();
+      comp['onCancelPublish']();
+      expect(comp['publishConfirmVisible']()).toBe(false);
+      expect(publishSummarySpy).not.toHaveBeenCalled();
+      comp['onOpenPublishConfirm']();
+      publishSummarySpy.mockResolvedValueOnce({ ok: true, value: PUBLISHED_SUMMARY });
+      const publishing = comp['onConfirmPublish']();
+      const cannotDiscard = comp.confirmDiscardChanges();
+      comp['onCancelPublish']();
+      expect(comp['publishConfirmVisible']()).toBe(true);
+      await comp['onConfirmPublish']();
+      expect(await cannotDiscard).toBe(false);
+      await publishing;
+      expect(comp['summaryState']()).toBe('published');
+      expect(comp['productionPreview']()).toBeNull();
+      expect(comp['productionSummary']()?.id).toBe('sum-1');
+      expect(publishSummarySpy).toHaveBeenCalledTimes(1);
+      await comp['onPreviewProductionSummary']();
+      expect(getPreviewSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not publish a cancelled season or consume late responses on another route', async () => {
+      const comp = await mount({ status: 'Cancelled' });
+      await comp['onConfirmPublish']();
+      expect(publishSummarySpy).not.toHaveBeenCalled();
+      getPreviewSpy.mockResolvedValueOnce({ ok: true, value: PUBLISHED_SUMMARY });
+      const preview = comp['onPreviewProductionSummary']();
+      paramMap$.next(convertToParamMap({}));
+      await preview;
+      expect(comp['productionPreview']()).toBeNull();
+      await comp['onCarePlanMutated']();
+      await comp['onRetryProductionSummary']();
+      await comp['onStageReviewReloadRequested']();
+      expect(getByIdSpy).toHaveBeenCalledTimes(1);
+      expect(getPublishedSummarySpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps uncertain publication errors visible and drops a late success after navigation', async () => {
+      const comp = await mount({ status: 'Closed' });
+      publishSummarySpy
+        .mockResolvedValueOnce(failure('error', { uncertain: true }))
+        .mockResolvedValueOnce({ ok: true, value: PUBLISHED_SUMMARY });
+      await comp['onConfirmPublish']();
+      expect(comp['summaryError']()?.uncertain).toBe(true);
+      expect(comp['productionSummary']()).toBeNull();
+      const late = comp['onConfirmPublish']();
+      paramMap$.next(convertToParamMap({ id: 'invalid' }));
+      await late;
+      expect(comp['productionSummary']()).toBeNull();
+      expect(messageAddSpy).not.toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'success' }),
+      );
+    });
   });
 });

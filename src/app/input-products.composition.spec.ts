@@ -75,9 +75,12 @@ describe('INPUT_PRODUCTS_ROUTES', () => {
     });
 
     afterEach(() => {
-      TestBed.inject(HttpTestingController).verify();
-      TestBed.resetTestingModule();
-      vi.restoreAllMocks();
+      try {
+        TestBed.inject(HttpTestingController).verify();
+      } finally {
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      }
     });
 
     it.each([
@@ -87,6 +90,12 @@ describe('INPUT_PRODUCTS_ROUTES', () => {
       currentRole.set(role);
       const harness = await RouterTestingHarness.create();
       const component = await harness.navigateByUrl(url, InputProductList);
+      TestBed.inject(HttpTestingController)
+        .expectOne({
+          method: 'GET',
+          url: '/api/input-products/categories',
+        })
+        .flush([]);
       await harness.fixture.whenStable();
 
       expect(component).toBeInstanceOf(InputProductList);

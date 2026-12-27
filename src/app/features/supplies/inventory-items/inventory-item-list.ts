@@ -78,11 +78,13 @@ export type InventoryItemListViewState =
  */
 @Component({
   selector: 'app-inventory-item-list',
-  providers: [{
-    provide: RECEIPT_REFRESH,
-    deps: [forwardRef(() => InventoryItemList)],
-    useFactory: (list: InventoryItemList) => (id: string) => list.refreshReceipt(id),
-  }],
+  providers: [
+    {
+      provide: RECEIPT_REFRESH,
+      deps: [forwardRef(() => InventoryItemList)],
+      useFactory: (list: InventoryItemList) => (id: string) => list.refreshReceipt(id),
+    },
+  ],
   imports: [
     DecimalPipe,
     TranslatePipe,

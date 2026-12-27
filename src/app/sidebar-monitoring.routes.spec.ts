@@ -12,6 +12,7 @@ import {
   MissingTranslationHandlerParams,
   provideTranslateService,
 } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { describe, expect, it, vi } from 'vitest';
 import { routePrefix } from '@core/routing/route-prefix';
 import { MONITORING_ROUTES, MONITORING_SECTION_ROUTES } from './app-sidebar.routes';
@@ -189,6 +190,7 @@ describe('MONITORING_ROUTES', () => {
 
       TestBed.configureTestingModule({
         providers: [
+          MessageService,
           provideRouter([
             ...routes,
             { path: 'auth/login', component: MockLoginComponent },

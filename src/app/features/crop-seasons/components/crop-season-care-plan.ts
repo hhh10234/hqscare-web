@@ -277,6 +277,7 @@ export class CropSeasonCarePlan {
   protected readonly adjustForm = this.fb.group({
     mode: this.fb.control<CarePlanAdjustmentMode>('instructionsOnly'),
     newCycleIntervalDays: this.fb.control<number | null>(null),
+    effectiveDate: this.fb.control<Date | null>(null),
     newOneTimeDate: this.fb.control<Date | null>(null),
     adjustedRule: this.fb.control<string>('', [
       trimmedRequiredValidator(),
@@ -468,6 +469,7 @@ export class CropSeasonCarePlan {
       {
         mode: defaultMode,
         newCycleIntervalDays: recurring ? (target.cycleIntervalDays ?? null) : null,
+        effectiveDate: null,
         newOneTimeDate: !recurring ? parseLocalDate(target.expectedDate) : null,
         adjustedRule: '',
         reason: '',
@@ -587,6 +589,7 @@ export class CropSeasonCarePlan {
       adjustedRule: raw.adjustedRule,
       reason: raw.reason,
       newCycleIntervalDays: raw.newCycleIntervalDays,
+      effectiveDate: raw.effectiveDate,
       newOneTimeDate: raw.newOneTimeDate,
       rowVersion,
     });

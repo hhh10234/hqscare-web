@@ -111,13 +111,45 @@ describe('InventoryLookupService', () => {
     http.expectNone(() => true);
   });
 
-  it('marks truncated lists when totalCount exceeds the page', async () => {
+  it('loads all pages before publishing complete lookups', async () => {
     const pending = service.ensureLoaded();
-    http.expectOne((r) => r.url === '/api/units').flush(unitsPage(101));
-    http.expectOne((r) => r.url === '/api/input-products').flush(productsPage(102));
+    const allUnits = Array.from({ length: 101 }, (_, index) => ({ ...unit, id: 'unit-' + index }));
+    const allProducts = Array.from({ length: 102 }, (_, index) => ({
+      ...product,
+      id: 'product-' + index,
+    }));
+    const firstUnits = unitsPage(allUnits.length);
+    const firstProducts = productsPage(allProducts.length);
+    http
+      .expectOne((r) => r.url === '/api/units')
+      .flush({ ...firstUnits, items: allUnits.slice(0, 100) });
+    http
+      .expectOne((r) => r.url === '/api/input-products')
+      .flush({
+        ...firstProducts,
+        items: allProducts.slice(0, 100),
+      });
+    expect(service.units()).toEqual([]);
+    expect(service.products()).toEqual([]);
+    for (const url of ['/api/units', '/api/input-products']) {
+      const request = await vi.waitFor(() =>
+        http.expectOne((r) => r.url === url && r.params.get('PageNumber') === '2'),
+      );
+      const first = url === '/api/units' ? firstUnits : firstProducts;
+      const items = url === '/api/units' ? allUnits : allProducts;
+      expect(request.request.params.get('PageSize')).toBe('100');
+      expect(request.request.params.get('Status')).toBe('Active');
+      request.flush({
+        items: items.slice(100),
+        metadata: { ...first.metadata, pageNumber: 2, hasPreviousPage: true, hasNextPage: false },
+      });
+    }
     await pending;
-    expect(service.unitsTruncated()).toBe(true);
-    expect(service.productsTruncated()).toBe(true);
+    expect(service.units()).toEqual(allUnits);
+    expect(service.products()).toEqual(allProducts);
+    expect(service.unitsTruncated()).toBe(false);
+    expect(service.productsTruncated()).toBe(false);
+    http.expectNone(() => true);
     const reload = service.reload();
     http.expectOne((r) => r.url === '/api/units').flush(unitsPage());
     http.expectOne((r) => r.url === '/api/input-products').flush(productsPage());

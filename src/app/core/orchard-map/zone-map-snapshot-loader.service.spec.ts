@@ -229,4 +229,44 @@ describe('ZoneMapSnapshotLoaderService', () => {
     expect(cachedTiles).toEqual(firstTiles);
     expect(validFetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('skips satellite requests when the picker closes during import and cancels an in-flight tile request', async () => {
+    TestBed.configureTestingModule({ providers: [MapConfigService] });
+    const service = TestBed.inject(ZoneMapSnapshotLoaderService);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const closedDuringImport = new AbortController();
+    const early = service.loadSatelliteTiles(closedDuringImport.signal);
+    closedDuringImport.abort();
+    expect(await early).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    fetchSpy
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ maptilerApiKey: 'test-map-key-123' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockImplementationOnce((_, options) => {
+        const requestSignal = options?.signal;
+        return new Promise<Response>((_, reject) => {
+          requestSignal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('Aborted', 'AbortError')),
+            {
+              once: true,
+            },
+          );
+        });
+      });
+
+    const closedDuringRequest = new AbortController();
+    const loading = service.loadSatelliteTiles(closedDuringRequest.signal);
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    const requestSignal = fetchSpy.mock.calls[1]?.[1]?.signal;
+    expect(requestSignal?.aborted).toBe(false);
+    closedDuringRequest.abort();
+    expect(await loading).toBeNull();
+    expect(requestSignal?.aborted).toBe(true);
+  });
 });

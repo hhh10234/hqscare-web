@@ -84,19 +84,28 @@ describe('InputProductService', () => {
   });
 
   afterEach(() => {
-    http.verify();
-    TestBed.resetTestingModule();
+    try {
+      http.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
   });
 
   /**
    * Lets generated Promise invocations settle before answering their refresh request.
    * @returns {Promise<void>} Completes after flushing the refresh response.
    */
-  async function flushReload(): Promise<void> {
+  async function flushReload(refreshesCategories = true): Promise<void> {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
+    if (refreshesCategories) flushCategories();
     http.expectOne((request) => request.url === '/api/input-products').flush(page());
+  }
+
+  /** Answers the separate category refresh expected after a catalogue mutation. */
+  function flushCategories(): void {
+    http.expectOne({ method: 'GET', url: '/api/input-products/categories' }).flush(['Nutrition']);
   }
 
   it('loads the first page with filter query params', async () => {
@@ -248,7 +257,7 @@ describe('InputProductService', () => {
       expect(request.request.method).toBe('PUT');
       expect(request.request.body).toEqual({ isActive, rowVersion: '+/AQ==' });
       request.flush(null);
-      await flushReload();
+      await flushReload(false);
       expect(await status).toEqual({ ok: true, value: undefined });
     }
 
@@ -290,6 +299,7 @@ describe('InputProductService', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
+    flushCategories();
     http
       .expectOne((r) => r.url === '/api/input-products' && r.params.get('PageNumber') === '1')
       .flush(page([], 12));
@@ -323,6 +333,7 @@ describe('InputProductService', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
+    flushCategories();
     http.expectOne((r) => r.params.get('PageNumber') === '2').flush(page());
     await remove;
     expect(service.pageIndex()).toBe(1);
@@ -334,6 +345,7 @@ describe('InputProductService', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
+    flushCategories();
     http
       .expectOne((r) => r.url === '/api/input-products')
       .flush({}, { status: 503, statusText: 'Unavailable' });

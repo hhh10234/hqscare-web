@@ -4,6 +4,9 @@
  */
 @import 'tailwindcss' source('../src');
 @import 'tailwindcss-primeui';
+/* Test fixtures cannot contribute classes to the production stylesheet. */
+@source not './**/*.spec.ts';
+@source not './app/testing';
 
 @custom-variant dark (&:where(.app-dark, .app-dark *));
 

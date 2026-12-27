@@ -380,6 +380,39 @@ describe('CropSeasonCarePlan', () => {
     expect(messageAddSpy).toHaveBeenCalledWith(expect.objectContaining({ severity: 'info' }));
   });
 
+  it('sends the selected business day separately from the schedule and clears it on reopen', async () => {
+    const plan = buildCarePlanFixture();
+    getSeasonalCarePlanSpy.mockResolvedValue({ ok: true, value: plan });
+    getCarePlanAdjustmentsSpy.mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: null },
+    });
+    adjustCarePlanSpy.mockResolvedValue({
+      ok: true,
+      value: { adjustmentId: 'adj-new', newRowVersion: 'rv-plan-2', status: 'Pending' },
+    });
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+    const comp = getCarePlanComponent();
+    const item = plan.expectedCares?.[0];
+    if (!item) throw new Error('Missing recurring care');
+    comp['openAdjustDialog'](item);
+    comp['adjustForm'].patchValue({
+      effectiveDate: new Date(2026, 11, 9),
+      newCycleIntervalDays: 8,
+      adjustedRule: 'Water every eight days',
+      reason: 'Weather',
+    });
+    await comp['submitAdjustment']();
+    expect(adjustCarePlanSpy.mock.calls[0]?.[1]).toMatchObject({
+      effectiveDate: '2026-12-09',
+      newCycleIntervalDays: 8,
+      newOneTimeDate: null,
+    });
+    comp['openAdjustDialog'](item);
+    expect(comp['adjustForm'].controls.effectiveDate.value).toBeNull();
+  });
+
   it('sends mutually exclusive fields for all three modes without a client effective date', async () => {
     const plan = buildCarePlanFixture();
     getSeasonalCarePlanSpy.mockResolvedValue({ ok: true, value: plan });
@@ -405,7 +438,7 @@ describe('CropSeasonCarePlan', () => {
     comp['openAdjustDialog'](recurringItem);
     await fixture.whenStable();
 
-    expect(comp['adjustForm'].controls).not.toHaveProperty('effectiveDate');
+    expect(comp['adjustForm'].controls.effectiveDate.value).toBeNull();
     comp['adjustForm'].controls.newCycleIntervalDays.setValue(8);
     comp['adjustForm'].controls.adjustedRule.setValue('Irrigate every 8 days');
     comp['adjustForm'].controls.reason.setValue('Cooler weather');
@@ -665,7 +698,7 @@ describe('CropSeasonCarePlan', () => {
     await fixture.whenStable();
     expect(cycle?.hasAttribute('inert')).toBe(true);
     expect(once?.hasAttribute('inert')).toBe(false);
-    expect(host.querySelector('#adjust-effective-date')).toBeNull();
+    expect(host.querySelector('#adjust-effective-date')).not.toBeNull();
     comp['adjustForm'].controls.newOneTimeDate.setValue(null);
     await comp['submitAdjustment']();
     await fixture.whenStable();

@@ -1,4 +1,8 @@
 import { HttpContext } from '@angular/common/http';
+import { varietyLifecyclesGetWriteMode } from '@api/fn/variety-lifecycles/variety-lifecycles-get-write-mode';
+import { varietyLifecyclesPreview } from '@api/fn/variety-lifecycles/variety-lifecycles-preview';
+import { ProtocolImpactRequest } from '@api/models/protocol-impact-request';
+import { ProtocolImpactResponse } from '@api/models/protocol-impact-response';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import {
   varietyLifecyclesGetExceptions,
@@ -19,7 +23,10 @@ import { ProtocolLifecycleStatus } from '@api/models/protocol-lifecycle-status';
 import { ProtocolAdoptionResponse as ProtocolAdoptionDto } from '@api/models/protocol-adoption-response';
 import { varietyLifecyclesAcknowledgeAdoption } from '@api/fn/variety-lifecycles/variety-lifecycles-acknowledge-adoption';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
-import { varietyLifecyclesDeleteDraft, VarietyLifecyclesDeleteDraft$Params } from '@api/fn/variety-lifecycles/variety-lifecycles-delete-draft';
+import {
+  varietyLifecyclesDeleteDraft,
+  VarietyLifecyclesDeleteDraft$Params,
+} from '@api/fn/variety-lifecycles/variety-lifecycles-delete-draft';
 import { varietyLifecyclesCreate } from '@api/fn/variety-lifecycles/variety-lifecycles-create';
 import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
 import { varietyLifecyclesGetCurrentByVariety } from '@api/fn/variety-lifecycles/variety-lifecycles-get-current-by-variety';
@@ -350,12 +357,15 @@ export class VarietyLifecycleService {
     try {
       const response = await this.api.invoke(
         varietyLifecyclesGetPaged,
-        buildVarietyLifecyclesPagedQuery(
-          this._selectedVarietyId(),
-          this._pageIndex(),
-          this._pageSize(),
-          this.appliedStatus(),
-        ),
+        {
+          ...buildVarietyLifecyclesPagedQuery(
+            this._selectedVarietyId(),
+            this._pageIndex(),
+            this._pageSize(),
+            this.appliedStatus(),
+          ),
+          ...(orchardId && !this.isCooperative() ? { orchardId } : {}),
+        },
         buildFeatureHttpContext(),
       );
 
@@ -496,7 +506,7 @@ export class VarietyLifecycleService {
     try {
       const value = await this.api.invoke(
         varietyLifecyclesGetCurrentByVariety,
-        { varietyId, ...(orchardId ? { orchardId } : {}) },
+        { varietyId, ...(orchardId && !this.isCooperative() ? { orchardId } : {}) },
         buildFeatureHttpContext(owns),
       );
       if (
@@ -541,7 +551,7 @@ export class VarietyLifecycleService {
     try {
       const value = await this.api.invoke(
         varietyLifecyclesGetById,
-        { id, ...(orchardId ? { orchardId } : {}) },
+        { id, ...(orchardId && !this.isCooperative() ? { orchardId } : {}) },
         buildFeatureHttpContext(owns),
       );
       if (token !== this.detailToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
@@ -580,7 +590,7 @@ export class VarietyLifecycleService {
     try {
       const versions = await this.api.invoke(
         varietyLifecyclesGetVersions,
-        { id },
+        { id, ...(orchardId && !this.isCooperative() ? { orchardId } : {}) },
         buildFeatureHttpContext(owns),
       );
       if (token !== this.versionsToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
@@ -689,6 +699,27 @@ export class VarietyLifecycleService {
     return this.api.invoke(varietyLifecyclesReviewException, params, buildFeatureHttpContext(owns));
   }
 
+  getWriteMode(varietyId: string, owns: () => boolean) {
+    return this.api.invoke(
+      varietyLifecyclesGetWriteMode,
+      { varietyId },
+      buildFeatureHttpContext(owns),
+    );
+  }
+
+  previewPublication(
+    body: ProtocolImpactRequest,
+    snapshot: LifecycleSnapshotKeys,
+    owns: () => boolean,
+  ): Promise<VarietyLifecycleResult<ProtocolImpactResponse>> {
+    if (!this.isCooperative() || !owns()) return Promise.resolve(discardedResult());
+    return this.runMutation(
+      () => this.api.invoke(varietyLifecyclesPreview, { body }, buildFeatureHttpContext(owns)),
+      snapshot,
+      owns,
+    );
+  }
+
   /**
    * Creates a new variety lifecycle template (`POST /api/variety-lifecycles`).
    *
@@ -741,7 +772,8 @@ export class VarietyLifecycleService {
     params: VarietyLifecyclesDeleteDraft$Params,
     owns: () => boolean,
   ): Promise<VarietyLifecycleResult<void>> {
-    if (!this.isCooperative() || this.saving() || !owns()) return Promise.resolve(discardedResult());
+    if (!this.isCooperative() || this.saving() || !owns())
+      return Promise.resolve(discardedResult());
     return this.runMutation(
       () => this.api.invoke(varietyLifecyclesDeleteDraft, params, buildFeatureHttpContext(owns)),
       { stages: [] },

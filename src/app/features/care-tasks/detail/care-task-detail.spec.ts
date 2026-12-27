@@ -613,7 +613,7 @@ describe('CareTaskDetail', () => {
     await mountDetail(TASK_ID, task);
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).toContain('29/11/2001');
-    expect(host.textContent).toContain('Foliar spray');
+    await vi.waitFor(() => expect(host.textContent).toContain('Foliar spray'));
     expect(host.querySelector('app-care-task-schedule-panel')).toBeNull();
     fixture.componentInstance.detail.set({ ...task, canSchedule: true });
     await fixture.whenStable();
@@ -954,7 +954,7 @@ describe('CareTaskDetail', () => {
     });
     await mountDetail(TASK_ID, task);
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.textContent).toContain('Could not load progress updates.');
+    await vi.waitFor(() => expect(host.textContent).toContain('Could not load progress updates.'));
     expect(host.textContent).toContain('Awaiting verification');
     const panel = host.querySelector('app-care-task-verification-panel');
     expect(panel?.textContent).toContain('Watered all rows');
@@ -1199,25 +1199,58 @@ describe('CareTaskDetail', () => {
     expect(comp.hasUnsavedChanges()).toBe(false);
   });
 
-  it('replaces an old reschedule date with invalid native input and clears only its error', async () => {
-    await mountDetail(TASK_ID, makeDetail());
-    const comp = fixture.componentInstance;
-    comp.openRescheduleDialog();
-    await fixture.whenStable();
-    comp.rescheduleForm.controls.newExecutionDate.setValue(futureDate());
-    comp.rescheduleServerFieldErrors.set({ newExecutionDate: 'Old date', reason: 'Keep reason' });
-    const input = document.querySelector<HTMLInputElement>('#care-task-reschedule-date');
-    if (!input) throw new Error('Missing reschedule date');
-    input.value = '29/02/2099';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new FocusEvent('blur'));
-    await fixture.whenStable();
-    expect(input.value).toBe('29/02/2099');
-    expect(input.getAttribute('aria-describedby')).toBe('care-task-reschedule-date-error');
-    expect(comp.rescheduleServerFieldErrors()).toEqual({ reason: 'Keep reason' });
-    await comp.submitReschedule();
-    expect(rescheduleSpy).not.toHaveBeenCalled();
-  });
+  it.each([
+    { linked: true, inputType: 'insertFromPaste' },
+    { linked: true, inputType: 'insertText' },
+    { linked: false, inputType: 'insertFromPaste' },
+    { linked: false, inputType: 'insertText' },
+  ])(
+    'blocks an invalid reschedule ($inputType, linked=$linked) and clears only its error',
+    async ({ linked, inputType }) => {
+      await mountDetail(TASK_ID, makeDetail({ expectedCareId: linked ? EXP_ID : null }));
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Enter a valid date in dd/mm/yyyy format.': 'Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.',
+      });
+      await firstValueFrom(translate.use('vi'));
+      const comp = fixture.componentInstance;
+      comp.openRescheduleDialog();
+      await fixture.whenStable();
+      comp.rescheduleForm.controls.newExecutionDate.setValue(futureDate());
+      comp.rescheduleServerFieldErrors.set({ newExecutionDate: 'Old date', reason: 'Keep reason' });
+      await fixture.whenStable();
+      const input = document.querySelector<HTMLInputElement>('#care-task-reschedule-date');
+      if (!input) throw new Error('Missing reschedule date');
+      input.focus();
+      input.value = '29/02/2099';
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(input.value).toBe('29/02/2099');
+      expect(input.getAttribute('aria-describedby')).toBe('care-task-reschedule-date-error');
+      expect(document.getElementById('care-task-reschedule-date-error')?.textContent).toContain(
+        'Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.',
+      );
+      expect(comp.rescheduleServerFieldErrors()).toEqual({ reason: 'Keep reason' });
+      expect(comp.rescheduleForm.controls.newExecutionDate.value).toBe('29/02/2099');
+      await comp.submitReschedule();
+      expect(rescheduleSpy).not.toHaveBeenCalled();
+      input.value = '01/03/2099';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(comp.rescheduleForm.controls.newExecutionDate.value).toEqual(new Date(2099, 2, 1));
+      expect(input.getAttribute('aria-describedby')).toBeNull();
+      comp.rescheduleForm.controls.reason.setValue('Change the work date');
+      await comp.submitReschedule();
+      expect(rescheduleSpy).toHaveBeenCalledTimes(1);
+      expect(rescheduleSpy).toHaveBeenCalledWith(
+        TASK_ID,
+        { newExecutionDate: '2099-03-01', reason: 'Change the work date', rowVersion: 'rv-1' },
+        expect.any(Function),
+      );
+    },
+  );
 
   it('retains a reschedule draft and rechecks the refreshed occurrence after 409', async () => {
     await mountDetail(TASK_ID, makeDetail());
@@ -1320,10 +1353,14 @@ describe('CareTaskDetail', () => {
     ).toBeTruthy();
 
     const root: HTMLElement = fixture.nativeElement;
-    const toggle = root.querySelector<HTMLButtonElement>(
-      'button[aria-controls="care-task-rejoin-reservation"]',
-    );
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    const toggle = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>(
+        'button[aria-controls="care-task-rejoin-reservation"]',
+      );
+      if (!button) throw new Error('Missing worker rejoin support button');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      return button;
+    });
     toggle?.click();
     await fixture.whenStable();
     const receiptInput = root.querySelector<HTMLInputElement>('#care-task-rejoin-receipt-id');

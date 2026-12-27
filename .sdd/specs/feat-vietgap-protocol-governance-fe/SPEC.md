@@ -1,5 +1,33 @@
 # SPEC — Quản trị Quy trình VietGAP cấp HTX và kiểm soát thực thi 3 cấp
 
+## VietGAP #99 · Bổ sung 1B · VG-01
+
+**Status:** APPROVED · Người dùng duyệt triển khai VietGAP 1B, cho phép FE thực hiện trước khi có issue và trực tiếp giao cập nhật SPEC FE. Đây là phê duyệt triển khai thiết kế, chưa nghiệm thu.
+
+- HTX tiếp tục dùng danh sách, chi tiết và editor hiện có. Tách lưu nháp và phát hành ở chế độ 1B. Nháp sửa đổi mở bằng ID mới từ API. Phạm vi gồm toàn bộ vườn có giống hoặc danh sách chỉ định, hạn theo ngày lịch, ngày rà soát riêng và vườn loại có lý do. Dùng canRevise và quyền từ BE.
+- Trước phát hành, gọi preview với cùng dữ liệu đề xuất và rowVersion. Hiện vườn giữ, thay, loại, chuẩn bị, phiên bản trước/sau, vụ liên quan và xung đột. Yêu cầu preview mới khi sửa payload hoặc đổi ngữ cảnh. Chặn gửi kép và bỏ phản hồi cũ. Với 409, giữ dữ liệu hợp lệ và xem lại tác động; không retry ghi tự động.
+- Owner chỉ đọc bản giao và lịch sử được phép theo orchardId, gồm bản tương lai và bản đã ghim. Hiện nguồn tiếp nhận riêng với áp kế hoạch. UI dựa vào canSelectForNewSeason từ BE để tạo hoặc đổi thiết lập vụ. Giữ GBR-12, một chủ tối đa một vườn.
+- Sinh lại client từ OpenAPI BE đã đối chiếu SHA-256. BE tương thích lên trước, FE lên sau và chỉ bật phát hành 1B sau đối soát dữ liệu. Giữ trạng thái tải/rỗng/lỗi/quyền, responsive, khả năng dùng bàn phím và i18n Việt/Anh.
+
+## VietGAP #99 · Bổ sung ngày 21/12/2026 · VG-01
+
+**Phạm vi được người dùng duyệt** — Thiết kế UC045–048 và hợp đồng 1A theo hồ sơ Navigator 20261221-r1, mục A–E. Người dùng chốt “chốt, thực hiện đi” trong phiên 21/12/2026, ghi nhận lúc 20:37 +07:00. Mô hình áp dụng là một HTX trên một database, mỗi chủ tối đa một vườn theo GBR-12. Không mở quyền xuyên HTX.
+
+### Điều chỉnh FE-VG-01/03/04/09
+
+Các yêu cầu dưới đây ưu tiên hơn cách chọn theo Published, isCurrent hay hash lịch sử trong bản 05/12. Giữ FE-VG-05–08, phân quyền xác thực hiện có và các điều kiện nghiệm thu còn mở.
+
+- Chỉ đại diện HTX quản trị và phát hành. Owner xem, xác nhận đúng vườn và áp cho vụ của mình. Worker không có quyền quản trị. Giữ route quản trị dùng chung trang catalogs, không tạo editor thứ hai. Menu và guard hỗ trợ UX, BE kiểm quyền.
+- Chỉ sinh client từ OpenAPI mới đã công bố và đối chiếu SHA-256 với changelog. Owner gửi orchardId cho list, current, detail kể cả bản ghim và versions. POST acknowledge-adoption vẫn dùng memberOrchardId. Không truyền actor. HTX không tự chọn vườn đầu tiên khi kết quả mơ hồ.
+- Tạo mới chỉ chọn khi GET current cho đúng giống và vườn trả canSelectForNewSeason === true. Thiếu cờ thì khóa chọn mới và cho tải lại. Không suy từ đồng hồ trình duyệt, Published, số version hay vị trí trong danh sách. Bản tương lai chỉ xem trước nếu được giao. Cho xem bản đã ghim dù cờ chọn mới false.
+- Khi sửa, đọc đúng baselineLifecycleId. Chỉ đổi tên không yêu cầu chọn lại. Đổi baseline phải bỏ stage phụ thuộc và yêu cầu chọn lại. Sau lỗi 409 tải lại trạng thái và rowVersion theo thao tác, giữ dữ liệu nhập hợp lệ. Không tự retry ghi, tự chuyển pin hoặc yêu cầu xóa hồ sơ để qua khóa. Loại phản hồi trễ khi đổi tài khoản, vườn hoặc giống.
+- Kiểm thử trước, đúng và sau 00:00 VN, worker trễ, bản ghim V1 khi V2 hiện hành, 404 ngoài quyền, 403 sai vai trò, 409 CropSeason.ProtocolNotEffective, CropSeason.ProtocolNotPublished, CropSeason.ProtocolScopeExcluded, VarietyLifecycle.ScopeConflict và Common.ConcurrencyConflict. Kiểm một lần gửi khi double click, lỗi theo field, không hiện dữ liệu của vườn khác.
+- Đích 1B tách lưu nháp, xem tác động, phát hành, hiệu lực theo vườn và nguồn xác nhận. V2 chỉ thay A không loại B. Quy trình, tiếp nhận, hoàn thành công việc và giấy chứng nhận là các thông tin riêng. Không khẳng định đạt chứng nhận hoặc tự mở lô bị giữ từ trạng thái quy trình.
+
+**Hiệu lực tài liệu** — Bổ sung này ưu tiên trong phạm vi nêu trên. Giữ nguyên các điều khoản khác và lịch sử duyệt bên dưới. Các dấu kiểm cũ không nghiệm thu thay đổi mới. 1B chỉ chốt hướng thiết kế, chưa cho phép migration hoặc triển khai. Các đợt sau chỉ nêu ranh giới nghiệp vụ.
+
+---
+
 - **Status:** APPROVED
 - **Ngày:** 2026-12-05
 - **Quyết định 05/12/2026:** Navigator duyệt SPEC FE cho #99 theo yêu cầu tiếp tục sau khi Sol gọi thành công cả hai MCP. Quy trình mới dùng VietGAP 2026. PHI tính tại ngày hái thực tế và HTX không được duyệt rút ngắn PHI. Các tiêu chí phụ thuộc quyết định an toàn của BE vẫn chờ hợp đồng và bằng chứng runtime.

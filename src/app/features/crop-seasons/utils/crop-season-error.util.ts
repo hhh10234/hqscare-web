@@ -57,6 +57,17 @@ const FORM_INPUT_FIELDS = new Set<string>([
   'nextReviewDate',
 ]);
 
+const PROTOCOL_CONFLICT_MESSAGES: Readonly<Record<string, string>> = {
+  [API_ERROR_CODES.CropSeason_ProtocolNotEffective]:
+    'This protocol is not effective for the orchard. Reload the protocol before continuing.',
+  [API_ERROR_CODES.CropSeason_ProtocolNotPublished]:
+    'This VietGAP protocol is no longer available for use. Reload the protocol before continuing.',
+  [API_ERROR_CODES.CropSeason_ProtocolScopeExcluded]:
+    'This orchard is outside the protocol scope. Contact the cooperative.',
+  [API_ERROR_CODES.VarietyLifecycle_ScopeConflict]:
+    'The protocol dates or orchard scopes conflict. Contact the cooperative.',
+};
+
 /**
  * Strips leading JSONPath or JSON-pointer prefixes emitted by ASP.NET Core model binding.
  *
@@ -450,6 +461,7 @@ export function parseCropSeasonError(
     return {
       kind: 'conflict',
       messageKey:
+        PROTOCOL_CONFLICT_MESSAGES[errorCode ?? ''] ??
         'This crop season was updated by another session. Reload the latest data before saving.',
       errorCode,
       traceId,

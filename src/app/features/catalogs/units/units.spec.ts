@@ -16,14 +16,16 @@ import { CatalogsService } from '../services/catalogs.service';
 import { Units } from './units';
 
 class UnitsHarness extends Units {
+  constructor() {
+    super();
+    Object.defineProperty(this, 'editor', { value: () => ({ valid: () => true }) });
+  }
+
   readonly testing = {
     rows: this.rows,
     filterFields: this.filterFields,
     metadata: this.metadata,
     form: this.form,
-    status: this.status,
-    captureFilterDraft: this.captureFilterDraft.bind(this),
-    clearFilterStatus: this.clearFilterStatus.bind(this),
     resetFilters: this.resetFilters.bind(this),
     latest: this.latest,
     selected: this.selected,
@@ -181,7 +183,9 @@ describe('Units page behavior', () => {
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 3, PageSize: 50 });
     const old = deferred<PaginatedListOfUnitNameOptionResponse>();
     const recent = deferred<PaginatedListOfUnitNameOptionResponse>();
-    service.unitsGetNameOptions.mockReturnValueOnce(old.promise).mockReturnValueOnce(recent.promise);
+    service.unitsGetNameOptions
+      .mockReturnValueOnce(old.promise)
+      .mockReturnValueOnce(recent.promise);
     unit.filter({ values: { searchTerm: 'old' }, sort: null });
     unit.filter({ values: { searchTerm: 'new' }, sort: null });
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
@@ -195,27 +199,17 @@ describe('Units page behavior', () => {
     await old.promise;
     expect(unit.rows()[0]?.name).toBe('New result');
   });
-  it('applies a catalog status on search, clears it explicitly and resets the default page', () => {
+  it('trims the name search, clears an empty search, and resets the default page', () => {
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
     unit.paginate({ pageIndex: 0, pageSize: 50, first: 0 });
-    const calls = service.unitsGetNameOptions.mock.calls.length;
-    unit.status.setValue('Active');
-    const values = { searchTerm: ' kg ' };
-    unit.captureFilterDraft({ values, valid: true, dirty: true, sort: null });
-    expect(service.unitsGetNameOptions).toHaveBeenCalledTimes(calls);
-    unit.filter({ values, sort: null });
-    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
-      PageNumber: 1,
-      PageSize: 50,
-      SearchTerm: 'kg',
-      Status: 'Active',
-    });
-    unit.clearFilterStatus();
+    unit.filter({ values: { searchTerm: ' kg ' }, sort: null });
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({
       PageNumber: 1,
       PageSize: 50,
       SearchTerm: 'kg',
     });
+    unit.filter({ values: { searchTerm: ' ' }, sort: null });
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 1, PageSize: 50 });
     unit.resetFilters();
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 1, PageSize: 25 });
   });
@@ -259,7 +253,7 @@ describe('Units page behavior', () => {
     pending.resolve({ id: row.id });
     await Promise.all([saving, second]);
     expect(service.unitsCreateByName).toHaveBeenCalledWith({
-      body: { name: 'Kilogram', description: null },
+      body: { name: 'Kilogram', description: null, inputProductLinks: [] },
     });
     expect(service.unitsCreate).not.toHaveBeenCalled();
     expect(service.unitsGetById).toHaveBeenCalledWith({ id: row.id });

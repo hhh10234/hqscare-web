@@ -42,20 +42,18 @@
           [disabled]="saving()"
           (onClick)="cancelEdit()"
         />
-        <button pButton type="submit" form="protocol-update-form" [disabled]="saving()">
+        <button
+          pButton
+          type="submit"
+          form="protocol-update-form"
+          [disabled]="saving() || writeBlocked()"
+        >
           @if (saving()) {
             <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
           } @else {
             <i class="pi pi-check" aria-hidden="true"></i>
           }
-          <span>{{
-            (isDraft()
-              ? editMetadata()?.publishImmediately
-                ? 'Publish protocol'
-                : 'Save draft'
-              : 'Publish new version'
-            ) | translate
-          }}</span>
+          <span>{{ publicationLabel() | translate }}</span>
         </button>
       </div>
     </div>
@@ -169,12 +167,12 @@
                 <p-tag
                   [severity]="isCurrentVersion() ? 'success' : 'secondary'"
                   [value]="
-                    (isDraft()
-                      ? 'Draft'
-                      : isCurrentVersion()
-                        ? 'Current version'
-                        : (current.status ?? 'Historical version')
-                    ) | translate
+                    current.availability ??
+                      (isDraft()
+                        ? 'Draft'
+                        : isCurrentVersion()
+                          ? 'Current version'
+                          : (current.status ?? 'Historical version')) | translate
                   "
                 />
                 <p-tag severity="info" [value]="'v' + (current.version ?? 1)" />
@@ -188,14 +186,36 @@
                 {{ 'Effective date' | translate }}:
                 <strong class="text-color">{{ formatCalendarDate(current.effectiveDate) }}</strong>
               </p>
+              @if (current.effectiveTo) {
+                <p class="m-0 text-sm">
+                  {{ 'Last effective day' | translate }}
+                  {{ formatCalendarDate(current.effectiveTo) }}
+                </p>
+              }
+              @if (current.reviewOn) {
+                <p class="m-0 text-sm">
+                  {{ 'Review date' | translate }} {{ formatCalendarDate(current.reviewOn) }}
+                </p>
+              }
+              @if (current.currentOrchardAcknowledgmentSource; as source) {
+                <p class="m-0 text-sm">
+                  {{ 'Acknowledgment source' | translate }}
+                  {{ acknowledgmentLabel(source) | translate }}
+                </p>
+              }
             </div>
 
             @if (canEditVersion() && !editMode()) {
               <div class="flex flex-wrap items-center gap-2 shrink-0">
                 @if (canDeleteDraft()) {
-                  <p-button type="button" severity="danger" [outlined]="true"
-                    [label]="'Delete protocol draft' | translate" [disabled]="saving() || service.saving()"
-                    (onClick)="deletion.set(current)" />
+                  <p-button
+                    type="button"
+                    severity="danger"
+                    [outlined]="true"
+                    [label]="'Delete protocol draft' | translate"
+                    [disabled]="saving() || service.saving()"
+                    (onClick)="deletion.set(current)"
+                  />
                 }
                 <p-button
                   type="button"
@@ -216,6 +236,31 @@
               </div>
             }
           </header>
+
+          @if (detail()?.scopeRows; as scopes) {
+            @if (scopes.length) {
+              <section class="rounded-lg border border-surface p-4">
+                <h2 class="mt-0 text-lg font-semibold">
+                  {{ 'Distribution by orchard' | translate }}
+                </h2>
+                <ul class="m-0 grid list-none gap-2 p-0 md:grid-cols-2">
+                  @for (scope of scopes; track $index) {
+                    <li class="flex flex-wrap gap-2 rounded border border-surface p-2">
+                      <strong>{{ scope.orchardName }}</strong>
+                      <span>{{ scope.state | translate }}</span>
+                      <span>{{ formatCalendarDate(scope.validFrom) }}</span>
+                      @if (scope.validTo) {
+                        <span>– {{ formatCalendarDate(scope.validTo) }}</span>
+                      }
+                      @if (scope.reason) {
+                        <span class="w-full text-sm text-muted-color">{{ scope.reason }}</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          }
 
           @if (draftSaved()) {
             <p class="m-0 rounded-md border border-surface bg-highlight p-3 text-sm">
@@ -338,7 +383,9 @@
                         />
                       </div>
                       <p class="m-0 text-sm text-color">
-                        @if (status === 'PendingAcknowledgment') {
+                        @if (current.canSelectForNewSeason !== true) {
+                          {{ 'This protocol is not available for new crop seasons.' | translate }}
+                        } @else if (status === 'PendingAcknowledgment') {
                           {{
                             'Please acknowledge this VietGAP protocol before creating a crop season.'
                               | translate
@@ -350,14 +397,20 @@
                         }
                       </p>
                     </div>
-                    @if (status === 'PendingAcknowledgment') {
+                    @if (
+                      current.canSelectForNewSeason === true && status === 'PendingAcknowledgment'
+                    ) {
                       <p-button
                         icon="pi pi-check"
                         [label]="'Acknowledge VietGAP protocol' | translate"
                         [loading]="adoptionBusy()"
                         (onClick)="acknowledgeAdoption()"
                       />
-                    } @else if (status === 'Adopted' && !hideCreateSeasonAction()) {
+                    } @else if (
+                      current.canSelectForNewSeason === true &&
+                      status === 'Adopted' &&
+                      !hideCreateSeasonAction()
+                    ) {
                       <p-button
                         type="button"
                         icon="pi pi-plus"
@@ -423,6 +476,11 @@
                           size="tag"
                           value="{{ adoption.adoptionStatus ?? 'Unspecified' | translate }}"
                       /></p-tag>
+                      @if (adoption.acknowledgmentSource; as source) {
+                        <span class="block text-sm text-muted-color">{{
+                          acknowledgmentLabel(source) | translate
+                        }}</span>
+                      }
                     </ng-template>
                     <ng-template
                       appTableCell="assignedAt"
@@ -509,6 +567,19 @@
             </p-message>
           }
 
+          @if (editMode() && modeChanged()) {
+            <p-message severity="error">
+              {{ 'Cannot confirm the protocol write mode. Your draft is still open.' | translate }}
+              <button type="button" [disabled]="saving()" (click)="refreshWriteMode()">
+                {{ 'Try again' | translate }}
+              </button>
+              @if (conflictDismissed() || failure()?.kind !== 'conflict' || !canReloadConflict()) {
+                <button type="button" [disabled]="saving()" (click)="reloadAfterConflict()">
+                  {{ 'Reload latest version' | translate }}
+                </button>
+              }
+            </p-message>
+          }
           <!-- Failure / Concurrency Conflict Banner -->
           @if (
             !embeddedModal() ||
@@ -524,7 +595,7 @@
                 @for (line of bannerErrors(); track $index) {
                   <span>{{ line | translate }}</span>
                 }
-                @if (err.kind === 'conflict' && !conflictDismissed()) {
+                @if (err.kind === 'conflict' && !conflictDismissed() && canReloadConflict()) {
                   <div class="flex flex-wrap items-center gap-2 pt-1">
                     <p-button
                       type="button"
@@ -589,7 +660,8 @@
                         <p-tag
                           [severity]="ver.isCurrent ? 'success' : 'secondary'"
                           [value]="
-                            (ver.isCurrent ? 'Current' : (ver.status ?? 'Historical')) | translate
+                            ver.availability ??
+                              (ver.isCurrent ? 'Current' : (ver.status ?? 'Historical')) | translate
                           "
                         />
                       </div>
@@ -662,7 +734,7 @@
                       }}
                     </h2>
 
-                    @if (isDraft()) {
+                    @if (isDraft() || detail()?.orchardScopesEnabled) {
                       <div
                         formGroupName="metadata"
                         class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-3 flex flex-col gap-1 text-sm"
@@ -1109,6 +1181,17 @@
                     </div>
                   </section>
 
+                  @if (detail()?.orchardScopesEnabled) {
+                    <app-protocol-scope-fields
+                      [form]="editForm.controls.scope"
+                      [orchards]="scopeOrchards()"
+                      idPrefix="edit-protocol-scope"
+                    />
+                    @if (publicationReview.result(); as impact) {
+                      <app-protocol-impact [result]="impact" />
+                    }
+                  }
+
                   @if (!blockedUpdate() && treeStructureError(); as structErr) {
                     <p-message severity="error" size="small" class="w-full">
                       {{ structErr | translate }}
@@ -1180,20 +1263,18 @@
             [disabled]="saving()"
             (onClick)="cancelEdit()"
           />
-          <button pButton type="submit" form="protocol-update-form" [disabled]="saving()">
+          <button
+            pButton
+            type="submit"
+            form="protocol-update-form"
+            [disabled]="saving() || writeBlocked()"
+          >
             @if (saving()) {
               <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
             } @else {
               <i class="pi pi-check" aria-hidden="true"></i>
             }
-            <span>{{
-              (isDraft()
-                ? editMetadata()?.publishImmediately
-                  ? 'Publish protocol'
-                  : 'Save draft'
-                : 'Publish new version'
-              ) | translate
-            }}</span>
+            <span>{{ publicationLabel() | translate }}</span>
           </button>
         </div>
       </div>
@@ -1201,23 +1282,42 @@
   }
 
   <p-dialog
-    [visible]="!!deletion()" [appModalFocus]="!!deletion()" [focusOnShow]="false"
-    [modal]="true" [draggable]="false" [resizable]="false" appendTo="body"
-    [closable]="!saving()" [closeOnEscape]="!saving()" styleClass="w-full max-w-lg"
-    [header]="'Delete protocol draft' | translate" (visibleChange)="!$event && dismissDeletion()"
+    [visible]="!!deletion()"
+    [appModalFocus]="!!deletion()"
+    [focusOnShow]="false"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    appendTo="body"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    styleClass="w-full max-w-lg"
+    [header]="'Delete protocol draft' | translate"
+    (visibleChange)="!$event && dismissDeletion()"
   >
     @if (deletion(); as draft) {
       <div class="app-dialog-shell">
         <p class="app-dialog-body wrap-anywhere">
-          {{ 'Permanently delete the draft for {{variety}}, version {{version}}?' | translate:
-            { variety: draft.varietyName, version: draft.version } }}
+          {{ 'Permanently delete the draft for {{variety}}, version {{ version }}?' | translate: {
+          variety: draft.varietyName, version: draft.version } }}
         </p>
         <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
-          <p-button type="button" severity="secondary" [disabled]="saving()"
-            [label]="(deleteFailed() ? 'Reload' : 'Cancel') | translate" (onClick)="dismissDeletion()" />
+          <p-button
+            type="button"
+            severity="secondary"
+            [disabled]="saving()"
+            [label]="(deleteFailed() ? 'Reload' : 'Cancel') | translate"
+            (onClick)="dismissDeletion()"
+          />
           @if (!deleteFailed()) {
-            <p-button type="button" severity="danger" [loading]="saving()" [disabled]="!canDeleteDraft() || saving()"
-              [label]="'Confirm Delete' | translate" (onClick)="deleteDraft()" />
+            <p-button
+              type="button"
+              severity="danger"
+              [loading]="saving()"
+              [disabled]="!canDeleteDraft() || saving()"
+              [label]="'Confirm Delete' | translate"
+              (onClick)="deleteDraft()"
+            />
           }
         </div>
       </div>

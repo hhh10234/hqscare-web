@@ -672,6 +672,7 @@ export function toAdjustCarePlanRequest(params: {
   readonly adjustedRule: string;
   readonly reason: string;
   readonly newCycleIntervalDays: number | null;
+  readonly effectiveDate?: Date | null;
   readonly newOneTimeDate: Date | null;
   readonly rowVersion: string;
 }): AdjustCarePlanRequestDto {
@@ -686,6 +687,7 @@ export function toAdjustCarePlanRequest(params: {
 
   return {
     careActionId: params.careActionId,
+    ...(params.effectiveDate ? { effectiveDate: formatLocalDate(params.effectiveDate) } : {}),
     adjustedRule: params.adjustedRule.trim(),
     reason: params.reason.trim(),
     newCycleIntervalDays,

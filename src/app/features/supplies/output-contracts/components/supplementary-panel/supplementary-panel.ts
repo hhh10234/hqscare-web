@@ -27,7 +27,12 @@ import {
   FulfillmentSummaryResponse as FulfillmentSummaryDto,
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
 } from '@api/models';
-import { controlError, FeatureError, featureError, resolveValidationControl } from '@core/http/utils/form-error.util';
+import {
+  controlError,
+  FeatureError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
@@ -110,11 +115,16 @@ export class SupplementaryPanel {
   protected readonly change = new FormGroup({
     additionalQuantity: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.pattern(/\S/), decimalValidator({ scale: 4, allowZero: false })],
+      validators: [
+        Validators.required,
+        Validators.pattern(/\S/),
+        decimalValidator({ scale: 4, allowZero: false }),
+      ],
     }),
     deliveryDeadline: new FormControl('', { nonNullable: true, validators: Validators.required }),
     responseInformation: new FormControl('', {
-      nonNullable: true, validators: [Validators.required, Validators.pattern(/\S/), Validators.maxLength(500)],
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(/\S/), Validators.maxLength(500)],
     }),
     notes: new FormControl('', { nonNullable: true, validators: Validators.maxLength(500) }),
     reason: new FormControl('', {
@@ -143,12 +153,22 @@ export class SupplementaryPanel {
    */
   protected eligible(row: SupplementaryRequestDetailDto, close: boolean): boolean {
     const ctx = this.context();
-    return this.auth.sessionEpoch() === this.epoch && this.auth.sessionState() === 'authenticated' &&
-      this.auth.currentRole() === 'CooperativeRepresentative' && ctx.open && !this.loading() &&
-      !this.error() && isRecordId(ctx.contractId) && row.outputContractId === ctx.contractId &&
-      isRecordId(row.id) && ctx.items.some((item) => item.id === row.contractItemId) &&
-      row.status === 'Open' && !row.closedAt && /^[A-Za-z0-9+/]{10}[AEIMQUYcgkosw048]=$/.test(row.rowVersion ?? '') &&
-      (close || row.hasDeliveryLots === false);
+    return (
+      this.auth.sessionEpoch() === this.epoch &&
+      this.auth.sessionState() === 'authenticated' &&
+      this.auth.currentRole() === 'CooperativeRepresentative' &&
+      ctx.open &&
+      !this.loading() &&
+      !this.error() &&
+      isRecordId(ctx.contractId) &&
+      row.outputContractId === ctx.contractId &&
+      isRecordId(row.id) &&
+      ctx.items.some((item) => item.id === row.contractItemId) &&
+      row.status === 'Open' &&
+      !row.closedAt &&
+      /^[A-Za-z0-9+/]{10}[AEIMQUYcgkosw048]=$/.test(row.rowVersion ?? '') &&
+      (close || row.hasDeliveryLots === false)
+    );
   }
 
   /**
@@ -179,11 +199,14 @@ export class SupplementaryPanel {
   /** Returns focus in display order after editable fields are unlocked. */
   private focusChangeError(): void {
     const row = this.selected();
-    afterNextRender(() => {
-      if (!row || this.selected() !== row || this.saving() || this.stale()) return;
-      const field = this.changeFields.find(({ name }) => this.change.controls[name].invalid);
-      if (field) document.getElementById('sup-change-' + field.name)?.focus();
-    }, { injector: this.injector });
+    afterNextRender(
+      () => {
+        if (!row || this.selected() !== row || this.saving() || this.stale()) return;
+        const field = this.changeFields.find(({ name }) => this.change.controls[name].invalid);
+        if (field) document.getElementById('sup-change-' + field.name)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Dismisses the confirmation and refreshes stale requests. */
@@ -200,13 +223,22 @@ export class SupplementaryPanel {
   protected async submitChange(): Promise<void> {
     const row = this.selected();
     const close = this.closing();
-    if (!row?.rowVersion || this.saving() || this.stale() || !this.eligible(row, close) ||
-        !this.requests().includes(row)) return;
+    if (
+      !row?.rowVersion ||
+      this.saving() ||
+      this.stale() ||
+      !this.eligible(row, close) ||
+      !this.requests().includes(row)
+    )
+      return;
     this.change.markAllAsTouched();
     const value = this.change.getRawValue();
     const quantity = parseDecimal(value.additionalQuantity);
-    if (!close && this.change.controls.deliveryDeadline.valid &&
-        value.deliveryDeadline < (formatLocalDate(new Date()) ?? '')) {
+    if (
+      !close &&
+      this.change.controls.deliveryDeadline.valid &&
+      value.deliveryDeadline < (formatLocalDate(new Date()) ?? '')
+    ) {
       this.change.controls.deliveryDeadline.setErrors({ past: true });
     }
     if (this.change.invalid || (!close && quantity === null)) {
@@ -217,8 +249,11 @@ export class SupplementaryPanel {
     const params = { contractId: ctx.contractId, id: row.id };
     const body = { expectedVersion: row.rowVersion, reason: value.reason.trim() };
     /** @returns {boolean} Whether the original workspace still owns this action. */
-    const owns = (): boolean => !this.destroy.destroyed && this.context() === ctx &&
-      this.auth.sessionEpoch() === this.epoch && this.auth.currentRole() === 'CooperativeRepresentative';
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.context() === ctx &&
+      this.auth.sessionEpoch() === this.epoch &&
+      this.auth.currentRole() === 'CooperativeRepresentative';
     this.saving.set(true);
     try {
       if (close) {
@@ -239,14 +274,20 @@ export class SupplementaryPanel {
       this.selected.set(null);
       this.modalToast.show({
         key: close ? 'Supplementary request closed.' : 'Supplementary request corrected.',
-        severity: 'success', owns,
+        severity: 'success',
+        owns,
       });
       const refresh = this.load();
       const ticket = this.sequence;
       const [detail] = await Promise.all([this.service.getSupplementary(row.id), refresh]);
-      if (owns() && ticket === this.sequence && detail.id === row.id &&
-          detail.outputContractId === ctx.contractId && detail.contractItemId === row.contractItemId) {
-        this.requests.update((rows) => rows.map((r) => r.id === row.id ? detail : r));
+      if (
+        owns() &&
+        ticket === this.sequence &&
+        detail.id === row.id &&
+        detail.outputContractId === ctx.contractId &&
+        detail.contractItemId === row.contractItemId
+      ) {
+        this.requests.update((rows) => rows.map((r) => (r.id === row.id ? detail : r)));
       }
     } catch (error: unknown) {
       if (!owns()) return;
@@ -255,7 +296,10 @@ export class SupplementaryPanel {
       });
       if (!failure) return;
       if (!this.selected()) {
-        this.modalToast.show({ key: 'Your change was saved. Reload the latest state before continuing.', owns });
+        this.modalToast.show({
+          key: 'Your change was saved. Reload the latest state before continuing.',
+          owns,
+        });
         return;
       }
       const fields = Object.entries(failure.fields);
@@ -270,13 +314,16 @@ export class SupplementaryPanel {
           else toast = true;
         }
       }
-      this.stale.set(failure.status !== 400 || failure.conflict || !!failure.fields['expectedVersion']);
+      this.stale.set(
+        failure.status !== 400 || failure.conflict || !!failure.fields['expectedVersion'],
+      );
       if (!this.stale() && this.change.invalid) this.focusChangeError();
       if (toast) {
         const code = extractProblemDetails(error)?.errorCode;
-        const key = code === API_ERROR_CODES.SupplementaryRequest_EditHasDeliveries
-          ? 'This request has delivery lots and can no longer be edited.'
-          : failure.key;
+        const key =
+          code === API_ERROR_CODES.SupplementaryRequest_EditHasDeliveries
+            ? 'This request has delivery lots and can no longer be edited.'
+            : failure.key;
         this.modalToast.show({ key, owns });
       }
     } finally {

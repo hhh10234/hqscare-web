@@ -5,12 +5,16 @@ import { ProtocolLifecycleStatus } from '../models/protocol-lifecycle-status';
 import { ProtocolScopeType } from '../models/protocol-scope-type';
 export interface VarietyLifecycleSummaryResponse {
   adoptedOrchardCount?: number;
+  availability?: (string | null);
+  canSelectForNewSeason?: boolean;
   currentVersion?: number;
   effectiveDate?: string;
+  effectiveTo?: (string | null);
   fruitTypeName?: string;
   id?: string;
   protocolCode?: string;
   protocolName?: string;
+  reviewOn?: (string | null);
   rowVersion?: string;
   scopeType?: ProtocolScopeType;
   stageCount?: number;

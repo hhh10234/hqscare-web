@@ -8,6 +8,7 @@ export interface PhiAssessmentResponse {
   applications: Array<PhiApplicationResponse>;
   earliestSafeHarvestDate: (string | null);
   harvestDate: (string | null);
+  hasActiveSafetyHold?: boolean;
   permitsAcceptance: boolean;
   permitsDelivery: boolean;
   reasonCodes: Array<PhiReasonCode>;

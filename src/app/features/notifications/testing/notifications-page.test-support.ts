@@ -9,9 +9,12 @@ import {
 } from '@ngx-translate/core';
 import type { NotificationResponse as NotificationDto } from '@api/models/notification-response';
 import type { PaginatedListOfNotificationResponse as PaginatedListOfNotificationDto } from '@api/models/paginated-list-of-notification-response';
+import { MessageService } from 'primeng/api';
+import { vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import type { SessionState } from '@core/auth/models/auth.model';
 import { Notifications } from '../notifications';
+import { NotificationDeleteService } from '../services/notification-delete.service';
 
 export class TestMissingTranslationHandler implements MissingTranslationHandler {
   /**
@@ -94,6 +97,7 @@ export async function setupNotificationsPageTestContext(): Promise<Notifications
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
+      MessageService,
       provideTranslateService({
         missingTranslationHandler: {
           provide: MissingTranslationHandler,
@@ -105,6 +109,7 @@ export async function setupNotificationsPageTestContext(): Promise<Notifications
   }).compileComponents();
 
   const httpTesting = TestBed.inject(HttpTestingController);
+  vi.spyOn(TestBed.inject(NotificationDeleteService), 'unreadTotal').mockResolvedValue(0);
   const fixture = TestBed.createComponent(Notifications);
   const component = fixture.componentInstance;
   document.body.appendChild(fixture.nativeElement);

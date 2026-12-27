@@ -669,6 +669,8 @@
   [header]="'PHI evidence' | translate"
 >
   @if (phiEvidenceSeasonId(); as seasonId) {
+    <app-season-operations [seasonId]="seasonId" />
+    <app-delivery-holds [seasonId]="seasonId" />
     <div>
       <ng-container
         appEmbeddedPhiEvidence

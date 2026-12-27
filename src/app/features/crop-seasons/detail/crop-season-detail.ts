@@ -1,3 +1,4 @@
+import { SeasonOperations } from '@core/crop-seasons/operations/season-operations';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
@@ -82,6 +83,7 @@ type CarePlanDateControlsGroup = FormGroup<Record<string, FormControl<Date | nul
 @Component({
   selector: 'app-crop-season-detail',
   imports: [
+    SeasonOperations,
     ReactiveFormsModule,
     RouterLink,
     TranslatePipe,
@@ -209,7 +211,9 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   /** Whether this crop season is currently eligible to apply a seasonal care plan (`!hasCarePlan && Active`). */
   protected readonly canApplyCarePlan = computed<boolean>(() => {
     const current = this.detail();
-    return this.owns() && current !== null && current.hasCarePlan !== true && current.status === 'Active';
+    return (
+      this.owns() && current !== null && current.hasCarePlan !== true && current.status === 'Active'
+    );
   });
 
   /** Sorted crop season stages for read-only display when `hasCarePlan === true`. */
@@ -226,7 +230,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly canReviewActiveStage = computed<boolean>(() => {
     const current = this.detail();
     return (
-      this.owns() && current !== null &&
+      this.owns() &&
+      current !== null &&
       current.status === 'Active' &&
       current.hasCarePlan === true &&
       this.activeStage() !== null
@@ -356,19 +361,29 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    * @param prompts - Extracted baseline lifecycle prompts, or null for an empty clean form.
    * @returns {void}
    */
-  private rebuildCarePlanForm(prompts: ApplyCarePlanPromptModel | null): void {
+  private rebuildCarePlanForm(
+    prompts: ApplyCarePlanPromptModel | null,
+    preserveDraft = false,
+  ): void {
+    const draft = preserveDraft ? this.carePlanForm.getRawValue() : null;
     const oneTimeControls: Record<string, FormControl<Date | null>> = {};
     for (const action of prompts?.oneTimeActions ?? []) {
-      oneTimeControls[action.id] = new FormControl<Date | null>(null, {
-        validators: [Validators.required, this.seasonDateBoundsValidator],
-      });
+      oneTimeControls[action.id] = new FormControl<Date | null>(
+        draft?.oneTimeDates[action.id] ?? null,
+        {
+          validators: [Validators.required, this.seasonDateBoundsValidator],
+        },
+      );
     }
 
     const reviewControls: Record<string, FormControl<Date | null>> = {};
     for (const stage of prompts?.seasonalStages ?? []) {
-      reviewControls[stage.id] = new FormControl<Date | null>(null, {
-        validators: [this.seasonDateBoundsValidator],
-      });
+      reviewControls[stage.id] = new FormControl<Date | null>(
+        draft?.expectedReviewDates[stage.id] ?? null,
+        {
+          validators: [this.seasonDateBoundsValidator],
+        },
+      );
     }
 
     this.oneTimeDatesGroup = this.fb.group(oneTimeControls);
@@ -379,6 +394,14 @@ export class CropSeasonDetail implements HasUnsavedChanges {
     });
     this.carePlanForm.markAsPristine();
     this.carePlanForm.markAsUntouched();
+    if (draft && Object.values(this.carePlanForm.getRawValue().oneTimeDates).some(Boolean)) {
+      this.carePlanForm.markAsDirty();
+    } else if (
+      draft &&
+      Object.values(this.carePlanForm.getRawValue().expectedReviewDates).some(Boolean)
+    ) {
+      this.carePlanForm.markAsDirty();
+    }
   }
 
   /**
@@ -390,7 +413,11 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    */
   protected async loadCropSeasonData(
     id: string,
-    options?: { readonly preserveApplyFailure?: boolean; readonly preserveWarnings?: boolean },
+    options?: {
+      readonly preserveApplyFailure?: boolean;
+      readonly preserveWarnings?: boolean;
+      readonly preservePlanDraft?: boolean;
+    },
   ): Promise<void> {
     if (!this.owns()) {
       return;
@@ -466,12 +493,17 @@ export class CropSeasonDetail implements HasUnsavedChanges {
       return;
     }
 
+    const previous = this.detail();
+    const preservePlanDraft =
+      options?.preservePlanDraft === true &&
+      previous?.id === detailResult.value.id &&
+      previous?.baselineLifecycleId === detailResult.value.baselineLifecycleId;
     this.detail.set(detailResult.value);
     this.viewState.set('ready');
     this.applyPublishedSummaryResult(summaryResult);
 
     if (detailResult.value.hasCarePlan !== true && detailResult.value.status === 'Active') {
-      void this.loadBaselineLifecycleForSeason(detailResult.value, generation);
+      void this.loadBaselineLifecycleForSeason(detailResult.value, generation, preservePlanDraft);
     } else {
       this.carePlanPrompts.set(null);
       this.rebuildCarePlanForm(null);
@@ -488,6 +520,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   private async loadBaselineLifecycleForSeason(
     season: CropSeasonDetailDto,
     generation: number,
+    preservePlanDraft = false,
   ): Promise<void> {
     const baselineId = season.baselineLifecycleId;
     if (!baselineId || !isRecordId(baselineId)) {
@@ -534,7 +567,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
 
       this.carePlanPrompts.set(extracted.value);
       this.carePlanSubmitted.set(false);
-      this.rebuildCarePlanForm(extracted.value);
+      this.rebuildCarePlanForm(extracted.value, preservePlanDraft);
     } finally {
       if (ownsBaseline()) {
         this.baselineLoading.set(false);
@@ -626,7 +659,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
       ((this.canApplyCarePlan() && (this.applyingCarePlan() || this.carePlanForm.dirty)) ||
         this.publishingSummary() ||
         (this.carePlanPanel()?.hasUnsavedChanges() ?? false) ||
-        (this.stageReviewDialog()?.hasUnsavedChanges() ?? false))
+        (this.stageReviewDialogVisible() &&
+          (this.stageReviewDialog()?.hasUnsavedChanges() ?? false)))
     );
   }
 
@@ -688,9 +722,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected reloadAfterConflict(): void {
     this.conflictDismissed.set(false);
     this.applyFailure.set(null);
-    this.carePlanForm.markAsPristine();
     ++this.loadGeneration;
-    void this.loadCropSeasonData(this.routeId());
+    void this.loadCropSeasonData(this.routeId(), { preservePlanDraft: true });
   }
 
   /**
@@ -1175,7 +1208,12 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected async onConfirmPublish(): Promise<void> {
     const id = this.routeId();
     const generation = this.loadGeneration;
-    if (!this.owns() || this.detail()?.status === 'Cancelled' || !isRecordId(id) || this.publishingSummary()) {
+    if (
+      !this.owns() ||
+      this.detail()?.status === 'Cancelled' ||
+      !isRecordId(id) ||
+      this.publishingSummary()
+    ) {
       return;
     }
     const attempt = ++this.publishAttempt;

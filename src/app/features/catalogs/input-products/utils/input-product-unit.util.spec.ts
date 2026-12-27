@@ -26,19 +26,21 @@ const large: ProductUnitDraft = {
 };
 
 describe('product unit drafts', () => {
-  it('allows empty and pending links without inventing ratios or duplicating names and IDs', () => {
+  it('allows pending links without inventing ratios and deduplicates by unit ID', () => {
     expect(validProductUnits([])).toBe(true);
     const pending = editProductUnits([], { kind: 'add', unit: bag.unit });
     expect(pending).toEqual([
       { unit: bag.unit, role: 'pending', factorText: '', defaultPurchase: false },
     ]);
     expect(validProductUnits(pending)).toBe(true);
-    for (const unit of [
-      { ...bag.unit, name: 'Other' },
-      { ...bag.unit, id: 'new', name: ' bag 25 ' },
-    ]) {
-      expect(editProductUnits(pending, { kind: 'add', unit })).toBe(pending);
-    }
+    expect(editProductUnits(pending, { kind: 'add', unit: { ...bag.unit, name: 'Other' } })).toBe(
+      pending,
+    );
+    const sameName = { ...bag.unit, id: 'new' };
+    expect(editProductUnits(pending, { kind: 'add', unit: sameName })).toEqual([
+      ...pending,
+      { unit: sameName, role: 'pending', factorText: '', defaultPurchase: false },
+    ]);
     expect(
       editProductUnits([], { kind: 'add', unit: { ...bag.unit, status: 'Inactive' } }),
     ).toEqual([]);
