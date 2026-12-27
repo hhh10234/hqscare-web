@@ -92,6 +92,23 @@ describe('FE-02 Vietnamese resources', () => {
     }
   });
 
+  it('stacks every FE-02 table as cards on narrow screens', () => {
+    const files = [
+      ...templates('src/app/features/supplies/output-contracts'),
+      ...templates('src/app/features/supplies/supply-capacity'),
+      ...templates('src/app/features/harvest-supply/my-delivery-lots'),
+    ];
+    const tables = files.flatMap((file) =>
+      [...fs.readFileSync(file, 'utf8').matchAll(/<app-table\s[^]*?rowKey\]?=[^]*?>\s/g)].map(
+        (match) => ({ file, tag: match[0] }),
+      ),
+    );
+    expect(tables.length).toBeGreaterThanOrEqual(11);
+    for (const { file, tag } of tables) {
+      expect(tag, file).toMatch(/cardsBelow="(md|lg|xl)"/);
+    }
+  });
+
   it('translates every FE-02 wave 1 error code and warning to the approved Vietnamese text', () => {
     const expected: Record<string, string> = {
       'OutputCommitment.TermsChanged':

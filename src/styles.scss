@@ -79,6 +79,134 @@ app-table {
   }
 }
 
+// Tables that opt in through `cardsBelow` stack each row as a card once they are narrower than the
+// chosen width, so no value or button hides behind a sideways scroll on phones and small tablets.
+$app-table-card-widths: (
+  'md': 44rem,
+  'lg': 66rem,
+  'xl': 76rem,
+);
+
+app-table[data-cards-below] {
+  container: app-table / inline-size;
+
+  // Stacked rows are taller than the viewport limit; keep them in the flow while they reload.
+  &[data-loading-mode='overlay'] {
+    flex: 1 0 auto;
+  }
+}
+
+@each $name, $width in $app-table-card-widths {
+  @container app-table (width < #{$width}) {
+    app-table[data-cards-below='#{$name}'] {
+      &:not([data-loading-mode='skeleton']) {
+        > p-table {
+          position: relative;
+        }
+
+        :is(.app-table-viewport, .app-table-loading-mask) {
+          block-size: auto;
+          max-block-size: none;
+        }
+
+        // The list can be taller than the screen, so the spinner follows the visible part.
+        .app-table-loading-mask {
+          align-items: flex-start;
+
+          > * {
+            position: sticky;
+            inset-block-start: 45dvh;
+          }
+        }
+      }
+
+      .app-table-viewport {
+        table,
+        tbody {
+          display: block;
+        }
+
+        thead,
+        [data-card-cell='ordinal'] {
+          display: none;
+        }
+
+        tbody > tr {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+          gap: 0.75rem 1rem;
+          padding: 1rem;
+          border-block-end: 1px solid var(--p-datatable-body-cell-border-color);
+
+          &:last-child {
+            border-block-end: 0;
+          }
+
+          > :is(td, th) {
+            display: block;
+            grid-column: 1 / -1;
+            inline-size: auto;
+            min-inline-size: 0;
+            padding: 0;
+            border: 0;
+            text-align: start;
+            white-space: normal;
+          }
+
+          // A card can grow in height, so its text wraps instead of ending in an ellipsis.
+          .truncate {
+            max-inline-size: 100%;
+            overflow-wrap: anywhere;
+            white-space: normal;
+          }
+
+          > [data-card-cell='field'] {
+            grid-column: auto;
+
+            &::before {
+              content: attr(data-card-label);
+              display: block;
+              color: var(--p-text-muted-color);
+              font-size: 0.75rem;
+              font-weight: 400;
+            }
+          }
+
+          > [data-card-cell='actions'] {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+
+            &:not(:has(button, a)) {
+              display: none;
+            }
+
+            // Touch screens have no hover tooltip, so an icon alone would not say what it does.
+            .p-button-icon-only {
+              gap: 0.5rem;
+              inline-size: auto;
+              max-inline-size: 100%;
+              padding-inline: 0.75rem;
+              border-radius: var(--p-button-border-radius);
+
+              &::after {
+                content: attr(aria-label);
+                inline-size: auto;
+                visibility: visible;
+                overflow: hidden;
+                font-size: 0.875rem;
+                font-weight: 500;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 // Grow within the page's flex region, where the footer and gap already reserve their own space.
 :where(.app-paginated-page, .app-paginated-page .app-paginated-region)
   > app-table[data-loading-mode] {

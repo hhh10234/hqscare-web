@@ -12,7 +12,12 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AppTableComponent } from './app-table';
 import { AppTableTextComponent, AppTableTextTooltip } from './app-table-text';
 import { AppTableCellDirective } from './directives/table-cell.directive';
-import { AppTableColumn, RowKeyFn, StringOrNumberPropertyKeys } from './models/table.model';
+import {
+  AppTableCardsBelow,
+  AppTableColumn,
+  RowKeyFn,
+  StringOrNumberPropertyKeys,
+} from './models/table.model';
 
 registerLocaleData(localeVi, 'vi');
 
@@ -40,6 +45,7 @@ interface TestRow {
       [caption]="caption()"
       [ariaLabel]="ariaLabel()"
       [rowInteractive]="rowInteractive()"
+      [cardsBelow]="cardsBelow()"
       [expandedRowKey]="expandedRowKey()"
       [expandedRowKeys]="expandedRowKeys()"
       [rowDetailTemplate]="detail"
@@ -129,6 +135,7 @@ class TestHostComponent {
   public readonly caption = signal<string | undefined>('Bảng thử nghiệm');
   public readonly ariaLabel = signal<string | undefined>('Bảng dữ liệu mẫu');
   public readonly rowInteractive = signal(false);
+  public readonly cardsBelow = signal<AppTableCardsBelow | undefined>(undefined);
   public readonly animateDetail = signal(false);
   public readonly expandedRowKey = signal<string | null>(null);
   public readonly expandedRowKeys = signal<ReadonlySet<string> | undefined>(undefined);
@@ -921,6 +928,57 @@ describe('AppTableComponent', () => {
 
     const cells = fixture.debugElement.queryAll(By.css('tbody tr:first-child td'));
     expect(cells.length).toBe(3);
+  });
+
+  it('leaves cells untouched unless the table opts in to cards', () => {
+    const table = fixture.debugElement.query(By.css('app-table')).nativeElement;
+    expect(table.hasAttribute('data-cards-below')).toBe(false);
+    expect(table.querySelectorAll('[data-card-cell], [data-card-label], td[role]')).toHaveLength(0);
+  });
+
+  it('marks title, labelled fields and actions so narrow screens can stack a row as a card', () => {
+    host.columns.set([
+      { kind: 'data', field: 'code', name: 'Code', rowHeader: true },
+      { kind: 'data', field: 'amount', name: 'Amount', type: 'number', align: 'end' },
+      { kind: 'custom', key: 'actions', name: 'Actions', align: 'end' },
+    ]);
+    host.cardsBelow.set('lg');
+    host.expandedRowKey.set('ROW-1');
+    fixture.detectChanges();
+
+    const table: HTMLElement = fixture.debugElement.query(By.css('app-table')).nativeElement;
+    expect(table.getAttribute('data-cards-below')).toBe('lg');
+
+    const row = table.querySelector('tbody tr');
+    // Stacking changes the CSS display, which drops native table roles in some browsers.
+    expect(row?.getAttribute('role')).toBe('row');
+    const cells = [...(row?.children ?? [])].map((cell) => ({
+      part: cell.getAttribute('data-card-cell'),
+      label: cell.getAttribute('data-card-label'),
+      role: cell.getAttribute('role'),
+    }));
+    expect(cells).toEqual([
+      { part: 'ordinal', label: null, role: 'cell' },
+      { part: 'title', label: null, role: 'rowheader' },
+      { part: 'field', label: 'Amount', role: 'cell' },
+      { part: 'actions', label: null, role: 'cell' },
+    ]);
+    expect(row?.nextElementSibling?.textContent).toContain('ROW-1: First Item');
+  });
+
+  it('labels card fields with the translated column name', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', { Amount: 'Số lượng' }, true);
+    await firstValueFrom(translate.use('vi'));
+    host.columns.set([
+      { kind: 'data', field: 'code', name: 'Code' },
+      { kind: 'data', field: 'amount', name: 'Amount', type: 'number', translateName: true },
+    ]);
+    host.cardsBelow.set('md');
+    fixture.detectChanges();
+
+    const field = fixture.debugElement.query(By.css('tbody [data-card-cell="field"]'));
+    expect(field.nativeElement.getAttribute('data-card-label')).toBe('Số lượng');
   });
 
   it('throws a configuration error when duplicate column keys are passed', () => {

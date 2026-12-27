@@ -207,6 +207,7 @@
             { kind: 'custom', key: 'newAllocation', name: ('New allocation' | translate) },
           ]"
           rowKey="key"
+          cardsBelow="lg"
           [loading]="loading()"
           [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
           [ariaLabel]="'Allocation plan' | translate"

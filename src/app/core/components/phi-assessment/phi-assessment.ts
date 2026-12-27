@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
@@ -28,7 +29,7 @@ const PHI_REASON_LABELS: Record<PhiReasonCode, string> = {
 
 @Component({
   selector: 'app-phi-assessment',
-  imports: [Tag, TranslatePipe],
+  imports: [DatePipe, Tag, TranslatePipe],
   templateUrl: './phi-assessment.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

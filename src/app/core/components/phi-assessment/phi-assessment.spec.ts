@@ -89,8 +89,9 @@ describe('PhiAssessment', () => {
     await fixture.whenStable();
     const shown = fixture.nativeElement.textContent;
     expect(shown).toContain('PHI violation');
-    expect(shown).toContain('2026-11-27');
-    expect(shown).toContain('2026-11-28');
+    expect(shown).toContain('Actual harvest date · 27/11/2026');
+    expect(shown).toContain('Actual application date · 28/11/2026');
+    expect(shown).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     expect(shown).toContain('PHI (days) · 0');
     expect(shown).toContain('REI (hours) · 0');
     expect(shown).toContain('The applicable label evidence is missing.');
