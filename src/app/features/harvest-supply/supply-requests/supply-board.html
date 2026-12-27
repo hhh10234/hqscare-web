@@ -599,6 +599,23 @@
             />
           </div>
         }
+        @if (confirmYield()) {
+          <p-message severity="warn" size="small">
+            <span class="flex flex-wrap items-center gap-3">
+              {{
+                'Your commitments would be above the expected yield still available. Confirm to continue.'
+                  | translate
+              }}
+              <p-button
+                severity="warn"
+                size="small"
+                [label]="'Commit anyway' | translate"
+                [loading]="saving()"
+                (onClick)="save(true)"
+              />
+            </span>
+          </p-message>
+        }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">
         <p-button

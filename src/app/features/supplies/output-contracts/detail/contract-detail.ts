@@ -373,7 +373,7 @@ export class ContractDetail {
 
   /**
    * Reloads the contract with the progress summary after a shipment or a return, because the
-   * contract carries the net shipped quantity of every item.
+   * delivery schedule on the contract shows how much of each delivery was shipped.
    * @returns {Promise<void>} Completion of both requests.
    */
   protected async refreshDelivery(): Promise<void> {

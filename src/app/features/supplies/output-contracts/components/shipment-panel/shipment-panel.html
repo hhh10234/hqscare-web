@@ -1,4 +1,82 @@
 <div class="flex flex-col gap-5 p-1 sm:p-2">
+  <section class="flex flex-col gap-3" aria-labelledby="schedule-heading">
+    <h2 id="schedule-heading" class="m-0 text-base font-semibold">
+      {{ 'Delivery schedule' | translate }}
+    </h2>
+    <ul class="m-0 flex list-none flex-col gap-3 p-0">
+      @for (item of context().items; track item.id) {
+        <li class="flex flex-col gap-2 rounded-lg border border-surface p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="m-0 font-medium">{{ itemLabel(item.id) }}</p>
+              <p class="m-0 text-xs text-muted-color">
+                {{ item.requiredQuantity | number: '1.0-4' }} {{ unitLabel(item.id) }} ·
+                <span
+                  [textContent]="
+                    'Deliver by {{date}}'
+                      | translate: { date: (item.deliveryDeadline | date: 'dd/MM/yyyy') }
+                  "
+                ></span>
+              </p>
+            </div>
+            @if (context().open) {
+              <p-button
+                icon="pi pi-calendar"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [label]="
+                  (item.deliveryTranches.length ? 'Edit schedule' : 'Split into deliveries')
+                    | translate
+                "
+                (onClick)="scheduling.set(item)"
+              />
+            }
+          </div>
+          @if (item.deliveryTranches.length) {
+            <ol class="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+              @for (tranche of item.deliveryTranches; track tranche.sequence) {
+                <li class="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    [textContent]="
+                      'Delivery {{index}} by {{date}}'
+                        | translate
+                          : {
+                              index: tranche.sequence,
+                              date: (tranche.deadline | date: 'dd/MM/yyyy'),
+                            }
+                    "
+                  ></span>
+                  <span class="flex items-center gap-2 whitespace-nowrap">
+                    <span
+                      ><span class="font-semibold">{{
+                        tranche.shippedQuantity | number: '1.0-4'
+                      }}</span>
+                      / {{ tranche.quantity | number: '1.0-4' }} {{ unitLabel(item.id) }}</span
+                    >
+                    @if (tranche.shippedQuantity >= tranche.quantity) {
+                      <p-tag
+                        severity="success"
+                        [rounded]="true"
+                        [value]="'Shipped in full' | translate"
+                      />
+                    } @else if (late(tranche)) {
+                      <p-tag severity="danger" [rounded]="true" [value]="'Overdue' | translate" />
+                    }
+                  </span>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="m-0 text-sm text-muted-color">
+              {{ 'One delivery by the deadline of the item.' | translate }}
+            </p>
+          }
+        </li>
+      }
+    </ul>
+  </section>
+
   <section class="flex flex-col gap-3" aria-labelledby="shipments-heading">
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -167,4 +245,10 @@
   [(shipment)]="returning"
   [context]="context()"
   (recorded)="onRecorded()"
+/>
+<app-delivery-schedule-dialog
+  [(item)]="scheduling"
+  [context]="context()"
+  [rowVersion]="rowVersion()"
+  (saved)="scheduled.emit($event)"
 />

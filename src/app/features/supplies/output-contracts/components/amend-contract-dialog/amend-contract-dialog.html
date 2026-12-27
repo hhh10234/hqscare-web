@@ -178,6 +178,14 @@
             (onClick)="addItem()"
           />
         </div>
+        @if (hasSchedule()) {
+          <p class="m-0 text-sm text-muted-color">
+            {{
+              'Changing the quantity or moving the deadline of an item earlier removes its delivery schedule. Enter the schedule again afterwards.'
+                | translate
+            }}
+          </p>
+        }
         <ol class="m-0 flex list-none flex-col gap-3 p-0">
           @for (
             item of form.controls.items.controls;

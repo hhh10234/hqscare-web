@@ -211,6 +211,8 @@ export type { DeleteVarietyLifecycleDraftRequest } from './models/delete-variety
 export type { DeliveryLotDetailResponse } from './models/delivery-lot-detail-response';
 export type { DeliveryLotMutationResponse } from './models/delivery-lot-mutation-response';
 export type { DeliveryLotStatus } from './models/delivery-lot-status';
+export type { DeliveryScheduleRequest } from './models/delivery-schedule-request';
+export type { DeliveryTrancheBody } from './models/delivery-tranche-body';
 export type { DeliveryTrancheResponse } from './models/delivery-tranche-response';
 export type { DenyWorkerRejoinRequest } from './models/deny-worker-rejoin-request';
 export type { ExecutedCareTaskResponse } from './models/executed-care-task-response';
@@ -501,6 +503,7 @@ export type { SeasonProductionSummaryPreviewGradeResponse } from './models/seaso
 export type { SeasonProductionSummaryPreviewResponse } from './models/season-production-summary-preview-response';
 export type { SeasonProductionSummaryResponse } from './models/season-production-summary-response';
 export type { SetAllocationsInput } from './models/set-allocations-input';
+export type { SetExpectedYieldRequest } from './models/set-expected-yield-request';
 export type { SettlementDeductionKind } from './models/settlement-deduction-kind';
 export type { SettlementDeductionResponse } from './models/settlement-deduction-response';
 export type { SettlementLineKind } from './models/settlement-line-kind';
@@ -543,6 +546,9 @@ export type { SupplementaryResponseBody } from './models/supplementary-response-
 export type { SupplierDeliveryLineResponse } from './models/supplier-delivery-line-response';
 export type { SupplierDeliveryResponse } from './models/supplier-delivery-response';
 export type { SupplierLineInput } from './models/supplier-line-input';
+export type { SupplyCapacityMonthResponse } from './models/supply-capacity-month-response';
+export type { SupplyCapacityOrchardResponse } from './models/supply-capacity-orchard-response';
+export type { SupplyCapacityResponse } from './models/supply-capacity-response';
 export type { SupplyRequestDetailResponse } from './models/supply-request-detail-response';
 export type { SupplyRequestItemResponse } from './models/supply-request-item-response';
 export type { SupplyRequestMutationResponse } from './models/supply-request-mutation-response';

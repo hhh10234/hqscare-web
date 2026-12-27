@@ -131,6 +131,8 @@ export type { CropSeasonsUpdate$Params as CropSeasonsUpdate$Params } from './fn/
 export { cropSeasonsUpdate as cropSeasonsUpdate } from './fn/crop-seasons/crop-seasons-update';
 export type { CropSeasonsRename$Params as CropSeasonsRename$Params } from './fn/crop-seasons/crop-seasons-rename';
 export { cropSeasonsRename as cropSeasonsRename } from './fn/crop-seasons/crop-seasons-rename';
+export type { CropSeasonsSetExpectedYield$Params as CropSeasonsSetExpectedYield$Params } from './fn/crop-seasons/crop-seasons-set-expected-yield';
+export { cropSeasonsSetExpectedYield as cropSeasonsSetExpectedYield } from './fn/crop-seasons/crop-seasons-set-expected-yield';
 export type { CropSeasonsClose$Params as CropSeasonsClose$Params } from './fn/crop-seasons/crop-seasons-close';
 export { cropSeasonsClose as cropSeasonsClose } from './fn/crop-seasons/crop-seasons-close';
 export type { CropSeasonsCancel$Params as CropSeasonsCancel$Params } from './fn/crop-seasons/crop-seasons-cancel';
@@ -451,6 +453,8 @@ export type { OutputContractsCloseShort$Params as OutputContractsCloseShort$Para
 export { outputContractsCloseShort as outputContractsCloseShort } from './fn/output-contracts/output-contracts-close-short';
 export type { OutputContractsCancel$Params as OutputContractsCancel$Params } from './fn/output-contracts/output-contracts-cancel';
 export { outputContractsCancel as outputContractsCancel } from './fn/output-contracts/output-contracts-cancel';
+export type { OutputContractsSetDeliverySchedule$Params as OutputContractsSetDeliverySchedule$Params } from './fn/output-contracts/output-contracts-set-delivery-schedule';
+export { outputContractsSetDeliverySchedule as outputContractsSetDeliverySchedule } from './fn/output-contracts/output-contracts-set-delivery-schedule';
 export type { OutputContractsGetAmendments$Params as OutputContractsGetAmendments$Params } from './fn/output-contracts/output-contracts-get-amendments';
 export { outputContractsGetAmendments as outputContractsGetAmendments } from './fn/output-contracts/output-contracts-get-amendments';
 export type { OutputContractsGetAttachments$Params as OutputContractsGetAttachments$Params } from './fn/output-contracts/output-contracts-get-attachments';
@@ -473,6 +477,8 @@ export type { SettlementStatementsGetOrchardList$Params as SettlementStatementsG
 export { settlementStatementsGetOrchardList as settlementStatementsGetOrchardList } from './fn/settlement-statements/settlement-statements-get-orchard-list';
 export type { SettlementStatementsRespond$Params as SettlementStatementsRespond$Params } from './fn/settlement-statements/settlement-statements-respond';
 export { settlementStatementsRespond as settlementStatementsRespond } from './fn/settlement-statements/settlement-statements-respond';
+export type { SupplyCapacityGet$Params as SupplyCapacityGet$Params } from './fn/supply-capacity/supply-capacity-get';
+export { supplyCapacityGet as supplyCapacityGet } from './fn/supply-capacity/supply-capacity-get';
 export type { PhiEvidenceGetList$Params as PhiEvidenceGetList$Params } from './fn/phi-evidence/phi-evidence-get-list';
 export { phiEvidenceGetList as phiEvidenceGetList } from './fn/phi-evidence/phi-evidence-get-list';
 export type { PhiEvidenceSubmit$Params as PhiEvidenceSubmit$Params } from './fn/phi-evidence/phi-evidence-submit';

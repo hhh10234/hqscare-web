@@ -148,6 +148,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.ContractItem_ScheduleDeadlineInvalid]: SCHEDULE_DEADLINE_MESSAGE,
   [API_ERROR_CODES.ContractItem_TrancheLocked]:
     'A tranche that is already shipped in full cannot be changed.',
+  [API_ERROR_CODES.OutputContract_DeliverySchedule_InvalidValue]:
+    'Enter a quantity and a deadline for every tranche.',
   [API_ERROR_CODES.OutputContract_PenaltyTerms_TooLong]:
     'Enter penalty terms of at most 2000 characters.',
   [API_ERROR_CODES.DeliveryLot_AcceptedBelowShipped]:
@@ -186,6 +188,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Enter the expected yield together with the harvest start and end dates.',
   [API_ERROR_CODES.OutputCommitment_AboveExpectedYield]:
     'Your commitments would be above the expected yield still available. Confirm to continue.',
+  [API_ERROR_CODES.SupplyCapacity_Filter_InvalidValue]:
+    'Choose a fruit type and a period of at most 24 months.',
   [API_ERROR_CODES.SupplyRequestItem_ServiceFeeInvalid]:
     'Enter a fee from 0 up to the member purchase price, with at most two decimals.',
   // FE-02 changes after publishing (AMENDMENT-v0.5 §2–§6).

@@ -15,6 +15,14 @@
           'Enter the buyer agreement exactly as signed. Commercial terms stay visible to the cooperative only.'
             | translate
         }}
+        <a
+          class="whitespace-nowrap font-medium text-primary hover:underline"
+          [href]="capacityUrl"
+          target="_blank"
+          rel="noopener"
+          >{{ 'View supply capacity' | translate }}
+          <i class="pi pi-external-link text-xs" aria-hidden="true"></i
+        ></a>
       </p>
 
       @if (lookupsFailed()) {

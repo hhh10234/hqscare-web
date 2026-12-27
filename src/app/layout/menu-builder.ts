@@ -392,7 +392,7 @@ export const COOPERATIVE_NAV_GROUPS = [
     id: 'supplyAndOutput',
     titleKey: 'Supply & Output Coordination',
     icon: 'pi pi-truck',
-    childIds: ['inputCampaigns', 'outputContracts'],
+    childIds: ['inputCampaigns', 'supplyCapacity', 'outputContracts'],
   },
   {
     id: 'catalogManagement',

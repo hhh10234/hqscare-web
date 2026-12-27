@@ -12,6 +12,7 @@ import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { EMPTY_LOOKUPS } from '@app/features/supplies/output-contracts/models/contract-lookups.model';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
+import { DeliveryScheduleDialog } from './delivery-schedule-dialog';
 import { RecordReturnDialog } from './record-return-dialog';
 import { RecordShipmentDialog } from './record-shipment-dialog';
 import { ShipmentPanel } from './shipment-panel';
@@ -112,6 +113,7 @@ describe('Shipments to the buyer', () => {
     shipmentProposal: vi.fn<OutputContractsService['shipmentProposal']>(),
     recordShipment: vi.fn<OutputContractsService['recordShipment']>(),
     recordReturn: vi.fn<OutputContractsService['recordReturn']>(),
+    setDeliverySchedule: vi.fn<OutputContractsService['setDeliverySchedule']>(),
   };
 
   beforeEach(() => {
@@ -120,6 +122,12 @@ describe('Shipments to the buyer', () => {
     service.shipmentProposal.mockResolvedValue(proposal);
     service.recordShipment.mockResolvedValue({ id: 'shipment' });
     service.recordReturn.mockResolvedValue({ id: 'shipment' });
+    service.setDeliverySchedule.mockResolvedValue({
+      id: 'contract',
+      contractCode: 'HD-01',
+      status: 'Open',
+      items: [item],
+    });
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService({ lang: 'en' }),
@@ -146,7 +154,7 @@ describe('Shipments to the buyer', () => {
   }
 
   it('lists shipments with their lots and offers a return only while something is left', async () => {
-    const fixture = await render(ShipmentPanel, { context });
+    const fixture = await render(ShipmentPanel, { context, rowVersion: 'RV' });
     const root: HTMLElement = fixture.nativeElement;
     expect(root.textContent).toContain('CG-01');
     expect(root.textContent).toContain('LG-02');
@@ -162,10 +170,31 @@ describe('Shipments to the buyer', () => {
   it('hides recording on an ended contract but still accepts returns', async () => {
     const fixture = await render(ShipmentPanel, {
       context: { ...context, open: false, ended: true },
+      rowVersion: 'RV',
     });
     const root: HTMLElement = fixture.nativeElement;
     expect(root.textContent).not.toContain('Record shipment');
+    expect(root.textContent).not.toContain('Split into deliveries');
     expect(root.textContent).toContain('Record returned goods');
+  });
+
+  it('flags a tranche past its deadline and marks one shipped in full', async () => {
+    const scheduled = {
+      ...item,
+      deliveryTranches: [
+        { sequence: 1, quantity: 400, deadline: '2026-01-05', shippedQuantity: 400 },
+        { sequence: 2, quantity: 600, deadline: '2026-01-20', shippedQuantity: 100 },
+      ],
+    };
+    const fixture = await render(ShipmentPanel, {
+      context: { ...context, items: [scheduled] },
+      rowVersion: 'RV',
+    });
+    const rows = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('ol li')).map(
+      (row) => row.textContent,
+    );
+    expect(rows[0]).toContain('Shipped in full');
+    expect(rows[1]).toContain('Overdue');
   });
 
   it('records the proposed lots, leaving out the ones without a quantity', async () => {
@@ -247,5 +276,58 @@ describe('Shipments to the buyer', () => {
       },
     });
     expect(dialog.shipment()).toBeNull();
+  });
+
+  it('saves a schedule only when the deliveries add up and follow each other', async () => {
+    const fixture = await render(DeliveryScheduleDialog, { context, rowVersion: 'RV', item });
+    const dialog = fixture.componentInstance;
+    const [first, second] = dialog['rows'].controls;
+    if (!first || !second) throw new Error('Missing rows');
+    first.setValue({ quantity: '400', deadline: new Date(2027, 1, 28) });
+    second.setValue({ quantity: '500', deadline: new Date(2027, 0, 15) });
+    await fixture.whenStable();
+    expect(dialog['difference']()).toBe(100);
+    expect(dialog['ordered']()).toBe(false);
+    await dialog['save']();
+    expect(service.setDeliverySchedule).not.toHaveBeenCalled();
+    first.setValue({ quantity: '400', deadline: new Date(2027, 0, 15) });
+    second.setValue({ quantity: '600', deadline: new Date(2027, 1, 28) });
+    await dialog['save']();
+    expect(service.setDeliverySchedule).toHaveBeenCalledWith({
+      id: 'contract',
+      itemId: 'item',
+      body: {
+        rowVersion: 'RV',
+        tranches: [
+          { quantity: 400, deadline: '2027-01-15' },
+          { quantity: 600, deadline: '2027-02-28' },
+        ],
+      },
+    });
+  });
+
+  it('keeps a delivery shipped in full locked and sends it unchanged', async () => {
+    const scheduled: OutputContractItemDto = {
+      ...item,
+      deliveryTranches: [
+        { sequence: 1, quantity: 400, deadline: '2027-01-15', shippedQuantity: 400 },
+        { sequence: 2, quantity: 600, deadline: '2027-02-28', shippedQuantity: 0 },
+      ],
+    };
+    const fixture = await render(DeliveryScheduleDialog, {
+      context,
+      rowVersion: 'RV',
+      item: scheduled,
+    });
+    const dialog = fixture.componentInstance;
+    expect(dialog['locked']()).toBe(1);
+    dialog['remove'](0);
+    expect(dialog['rows']).toHaveLength(2);
+    expect(dialog['rows'].at(0).disabled).toBe(true);
+    await dialog['save']();
+    expect(service.setDeliverySchedule.mock.lastCall?.[0].body.tranches).toEqual([
+      { quantity: 400, deadline: '2027-01-15' },
+      { quantity: 600, deadline: '2027-02-28' },
+    ]);
   });
 });

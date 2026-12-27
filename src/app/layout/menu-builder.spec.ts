@@ -19,6 +19,7 @@ describe('menu-builder', () => {
     ['orchards', '/member-management/member-orchards'],
     ['orchardOwners', '/member-management/orchard-owners'],
     ['inputCampaigns', '/supplies/input-campaigns'],
+    ['supplyCapacity', '/supplies/supply-capacity'],
     ['outputContracts', '/supplies/output-contracts'],
     ['crops', '/catalogs/crops'],
     ['units', '/catalogs/units'],
@@ -77,7 +78,7 @@ describe('menu-builder', () => {
     ]);
     expect(destinations).toEqual(cooperativeDestinations);
     expect(items.filter((item) => item.items).map((item) => item.items?.length)).toEqual([
-      3, 2, 2, 3,
+      3, 2, 3, 3,
     ]);
     expect(items).toHaveLength(8);
 
