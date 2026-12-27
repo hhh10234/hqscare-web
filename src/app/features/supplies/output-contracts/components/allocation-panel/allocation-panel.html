@@ -124,6 +124,57 @@
     </ul>
   } @else {
     <section class="flex flex-col gap-3">
+      @if (openRequests().length) {
+        <div class="rounded-lg border border-surface p-4">
+          <h3 class="m-0 text-sm font-semibold">
+            {{ 'Step 1. Close commitment registration' | translate }}
+          </h3>
+          <p class="m-0 mt-1 text-xs text-muted-color">
+            {{
+              'Allocate a supply request only after its registration is closed. Once closed, orchards can no longer submit or change commitments for it.'
+                | translate
+            }}
+          </p>
+          <ul class="m-0 mt-3 flex list-none flex-col p-0 text-sm">
+            @for (request of openRequests(); track request.id) {
+              <li
+                class="flex flex-wrap items-center justify-between gap-2 border-t border-surface py-2"
+              >
+                <span class="font-mono font-semibold">{{ request.requestCode }}</span>
+                @if (request.registrationClosedAt) {
+                  <p-tag
+                    severity="success"
+                    [rounded]="true"
+                    [value]="
+                      'Registration closed {{date}}'
+                        | translate: { date: (request.registrationClosedAt | date: 'dd/MM/yyyy') }
+                    "
+                  />
+                } @else {
+                  <span class="flex items-center gap-2">
+                    <p-tag
+                      severity="info"
+                      [rounded]="true"
+                      [value]="'Taking commitments' | translate"
+                    />
+                    @if (context().open) {
+                      <p-button
+                        icon="pi pi-lock"
+                        size="small"
+                        [label]="'Close registration' | translate"
+                        (onClick)="askClose(request)"
+                      />
+                    }
+                  </span>
+                }
+              </li>
+            }
+          </ul>
+        </div>
+        <h3 class="m-0 text-sm font-semibold">
+          {{ 'Step 2. Set quotas; each orchard accepts or declines within 2 days' | translate }}
+        </h3>
+      }
       @if (!error() || rows().length) {
         <app-table
           [data]="rows()"
@@ -144,6 +195,7 @@
               align: 'end',
               bodyClass: 'whitespace-nowrap',
             },
+            { kind: 'custom', key: 'answer', name: ('Orchard answer' | translate) },
             { kind: 'custom', key: 'newAllocation', name: ('New allocation' | translate) },
           ]"
           rowKey="key"
@@ -177,6 +229,45 @@
           </ng-template>
           <ng-template appTableCell="currentAllocation" [appTableCellType]="rows()" let-row>
             {{ currentAllocation(row.contractItemId, row.memberOrchardId) | number: '1.0-4' }}
+          </ng-template>
+          <ng-template appTableCell="answer" [appTableCellType]="rows()" let-row>
+            @if (response(row.contractItemId, row.memberOrchardId); as answer) {
+              @switch (answer.allocationResponseStatus) {
+                @case ('Pending') {
+                  <p-tag
+                    severity="warn"
+                    [rounded]="true"
+                    [value]="
+                      'Awaiting answer by {{date}}'
+                        | translate
+                          : { date: (answer.allocationResponseDeadline | date: 'dd/MM/yyyy') }
+                    "
+                  />
+                }
+                @case ('Declined') {
+                  <p-tag severity="danger" [rounded]="true" [value]="'Declined' | translate" />
+                  @if (answer.allocationDeclineReason) {
+                    <span
+                      class="block max-w-56 truncate text-xs text-muted-color"
+                      [title]="answer.allocationDeclineReason"
+                      >{{ answer.allocationDeclineReason }}</span
+                    >
+                  }
+                }
+                @default {
+                  <p-tag
+                    severity="success"
+                    [rounded]="true"
+                    [value]="
+                      'Accepted {{qty}}'
+                        | translate: { qty: (answer.acceptedAllocation | number: '1.0-4') }
+                    "
+                  />
+                }
+              }
+            } @else {
+              <span class="text-muted-color">—</span>
+            }
           </ng-template>
           <ng-template appTableCell="newAllocation" [appTableCellType]="rows()" let-row>
             <input
@@ -262,9 +353,200 @@
           />
         </div>
       }
+
+      @if (adjustments().length) {
+        <div class="rounded-lg border border-surface p-4">
+          <h3 class="m-0 text-sm font-semibold">
+            {{ 'Commitment adjustment requests' | translate }}
+          </h3>
+          <ul class="m-0 mt-2 flex list-none flex-col p-0 text-sm">
+            @for (a of adjustments(); track a.id) {
+              <li
+                class="flex flex-wrap items-center justify-between gap-3 border-t border-surface py-2"
+              >
+                <span class="min-w-0">
+                  <span class="font-medium">{{ a.orchardName }}</span>
+                  <span class="text-muted-color">
+                    · {{ requestItemLabel(a.supplyRequestItemId) }}</span
+                  >
+                  <span class="block">
+                    {{ a.previousQuantity | number: '1.0-4' }} →
+                    <span class="font-semibold">{{ a.requestedQuantity | number: '1.0-4' }}</span>
+                    {{ a.unitCode }}
+                  </span>
+                  <span class="block text-xs text-muted-color" [title]="a.reason">{{
+                    a.reason
+                  }}</span>
+                  @if (a.decisionNote) {
+                    <span class="block text-xs text-muted-color">
+                      {{ 'Note' | translate }}: {{ a.decisionNote }}
+                    </span>
+                  }
+                </span>
+                @if (a.status === 'Pending') {
+                  @if (context().open) {
+                    <span class="flex gap-2">
+                      <p-button
+                        icon="pi pi-check"
+                        size="small"
+                        [label]="'Approve' | translate"
+                        (onClick)="askDecision(a, 'Approve')"
+                      />
+                      <p-button
+                        icon="pi pi-times"
+                        severity="danger"
+                        [outlined]="true"
+                        size="small"
+                        [label]="'Reject' | translate"
+                        (onClick)="askDecision(a, 'Reject')"
+                      />
+                    </span>
+                  } @else {
+                    <p-tag
+                      severity="warn"
+                      [rounded]="true"
+                      [value]="'Awaiting decision' | translate"
+                    />
+                  }
+                } @else {
+                  <p-tag
+                    [severity]="a.status === 'Approved' ? 'success' : 'secondary'"
+                    [rounded]="true"
+                    [value]="(a.status === 'Approved' ? 'Approved' : 'Not approved') | translate"
+                  />
+                }
+              </li>
+            }
+          </ul>
+        </div>
+      }
     </section>
   }
 </div>
+
+<p-dialog
+  [header]="'Close registration' | translate"
+  [visible]="!!closing()"
+  [appModalFocus]="!!closing()"
+  [focusOnShow]="false"
+  (visibleChange)="closeDialogs($event)"
+  [modal]="true"
+  [closable]="!busy()"
+  [closeOnEscape]="!busy()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (closing(); as request) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4">
+        <p class="m-0 text-sm">
+          <span
+            [textContent]="
+              'Close registration of {{code}}? Orchards can no longer submit or change commitments for it; those who committed keep their commitment.'
+                | translate: { code: request.requestCode }
+            "
+          ></span>
+        </p>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="busy()"
+          (onClick)="closeDialogs(false)"
+        />
+        <p-button
+          icon="pi pi-lock"
+          [label]="'Close registration' | translate"
+          [loading]="busy()"
+          (onClick)="confirmClose()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>
+
+<p-dialog
+  [header]="
+    (deciding()?.decision === 'Reject' ? 'Reject adjustment' : 'Approve adjustment') | translate
+  "
+  [visible]="!!deciding()"
+  [appModalFocus]="!!deciding()"
+  [focusOnShow]="false"
+  (visibleChange)="closeDialogs($event)"
+  [modal]="true"
+  [closable]="!busy()"
+  [closeOnEscape]="!busy()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (deciding(); as current) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4">
+        <p class="m-0 text-sm">
+          <span
+            [textContent]="
+              (current.decision === 'Approve'
+                ? 'Lower the commitment of {{orchard}} from {{from}} to {{to}}? The quota is lowered to match.'
+                : 'Keep the commitment of {{orchard}} at {{from}}?'
+              )
+                | translate
+                  : {
+                      orchard: current.adjustment.orchardName,
+                      from: (current.adjustment.previousQuantity | number: '1.0-4'),
+                      to: (current.adjustment.requestedQuantity | number: '1.0-4'),
+                    }
+            "
+          ></span>
+        </p>
+        <div class="flex flex-col gap-2">
+          <label for="adjust-note"
+            >{{
+              (current.decision === 'Reject' ? 'Reason for rejecting' : 'Note (optional)')
+                | translate
+            }}{{ current.decision === 'Reject' ? ' *' : '' }}</label
+          >
+          <textarea
+            pTextarea
+            id="adjust-note"
+            [formControl]="decisionNote"
+            [placeholder]="'Enter reason...' | translate"
+            rows="2"
+            maxlength="500"
+          ></textarea>
+          @if (
+            decisionNote.touched && current.decision === 'Reject' && !decisionNote.value.trim()
+          ) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="busy()"
+          (onClick)="closeDialogs(false)"
+        />
+        <p-button
+          [icon]="current.decision === 'Approve' ? 'pi pi-check' : 'pi pi-times'"
+          [severity]="current.decision === 'Approve' ? 'primary' : 'danger'"
+          [label]="(current.decision === 'Approve' ? 'Approve' : 'Reject') | translate"
+          [loading]="busy()"
+          (onClick)="decide()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>
 
 <p-dialog
   [header]="'Review allocation plan' | translate"
