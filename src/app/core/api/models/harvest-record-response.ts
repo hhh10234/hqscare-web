@@ -6,6 +6,7 @@ import { PhiAssessmentResponse } from '../models/phi-assessment-response';
 export interface HarvestRecordResponse {
   correctionReason: (string | null);
   cropSeasonId: string;
+  deliveredQuantityKg?: number;
   enteredQuantity: number;
   estimatedDiscardedQuantityKg: (number | null);
   gradeQuantities: Array<HarvestRecordGradeQuantityResponse>;
@@ -19,6 +20,7 @@ export interface HarvestRecordResponse {
   measurementUnitName: string;
   phiAssessment?: PhiAssessmentResponse;
   phiWarningDetails?: (string | null);
+  remainingQuantityKg?: number;
   rowVersion: string;
   totalHarvestedQuantityKg: number;
   zoneId: string;

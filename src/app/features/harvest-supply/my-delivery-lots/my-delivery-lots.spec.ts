@@ -103,7 +103,9 @@ describe('MyDeliveryLots PHI delivery', () => {
     await fixture.whenStable();
     const page = fixture.componentInstance.testing;
     page.harvests.set([record]);
-    expect(page.harvestOptions()).toEqual([{ id: record.id, label: '25/11/2026 · 10 kg' }]);
+    expect(page.harvestOptions()).toEqual([
+      { id: record.id, label: '25/11/2026 · 10 kg', disabled: false },
+    ]);
   });
 
   it('keeps the selected lot detail directly below its numbered row after refresh and collapses it on a second click', async () => {

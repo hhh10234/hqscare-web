@@ -25,6 +25,7 @@ class SupplyRequestPanelHarness extends SupplyRequestPanel {
     save: this.save.bind(this),
     openChange: this.openChange.bind(this),
     saveChange: this.saveChange.bind(this),
+    bumpsTerms: this.bumpsTerms.bind(this),
     openClose: this.openClose.bind(this),
     close: this.close.bind(this),
   };
@@ -57,6 +58,7 @@ const published: SupplyRequestDetailDto = {
       contractItemId: contractItem.id,
       quantityNeeded: 100,
       qualityCriteria: 'Grade A',
+      termsVersion: 1,
       responseDeadline: '2099-12-01',
       deliveryDeadline: '2099-12-31',
       fruitTypeId: contractItem.fruitTypeId,
@@ -201,5 +203,22 @@ describe('SupplyRequestPanel', () => {
       id: published.id,
       body: { rowVersion: published.rowVersion, reason: 'Buyer cancelled this batch' },
     });
+  });
+
+  it('warns that committed orchards must reconfirm only when criteria change or the price drops', async () => {
+    const panel = await create();
+    panel.openChange(published);
+    const row = panel.changeForm.controls.items.at(0);
+    expect(panel.bumpsTerms(0)).toBe(false);
+    row.controls.quantityNeeded.setValue('80');
+    row.controls.memberPurchasePrice.setValue('45000');
+    expect(panel.bumpsTerms(0)).toBe(false);
+    row.controls.memberPurchasePrice.setValue('41000');
+    expect(panel.bumpsTerms(0)).toBe(true);
+    row.controls.memberPurchasePrice.setValue('42000');
+    row.controls.qualityCriteria.setValue('Grade A, brix >= 12');
+    expect(panel.bumpsTerms(0)).toBe(true);
+    row.controls.qualityCriteria.setValue('  Grade A  ');
+    expect(panel.bumpsTerms(0)).toBe(false);
   });
 });
