@@ -58,9 +58,12 @@
           <h2 class="text-lg font-semibold">{{ current.campaignName }}</h2>
           <div class="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-color">
             <p-tag [value]="statuses[current.effectiveStatus] | translate" /><span
-              >{{ (current.storedStatus === 'RegistrationClosed'
-                ? 'Original registration deadline' : 'Registration deadline') | translate }}:
-              {{ current.registrationDeadline | date: 'dd/MM/yyyy' }}</span
+              >{{
+                (current.storedStatus === 'RegistrationClosed'
+                  ? 'Original registration deadline'
+                  : 'Registration deadline'
+                ) | translate
+              }}: {{ current.registrationDeadline | date: 'dd/MM/yyyy' }}</span
             >
           </div>
         </div>
