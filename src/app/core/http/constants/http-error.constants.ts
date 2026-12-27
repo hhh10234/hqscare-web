@@ -231,6 +231,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.SupplementaryRequest_ResponseInformationRequired]:
     'Enter how orchards should respond (at most 500 characters).',
   [API_ERROR_CODES.SupplementaryRequest_NotFound]: 'The supplementary request was not found.',
+  [API_ERROR_CODES.SupplementaryRequest_EditHasDeliveries]:
+    'A supplementary request with delivery lots can no longer be changed.',
   [API_ERROR_CODES.SupplementaryRequest_AlreadyClosed]:
     'This supplementary request has already been closed.',
   [API_ERROR_CODES.CampaignItem_AllocationExceedsPurchasedQuantity]:
@@ -313,6 +315,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.InputCampaign_InvalidRegistrationPeriod]: INVALID_REGISTRATION_PERIOD_MESSAGE,
   [API_ERROR_CODES.InputCampaign_RegistrationNotStarted]:
     'Registration for this round has not started yet.',
+  [API_ERROR_CODES.InputCampaign_CancellationNotAllowed]:
+    'Only rounds without purchase activity can be cancelled.',
   [API_ERROR_CODES.InputCampaign_CampaignNotOpen]: 'This round is not open for registration.',
   [API_ERROR_CODES.InputCampaign_CampaignAlreadyClosed]: 'Registration for this round has closed.',
   [API_ERROR_CODES.InputCampaign_RegistrationDeadlineExpired]:
@@ -325,6 +329,15 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.InputCampaign_ExpectedVersion_InvalidFormat]: INVALID_REVIEW_VERSION_MESSAGE,
   [API_ERROR_CODES.InputCampaign_Reason_Required]: INPUT_REASON_LENGTH_MESSAGE,
   [API_ERROR_CODES.InputCampaign_Reason_TooLong]: INPUT_REASON_LENGTH_MESSAGE,
+  [API_ERROR_CODES.ProductUnit_InvalidConfiguration]:
+    'Check the stock unit, purchase units and conversion factors.',
+  [API_ERROR_CODES.ProductUnit_Inactive]:
+    'The product or unit is inactive. Select an active product and unit.',
+  [API_ERROR_CODES.ProductUnit_InUse]:
+    'This product and unit link is in use and cannot be changed.',
+  [API_ERROR_CODES.InventoryItem_ReceiptNotFound]: 'The stock receipt was not found.',
+  [API_ERROR_CODES.InventoryItem_ReceiptCorrectionLocked]:
+    'This receipt cannot be corrected again or its stock history prevents a price change.',
   [API_ERROR_CODES.InputProduct_NotFound]: 'This input product is no longer available.',
   [API_ERROR_CODES.InputProduct_Category_TooLong]: VALUE_TOO_LONG_MESSAGE,
   [API_ERROR_CODES.InputProduct_Status_InvalidValue]: INVALID_LIST_FILTERS_MESSAGE,
@@ -550,6 +563,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Worker invitation security state is temporarily unavailable. Try again.',
   [API_ERROR_CODES.WorkerPortal_SelectedWorkerId_Required]:
     'Select or enter a valid worker ID to approve this rejoin request.',
+  [API_ERROR_CODES.WorkerPortal_TaskAlreadyAssigned]: 'This care task has already been assigned.',
   [API_ERROR_CODES.WorkerPortal_TaskId_Required]: 'Care task ID is required.',
   [API_ERROR_CODES.WorkerPortal_TaskRowVersion_InvalidFormat]:
     'Care task version token format is invalid. Reload the queue and try again.',
@@ -653,6 +667,10 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Returned, damaged, and lost quantities must sum to the planned tool quantity.',
   [API_ERROR_CODES.CareTask_TreatmentRequired]:
     'Corrective care tasks require an active finding and treatment.',
+  [API_ERROR_CODES.CropSeason_EditFieldsLocked]:
+    'Season setup is locked. Only the name can be changed.',
+  [API_ERROR_CODES.CropSeason_CancelDependenciesExist]:
+    'Seasons with related records cannot be cancelled.',
   [API_ERROR_CODES.CropSeason_ActiveSeasonAlreadyExists]:
     'An active crop season already exists for this zone and variety.',
   [API_ERROR_CODES.CropSeason_ActiveStageAlreadyExists]:
@@ -676,6 +694,13 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'A baseline lifecycle template is required to transition to the next stage.',
   [API_ERROR_CODES.CropSeason_CareActionNotFound]:
     'Care action was not found in the seasonal care plan.',
+  [API_ERROR_CODES.VarietyLifecycle_DraftDeletionNotAllowed]:
+    'Only unreferenced drafts can be deleted.',
+  [API_ERROR_CODES.Inspection_LinkedFieldsLocked]:
+    'A finding is linked. Reload to correct notes only.',
+  [API_ERROR_CODES.Finding_AlreadyCancelled]: 'This finding has already been cancelled.',
+  [API_ERROR_CODES.Finding_CancelHasTasks]:
+    'A finding with linked corrective tasks cannot be cancelled.',
   [API_ERROR_CODES.CropSeason_CarePlanAlreadyApplied]:
     'A seasonal care plan has already been applied to this crop season.',
   [API_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded]:

@@ -430,7 +430,9 @@ export class CropSeasonService {
     this._zoneFilter.set(normalizeId(filters.zoneId));
     this._varietyFilter.set(normalizeId(filters.varietyId));
     this._statusFilter.set(
-      filters.status === 'Active' || filters.status === 'Closed' || filters.status === 'Cancelled' ? filters.status : null,
+      filters.status === 'Active' || filters.status === 'Closed' || filters.status === 'Cancelled'
+        ? filters.status
+        : null,
     );
     this._pageIndex.set(page?.pageIndex ?? 0);
     if (page && isSupportedPageSize(page.pageSize)) this._pageSize.set(page.pageSize);
@@ -657,14 +659,18 @@ export class CropSeasonService {
    */
   async previewActions(id: string, owns: () => boolean): Promise<CropSeasonDetailDto | null> {
     if (!owns() || !this.previewAvailable()) return null;
-    this.previewCount.update(count => count + 1);
+    this.previewCount.update((count) => count + 1);
     try {
-      const value = await this.api.invoke(cropSeasonsGetById, { id }, buildFeatureHttpContext(owns));
+      const value = await this.api.invoke(
+        cropSeasonsGetById,
+        { id },
+        buildFeatureHttpContext(owns),
+      );
       return owns() ? value : null;
     } catch {
       return null;
     } finally {
-      this.previewCount.update(count => count - 1);
+      this.previewCount.update((count) => count - 1);
     }
   }
 

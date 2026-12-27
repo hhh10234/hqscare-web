@@ -130,11 +130,7 @@ function getSyntheticSampleSafeBranch(notification: NotificationDto): ResolvedSa
   templateUrl: './notifications.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown.escape)': 'onDeleteEscape($event)' },
-  providers: [
-    NotificationsGetService,
-    NotificationsLoadStore,
-    NotificationsOpenStore,
-  ],
+  providers: [NotificationsGetService, NotificationsLoadStore, NotificationsOpenStore],
 })
 export class Notifications implements OnInit, OnDestroy {
   readonly facade = inject(NotificationsGetService);
@@ -566,9 +562,14 @@ export class Notifications implements OnInit, OnDestroy {
   protected confirmDelete(item: NotificationDto): void {
     const inbox = this.inbox();
     if (
-      inbox.sample || inbox.state !== 'authenticated' || this.deleting() ||
-      this.selectedId() || this.deleteTarget() || !this.facade.notificationsPage()?.items.includes(item)
-    ) return;
+      inbox.sample ||
+      inbox.state !== 'authenticated' ||
+      this.deleting() ||
+      this.selectedId() ||
+      this.deleteTarget() ||
+      !this.facade.notificationsPage()?.items.includes(item)
+    )
+      return;
     this.deleteTarget.set(item);
   }
 
@@ -611,17 +612,22 @@ export class Notifications implements OnInit, OnDestroy {
       try {
         await this.deletion.remove(id, () => !this._isDestroyed && inbox === this.inbox());
         if (this._isDestroyed || inbox !== this.inbox()) return;
-        this.messages.add({ severity: 'success', summary: this.translate.instant('Notification deleted.') });
+        this.messages.add({
+          severity: 'success',
+          summary: this.translate.instant('Notification deleted.'),
+        });
       } catch (raw) {
         if (this._isDestroyed || inbox !== this.inbox()) return;
         const error = normalizeNotificationError(raw);
-        if (error.kind === 'discarded' || error.kind === 'handled' || error.kind === 'timeout') return;
+        if (error.kind === 'discarded' || error.kind === 'handled' || error.kind === 'timeout')
+          return;
         const status = error.kind === 'http' ? error.status : null;
-        const key = status === 404
-          ? 'The notification was not found.'
-          : status === 409
-            ? 'Data conflict. Refresh the data and review your selection before trying again.'
-            : 'Unable to delete this notification.';
+        const key =
+          status === 404
+            ? 'The notification was not found.'
+            : status === 409
+              ? 'Data conflict. Refresh the data and review your selection before trying again.'
+              : 'Unable to delete this notification.';
         this.messages.add({ severity: 'error', summary: this.translate.instant(key) });
         if (status !== 404 && status !== 409) return;
       }

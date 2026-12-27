@@ -39,7 +39,9 @@
           <span class="font-medium text-color">{{ 'Ready to begin work' | translate }}</span>
           <span class="text-sm text-muted-color">
             @if (showWorkerHint()) {
-              {{ 'Only the worker can upload photos and submit the completion report.' | translate }}
+              {{
+                'Only the worker can upload photos and submit the completion report.' | translate
+              }}
             } @else {
               {{
                 'Start this task to switch it to In progress and unlock completion photo uploads.'
