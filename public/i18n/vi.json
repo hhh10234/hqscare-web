@@ -2212,7 +2212,6 @@
   "The requested quantities exceed the remaining shortfall of this item.": "Tổng số lượng yêu cầu vượt quá phần còn thiếu của mặt hàng.",
   "This supplementary request is already closed.": "Yêu cầu bổ sung này đã đóng.",
   "This request has delivery lots and can no longer be edited.": "Yêu cầu này đã có lô giao hàng nên không thể sửa.",
-  "A supplementary request with delivery lots can no longer be changed.": "Yêu cầu bổ sung đã có lô giao nên không sửa được nữa.",
   "The supplementary request was not found.": "Không tìm thấy yêu cầu bổ sung.",
   "This supplementary request has already been closed.": "Yêu cầu bổ sung này đã đóng.",
   "Add item row": "Thêm dòng mặt hàng",
