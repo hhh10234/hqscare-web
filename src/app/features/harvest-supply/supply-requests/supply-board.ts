@@ -167,6 +167,7 @@ export class SupplyBoard {
       label: request.requestCode,
       unitCode: item.unitCode,
       memberPurchasePrice: item.memberPurchasePrice,
+      serviceFeePerUnit: item.serviceFeePerUnit,
       termsVersion: item.termsVersion,
     };
   }

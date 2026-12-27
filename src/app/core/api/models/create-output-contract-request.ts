@@ -9,6 +9,7 @@ export interface CreateOutputContractRequest {
   expiryDate?: (string | null);
   items?: Array<CreateOutputContractItem>;
   notes?: (string | null);
+  penaltyTerms?: (string | null);
   signingDate?: (string | null);
   uploadRowVersions?: {
 [key: string]: string;

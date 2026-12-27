@@ -10,4 +10,5 @@ export interface UpdateSupplyRequestItem {
   qualityCriteria: string;
   quantityNeeded: (number | null);
   responseDeadline: (string | null);
+  serviceFeePerUnit?: number;
 }

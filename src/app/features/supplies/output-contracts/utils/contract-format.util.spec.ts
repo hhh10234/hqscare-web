@@ -83,6 +83,8 @@ describe('contract-format.util', () => {
       agreedUnitPrice: 1,
       deliveryDeadline: '2026-12-01',
       quantityDeliveredToBuyer: 0,
+      tolerancePercent: 0,
+      deliveryTranches: [],
     };
     expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu · A');
     expect(contractItemLabel({ ...item, varietyId: null, grade: null }, lookups)).toBe('Mango');
@@ -141,6 +143,8 @@ describe('supply request reminder after a contract amendment', () => {
     agreedUnitPrice: 50000,
     deliveryDeadline: '2099-12-31',
     quantityDeliveredToBuyer: 0,
+    tolerancePercent: 0,
+    deliveryTranches: [],
   };
   const other: OutputContractItemDto = { ...item, id: 'i2' };
 

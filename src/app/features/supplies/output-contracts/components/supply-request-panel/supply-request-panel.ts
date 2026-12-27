@@ -58,6 +58,7 @@ type RequestItemForm = FormGroup<{
   quantityNeeded: FormControl<string>;
   memberPurchasePrice: FormControl<string>;
   downgradedMemberPrice: FormControl<string>;
+  serviceFeePerUnit: FormControl<string>;
   qualityCriteria: FormControl<string>;
   responseDeadline: FormControl<Date | null>;
   deliveryDeadline: FormControl<Date | null>;
@@ -67,6 +68,7 @@ type ChangeItemForm = FormGroup<{
   quantityNeeded: FormControl<string>;
   memberPurchasePrice: FormControl<string>;
   downgradedMemberPrice: FormControl<string>;
+  serviceFeePerUnit: FormControl<string>;
   qualityCriteria: FormControl<string>;
   responseDeadline: FormControl<Date | null>;
 }>;
@@ -105,6 +107,18 @@ function downgradedBelowMember(): ValidatorFn {
     const member = parseDecimal(String(group.get('memberPurchasePrice')?.value ?? ''));
     if (downgraded === null || member === null) return null;
     return downgraded < member ? null : { downgradedNotBelow: true };
+  };
+}
+
+/**
+ * Keeps the service fee per unit at most the member purchase price (GBR-150).
+ * @returns {ValidatorFn} Group validator reporting `feeAbovePrice`.
+ */
+function feeWithinMemberPrice(): ValidatorFn {
+  return (group) => {
+    const fee = parseDecimal(String(group.get('serviceFeePerUnit')?.value ?? ''));
+    const member = parseDecimal(String(group.get('memberPurchasePrice')?.value ?? ''));
+    return fee !== null && member !== null && fee > member ? { feeAbovePrice: true } : null;
   };
 }
 
@@ -263,6 +277,7 @@ export class SupplyRequestPanel {
     quantityNeeded?: number | null;
     memberPurchasePrice?: number | null;
     downgradedMemberPrice?: number | null;
+    serviceFeePerUnit?: number | null;
     qualityCriteria?: string;
     responseDeadline?: string | null;
     deliveryDeadline?: string | null;
@@ -286,6 +301,10 @@ export class SupplyRequestPanel {
           nonNullable: true,
           validators: [decimalValidator({ scale: 2, allowZero: false })],
         }),
+        serviceFeePerUnit: new FormControl(numberText(seed.serviceFeePerUnit ?? 0), {
+          nonNullable: true,
+          validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
+        }),
         qualityCriteria: new FormControl(seed.qualityCriteria ?? '', {
           nonNullable: true,
           validators: [Validators.required, Validators.maxLength(1000)],
@@ -299,7 +318,7 @@ export class SupplyRequestPanel {
           Validators.required,
         ),
       },
-      { validators: [responseBeforeDelivery(), downgradedBelowMember()] },
+      { validators: [responseBeforeDelivery(), downgradedBelowMember(), feeWithinMemberPrice()] },
     );
     row.controls.contractItemId.valueChanges.subscribe((id) => {
       const item = this.context().items.find((i) => i.id === id);
@@ -393,6 +412,7 @@ export class SupplyRequestPanel {
       quantityNeeded: parseDecimal(item.quantityNeeded),
       memberPurchasePrice: parseDecimal(item.memberPurchasePrice),
       downgradedMemberPrice: parseDecimal(item.downgradedMemberPrice),
+      serviceFeePerUnit: parseDecimal(item.serviceFeePerUnit) ?? 0,
       qualityCriteria: item.qualityCriteria.trim(),
       responseDeadline: formatLocalDate(item.responseDeadline),
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),
@@ -429,6 +449,9 @@ export class SupplyRequestPanel {
             rowVersion: target.rowVersion,
             notes: value.notes.trim() || null,
             items: items.map((item, index) => ({ ...item, id: value.items[index]?.id ?? null })),
+            removedItemIds: target.items
+              .map((item) => item.id)
+              .filter((id) => !value.items.some((row) => row.id === id)),
           },
         });
         void this.modalToast.show({
@@ -531,6 +554,10 @@ export class SupplyRequestPanel {
               nonNullable: true,
               validators: [decimalValidator({ scale: 2, allowZero: false })],
             }),
+            serviceFeePerUnit: new FormControl(numberText(item.serviceFeePerUnit ?? 0), {
+              nonNullable: true,
+              validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
+            }),
             qualityCriteria: new FormControl(item.qualityCriteria, {
               nonNullable: true,
               validators: [Validators.required, Validators.maxLength(1000)],
@@ -540,7 +567,7 @@ export class SupplyRequestPanel {
               deadlineInRange(range),
             ]),
           },
-          { validators: downgradedBelowMember() },
+          { validators: [downgradedBelowMember(), feeWithinMemberPrice()] },
         ),
       );
     }
@@ -550,7 +577,7 @@ export class SupplyRequestPanel {
 
   /**
    * Whether the edited row raises the item's terms version, so committed orchards must reconfirm:
-   * the quality criteria changed or the member purchase price went down.
+   * the quality criteria changed, the member purchase price went down or the service fee went up.
    * @param index - Row index in the change form.
    * @returns {boolean} True when the change asks committed orchards to reconfirm.
    */
@@ -560,6 +587,8 @@ export class SupplyRequestPanel {
     if (!item || !row) return false;
     const value = row.getRawValue();
     if (value.qualityCriteria.trim() !== item.qualityCriteria.trim()) return true;
+    const fee = parseDecimal(value.serviceFeePerUnit);
+    if (fee !== null && fee > (item.serviceFeePerUnit ?? 0)) return true;
     const price = parseDecimal(value.memberPurchasePrice);
     return item.memberPurchasePrice !== null && price !== null && price < item.memberPurchasePrice;
   }
@@ -590,6 +619,7 @@ export class SupplyRequestPanel {
     const quantity = parseDecimal(value.quantityNeeded);
     const price = parseDecimal(value.memberPurchasePrice);
     const downgraded = parseDecimal(value.downgradedMemberPrice);
+    const fee = parseDecimal(value.serviceFeePerUnit);
     const criteria = value.qualityCriteria.trim();
     const deadline = formatLocalDate(value.responseDeadline);
     const line: ChangeSupplyRequestItem = {
@@ -600,6 +630,7 @@ export class SupplyRequestPanel {
         downgraded !== null && downgraded !== (item.downgradedMemberPrice ?? null)
           ? downgraded
           : null,
+      serviceFeePerUnit: fee !== (item.serviceFeePerUnit ?? 0) ? fee : null,
       qualityCriteria: criteria !== item.qualityCriteria ? criteria : null,
       responseDeadline: deadline !== item.responseDeadline.slice(0, 10) ? deadline : null,
     };
@@ -607,6 +638,7 @@ export class SupplyRequestPanel {
       line.quantityNeeded !== null ||
       line.memberPurchasePrice !== null ||
       line.downgradedMemberPrice !== null ||
+      line.serviceFeePerUnit !== null ||
       line.qualityCriteria !== null ||
       line.responseDeadline !== null;
     return changed ? line : null;

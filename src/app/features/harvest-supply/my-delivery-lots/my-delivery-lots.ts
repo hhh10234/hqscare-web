@@ -89,6 +89,8 @@ export class MyDeliveryLots {
   private orchardId: string | null = null;
   protected readonly lots = signal<DeliveryLotDetailDto[]>([]);
   protected readonly items = signal<SupplyItemOption[]>([]);
+  /** Supply request items whose quota the orchard accepted. */
+  private readonly allocatedItemIds = signal<ReadonlySet<string>>(new Set());
   protected readonly seasons = signal<CropSeasonSummaryDto[]>([]);
   protected readonly supplementary = signal<SupplementaryRequestDetailDto[]>([]);
   protected readonly loading = signal(false);
@@ -238,7 +240,24 @@ export class MyDeliveryLots {
   private readonly translations = toSignal(this.translate.stream('Supplementary request'));
 
   /**
-   * Open supplementary requests that match the contract item of the chosen supply item. Each option
+   * Items the orchard may deliver for: an accepted quota or an accepted supplementary request that
+   * is still open. A lot being edited keeps its own item.
+   */
+  protected readonly deliverableItems = computed(() => {
+    const allocated = this.allocatedItemIds();
+    const extra = new Set(
+      this.supplementary()
+        .filter((s) => s.status === 'Open' && s.responseStatus === 'Accepted')
+        .map((s) => s.contractItemId),
+    );
+    const editedId = this.editing()?.supplyRequestItemId;
+    return this.items().filter(
+      (item) => allocated.has(item.id) || extra.has(item.contractItemId) || item.id === editedId,
+    );
+  });
+
+  /**
+   * Accepted supplementary requests that match the contract item of the chosen supply item. Each option
    * carries a translated `label`, which the select also uses as the option's accessible name.
    */
   protected readonly supplementaryOptions = computed(() => {
@@ -246,7 +265,12 @@ export class MyDeliveryLots {
     const item = this.items().find((i) => i.id === this.selectedItemId());
     if (!item) return [];
     return this.supplementary()
-      .filter((s) => s.status === 'Open' && s.contractItemId === item.contractItemId)
+      .filter(
+        (s) =>
+          s.status === 'Open' &&
+          s.responseStatus === 'Accepted' &&
+          s.contractItemId === item.contractItemId,
+      )
       .map((s) => ({
         id: s.id,
         label: String(
@@ -313,11 +337,12 @@ export class MyDeliveryLots {
     try {
       const orchardId = this.orchardId ?? (await this.service.orchardId());
       this.orchardId = orchardId;
-      const [lots, requests, seasons, supplementary] = await Promise.all([
+      const [lots, requests, seasons, supplementary, allocations] = await Promise.all([
         this.service.deliveryLots(orchardId),
         this.service.visibleRequests(),
         this.service.cropSeasons(orchardId),
         this.service.supplementaryRequests(),
+        this.service.allocations(orchardId),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.lots.set(
@@ -326,6 +351,11 @@ export class MyDeliveryLots {
         ),
       );
       this.items.set(supplyItemOptions(requests));
+      this.allocatedItemIds.set(
+        new Set(
+          allocations.filter((a) => a.acceptedQuantity > 0).map((a) => a.supplyRequestItemId),
+        ),
+      );
       this.seasons.set(seasons);
       this.supplementary.set(supplementary);
       if (this.expanded() !== null) {

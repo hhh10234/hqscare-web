@@ -34,6 +34,12 @@
               {{ c.notes }}
             </p>
           }
+          @if (c.penaltyTerms) {
+            <p class="m-0 mt-1 max-w-3xl whitespace-pre-line text-sm text-muted-color">
+              <span class="font-medium text-color">{{ 'Penalty terms' | translate }}:</span>
+              {{ c.penaltyTerms }}
+            </p>
+          }
         }
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -98,6 +104,17 @@
                 ><span class="font-semibold">{{ row.totalAccepted | number: '1.0-4' }}</span> /
                 {{ row.requiredQuantity | number: '1.0-4' }} {{ row.unit }}</span
               >
+              <span
+                class="whitespace-nowrap text-xs text-muted-color"
+                [textContent]="
+                  'Shipped {{qty}}'
+                    | translate
+                      : {
+                          qty:
+                            ((row.totalShipped ?? 0) - (row.totalReturned ?? 0) | number: '1.0-4'),
+                        }
+                "
+              ></span>
               @if (row.pendingInspectionQuantity > 0) {
                 <p-tag
                   [value]="'Awaiting inspection' | translate"
@@ -227,6 +244,9 @@
         }
         @case ('supplementary') {
           <app-supplementary-panel [context]="ctx" [summary]="summary()" />
+        }
+        @case ('shipments') {
+          <app-shipment-panel [context]="ctx" (changed)="refreshDelivery()" />
         }
         @case ('records') {
           <div class="flex flex-col gap-4">

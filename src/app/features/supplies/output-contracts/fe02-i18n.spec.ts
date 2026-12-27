@@ -5,6 +5,8 @@ import {
   lotStatusLabel,
   supplyStatusLabel,
 } from './utils/contract-format.util';
+import { OUTPUT_EVENT_LABELS } from '@app/features/notifications/utils/output-notification-text.util';
+import { RETURN_REASON_LABELS } from './components/shipment-panel/shipment-panel';
 
 interface FileSystem {
   readFileSync: (file: string, encoding: string) => string;
@@ -52,6 +54,8 @@ describe('FE-02 Vietnamese resources', () => {
       'Supply requests',
       'My delivery lots',
       'Supply progress',
+      ...Object.values(RETURN_REASON_LABELS),
+      ...OUTPUT_EVENT_LABELS.values(),
       ...['Open', 'Completed', 'Other'].map(contractStatusLabel),
       ...['Draft', 'Published'].map(supplyStatusLabel),
       ...['Delivered', 'Inspected'].map(lotStatusLabel),

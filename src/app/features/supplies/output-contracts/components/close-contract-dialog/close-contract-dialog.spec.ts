@@ -18,7 +18,6 @@ import { CloseContractDialog, CloseContractMode } from './close-contract-dialog'
 class CloseContractDialogHarness extends CloseContractDialog {
   readonly testing = {
     reason: this.reason,
-    quantity: this.quantity.bind(this),
     primaryId: this.primaryId,
     error: this.error,
     upload: this.upload.bind(this),
@@ -32,8 +31,24 @@ const firstId = '11111111-1111-4111-8111-111111111111';
 const secondId = '22222222-2222-4222-8222-222222222222';
 const uploadId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const lines: CompletionLine[] = [
-  { contractItemId: firstId, label: 'Pomelo', unit: 'kg', required: 100, accepted: 60, pending: 0 },
-  { contractItemId: secondId, label: 'Mango', unit: 'kg', required: 50, accepted: 50, pending: 0 },
+  {
+    contractItemId: firstId,
+    label: 'Pomelo',
+    unit: 'kg',
+    required: 100,
+    tolerance: 0,
+    shipped: 60,
+    pending: 0,
+  },
+  {
+    contractItemId: secondId,
+    label: 'Mango',
+    unit: 'kg',
+    required: 50,
+    tolerance: 0,
+    shipped: 50,
+    pending: 0,
+  },
 ];
 
 /**
@@ -141,12 +156,6 @@ describe('CloseContractDialog', () => {
     expect(label?.querySelector('.truncate')?.getAttribute('title')).toBe(name);
   });
 
-  it('prefills each buyer quantity with the accepted quantity', () => {
-    const dialog = open('closeShort');
-    expect(dialog.quantity(firstId).value).toBe('60');
-    expect(dialog.quantity(secondId).value).toBe('50');
-  });
-
   it('requires a reason of at most 500 characters before sending', async () => {
     const dialog = open('closeShort');
     dialog.reason.setValue('   ');
@@ -155,15 +164,6 @@ describe('CloseContractDialog', () => {
     dialog.reason.setValue('x'.repeat(501));
     await dialog.submit();
     expect(dialog.reason.hasError('maxlength')).toBe(true);
-    expect(service.closeShortContract).not.toHaveBeenCalled();
-  });
-
-  it('does not send a buyer quantity above the accepted quantity', async () => {
-    const dialog = open('closeShort');
-    dialog.reason.setValue('Buyer reduced the agreement');
-    dialog.quantity(firstId).setValue('61');
-    await dialog.submit();
-    expect(dialog.quantity(firstId).hasError('exceedsAccepted')).toBe(true);
     expect(service.closeShortContract).not.toHaveBeenCalled();
   });
 
@@ -181,7 +181,6 @@ describe('CloseContractDialog', () => {
   it('closes short without documents', async () => {
     const dialog = open('closeShort');
     dialog.reason.setValue('  Buyer reduced the agreement  ');
-    dialog.quantity(firstId).setValue('0');
 
     await dialog.submit();
 
@@ -190,10 +189,6 @@ describe('CloseContractDialog', () => {
       body: expect.objectContaining({
         rowVersion: 'AAAAAAAAB9E=',
         reason: 'Buyer reduced the agreement',
-        buyerDeliveries: [
-          { contractItemId: firstId, quantity: 0 },
-          { contractItemId: secondId, quantity: 50 },
-        ],
         finalUploadIds: [],
         primaryFinalUploadId: null,
         uploadRowVersions: {},

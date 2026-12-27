@@ -59,6 +59,20 @@
         },
         {
           kind: 'custom',
+          key: 'received',
+          name: ('Weighed' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'shrinkage',
+          name: ('Shrinkage' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
           key: 'pending',
           name: ('Awaiting inspection' | translate),
           align: 'end',
@@ -76,6 +90,20 @@
           key: 'accepted',
           name: ('Accepted of allocation' | translate),
           bodyClass: 'min-w-44',
+        },
+        {
+          kind: 'custom',
+          key: 'shipped',
+          name: ('Shipped' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'returned',
+          name: ('Buyer returned' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
         },
         {
           kind: 'custom',
@@ -107,6 +135,12 @@
       <ng-template appTableCell="delivered" [appTableCellType]="rows()" let-row>
         {{ row.totalDelivered | number: '1.0-4' }}
       </ng-template>
+      <ng-template appTableCell="received" [appTableCellType]="rows()" let-row>
+        {{ row.totalReceived | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="shrinkage" [appTableCellType]="rows()" let-row>
+        {{ row.totalShrinkage | number: '1.0-4' }}
+      </ng-template>
       <ng-template appTableCell="pending" [appTableCellType]="rows()" let-row>
         {{ row.pendingInspectionQuantity | number: '1.0-4' }}
       </ng-template>
@@ -126,6 +160,12 @@
             >{{ row.totalAccepted | number: '1.0-4' }} {{ unitLabel(row.unitId) }}</span
           >
         </div>
+      </ng-template>
+      <ng-template appTableCell="shipped" [appTableCellType]="rows()" let-row>
+        {{ row.totalShipped | number: '1.0-4' }}
+      </ng-template>
+      <ng-template appTableCell="returned" [appTableCellType]="rows()" let-row>
+        {{ row.totalReturned | number: '1.0-4' }}
       </ng-template>
       <ng-template appTableCell="deadline" [appTableCellType]="rows()" let-row>
         {{ row.deliveryDeadline | date: 'dd/MM/yyyy' }}

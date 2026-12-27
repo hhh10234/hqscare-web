@@ -53,6 +53,8 @@ function item(id: string, required: number): OutputContractItemDto {
     agreedUnitPrice: 50000,
     deliveryDeadline: '2099-12-31',
     quantityDeliveredToBuyer: 0,
+    tolerancePercent: 0,
+    deliveryTranches: [],
   };
 }
 

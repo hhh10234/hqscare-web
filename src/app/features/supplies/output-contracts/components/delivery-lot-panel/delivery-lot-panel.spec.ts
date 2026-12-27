@@ -99,6 +99,8 @@ const context: ContractContext = {
       agreedUnitPrice: 15000,
       deliveryDeadline: '2026-12-31',
       quantityDeliveredToBuyer: 0,
+      tolerancePercent: 0,
+      deliveryTranches: [],
     },
   ],
   lookups: { units: [], fruitTypes: [], varieties: [], orchards: [] },

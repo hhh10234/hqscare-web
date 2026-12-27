@@ -81,6 +81,7 @@
             name: ('Deliver by' | translate),
             bodyClass: 'whitespace-nowrap',
           },
+          { kind: 'custom', key: 'response', name: ('Orchard answer' | translate) },
           { kind: 'custom', key: 'status', name: ('Status' | translate) },
           { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
         ]"
@@ -157,6 +158,18 @@
               />
             }
           </div>
+        </ng-template>
+        <ng-template appTableCell="response" [appTableCellType]="requests()" let-r>
+          <p-tag
+            [value]="responseLabel(r) | translate"
+            [severity]="responseSeverity(r)"
+            [rounded]="true"
+          />
+          @if (r.declineReason) {
+            <span class="mt-1 block whitespace-pre-line text-xs text-muted-color">{{
+              r.declineReason
+            }}</span>
+          }
         </ng-template>
         <ng-template appTableCell="status" [appTableCellType]="requests()" let-r>
           <p-tag

@@ -11,7 +11,7 @@ import {
   StagedContractUploadReceipt,
 } from '@api/models';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
-import { CompleteContractDialog, CompletionLine } from './complete-contract-dialog';
+import { CompleteContractDialog, CompletionLine, isShort } from './complete-contract-dialog';
 
 @Component({
   selector: 'app-complete-contract-dialog-harness',
@@ -20,7 +20,6 @@ import { CompleteContractDialog, CompletionLine } from './complete-contract-dial
 })
 class CompleteContractDialogHarness extends CompleteContractDialog {
   readonly testing = {
-    quantity: this.quantity.bind(this),
     uploads: this.uploads,
     primaryId: this.primaryId,
     uploadError: this.uploadError,
@@ -31,15 +30,14 @@ class CompleteContractDialogHarness extends CompleteContractDialog {
 }
 
 const contractId = '66666666-6666-4666-8666-666666666666';
-const firstId = '11111111-1111-4111-8111-111111111111';
-const secondId = '22222222-2222-4222-8222-222222222222';
 const lines: CompletionLine[] = [
   {
     contractItemId: '11111111-1111-4111-8111-111111111111',
     label: 'Pomelo',
     unit: 'kg',
     required: 100,
-    accepted: 100,
+    tolerance: 0,
+    shipped: 100,
     pending: 0,
   },
   {
@@ -47,7 +45,8 @@ const lines: CompletionLine[] = [
     label: 'Mango',
     unit: 'kg',
     required: 50,
-    accepted: 60,
+    tolerance: 5,
+    shipped: 48,
     pending: 0,
   },
 ];
@@ -118,14 +117,15 @@ describe('CompleteContractDialog', () => {
   });
 
   /**
-   * Opens the dialog with the shared lines.
+   * Opens the dialog.
+   * @param rows - Contract items with their shipped totals.
    * @returns {CompleteContractDialogHarness['testing']} Exposed protected members.
    */
-  function open(): CompleteContractDialogHarness['testing'] {
+  function open(rows: readonly CompletionLine[] = lines): CompleteContractDialogHarness['testing'] {
     const fixture = TestBed.createComponent(CompleteContractDialogHarness);
     fixture.componentRef.setInput('contractId', contractId);
     fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
-    fixture.componentRef.setInput('lines', lines);
+    fixture.componentRef.setInput('lines', rows);
     fixture.componentInstance.completed.subscribe((detail) => completed.push(detail));
     fixture.componentInstance.visible.set(true);
     fixture.detectChanges();
@@ -159,12 +159,6 @@ describe('CompleteContractDialog', () => {
     expect(label?.querySelector('.truncate')?.getAttribute('title')).toBe(name);
   });
 
-  it('prefills each buyer quantity with the accepted quantity capped at the contract quantity', () => {
-    const dialog = open();
-    expect(dialog.quantity(firstId).value).toBe('100');
-    expect(dialog.quantity(secondId).value).toBe('50');
-  });
-
   it('does not submit without a final delivery receipt', async () => {
     const dialog = open();
     await dialog.submit();
@@ -172,14 +166,17 @@ describe('CompleteContractDialog', () => {
     expect(dialog.uploadError()).toBe('Attach at least one final delivery receipt.');
   });
 
-  it('does not submit a buyer quantity above the accepted quantity', async () => {
-    const dialog = open();
+  it.each([
+    ['an item is shipped below its tolerance', { shipped: 47 }],
+    ['a lot still awaits inspection', { pending: 5 }],
+  ])('does not submit while %s', async (_, change) => {
+    const second = lines[1];
+    if (!second) throw new Error('Missing line');
+    const dialog = open([...lines.slice(0, 1), { ...second, ...change }]);
     await dialog.upload(
       fileEvent([new File(['%PDF'], 'bien-ban-1.pdf', { type: 'application/pdf' })]),
     );
-    dialog.quantity(secondId).setValue('61');
     await dialog.submit();
-    expect(dialog.quantity(secondId).hasError('exceedsAccepted')).toBe(true);
     expect(service.completeContract).not.toHaveBeenCalled();
   });
 
@@ -194,7 +191,6 @@ describe('CompleteContractDialog', () => {
     expect(service.uploadFinalReceipt).toHaveBeenCalledWith(expect.any(File), contractId);
     expect(dialog.primaryId()).toBe('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
     dialog.primaryId.set('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
-    dialog.quantity(secondId).setValue('55.5');
 
     await dialog.submit();
 
@@ -202,10 +198,6 @@ describe('CompleteContractDialog', () => {
       id: contractId,
       body: expect.objectContaining({
         rowVersion: 'AAAAAAAAB9E=',
-        buyerDeliveries: [
-          { contractItemId: firstId, quantity: 100 },
-          { contractItemId: secondId, quantity: 55.5 },
-        ],
         finalUploadIds: [
           'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
           'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -252,43 +244,28 @@ describe('CompleteContractDialog', () => {
     },
   );
 
-  it('mounts with real template while closed without throwing Unknown contract item and renders inputs when opened', () => {
+  it('shows the shipped quantity of every item without asking for it again', () => {
     const fixture = TestBed.createComponent(CompleteContractDialog);
     fixture.componentRef.setInput('contractId', contractId);
     fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
-    fixture.componentRef.setInput('lines', lines);
-
-    expect(() => fixture.detectChanges()).not.toThrow();
-    const hostEl: unknown = fixture.nativeElement;
-    if (!(hostEl instanceof HTMLElement)) throw new Error('Expected HTMLElement');
-    expect(hostEl.querySelector(`#buyer-qty-${firstId}`)).toBeNull();
-
+    fixture.componentRef.setInput(
+      'lines',
+      lines.map((line) => ({ ...line, shipped: 40 })),
+    );
     fixture.componentInstance.visible.set(true);
     fixture.detectChanges();
-
-    const firstInput = hostEl.querySelector(`#buyer-qty-${firstId}`);
-    const secondInput = hostEl.querySelector(`#buyer-qty-${secondId}`);
-    expect(firstInput).toBeInstanceOf(HTMLInputElement);
-    expect(secondInput).toBeInstanceOf(HTMLInputElement);
-    if (firstInput instanceof HTMLInputElement && secondInput instanceof HTMLInputElement) {
-      expect(firstInput.value).toBe('100');
-      expect(secondInput.value).toBe('50');
-    }
-    expect(hostEl.textContent).not.toContain('Above the contract quantity');
-
-    if (!(secondInput instanceof HTMLInputElement)) throw new Error('Expected input');
-    secondInput.value = '60';
-    secondInput.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(hostEl.textContent).toContain(
-      'Above the contract quantity. Check that the buyer takes the surplus.',
-    );
+    const host: HTMLElement = fixture.nativeElement;
+    const list = host.querySelector('[aria-labelledby="buyer-quantities-heading"]');
+    expect(list?.querySelectorAll('li')).toHaveLength(2);
+    expect(list?.querySelector('input')).toBeNull();
+    expect(list?.textContent).toContain('Mango');
+    expect(list?.textContent).toContain('±5%');
+    expect(list?.textContent).toContain('Not enough');
   });
 
-  it('still throws Unknown contract item when requesting a contractItemId absent from lines', () => {
-    const dialog = open();
-    expect(() => dialog.quantity('99999999-9999-4999-8999-999999999999')).toThrow(
-      'Unknown contract item.',
-    );
+  it('treats the tolerance as part of the required quantity', () => {
+    expect(isShort({ required: 100, tolerance: 5, shipped: 95 })).toBe(false);
+    expect(isShort({ required: 100, tolerance: 5, shipped: 94.9999 })).toBe(true);
+    expect(isShort({ required: 0.3, tolerance: 0, shipped: 0.3 })).toBe(false);
   });
 });
