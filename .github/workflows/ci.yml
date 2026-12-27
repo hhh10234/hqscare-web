@@ -144,10 +144,11 @@ jobs:
         run: npm run test:scripts
 
       - name: Run Angular unit tests (Vitest)
-        # The Angular builder runs Vitest with isolate=false across maxWorkers=2; 2560 MB per process
-        # raises V8's default heap limit while keeping two workers + coordinator within 7 GB runner RAM.
+        # The Angular builder runs Vitest with isolate=false across maxWorkers=2, so each worker keeps the memory of
+        # every spec it has run. 2560 MB was no longer enough for 410+ spec files; 3584 MB per process keeps
+        # two workers + coordinator within the 16 GB of a public-repository runner.
         env:
-          NODE_OPTIONS: '--max-old-space-size=2560'
+          NODE_OPTIONS: '--max-old-space-size=3584'
         run: |
           CHROME_CMD=""
           for candidate in google-chrome google-chrome-stable chromium-browser chromium; do
