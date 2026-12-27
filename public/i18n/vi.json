@@ -4523,7 +4523,6 @@
   "Enter the member purchase price for every item before publishing.": "Nhập giá thu mua thành viên cho mọi mặt hàng trước khi phát hành.",
   "The new response deadline cannot be in the past.": "Hạn phản hồi mới không được ở quá khứ.",
   "The response deadline can only be extended.": "Chỉ có thể gia hạn, không thể rút ngắn hạn phản hồi.",
-  "The response deadline cannot be after the delivery deadline.": "Hạn phản hồi không được sau hạn giao hàng.",
   "Choose a date from {{from}} to the delivery deadline {{to}}.": "Chọn ngày từ {{from}} đến hạn giao hàng {{to}}.",
   "This supply request is closed. Commitments can no longer change.": "Thông báo nhu cầu đã đóng. Không thể cam kết hoặc thay đổi cam kết.",
   "The allocation cannot be lower than what the orchard has already supplied: the accepted quantity of inspected lots plus lots awaiting inspection.": "Chỉ tiêu phân bổ không được thấp hơn lượng vườn đã cung cấp: lượng đạt của các lô đã kiểm định cộng lượng của các lô đang chờ kiểm định.",
