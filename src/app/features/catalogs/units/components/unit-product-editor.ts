@@ -5,7 +5,7 @@ import {
   isStock,
   parseUnitFactor,
   UnitRole,
-} from '@features/catalogs/input-products/utils/input-product-unit.util';
+} from '@app/features/catalogs/input-products/utils/input-product-unit.util';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonDirective } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';

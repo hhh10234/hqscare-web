@@ -613,7 +613,7 @@ describe('CareTaskDetail', () => {
     await mountDetail(TASK_ID, task);
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).toContain('29/11/2001');
-    expect(host.textContent).toContain('Foliar spray');
+    await vi.waitFor(() => expect(host.textContent).toContain('Foliar spray'));
     expect(host.querySelector('app-care-task-schedule-panel')).toBeNull();
     fixture.componentInstance.detail.set({ ...task, canSchedule: true });
     await fixture.whenStable();
@@ -954,7 +954,7 @@ describe('CareTaskDetail', () => {
     });
     await mountDetail(TASK_ID, task);
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.textContent).toContain('Could not load progress updates.');
+    await vi.waitFor(() => expect(host.textContent).toContain('Could not load progress updates.'));
     expect(host.textContent).toContain('Awaiting verification');
     const panel = host.querySelector('app-care-task-verification-panel');
     expect(panel?.textContent).toContain('Watered all rows');
@@ -1206,6 +1206,7 @@ describe('CareTaskDetail', () => {
     await fixture.whenStable();
     comp.rescheduleForm.controls.newExecutionDate.setValue(futureDate());
     comp.rescheduleServerFieldErrors.set({ newExecutionDate: 'Old date', reason: 'Keep reason' });
+    await fixture.whenStable();
     const input = document.querySelector<HTMLInputElement>('#care-task-reschedule-date');
     if (!input) throw new Error('Missing reschedule date');
     input.value = '29/02/2099';
@@ -1320,9 +1321,13 @@ describe('CareTaskDetail', () => {
     ).toBeTruthy();
 
     const root: HTMLElement = fixture.nativeElement;
-    const toggle = root.querySelector<HTMLButtonElement>(
-      'button[aria-controls="care-task-rejoin-reservation"]',
-    );
+    const toggle = await vi.waitFor(() => {
+      const button = root.querySelector<HTMLButtonElement>(
+        'button[aria-controls="care-task-rejoin-reservation"]',
+      );
+      expect(button).not.toBeNull();
+      return button;
+    });
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     toggle?.click();
     await fixture.whenStable();
