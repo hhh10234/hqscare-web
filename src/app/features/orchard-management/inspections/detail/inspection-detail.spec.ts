@@ -103,6 +103,8 @@ describe('InspectionDetail', () => {
           provide: InspectionService,
           useValue: {
             orchardState,
+            orchardId: signal('orchard-1'),
+            saving: signal(false),
             ensureOrchardReady: vi.fn().mockResolvedValue('orchard-1'),
             getById: getByIdSpy,
           },

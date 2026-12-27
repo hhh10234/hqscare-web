@@ -44,7 +44,7 @@ import { InputProductField, ParsedInputProductError } from '../models/input-prod
 import { InputProductService } from '../services/input-product.service';
 import { categoryExists, categoryNames } from '../utils/input-product-category.util';
 import { isInputProductVersionConflict } from '../utils/input-product-error.util';
-import { productUnitWriteKey } from '@features/catalogs/utils/catalog-error.util';
+import { productUnitWriteKey } from '@app/features/catalogs/utils/catalog-error.util';
 import { productUnitsChanged, toInputProductFormValue } from '../utils/input-product-form.util';
 import { ProductUnitDraft, validProductUnits } from '../utils/input-product-unit.util';
 import { InputProductUnitEditor } from './input-product-unit-editor';

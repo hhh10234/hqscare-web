@@ -8,16 +8,18 @@
       <div #campaignBody class="app-dialog-body flex flex-col gap-6">
         <p class="m-0 text-sm text-muted-color">
           {{
-            (draft() ? 'Review the round and its materials before saving changes.' :
-              'Prepare the details, choose materials, then review your draft before creating it.')
-              | translate
+            (draft()
+              ? 'Review the round and its materials before saving changes.'
+              : 'Prepare the details, choose materials, then review your draft before creating it.'
+            ) | translate
           }}
         </p>
         @if (state() === 'outcome-unknown') {
           <p-message severity="warn">{{
-            (draft() ? 'Reload the round before trying again.' :
-              'The result is unknown. Check existing rounds before considering another creation. A matching name does not prove this request succeeded.')
-              | translate
+            (draft()
+              ? 'Reload the round before trying again.'
+              : 'The result is unknown. Check existing rounds before considering another creation. A matching name does not prove this request succeeded.'
+            ) | translate
           }}</p-message
           ><a
             pButton
