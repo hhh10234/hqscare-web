@@ -46,7 +46,10 @@ export function coordinationFailure(
     paths.set(field, 'Submitted data is invalid.');
   }
   for (const item of validation) {
-    paths.set(item.field ?? '', getBackendErrorMessageKey(item.code) ?? 'Submitted data is invalid.');
+    paths.set(
+      item.field ?? '',
+      getBackendErrorMessageKey(item.code) ?? 'Submitted data is invalid.',
+    );
   }
   for (const [field, key] of paths) {
     const match =

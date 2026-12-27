@@ -139,6 +139,7 @@ describe('CropSeasonCreate', () => {
           useValue: {
             orchardState,
             orchardId: signal(ORCHARD_ID),
+            saving: signal(false),
             zones,
             varieties,
             ensureOrchardReady: vi.fn().mockResolvedValue(ORCHARD_ID),
