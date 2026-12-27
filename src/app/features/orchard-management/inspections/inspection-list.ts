@@ -333,7 +333,9 @@ export class InspectionList implements OnInit, HasUnsavedChanges {
    * @returns Whether router deactivation needs to be checked.
    */
   hasUnsavedChanges(): boolean {
-    return [this.findingComp(), this.createComp(), this.inspectionDetail()].some((child) => child?.hasUnsavedChanges());
+    return [this.findingComp(), this.createComp(), this.inspectionDetail()].some((child) =>
+      child?.hasUnsavedChanges(),
+    );
   }
 
   /**

@@ -41,7 +41,9 @@ export const CROP_SEASON_STATUS_FILTER_OPTIONS: readonly {
 /**
  * English translation keys for crop season status badges.
  */
-export const CROP_SEASON_STATUS_LABEL_KEYS: Readonly<Record<'Active' | 'Closed' | 'Cancelled', string>> = {
+export const CROP_SEASON_STATUS_LABEL_KEYS: Readonly<
+  Record<'Active' | 'Closed' | 'Cancelled', string>
+> = {
   Active: 'Season in progress',
   Closed: 'Season ended',
   Cancelled: 'Cancelled',
