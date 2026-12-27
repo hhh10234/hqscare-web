@@ -5,6 +5,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  OnInit,
   afterNextRender,
   computed,
   inject,
@@ -43,16 +44,16 @@ import { Message } from 'primeng/message';
 import { InputText } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { Tooltip } from 'primeng/tooltip';
-import { CampaignFulfillmentService } from '@features/supplies/input-campaigns/services/campaign-fulfillment.service';
-import { InputCampaignsService } from '@features/supplies/input-campaigns/services/input-campaigns.service';
-import { coordinationFailure } from '@features/supplies/input-campaigns/utils/coordination-error.util';
-import { coordinationNumber } from '@features/supplies/input-campaigns/utils/coordination-number.util';
+import { CampaignFulfillmentService } from '@app/features/supplies/input-campaigns/services/campaign-fulfillment.service';
+import { InputCampaignsService } from '@app/features/supplies/input-campaigns/services/input-campaigns.service';
+import { coordinationFailure } from '@app/features/supplies/input-campaigns/utils/coordination-error.util';
+import { coordinationNumber } from '@app/features/supplies/input-campaigns/utils/coordination-number.util';
 import {
   bindFulfillmentErrors,
   fulfillmentRow,
   FulfillmentRow,
   scaled,
-} from '@features/supplies/input-campaigns/utils/fulfillment-form.util';
+} from '@app/features/supplies/input-campaigns/utils/fulfillment-form.util';
 
 type Ticket = SupplierDeliveryResponse | InputHandoverResponse;
 type Line = SupplierDeliveryLineResponse | InputHandoverLineResponse;
@@ -77,7 +78,7 @@ const DUPLICATE_HANDOVER_CODE = 'This handover code is already in use. Enter a d
   templateUrl: './campaign-fulfillment.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CampaignFulfillment {
+export class CampaignFulfillment implements OnInit {
   readonly round = input.required<CampaignDetailResponse>();
   readonly cooperative = input.required<boolean>();
   readonly orchard = input.required<OrchardMapResponse | null>();

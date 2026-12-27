@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { PaginatedListOfUnitNameOptionResponse } from '@api/models/paginated-list-of-unit-name-option-response';
-import { CatalogsService } from '@features/catalogs/services/catalogs.service';
+import { CatalogsService } from '@app/features/catalogs/services/catalogs.service';
 
 @Injectable({ providedIn: 'root' })
 export class ProductUnitLookupService {
