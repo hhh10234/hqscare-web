@@ -20,6 +20,10 @@ import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
+import {
+  DocumentViewerDialog,
+  ViewedFile,
+} from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -29,6 +33,7 @@ import {
 import {
   attachmentKindLabel,
   formatFileSize,
+  isViewable,
   saveBlob,
 } from '@app/features/supplies/output-contracts/utils/file-download.util';
 
@@ -36,6 +41,7 @@ import {
   selector: 'app-attachment-panel',
   imports: [
     Tooltip,
+    DocumentViewerDialog,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
@@ -56,10 +62,12 @@ export class AttachmentPanel {
   protected readonly rows = signal<AttachmentMetadataDto[]>([]);
   protected readonly loading = signal(false);
   protected readonly downloading = signal<string | null>(null);
+  protected readonly viewed = signal<ViewedFile | null>(null);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly kindLabel = attachmentKindLabel;
   protected readonly size = formatFileSize;
+  protected readonly viewable = isViewable;
 
   constructor() {
     effect(() => {
@@ -92,6 +100,21 @@ export class AttachmentPanel {
     } finally {
       if (!this.destroy.destroyed && ticket === this.sequence) this.loading.set(false);
     }
+  }
+
+  /**
+   * Opens a PDF or picture in the viewer.
+   * @param row - Attachment to view.
+   * @returns {void}
+   */
+  protected view(row: AttachmentMetadataDto): void {
+    this.viewed.set({
+      attachmentId: row.id,
+      fileName: row.fileName,
+      kind: attachmentKindLabel(row.documentKind),
+      size: row.fileSize,
+      uploadedAt: row.uploadedAt,
+    });
   }
 
   /**

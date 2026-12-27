@@ -29,13 +29,21 @@ import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
+import {
+  DocumentViewerDialog,
+  ViewedFile,
+} from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
   contractItemLabel,
   shortLabelOf,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
-import { saveBlob } from '@app/features/supplies/output-contracts/utils/file-download.util';
+import {
+  isViewable,
+  saveBlob,
+} from '@app/features/supplies/output-contracts/utils/file-download.util';
 import { DeliveryScheduleDialog } from './delivery-schedule-dialog';
 import { RecordReturnDialog } from './record-return-dialog';
 import { RecordShipmentDialog } from './record-shipment-dialog';
@@ -61,6 +69,8 @@ export const RETURN_REASON_LABELS: Record<BuyerReturnReason, string> = {
     Button,
     Message,
     Tag,
+    Tooltip,
+    DocumentViewerDialog,
     DeliveryScheduleDialog,
     RecordReturnDialog,
     RecordShipmentDialog,
@@ -85,10 +95,12 @@ export class ShipmentPanel {
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly downloading = signal<string | null>(null);
+  protected readonly viewed = signal<ViewedFile | null>(null);
   protected readonly recording = signal(false);
   protected readonly returning = signal<BuyerShipmentDto | null>(null);
   protected readonly scheduling = signal<OutputContractItemDto | null>(null);
   protected readonly reasonLabels = RETURN_REASON_LABELS;
+  protected readonly viewable = isViewable;
   protected readonly canReturn = computed(
     () => this.context().open || this.context().ended === true,
   );
@@ -195,6 +207,19 @@ export class ShipmentPanel {
   protected onRecorded(): void {
     void this.load();
     this.changed.emit();
+  }
+
+  /**
+   * Opens a PDF or picture of a shipment in the viewer.
+   * @param document - Shipment document.
+   * @returns {void}
+   */
+  protected view(document: ShipmentDocumentDto): void {
+    this.viewed.set({
+      attachmentId: document.attachmentId,
+      fileName: document.fileName,
+      kind: 'Delivery note',
+    });
   }
 
   /**

@@ -209,19 +209,41 @@
           </ul>
         }
         @if (shipment.documents.length) {
-          <div class="flex flex-wrap gap-2">
+          <ul class="m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0">
             @for (document of shipment.documents; track document.attachmentId) {
-              <p-button
-                icon="pi pi-download"
-                severity="secondary"
-                [text]="true"
-                size="small"
-                [label]="document.fileName"
-                [loading]="downloading() === document.attachmentId"
-                (onClick)="download(document)"
-              />
+              <li class="flex min-w-0 items-center gap-1 text-sm">
+                <span class="min-w-0 truncate" [title]="document.fileName">{{
+                  document.fileName
+                }}</span>
+                @if (viewable(document.fileName)) {
+                  <p-button
+                    icon="pi pi-eye"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    [ariaLabel]="'View {{name}}' | translate: { name: document.fileName }"
+                    (onClick)="view(document)"
+                    [pTooltip]="'View {{name}}' | translate: { name: document.fileName }"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                  />
+                }
+                <p-button
+                  icon="pi pi-download"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  [ariaLabel]="'Download {{name}}' | translate: { name: document.fileName }"
+                  [loading]="downloading() === document.attachmentId"
+                  [disabled]="downloading() !== null"
+                  (onClick)="download(document)"
+                  [pTooltip]="'Download {{name}}' | translate: { name: document.fileName }"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
+                />
+              </li>
             }
-          </div>
+          </ul>
         }
       </article>
     } @empty {
@@ -236,6 +258,7 @@
   </section>
 </div>
 
+<app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />
 <app-record-shipment-dialog
   [(visible)]="recording"
   [context]="context()"

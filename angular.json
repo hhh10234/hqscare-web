@@ -32,6 +32,21 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/legacy/build",
+                "output": "pdfjs"
+              },
+              {
+                "glob": "{cmaps,iccs,standard_fonts}/**/*",
+                "input": "node_modules/pdfjs-dist",
+                "output": "pdfjs"
+              },
+              {
+                "glob": "wasm/{jbig2,openjpeg,qcms_bg,LICENSE}*",
+                "input": "node_modules/pdfjs-dist",
+                "output": "pdfjs"
               }
             ],
             "styles": ["src/tailwind.css", "primeicons/primeicons.css", "src/styles.scss"]

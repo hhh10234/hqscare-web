@@ -1,4 +1,4 @@
-import { attachmentKindLabel, formatFileSize, saveBlob } from './file-download.util';
+import { attachmentKindLabel, formatFileSize, isViewable, saveBlob } from './file-download.util';
 
 describe('file-download util', () => {
   it('formats sizes in bytes, kilobytes and megabytes', () => {
@@ -29,5 +29,11 @@ describe('file-download util', () => {
     expect(saved).toEqual(['Hợp đồng.pdf']);
     await vi.waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'));
     vi.restoreAllMocks();
+  });
+
+  it('views PDF and image files only', () => {
+    expect(['a.pdf', 'Biên bản.PDF', 'b.jpg', 'c.jpeg', 'd.png'].every(isViewable)).toBe(true);
+    expect(['a.docx', 'b.xlsx', 'c.html', 'd.svg', 'pdf', ''].some(isViewable)).toBe(false);
+    expect(isViewable(null)).toBe(false);
   });
 });

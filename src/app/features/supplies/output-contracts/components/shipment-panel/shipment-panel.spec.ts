@@ -330,4 +330,21 @@ describe('Shipments to the buyer', () => {
       { quantity: 600, deadline: '2027-02-28' },
     ]);
   });
+
+  it('views and downloads the delivery notes of a shipment', async () => {
+    service.listShipments.mockResolvedValue([
+      {
+        ...shipment,
+        documents: [
+          { attachmentId: 'note', fileName: 'phieu-giao.pdf', contentType: 'application/pdf' },
+          { attachmentId: 'sheet', fileName: 'bang-can.xlsx', contentType: 'application/zip' },
+        ],
+      },
+    ]);
+    const fixture = await render(ShipmentPanel, { context, rowVersion: 'RV' });
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('phieu-giao.pdf');
+    expect(root.querySelectorAll('button .pi-eye')).toHaveLength(1);
+    expect(root.querySelectorAll('li button .pi-download')).toHaveLength(2);
+  });
 });

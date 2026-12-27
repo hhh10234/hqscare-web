@@ -39,8 +39,8 @@
         },
         {
           kind: 'custom',
-          key: 'download',
-          name: ('Download' | translate),
+          key: 'actions',
+          name: ('Actions' | translate),
           align: 'end',
           bodyClass: 'whitespace-nowrap',
         },
@@ -68,7 +68,21 @@
       <ng-template appTableCell="uploaded" [appTableCellType]="rows()" let-row>
         {{ row.uploadedAt | date: 'dd/MM/yyyy HH:mm' }}
       </ng-template>
-      <ng-template appTableCell="download" [appTableCellType]="rows()" let-row>
+      <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
+        @if (viewable(row.fileName)) {
+          <p-button
+            class="mr-2"
+            icon="pi pi-eye"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            [ariaLabel]="'View {{name}}' | translate: { name: row.fileName }"
+            (onClick)="view(row)"
+            [pTooltip]="'View {{name}}' | translate: { name: row.fileName }"
+            tooltipEvent="both"
+            tooltipPosition="top"
+          />
+        }
         <p-button
           icon="pi pi-download"
           severity="secondary"
@@ -86,3 +100,5 @@
     </app-table>
   }
 </div>
+
+<app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />
