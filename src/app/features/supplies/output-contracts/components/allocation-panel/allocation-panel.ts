@@ -36,6 +36,7 @@ import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
+import { ProgressBar } from 'primeng/progressbar';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
@@ -45,6 +46,7 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  progressPercent,
   shortLabelOf,
   LOOKUP_PAGE_SIZE,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
@@ -60,6 +62,9 @@ export interface AllocationRow {
   readonly committed: number | null;
   readonly control: FormControl<string>;
 }
+
+/** Part of the allocation workspace shown by the panel. */
+export type AllocationSection = 'commitments' | 'plan';
 
 @Component({
   selector: 'app-allocation-panel',
@@ -78,6 +83,7 @@ export interface AllocationRow {
     ModalFocus,
     InputText,
     Message,
+    ProgressBar,
     Select,
     Tag,
     Textarea,
@@ -92,11 +98,22 @@ export class AllocationPanel {
   private modalAttempt = 0;
   private sequence = 0;
   readonly context = input.required<ContractContext>();
+  /** Which part of the workspace this panel shows: commitments received, or the allocation plan. */
+  readonly section = input<AllocationSection>('plan');
   /** Emits after an allocation plan has been applied. */
   readonly changed = output<void>();
   protected readonly summary = signal<ContractCommitmentItemSummaryDto[]>([]);
   protected readonly commitments = signal<OrchardCommitmentDetailDto[]>([]);
   protected readonly contributions = signal<ContractFulfillmentContributionDto[]>([]);
+  /** One card per contract item: commitment totals with that item's orchard commitments. */
+  protected readonly commitmentCards = computed(() => {
+    const commitments = this.commitments();
+    return this.summary().map((row) => ({
+      row,
+      percent: progressPercent(row.totalCommitted, row.requiredQuantity),
+      entries: commitments.filter((c) => c.contractItemId === row.contractItemId),
+    }));
+  });
   protected readonly supplyRequests = signal<SupplyRequestDetailDto[]>([]);
   protected readonly rows = signal<AllocationRow[]>([]);
   protected readonly loading = signal(false);

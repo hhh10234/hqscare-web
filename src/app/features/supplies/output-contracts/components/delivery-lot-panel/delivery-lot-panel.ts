@@ -95,10 +95,16 @@ export class DeliveryLotPanel {
   private inspectionSequence = 0;
   private detailSequence = 0;
   readonly context = input.required<ContractContext>();
+  /** When true the panel is the inspection queue: only lots awaiting inspection are listed. */
+  readonly queue = input(false);
   /** Emits after a lot has been inspected. */
   readonly changed = output<void>();
   protected readonly lots = signal<LotRow[]>([]);
   protected readonly status = signal<DeliveryLotStatus | null>(null);
+  /** Status the list is loaded with: the queue always shows lots awaiting inspection. */
+  protected readonly listStatus = computed<DeliveryLotStatus | null>(() =>
+    this.queue() ? 'Delivered' : this.status(),
+  );
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
@@ -220,7 +226,7 @@ export class DeliveryLotPanel {
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
     effect(() => {
       this.context();
-      this.status();
+      this.listStatus();
       this.inspectionSequence++;
       this.detailSequence++;
       this.inspecting.set(null);
@@ -268,7 +274,7 @@ export class DeliveryLotPanel {
   protected async load(): Promise<void> {
     const ticket = ++this.sequence;
     const items = this.context().items;
-    const status = this.status() ?? undefined;
+    const status = this.listStatus() ?? undefined;
     this.loading.set(true);
     this.loadFailed.set(false);
     this.error.set(null);

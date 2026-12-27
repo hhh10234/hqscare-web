@@ -165,7 +165,7 @@ export class MyDeliveryLots {
   protected readonly harvestOptions = computed(() =>
     this.harvests().map((record) => ({
       id: record.id,
-      label: `${record.harvestDate} · ${record.enteredQuantity} ${record.measurementUnitCode}`,
+      label: `${formatDate(record.harvestDate, 'dd/MM/yyyy', this.locale)} · ${formatNumber(record.enteredQuantity, this.locale, '1.0-4')} ${record.measurementUnitCode}`,
     })),
   );
 

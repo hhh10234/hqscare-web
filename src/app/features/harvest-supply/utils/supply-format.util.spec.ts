@@ -48,6 +48,46 @@ describe('supply-format.util', () => {
     expect(options[0]?.contractItemId).toBe('ci');
   });
 
+  it('puts the grade in the option label so items of one fruit stay apart', () => {
+    const base = {
+      contractItemId: 'ci',
+      quantityNeeded: 5,
+      qualityCriteria: 'Đạt chuẩn',
+      responseDeadline: '2026-11-30',
+      deliveryDeadline: '2026-12-10',
+      fruitTypeId: 'f0000000-0000-4000-8000-00000000000f',
+      fruitTypeName: 'Bưởi',
+      varietyId: 'v0000000-0000-4000-8000-00000000000b',
+      varietyName: 'Da xanh',
+      unitId: 'u0000000-0000-4000-8000-00000000000a',
+      unitName: 'Kilôgam',
+      unitCode: 'KG',
+      memberPurchasePrice: null,
+    };
+    const options = supplyItemOptions([
+      {
+        id: 'r',
+        outputContractId: 'c',
+        requestCode: 'TB-01',
+        status: 'Published',
+        publishedDate: '2026-11-20',
+        notes: null,
+        rowVersion: 'AAAAAAAAAAE=',
+        items: [
+          { ...base, id: 'i1', grade: 'Loại 1' },
+          { ...base, id: 'i2', grade: 'Loại 2' },
+          { ...base, id: 'i3', grade: '  ' },
+        ],
+      },
+    ]);
+    expect(options.map((o) => o.label)).toEqual([
+      'TB-01 · Bưởi · Da xanh · Loại 1 · Kilôgam',
+      'TB-01 · Bưởi · Da xanh · Loại 2 · Kilôgam',
+      'TB-01 · Bưởi · Da xanh · Kilôgam',
+    ]);
+    expect(options[0]?.product).toBe('Bưởi · Da xanh · Kilôgam');
+  });
+
   it('names the product from fruit type, optional variety and unit', () => {
     expect(
       productLabel({ fruitTypeName: 'Mango', varietyName: 'Cat Hoa Loc', unitName: 'kg' }),

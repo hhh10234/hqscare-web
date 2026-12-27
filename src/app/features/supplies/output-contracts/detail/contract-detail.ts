@@ -7,9 +7,14 @@ import {
   signal,
 } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { MenuItem } from 'primeng/api';
+import { Menu } from 'primeng/menu';
+import { SelectButton } from 'primeng/selectbutton';
+import { Tab, TabList, Tabs } from 'primeng/tabs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   FulfillmentSummaryResponse as FulfillmentSummaryDto,
   OutputContractDetailResponse as OutputContractDetailDto,
@@ -20,8 +25,8 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
-import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractLookups, EMPTY_LOOKUPS } from '../models/contract-lookups.model';
 import { ContractContext } from '../models/contract-context.model';
 import { OutputContractsService } from '../services/output-contracts.service';
@@ -51,7 +56,30 @@ import { AmendmentHistoryPanel } from '../components/amendment-history-panel/ame
 
 /** Tabs of the contract workspace, in display order. */
 export type ContractTab =
-  'supply' | 'allocation' | 'lots' | 'supplementary' | 'contributions' | 'attachments' | 'history';
+  'supply' | 'commitments' | 'allocation' | 'lots' | 'inspection' | 'supplementary' | 'records';
+
+/** Reference records grouped under the records tab. */
+export type ContractRecord = 'contributions' | 'attachments' | 'history';
+
+/** One entry of the workspace tab bar. */
+interface WorkspaceTab {
+  readonly value: ContractTab;
+  /** Translation key of the short label. */
+  readonly label: string;
+  /** Step number of the fulfillment flow, or null for the records tab. */
+  readonly step: number | null;
+}
+
+/** Workspace tabs: the fulfillment steps in order, then the reference records. */
+const WORKSPACE_TABS: readonly WorkspaceTab[] = [
+  { value: 'supply', label: 'Requests', step: 1 },
+  { value: 'commitments', label: 'Commitments', step: 2 },
+  { value: 'allocation', label: 'Allocation', step: 3 },
+  { value: 'lots', label: 'Lots', step: 4 },
+  { value: 'inspection', label: 'Inspection', step: 5 },
+  { value: 'supplementary', label: 'Supplementary', step: 6 },
+  { value: 'records', label: 'Records', step: null },
+];
 
 @Component({
   selector: 'app-contract-detail',
@@ -63,12 +91,14 @@ export type ContractTab =
     Button,
     Message,
     ProgressBar,
+    FormsModule,
+    Menu,
+    SelectButton,
     Tabs,
     TabList,
     Tab,
-    TabPanels,
-    TabPanel,
     Tag,
+    Tooltip,
     SupplyRequestPanel,
     AllocationPanel,
     DeliveryLotPanel,
@@ -85,6 +115,7 @@ export type ContractTab =
 })
 export class ContractDetail {
   private readonly route = inject(ActivatedRoute);
+  private readonly translate = inject(TranslateService);
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
@@ -96,12 +127,59 @@ export class ContractDetail {
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly tab = signal<ContractTab>('supply');
+  protected readonly record = signal<ContractRecord>('contributions');
   protected readonly completing = signal(false);
   protected readonly closing = signal(false);
   protected readonly closeMode = signal<CloseContractMode>('closeShort');
   protected readonly amending = signal(false);
   /** Number of amendments; the history tab only appears once the contract has been amended. */
   protected readonly amendmentCount = signal(0);
+  protected readonly tabs = WORKSPACE_TABS;
+  /** Emits once translations are loaded and on language changes, so translated labels recompute. */
+  private readonly translations = toSignal(this.translate.stream('Records'));
+  /** Records shown under the records tab; amendment history only once the contract was amended. */
+  protected readonly recordOptions = computed(() => {
+    this.translations();
+    const options: { value: ContractRecord; key: string }[] = [
+      { value: 'contributions', key: 'Contributions' },
+      { value: 'attachments', key: 'Attachments' },
+    ];
+    if (this.amendmentCount() > 0) options.push({ value: 'history', key: 'Amendment history' });
+    return options.map((o) => ({ value: o.value, label: String(this.translate.instant(o.key)) }));
+  });
+  /** Less frequent contract actions, kept in the overflow menu. */
+  protected readonly moreActions = computed<MenuItem[]>(() => {
+    this.translations();
+    const t = (key: string): string => String(this.translate.instant(key));
+    const items: MenuItem[] = [];
+    if (this.contract()?.status === 'Open' && this.context()) {
+      items.push(
+        {
+          label: t('Close contract short'),
+          icon: 'pi pi-flag',
+          disabled: this.loading() || !this.progressRows().length,
+          command: () => this.openClose('closeShort'),
+        },
+        {
+          label: t('Cancel contract'),
+          icon: 'pi pi-ban',
+          disabled: this.loading() || this.hasDeliveries(),
+          title: this.hasDeliveries()
+            ? t('A contract with delivery lots can only be closed short.')
+            : '',
+          command: () => this.openClose('cancel'),
+        },
+        { separator: true },
+      );
+    }
+    items.push({
+      label: t('Refresh'),
+      icon: 'pi pi-refresh',
+      disabled: this.loading(),
+      command: () => void this.load(),
+    });
+    return items;
+  });
   protected readonly statusLabel = contractStatusLabel;
   protected readonly statusSeverity = contractStatusSeverity;
   protected readonly percent = progressPercent;
@@ -137,6 +215,11 @@ export class ContractDetail {
   /** Whether any lot was recorded for the contract; such a contract can only be closed short (GBR-121). */
   protected readonly hasDeliveries = computed(() =>
     this.progressRows().some((row) => row.totalDelivered > 0 || row.pendingInspectionQuantity > 0),
+  );
+
+  /** Whether a lot still awaits inspection, flagged on the inspection tab. */
+  protected readonly hasPendingInspection = computed(() =>
+    this.progressRows().some((row) => row.pendingInspectionQuantity > 0),
   );
 
   /** Contract items with their accepted totals, for the completion form. */
@@ -254,16 +337,7 @@ export class ContractDetail {
    * @returns {void}
    */
   protected selectTab(value: string | number | undefined): void {
-    const tabs: ContractTab[] = [
-      'supply',
-      'allocation',
-      'lots',
-      'supplementary',
-      'contributions',
-      'attachments',
-      'history',
-    ];
-    const next = tabs.find((t) => t === value);
-    if (next) this.tab.set(next);
+    const next = WORKSPACE_TABS.find((t) => t.value === value);
+    if (next) this.tab.set(next.value);
   }
 }

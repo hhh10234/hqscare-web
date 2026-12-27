@@ -207,7 +207,12 @@
         <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
           <p class="m-0 font-mono font-semibold">{{ current.item.requestCode }}</p>
           <p class="m-0 font-medium">{{ current.item.product }}</p>
-          <p class="m-0">{{ current.item.qualityCriteria }}</p>
+          <p class="m-0">
+            {{ current.item.qualityCriteria }}
+            @if (current.item.grade) {
+              · {{ 'Grade' | translate }}: {{ current.item.grade }}
+            }
+          </p>
           <p class="m-0 text-muted-color">
             {{ 'Quantity needed' | translate }}:
             {{ current.item.quantityNeeded | number: '1.0-4' }}

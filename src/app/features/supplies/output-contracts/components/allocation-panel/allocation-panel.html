@@ -1,8 +1,10 @@
 <div class="flex flex-col gap-5 p-1 sm:p-2">
   <p class="m-0 max-w-2xl text-sm text-muted-color">
     {{
-      'Compare orchard commitments with the contract target, adjust each official quota and preview the plan before applying it.'
-        | translate
+      (section() === 'commitments'
+        ? 'Orchard commitments compared with the contract target. They become official quotas only after you apply an allocation plan.'
+        : 'Adjust each official quota, then preview the plan before applying it.'
+      ) | translate
     }}
   </p>
 
@@ -21,237 +23,220 @@
     }
   }
 
-  <section aria-labelledby="commitment-summary-heading">
-    <h3 id="commitment-summary-heading" class="mb-3 font-semibold">
-      {{ 'Commitments against target' | translate }}
-    </h3>
-    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      @for (row of summary(); track row.contractItemId) {
-        <div class="rounded-lg border border-surface p-4">
-          <div class="mb-2 flex items-start justify-between gap-2">
-            <span class="font-medium">{{ itemLabel(row.contractItemId) }}</span>
-            @if (row.isProvisional) {
-              <p-tag [value]="'Provisional' | translate" severity="secondary" [rounded]="true" />
-            }
+  @if (section() === 'commitments') {
+    <ul class="m-0 flex list-none flex-col gap-3 p-0">
+      @for (card of commitmentCards(); track card.row.contractItemId) {
+        <li class="rounded-lg border border-surface p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-medium">{{ itemLabel(card.row.contractItemId) }}</span>
+            <span class="flex items-center gap-2 text-sm">
+              <span>
+                <span class="font-semibold">{{ card.row.totalCommitted | number: '1.0-4' }}</span>
+                <span class="text-muted-color">
+                  / {{ card.row.requiredQuantity | number: '1.0-4' }}
+                  {{ unitLabel(card.row.unitId) }}</span
+                >
+              </span>
+              @if (card.row.isProvisional) {
+                <p-tag [value]="'Provisional' | translate" severity="secondary" [rounded]="true" />
+              }
+            </span>
           </div>
-          <p class="m-0 text-sm">
-            <span class="font-semibold">{{ row.totalCommitted | number: '1.0-4' }}</span>
-            <span class="text-muted-color">
-              / {{ row.requiredQuantity | number: '1.0-4' }} {{ unitLabel(row.unitId) }}</span
-            >
-          </p>
-          @if (row.shortage > 0) {
-            <p class="m-0 mt-1 text-xs text-muted-color">
-              <i class="pi pi-arrow-down mr-1" aria-hidden="true"></i>{{ 'Short by {{qty}}' |
-              translate: { qty: (row.shortage | number: '1.0-4') } }}
-            </p>
-          } @else if (row.surplus > 0) {
-            <p class="m-0 mt-1 text-xs text-muted-color">
-              <i class="pi pi-arrow-up mr-1" aria-hidden="true"></i>{{ 'Surplus of {{qty}}' |
-              translate: { qty: (row.surplus | number: '1.0-4') } }}
-            </p>
-          }
-        </div>
-      } @empty {
-        @if (!error()) {
-          <p class="m-0 text-sm text-muted-color">
-            {{ (loading() ? 'Loading…' : 'No commitment data yet.') | translate }}
-          </p>
-        }
-      }
-    </div>
-  </section>
-
-  <section aria-labelledby="allocation-plan-heading" class="flex flex-col gap-3">
-    <h3 id="allocation-plan-heading" class="font-semibold">{{ 'Allocation plan' | translate }}</h3>
-    @if (!error() || rows().length) {
-      <app-table
-        [data]="rows()"
-        [columns]="[
-          { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
-          { kind: 'custom', key: 'item', name: ('Product' | translate) },
-          {
-            kind: 'custom',
-            key: 'committed',
-            name: ('Committed' | translate),
-            align: 'end',
-            bodyClass: 'whitespace-nowrap',
-          },
-          {
-            kind: 'custom',
-            key: 'currentAllocation',
-            name: ('Current allocation' | translate),
-            align: 'end',
-            bodyClass: 'whitespace-nowrap',
-          },
-          { kind: 'custom', key: 'newAllocation', name: ('New allocation' | translate) },
-        ]"
-        rowKey="key"
-        [loading]="loading()"
-        [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
-        [ariaLabel]="'Allocation plan' | translate"
-        [emptyMessage]="'No orchard has committed yet. Add a row to allocate directly.' | translate"
-      >
-        <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row>
-          <app-table-text
-            class="font-medium"
-            size="name"
-            [value]="orchardLabel(row.memberOrchardId)"
+          <p-progressbar
+            class="mt-2 block"
+            [value]="card.percent"
+            [showValue]="false"
+            [style]="{ height: '0.375rem' }"
+            [attr.aria-label]="itemLabel(card.row.contractItemId)"
           />
-        </ng-template>
-        <ng-template appTableCell="item" [appTableCellType]="rows()" let-row>
-          <app-table-text size="name" [value]="itemLabel(row.contractItemId)" />
-        </ng-template>
-        <ng-template appTableCell="committed" [appTableCellType]="rows()" let-row>
-          {{ row.committed === null ? '—' : (row.committed | number: '1.0-4') }}
-        </ng-template>
-        <ng-template appTableCell="currentAllocation" [appTableCellType]="rows()" let-row>
-          {{ currentAllocation(row.contractItemId, row.memberOrchardId) | number: '1.0-4' }}
-        </ng-template>
-        <ng-template appTableCell="newAllocation" [appTableCellType]="rows()" let-row>
-          <input
-            pInputText
-            class="w-36"
-            [formControl]="row.control"
-            inputmode="decimal"
-            [placeholder]="'0'"
-            [attr.aria-label]="'New allocation' | translate"
-            [readonly]="!context().open"
-          />
-          @if (row.control.touched && row.control.invalid) {
-            <p-message severity="error" variant="simple" size="small">{{
-              'Enter a nonnegative quantity with at most four decimal places.' | translate
-            }}</p-message>
-          } @else if (belowDelivered().has(row.key)) {
-            <p-message severity="error" variant="simple" size="small"
+          @if (card.row.shortage > 0) {
+            <p class="m-0 mt-2 text-xs text-muted-color">
+              <i class="pi pi-arrow-down mr-1" aria-hidden="true"></i
               ><span
                 [textContent]="
-                  'Cannot be lower than the {{qty}} this orchard already delivered.'
-                    | translate
-                      : {
-                          qty:
-                            (deliveredQuantity(row.contractItemId, row.memberOrchardId)
-                            | number: '1.0-4'),
-                        }
+                  'Short by {{qty}}' | translate: { qty: (card.row.shortage | number: '1.0-4') }
                 "
-              ></span
-            ></p-message>
+              ></span>
+            </p>
+          } @else if (card.row.surplus > 0) {
+            <p class="m-0 mt-2 text-xs text-muted-color">
+              <i class="pi pi-arrow-up mr-1" aria-hidden="true"></i
+              ><span
+                [textContent]="
+                  'Surplus of {{qty}}' | translate: { qty: (card.row.surplus | number: '1.0-4') }
+                "
+              ></span>
+            </p>
           }
-        </ng-template>
-      </app-table>
-    }
+          @if (card.entries.length) {
+            <ul class="m-0 mt-3 flex list-none flex-col p-0 text-sm">
+              @for (c of card.entries; track c.id) {
+                <li
+                  class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-surface py-2"
+                >
+                  <span class="min-w-0">
+                    <span class="font-medium">{{ orchardLabel(c.memberOrchardId) }}</span>
+                    @if (c.notes) {
+                      <span class="block truncate text-xs text-muted-color" [title]="c.notes">{{
+                        c.notes
+                      }}</span>
+                    }
+                  </span>
+                  <span class="whitespace-nowrap">
+                    {{ c.committedQuantity | number: '1.0-4' }}
+                    <span class="text-xs text-muted-color">
+                      · {{ c.commitmentDate | date: 'dd/MM/yyyy' }}</span
+                    >
+                  </span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="m-0 mt-3 text-sm text-muted-color">
+              {{ 'No commitments yet.' | translate }}
+            </p>
+          }
+        </li>
+      } @empty {
+        <li class="text-sm text-muted-color">
+          {{ (loading() ? 'Loading…' : 'No commitment data yet.') | translate }}
+        </li>
+      }
+    </ul>
+  } @else {
+    <section class="flex flex-col gap-3">
+      @if (!error() || rows().length) {
+        <app-table
+          [data]="rows()"
+          [columns]="[
+            { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
+            { kind: 'custom', key: 'item', name: ('Product' | translate) },
+            {
+              kind: 'custom',
+              key: 'committed',
+              name: ('Committed' | translate),
+              align: 'end',
+              bodyClass: 'whitespace-nowrap',
+            },
+            {
+              kind: 'custom',
+              key: 'currentAllocation',
+              name: ('Current allocation' | translate),
+              align: 'end',
+              bodyClass: 'whitespace-nowrap',
+            },
+            { kind: 'custom', key: 'newAllocation', name: ('New allocation' | translate) },
+          ]"
+          rowKey="key"
+          [loading]="loading()"
+          [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
+          [ariaLabel]="'Allocation plan' | translate"
+          [emptyMessage]="
+            'No orchard has committed yet. Add a row to allocate directly.' | translate
+          "
+        >
+          <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row>
+            <app-table-text
+              class="font-medium"
+              size="name"
+              [value]="orchardLabel(row.memberOrchardId)"
+            />
+          </ng-template>
+          <ng-template appTableCell="item" [appTableCellType]="rows()" let-row>
+            <app-table-text size="name" [value]="itemLabel(row.contractItemId)" />
+          </ng-template>
+          <ng-template appTableCell="committed" [appTableCellType]="rows()" let-row>
+            {{ row.committed === null ? '—' : (row.committed | number: '1.0-4') }}
+          </ng-template>
+          <ng-template appTableCell="currentAllocation" [appTableCellType]="rows()" let-row>
+            {{ currentAllocation(row.contractItemId, row.memberOrchardId) | number: '1.0-4' }}
+          </ng-template>
+          <ng-template appTableCell="newAllocation" [appTableCellType]="rows()" let-row>
+            <input
+              pInputText
+              class="w-36"
+              [formControl]="row.control"
+              inputmode="decimal"
+              [placeholder]="'0'"
+              [attr.aria-label]="'New allocation' | translate"
+              [readonly]="!context().open"
+            />
+            @if (row.control.touched && row.control.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a nonnegative quantity with at most four decimal places.' | translate
+              }}</p-message>
+            } @else if (belowDelivered().has(row.key)) {
+              <p-message severity="error" variant="simple" size="small"
+                ><span
+                  [textContent]="
+                    'Cannot be lower than {{qty}}: accepted in inspected lots plus lots awaiting inspection.'
+                      | translate
+                        : {
+                            qty:
+                              (deliveredQuantity(row.contractItemId, row.memberOrchardId)
+                              | number: '1.0-4'),
+                          }
+                  "
+                ></span
+              ></p-message>
+            }
+          </ng-template>
+        </app-table>
+      }
 
-    @if (context().open) {
-      <div class="flex flex-wrap items-end gap-3">
-        <div class="flex min-w-64 flex-col gap-2">
-          <label for="alloc-new-item" class="text-sm">{{
-            'Supply request item' | translate
-          }}</label>
-          <p-select
-            inputId="alloc-new-item"
-            [options]="requestItemOptions()"
-            optionLabel="label"
-            optionValue="id"
-            [ngModel]="newItemId()"
-            (ngModelChange)="newItemId.set($event)"
-            [placeholder]="'Choose an item' | translate"
-            [showClear]="true"
-            class="w-full"
+      @if (context().open) {
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="flex min-w-64 flex-col gap-2">
+            <label for="alloc-new-item" class="text-sm">{{
+              'Supply request item' | translate
+            }}</label>
+            <p-select
+              inputId="alloc-new-item"
+              [options]="requestItemOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [ngModel]="newItemId()"
+              (ngModelChange)="newItemId.set($event)"
+              [placeholder]="'Choose an item' | translate"
+              [showClear]="true"
+              class="w-full"
+            />
+          </div>
+          <div class="flex min-w-64 flex-col gap-2">
+            <label for="alloc-new-orchard" class="text-sm">{{ 'Orchard' | translate }}</label>
+            <p-select
+              inputId="alloc-new-orchard"
+              [options]="orchardOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              [ngModel]="newOrchardId()"
+              (ngModelChange)="newOrchardId.set($event)"
+              [placeholder]="'Choose an orchard' | translate"
+              [showClear]="true"
+              class="w-full"
+            />
+          </div>
+          <p-button
+            icon="pi pi-plus"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Add row' | translate"
+            [disabled]="!newItemId() || !newOrchardId()"
+            (onClick)="addRow()"
+          />
+          <span class="flex-1"></span>
+          <p-button
+            icon="pi pi-eye"
+            [label]="'Preview allocation' | translate"
+            [loading]="busy() && !preview()"
+            [disabled]="!rows().length"
+            (onClick)="runPreview()"
           />
         </div>
-        <div class="flex min-w-64 flex-col gap-2">
-          <label for="alloc-new-orchard" class="text-sm">{{ 'Orchard' | translate }}</label>
-          <p-select
-            inputId="alloc-new-orchard"
-            [options]="orchardOptions()"
-            optionLabel="label"
-            optionValue="id"
-            [filter]="true"
-            [ngModel]="newOrchardId()"
-            (ngModelChange)="newOrchardId.set($event)"
-            [placeholder]="'Choose an orchard' | translate"
-            [showClear]="true"
-            class="w-full"
-          />
-        </div>
-        <p-button
-          icon="pi pi-plus"
-          severity="secondary"
-          [outlined]="true"
-          [label]="'Add row' | translate"
-          [disabled]="!newItemId() || !newOrchardId()"
-          (onClick)="addRow()"
-        />
-        <span class="flex-1"></span>
-        <p-button
-          icon="pi pi-eye"
-          [label]="'Preview allocation' | translate"
-          [loading]="busy() && !preview()"
-          [disabled]="!rows().length"
-          (onClick)="runPreview()"
-        />
-      </div>
-    }
-  </section>
-
-  <section aria-labelledby="commitment-list-heading">
-    <h3 id="commitment-list-heading" class="mb-3 font-semibold">
-      {{ 'Orchard commitments' | translate }}
-    </h3>
-    @if (!error() || commitments().length) {
-      <app-table
-        [data]="commitments()"
-        [columns]="[
-          { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
-          { kind: 'custom', key: 'item', name: ('Product' | translate) },
-          {
-            kind: 'custom',
-            key: 'committed',
-            name: ('Committed' | translate),
-            align: 'end',
-            bodyClass: 'whitespace-nowrap',
-          },
-          {
-            kind: 'custom',
-            key: 'date',
-            name: ('Commitment date' | translate),
-            bodyClass: 'whitespace-nowrap',
-          },
-          {
-            kind: 'custom',
-            key: 'notes',
-            name: ('Notes' | translate),
-            bodyClass: 'text-muted-color',
-          },
-        ]"
-        rowKey="id"
-        [loading]="loading()"
-        [loadingMode]="commitments().length ? 'overlay' : 'skeleton'"
-        [ariaLabel]="'Orchard commitments' | translate"
-        [emptyMessage]="'No commitments yet.' | translate"
-      >
-        <ng-template appTableCell="orchard" [appTableCellType]="commitments()" let-c>
-          <app-table-text
-            class="font-medium"
-            size="name"
-            [value]="orchardLabel(c.memberOrchardId)"
-          />
-        </ng-template>
-        <ng-template appTableCell="item" [appTableCellType]="commitments()" let-c>
-          <app-table-text size="name" [value]="itemLabel(c.contractItemId)" />
-        </ng-template>
-        <ng-template appTableCell="committed" [appTableCellType]="commitments()" let-c>
-          {{ c.committedQuantity | number: '1.0-4' }}
-        </ng-template>
-        <ng-template appTableCell="date" [appTableCellType]="commitments()" let-c>
-          {{ c.commitmentDate | date: 'dd/MM/yyyy' }}
-        </ng-template>
-        <ng-template appTableCell="notes" [appTableCellType]="commitments()" let-c>
-          <app-table-text size="note" [value]="c.notes ?? '—'" />
-        </ng-template>
-      </app-table>
-    }
-  </section>
+      }
+    </section>
+  }
 </div>
 
 <p-dialog

@@ -20,6 +20,12 @@
           ) | translate
         }}
       </p>
+      @if (closeShort() && hasPending()) {
+        <p-message severity="warn" size="small">{{
+          'A delivery lot is still awaiting inspection. Inspect it before closing the contract.'
+            | translate
+        }}</p-message>
+      }
 
       <div class="flex flex-col gap-2">
         <label for="closure-reason" class="text-sm font-semibold"
@@ -72,6 +78,11 @@
                       ? 'The quantity cannot exceed the accepted quantity.'
                       : 'Enter a non-negative quantity with at most four decimal places.'
                     ) | translate
+                  }}</p-message>
+                } @else if (aboveContract(quantity(line.contractItemId).value, line.required)) {
+                  <p-message severity="warn" variant="simple" size="small">{{
+                    'Above the contract quantity. Check that the buyer takes the surplus.'
+                      | translate
                   }}</p-message>
                 }
               </div>
@@ -185,7 +196,7 @@
         [icon]="closeShort() ? 'pi pi-flag' : 'pi pi-ban'"
         [severity]="closeShort() ? 'warn' : 'danger'"
         [loading]="saving()"
-        [disabled]="uploading()"
+        [disabled]="uploading() || (closeShort() && hasPending())"
         (onClick)="submit()"
       />
     </div>
