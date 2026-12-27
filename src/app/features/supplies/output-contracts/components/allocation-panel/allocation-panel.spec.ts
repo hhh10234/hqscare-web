@@ -6,6 +6,7 @@ import {
   ContractFulfillmentContributionResponse as ContractFulfillmentContributionDto,
   OrchardCommitmentDetailResponse as OrchardCommitmentDetailDto,
 } from '@api/models';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import { AllocationPanel } from './allocation-panel';
@@ -18,6 +19,7 @@ import { AllocationPanel } from './allocation-panel';
 class AllocationPanelHarness extends AllocationPanel {
   readonly testing = {
     rows: this.rows,
+    commitmentCards: this.commitmentCards,
     error: this.error,
     belowDelivered: this.belowDelivered,
     deliveredQuantity: this.deliveredQuantity.bind(this),
@@ -25,6 +27,7 @@ class AllocationPanelHarness extends AllocationPanel {
   };
 }
 
+const toast = vi.fn();
 const contractId = '66666666-6666-4666-8666-666666666666';
 const itemId = '77777777-7777-4777-8777-777777777777';
 const orchardA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -52,6 +55,8 @@ function commitment(orchard: string): OrchardCommitmentDetailDto {
     committedAt: '2026-11-20T01:00:00Z',
     notes: null,
     rowVersion: 'AAAAAAAAB9E=',
+    acceptedTermsVersion: 1,
+    needsReconfirmation: false,
   };
 }
 
@@ -107,6 +112,7 @@ describe('AllocationPanel', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: OutputContractsService, useValue: service },
+        { provide: ModalActionToastService, useValue: { show: toast } },
         provideTranslateService(),
       ],
     });
@@ -124,10 +130,63 @@ describe('AllocationPanel', () => {
     rowB?.control.setValue('0');
     await panel.runPreview();
     expect(panel.error()?.key).toBe(
-      'The allocation cannot be lower than what the orchard has already delivered.',
+      'The allocation cannot be lower than what the orchard has already supplied: the accepted quantity of inspected lots plus lots awaiting inspection.',
     );
     expect([...panel.belowDelivered()]).toEqual([rowA?.key]);
     rowA?.control.setValue('40');
     expect(panel.belowDelivered().size).toBe(0);
+  });
+  it('groups orchard commitments under their contract item with the committed progress', async () => {
+    service['commitmentSummary']?.mockResolvedValue({
+      items: [
+        {
+          contractItemId: itemId,
+          totalCommitted: 100,
+          requiredQuantity: 400,
+          unitId: 'unit',
+          isProvisional: true,
+          shortage: 300,
+          surplus: 0,
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AllocationPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.componentRef.setInput('section', 'commitments');
+    fixture.detectChanges();
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.commitmentCards()).toHaveLength(1));
+    const [card] = panel.commitmentCards();
+    expect(card?.percent).toBe(25);
+    expect(card?.entries.map((c) => c.memberOrchardId)).toEqual([orchardA, orchardB]);
+  });
+
+  it('flags orchards whose commitment awaits reconfirmation in the plan and the summary', async () => {
+    service['listCommitments']?.mockResolvedValue(
+      page([{ ...commitment(orchardA), needsReconfirmation: true }, commitment(orchardB)]),
+    );
+    service['commitmentSummary']?.mockResolvedValue({
+      items: [
+        {
+          contractItemId: itemId,
+          totalCommitted: 100,
+          requiredQuantity: 400,
+          unitId: 'unit',
+          isProvisional: false,
+          shortage: 300,
+          surplus: 0,
+          awaitingReconfirmationQuantity: 50,
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AllocationPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.detectChanges();
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.rows()).toHaveLength(2));
+    expect(panel.rows().map((r) => r.needsReconfirmation)).toEqual([true, false]);
+    const [card] = panel.commitmentCards();
+    expect(card?.row.awaitingReconfirmationQuantity).toBe(50);
+    expect(card?.entries.map((c) => c.needsReconfirmation)).toEqual([true, false]);
   });
 });

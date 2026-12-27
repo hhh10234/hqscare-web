@@ -214,6 +214,7 @@ describe('MONITORING_ROUTES', () => {
               bootstrap: vi.fn().mockResolvedValue(undefined),
             },
           },
+          MessageService,
         ],
       });
 

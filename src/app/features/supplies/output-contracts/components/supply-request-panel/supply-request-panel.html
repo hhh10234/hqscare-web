@@ -480,7 +480,7 @@
     >
       <div class="app-dialog-body flex flex-col gap-4">
         <p-message severity="info" size="small">{{
-          'Once an orchard has committed to an item, you can only extend its response deadline or raise its quantity.'
+          'Changing the quality criteria or lowering the member price asks orchards that committed to reconfirm. Raising the price, changing the quantity or extending the deadline does not.'
             | translate
         }}</p-message>
         <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
@@ -546,13 +546,30 @@
                     [inputId]="'sc-resp-' + i"
                     formControlName="responseDeadline"
                     dateFormat="dd/mm/yy"
-                    [minDate]="today"
+                    [minDate]="changeBounds()[i]?.min ?? today"
+                    [maxDate]="changeBounds()[i]?.max ?? null"
                     [placeholder]="'Select response deadline' | translate"
                     [showClear]="true"
                     [showIcon]="true"
                     appendTo="body"
                     class="w-full"
                   />
+                  @if (
+                    row.controls.responseDeadline.touched && row.controls.responseDeadline.invalid
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert"
+                      ><span
+                        [textContent]="
+                          'Choose a date from {{from}} to the delivery deadline {{to}}.'
+                            | translate
+                              : {
+                                  from: (changeBounds()[i]?.min | date: 'dd/MM/yyyy'),
+                                  to: (item.deliveryDeadline | date: 'dd/MM/yyyy'),
+                                }
+                        "
+                      ></span
+                    ></p-message>
+                  }
                 </div>
                 <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-4">
                   <label [for]="'sc-criteria-' + i">{{ 'Quality criteria' | translate }}</label>
@@ -565,6 +582,12 @@
                     maxlength="1000"
                   ></textarea>
                 </div>
+                @if (bumpsTerms(i)) {
+                  <p-message class="md:col-span-2 lg:col-span-4" severity="warn" size="small">{{
+                    'Orchards that committed to this item will have to reconfirm the new terms.'
+                      | translate
+                  }}</p-message>
+                }
               </li>
             }
           }

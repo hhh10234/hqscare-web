@@ -46,6 +46,8 @@ export interface SupplyItemOption {
   readonly unitCode?: string;
   /** Price the cooperative pays members per unit, when set. */
   readonly memberPurchasePrice?: number | null;
+  /** Version of the item terms the owner is looking at, sent back when committing. */
+  readonly termsVersion?: number;
 }
 
 /**
@@ -56,9 +58,25 @@ export interface SupplyItemOption {
 export function productLabel(
   item: Pick<SupplyRequestItemDto, 'fruitTypeName' | 'varietyName' | 'unitName'>,
 ): string {
-  return [item.fruitTypeName, item.varietyName, item.unitName]
-    .filter((part): part is string => !!part && part.trim().length > 0)
-    .join(' · ');
+  return joinParts([item.fruitTypeName, item.varietyName, item.unitName]);
+}
+
+/**
+ * Names one supply request item inside pickers and lot lists, keeping the grade so two
+ * items of the same fruit (e.g. "Loại 1" and "Loại 2") stay apart.
+ * @param requestCode - Code of the parent supply request.
+ * @param item - Supply request item with catalog names and grade.
+ * @returns {string} Request code, fruit type, variety, grade and unit joined with a middle dot.
+ */
+export function supplyItemLabel(
+  requestCode: string,
+  item: Pick<SupplyRequestItemDto, 'fruitTypeName' | 'varietyName' | 'grade' | 'unitName'>,
+): string {
+  return joinParts([requestCode, item.fruitTypeName, item.varietyName, item.grade, item.unitName]);
+}
+
+function joinParts(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter((part): part is string => !!part && part.trim().length > 0).join(' · ');
 }
 
 /**
@@ -108,9 +126,22 @@ export function supplyItemOptions(requests: readonly SupplyRequestDetailDto[]): 
       deliveryDeadline: item.deliveryDeadline,
       product: productLabel(item),
       grade: item.grade,
-      label: `${request.requestCode} · ${productLabel(item)}`,
+      label: supplyItemLabel(request.requestCode, item),
+      unitCode: item.unitCode,
     })),
   );
+}
+
+/** Kilograms per unit for the mass units a harvest record can be measured in. */
+const MASS_UNIT_FACTORS: Readonly<Record<string, number>> = { KG: 1, TA: 100, TAN: 1000 };
+
+/**
+ * Kilograms in one unit of an item, when the unit is a mass unit harvests are recorded in.
+ * @param unitCode - Item unit code, e.g. "KG".
+ * @returns {number | null} Factor to kilograms, or null for other units (crates, pieces…).
+ */
+export function massUnitFactor(unitCode: string | null | undefined): number | null {
+  return MASS_UNIT_FACTORS[(unitCode ?? '').trim().toUpperCase()] ?? null;
 }
 
 /**

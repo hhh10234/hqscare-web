@@ -46,7 +46,11 @@ import {
   notBlank,
   REASON_MAX_LENGTH,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
-import { CompletionLine } from '../complete-contract-dialog/complete-contract-dialog';
+import {
+  aboveContractQuantity,
+  CompletionLine,
+  defaultBuyerQuantity,
+} from '../complete-contract-dialog/complete-contract-dialog';
 
 /** How an open contract is ended: close short (UC-031 Alt 1.1) or cancel (Alt 1.2). */
 export type CloseContractMode = 'closeShort' | 'cancel';
@@ -105,6 +109,8 @@ export class CloseContractDialog {
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly size = formatFileSize;
   protected readonly closeShort = computed(() => this.mode() === 'closeShort');
+  /** Whether a lot still awaits inspection; closing short is then rejected by the server. */
+  protected readonly hasPending = computed(() => this.lines().some((line) => line.pending > 0));
   protected readonly reason = new FormControl('', {
     nonNullable: true,
     validators: [notBlank, Validators.maxLength(CLOSURE_REASON_MAX_LENGTH)],
@@ -123,6 +129,8 @@ export class CloseContractDialog {
       untracked(() => (open ? this.reset(lines) : this.syncControls(lines)));
     });
   }
+
+  protected readonly aboveContract = aboveContractQuantity;
 
   /**
    * Returns the buyer quantity control of a contract item.
@@ -197,7 +205,11 @@ export class CloseContractDialog {
     this.quantities.markAllAsTouched();
     this.handoverDate.markAsTouched();
     if (this.reason.invalid) return;
-    if (this.closeShort() && (this.quantities.invalid || this.handoverDate.invalid)) return;
+    if (
+      this.closeShort() &&
+      (this.hasPending() || this.quantities.invalid || this.handoverDate.invalid)
+    )
+      return;
     const contractId = this.contractId();
     const attempt = ++this.saveAttempt;
     const ownsSession = this.service.captureMutationScope?.();
@@ -269,7 +281,7 @@ export class CloseContractDialog {
   }
 
   /**
-   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity.
+   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity capped at the contract quantity.
    * @param lines - Contract items with accepted totals.
    * @returns {void}
    */
@@ -303,12 +315,12 @@ export class CloseContractDialog {
   }
 
   /**
-   * Creates the buyer quantity control of one item, prefilled with its accepted quantity.
+   * Creates the buyer quantity control of one item, prefilled with its accepted quantity capped at the contract quantity.
    * @param line - Contract item with accepted total.
    * @returns {FormControl<string>} Quantity control.
    */
   private quantityControl(line: CompletionLine): FormControl<string> {
-    return new FormControl(String(line.accepted), {
+    return new FormControl(String(defaultBuyerQuantity(line)), {
       nonNullable: true,
       validators: [
         Validators.required,

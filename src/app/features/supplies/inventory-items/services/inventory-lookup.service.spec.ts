@@ -150,12 +150,6 @@ describe('InventoryLookupService', () => {
     expect(service.unitsTruncated()).toBe(false);
     expect(service.productsTruncated()).toBe(false);
     http.expectNone(() => true);
-    const reload = service.reload();
-    http.expectOne((r) => r.url === '/api/units').flush(unitsPage());
-    http.expectOne((r) => r.url === '/api/input-products').flush(productsPage());
-    await reload;
-    expect(service.unitsTruncated()).toBe(false);
-    expect(service.productsTruncated()).toBe(false);
   });
 
   it('reload refetches', async () => {

@@ -40,7 +40,7 @@ const B = {
   varietyCount: 0,
   hasMatchingVarieties: false,
 } satisfies CropCatalogFruitTypeResponse;
-const filters = { SearchTerm: undefined, Status: undefined, FilterScope: undefined };
+const filters = { SearchTerm: undefined, FilterScope: undefined };
 
 /**
  * Creates a generated parent response for the catalog fixture.

@@ -4,6 +4,7 @@
 export interface SupplyRequestItemResponse {
   contractItemId: string;
   deliveryDeadline: string;
+  downgradedMemberPrice?: (number | null);
   fruitTypeId: string;
   fruitTypeName: string;
   grade: (string | null);
@@ -12,6 +13,7 @@ export interface SupplyRequestItemResponse {
   qualityCriteria: string;
   quantityNeeded: number;
   responseDeadline: string;
+  termsVersion: number;
   unitCode: string;
   unitId: string;
   unitName: string;

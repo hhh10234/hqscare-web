@@ -409,7 +409,7 @@ describe('VarietyLifecycleTreeEditor', () => {
       '[role="option"][aria-label="Không chọn vật tư mặc định"]',
     );
     expect(clear).toBeTruthy();
-    clear?.click();
+    clear?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await fixture.whenStable();
     expect(control.value).toBeNull();
     expect(first?.textContent?.trim()).toBe('Không chọn vật tư mặc định');

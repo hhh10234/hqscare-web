@@ -36,6 +36,7 @@ import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
+import { ProgressBar } from 'primeng/progressbar';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
@@ -45,6 +46,7 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  progressPercent,
   shortLabelOf,
   LOOKUP_PAGE_SIZE,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
@@ -58,8 +60,13 @@ export interface AllocationRow {
   readonly contractItemId: string;
   readonly memberOrchardId: string;
   readonly committed: number | null;
+  /** Whether the orchard's commitment awaits reconfirmation of changed terms. */
+  readonly needsReconfirmation: boolean;
   readonly control: FormControl<string>;
 }
+
+/** Part of the allocation workspace shown by the panel. */
+export type AllocationSection = 'commitments' | 'plan';
 
 @Component({
   selector: 'app-allocation-panel',
@@ -78,6 +85,7 @@ export interface AllocationRow {
     ModalFocus,
     InputText,
     Message,
+    ProgressBar,
     Select,
     Tag,
     Textarea,
@@ -92,11 +100,22 @@ export class AllocationPanel {
   private modalAttempt = 0;
   private sequence = 0;
   readonly context = input.required<ContractContext>();
+  /** Which part of the workspace this panel shows: commitments received, or the allocation plan. */
+  readonly section = input<AllocationSection>('plan');
   /** Emits after an allocation plan has been applied. */
   readonly changed = output<void>();
   protected readonly summary = signal<ContractCommitmentItemSummaryDto[]>([]);
   protected readonly commitments = signal<OrchardCommitmentDetailDto[]>([]);
   protected readonly contributions = signal<ContractFulfillmentContributionDto[]>([]);
+  /** One card per contract item: commitment totals with that item's orchard commitments. */
+  protected readonly commitmentCards = computed(() => {
+    const commitments = this.commitments();
+    return this.summary().map((row) => ({
+      row,
+      percent: progressPercent(row.totalCommitted, row.requiredQuantity),
+      entries: commitments.filter((c) => c.contractItemId === row.contractItemId),
+    }));
+  });
   protected readonly supplyRequests = signal<SupplyRequestDetailDto[]>([]);
   protected readonly rows = signal<AllocationRow[]>([]);
   protected readonly loading = signal(false);
@@ -262,7 +281,13 @@ export class AllocationPanel {
       this.supplyRequests.set(requests.filter((r) => r.outputContractId === id));
       this.rows.set(
         commitments.map((c) =>
-          this.row(c.supplyRequestItemId, c.contractItemId, c.memberOrchardId, c.committedQuantity),
+          this.row(
+            c.supplyRequestItemId,
+            c.contractItemId,
+            c.memberOrchardId,
+            c.committedQuantity,
+            c.needsReconfirmation,
+          ),
         ),
       );
       this.preview.set(null);
@@ -282,6 +307,7 @@ export class AllocationPanel {
    * @param contractItemId - Contract item UUID.
    * @param memberOrchardId - Orchard UUID.
    * @param committed - Committed quantity, or null when the orchard did not commit.
+   * @param needsReconfirmation - Whether the commitment awaits reconfirmation of changed terms.
    * @returns {AllocationRow} Editable row.
    */
   private row(
@@ -289,6 +315,7 @@ export class AllocationPanel {
     contractItemId: string,
     memberOrchardId: string,
     committed: number | null,
+    needsReconfirmation = false,
   ): AllocationRow {
     const current = this.currentAllocation(contractItemId, memberOrchardId);
     const start = current > 0 ? current : (committed ?? 0);
@@ -308,6 +335,7 @@ export class AllocationPanel {
       contractItemId,
       memberOrchardId,
       committed,
+      needsReconfirmation,
       control,
     };
   }

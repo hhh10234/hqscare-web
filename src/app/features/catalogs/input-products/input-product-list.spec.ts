@@ -142,10 +142,10 @@ describe('InputProductList', () => {
     loading: WritableSignal<boolean>;
     loadError: WritableSignal<ParsedInputProductError | null>;
     canManage: WritableSignal<boolean>;
-    categories: WritableSignal<string[]>;
+    saving: WritableSignal<boolean>;
+    categories: WritableSignal<readonly string[]>;
     categoriesLoading: WritableSignal<boolean>;
     categoriesFailed: WritableSignal<boolean>;
-    saving: WritableSignal<boolean>;
     loadCategories: ReturnType<typeof vi.fn>;
     load: ReturnType<typeof vi.fn>;
     getById: ReturnType<typeof vi.fn>;
@@ -171,10 +171,10 @@ describe('InputProductList', () => {
       loading: mockLoading,
       loadError: mockLoadError,
       canManage: mockCanManage,
-      categories: signal(['Fertilizer', 'Pesticide']),
+      saving: signal(false),
+      categories: signal<readonly string[]>(['Fertilizer', 'Pesticide']),
       categoriesLoading: signal(false),
       categoriesFailed: signal(false),
-      saving: signal(false),
       loadCategories: vi.fn().mockResolvedValue(undefined),
       load: vi.fn().mockResolvedValue(undefined),
       getById: vi.fn().mockImplementation(async (id: string) => ({
@@ -413,7 +413,6 @@ describe('InputProductList', () => {
       values: {
         searchTerm: 'Bio',
         category: 'Pesticide',
-        status: 'Inactive',
       },
       sort: null,
     });
@@ -944,7 +943,9 @@ describe('InputProductList', () => {
     });
     await fixture.whenStable();
     const pending = deferred<InputProductResult<InputProductDto>>();
-    fakeService.getById.mockReturnValueOnce(pending.promise);
+    fakeService.getById
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ ok: true, value: sampleProduct2 });
     document.querySelectorAll('button').forEach((button) => {
       if (button.textContent?.trim() === viCatalog['Reload latest data']) button.click();
     });

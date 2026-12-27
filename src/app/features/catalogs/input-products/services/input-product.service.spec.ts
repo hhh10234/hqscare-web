@@ -92,14 +92,21 @@ describe('InputProductService', () => {
   });
 
   /**
-   * Lets generated Promise invocations settle before answering their refresh request.
+   * Lets generated Promise invocations settle before their refresh requests are answered.
+   * @returns {Promise<void>} Completes once the refresh requests have been sent.
+   */
+  async function settle(): Promise<void> {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+
+  /**
+   * Answers the list refresh of a write.
    * @returns {Promise<void>} Completes after flushing the refresh response.
    */
-  async function flushReload(refreshesCategories = true): Promise<void> {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    if (refreshesCategories) flushCategories();
+  async function flushReload(): Promise<void> {
+    await settle();
     http.expectOne((request) => request.url === '/api/input-products').flush(page());
   }
 
@@ -230,6 +237,7 @@ describe('InputProductService', () => {
     });
     request.flush({ id: 'created-id' });
     await flushReload();
+    flushCategories();
     expect(await pending).toEqual({ ok: true, value: 'created-id' });
     expect(service.saving()).toBe(false);
   });
@@ -249,6 +257,7 @@ describe('InputProductService', () => {
     });
     put.flush(null);
     await flushReload();
+    flushCategories();
     expect(await update).toEqual({ ok: true, value: undefined });
 
     for (const isActive of [false, true]) {
@@ -257,7 +266,8 @@ describe('InputProductService', () => {
       expect(request.request.method).toBe('PUT');
       expect(request.request.body).toEqual({ isActive, rowVersion: '+/AQ==' });
       request.flush(null);
-      await flushReload(false);
+      await flushReload();
+      http.expectNone('/api/input-products/categories');
       expect(await status).toEqual({ ok: true, value: undefined });
     }
 
@@ -268,6 +278,7 @@ describe('InputProductService', () => {
     expect(request.request.method).toBe('DELETE');
     request.flush(null);
     await flushReload();
+    flushCategories();
     expect(await remove).toEqual({ ok: true, value: undefined });
   });
 
@@ -296,9 +307,7 @@ describe('InputProductService', () => {
     await selected;
     const remove = service.remove(product.id, product.rowVersion);
     http.expectOne((r) => r.method === 'DELETE').flush(null);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     flushCategories();
     http
       .expectOne((r) => r.url === '/api/input-products' && r.params.get('PageNumber') === '1')
@@ -330,9 +339,7 @@ describe('InputProductService', () => {
     await pending;
     const remove = service.remove(product.id, product.rowVersion);
     http.expectOne((r) => r.method === 'DELETE').flush(null);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     flushCategories();
     http.expectOne((r) => r.params.get('PageNumber') === '2').flush(page());
     await remove;
@@ -342,9 +349,7 @@ describe('InputProductService', () => {
   it('preserves successful mutation outcomes when the list refresh fails', async () => {
     const pending = service.update(product.id, draft, product.rowVersion);
     http.expectOne('/api/input-products/product-1').flush(null);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
     flushCategories();
     http
       .expectOne((r) => r.url === '/api/input-products')

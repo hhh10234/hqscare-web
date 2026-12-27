@@ -980,7 +980,6 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
       this.saving() ||
       this.reloading() ||
       this.service.saving() ||
-      this.lifecycleLoading() ||
       this.discardVisible() ||
       this.protocolDetailModalId() ||
       this.service.orchardState() !== 'ready'

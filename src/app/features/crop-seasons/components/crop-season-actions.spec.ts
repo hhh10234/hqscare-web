@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { CropSeasonDetailResponse } from '@api/models/crop-season-detail-response';
+import { TestBed } from '@angular/core/testing';
+import { CropSeasonDetailResponse } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
+import { CropSeasonOrchardState } from '@core/crop-seasons/models/crop-season.model';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { provideTranslateService } from '@ngx-translate/core';
 import { CropSeasonService } from '../services/crop-season.service';
@@ -9,27 +10,40 @@ import { CropSeasonActions } from './crop-season-actions';
 
 const season: CropSeasonDetailResponse = {
   id: '11111111-1111-4111-8111-111111111111',
-  memberOrchardId: '22222222-2222-4222-8222-222222222222',
-  status: 'Active',
+  memberOrchardId: 'orch-1',
+  zoneName: 'Zone Alpha',
+  varietyName: 'Ri6 Durian',
+  baselineLifecycleId: '22222222-2222-4222-8222-222222222222',
   seasonName: 'Winter-Spring 2026',
   startDate: '2026-11-01',
-  rowVersion: 'AQIDBAUGBwg=',
-  canEditSetup: false,
+  endDate: '2027-02-28',
+  status: 'Active',
   hasCarePlan: true,
+  canEditSetup: false,
+  rowVersion: 'rv-initial',
+  stages: [],
 };
 
-describe('CropSeasonActions', () => {
-  let fixture: ComponentFixture<CropSeasonActions>;
-  let getById: ReturnType<typeof vi.fn>;
-  let rename: ReturnType<typeof vi.fn>;
+describe('CropSeasonActions rename', () => {
+  const service = {
+    orchardState: signal<CropSeasonOrchardState>('ready'),
+    orchardId: signal('orch-1'),
+    saving: signal(false),
+    getById: vi.fn(),
+    rename: vi.fn(),
+  };
+  const toast = { show: vi.fn() };
 
-  beforeEach(async () => {
-    getById = vi.fn().mockResolvedValue({ ok: true, value: season });
-    rename = vi.fn().mockResolvedValue({ ok: true });
-    await TestBed.configureTestingModule({
+  beforeEach(() => {
+    vi.resetAllMocks();
+    service.getById.mockResolvedValue({ ok: true, value: season });
+    service.rename.mockResolvedValue({ ok: true, value: undefined });
+    TestBed.configureTestingModule({
       imports: [CropSeasonActions],
       providers: [
-        provideTranslateService(),
+        provideTranslateService({ lang: 'en' }),
+        { provide: CropSeasonService, useValue: service },
+        { provide: ModalActionToastService, useValue: toast },
         {
           provide: AuthService,
           useValue: {
@@ -38,49 +52,40 @@ describe('CropSeasonActions', () => {
             currentRole: signal('OrchardOwner'),
           },
         },
-        { provide: ModalActionToastService, useValue: { show: vi.fn() } },
-        {
-          provide: CropSeasonService,
-          useValue: {
-            getById,
-            rename,
-            orchardId: signal(season.memberOrchardId),
-            orchardState: signal('ready'),
-            saving: signal(false),
-          },
-        },
       ],
-    }).compileComponents();
-    fixture = TestBed.createComponent(CropSeasonActions);
+    });
   });
 
-  it('renames a locked active season using its original row version and refreshes the list', async () => {
+  it('renames an active season with a care plan using only the display name and original version', async () => {
+    const fixture = TestBed.createComponent(CropSeasonActions);
     const actions = fixture.componentInstance;
     const changed = vi.fn();
     actions.changed.subscribe(changed);
-
     await actions.open(season, 'edit', season, null, () => true);
-    expect(actions['mode']()).toBe('rename');
-    expect(actions['name'].value).toBe(season.seasonName);
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('Only the name can be changed.');
+    expect(actions['name'].value).toBe('Winter-Spring 2026');
+
     actions['name'].setValue('  Updated season  ');
     await actions['save']();
-
-    expect(rename).toHaveBeenCalledExactlyOnceWith(
+    await fixture.whenStable();
+    expect(service.rename).toHaveBeenCalledExactlyOnceWith(
       season.id,
-      { seasonName: 'Updated season', rowVersion: season.rowVersion },
+      { seasonName: 'Updated season', rowVersion: 'rv-initial' },
       expect.any(Function),
     );
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(actions['visible']()).toBe(false);
+    expect(actions['season']()).toBeNull();
   });
 
-  it('does not open a rename action for a closed season', async () => {
-    const actions = fixture.componentInstance;
-    const closed = { ...season, status: 'Closed' } satisfies CropSeasonDetailResponse;
+  it('keeps the rename action unavailable on a closed season', async () => {
+    const closed: CropSeasonDetailResponse = { ...season, status: 'Closed' };
+    const actions = TestBed.createComponent(CropSeasonActions).componentInstance;
+    expect(actions.eligible(closed)).toBe(false);
     await actions.open(closed, 'edit', closed, null, () => true);
-
-    expect(actions['visible']()).toBe(false);
-    expect(getById).not.toHaveBeenCalled();
-    expect(rename).not.toHaveBeenCalled();
+    expect(service.getById).not.toHaveBeenCalled();
+    expect(actions['season']()).toBeNull();
+    await actions['save']();
+    expect(service.rename).not.toHaveBeenCalled();
   });
 });

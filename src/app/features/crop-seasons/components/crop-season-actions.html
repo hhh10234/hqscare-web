@@ -24,7 +24,7 @@
       styleClass="w-[94vw] max-w-3xl"
     >
       @if (mode() === 'edit') {
-        @for (snapshot of [item]; track snapshot.id) {
+        @for (snapshot of [item]; track snapshot) {
           <app-crop-season-create
             [attr.inert]="saving() ? '' : null"
             [reloading]="saving()"

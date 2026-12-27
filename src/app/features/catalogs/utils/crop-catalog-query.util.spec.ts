@@ -17,7 +17,7 @@ describe('crop catalog query', () => {
     });
   });
 
-  it('keeps the old parent page and supported filters while dropping child or unknown parameters', () => {
+  it('keeps the old parent page and search while dropping retired, child or unknown parameters', () => {
     const query = convertToParamMap({
       SearchTerm: '  Bưởi  ',
       Status: 'Active',

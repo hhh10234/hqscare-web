@@ -489,6 +489,10 @@ describe('CooperativeDashboard', () => {
       return list;
     });
     expect(optionList.getAttribute('role')).toBe('listbox');
+    // PrimeNG marks the list as open again when its enter step runs, so wait for that step first.
+    await vi.waitFor(() =>
+      expect(optionList.closest<HTMLElement>('.p-overlay')?.style.zIndex).toBeTruthy(),
+    );
     const options = Array.from(optionList.querySelectorAll('[role="option"]'));
     expect(options.map((option) => option.textContent?.trim())).toEqual([
       'Spring 2026 · Organic NPK Fertilizer (Bao (50kg))',
@@ -515,7 +519,7 @@ describe('CooperativeDashboard', () => {
     );
     await fixture.whenStable();
 
-    expect(select.getAttribute('aria-expanded')).toBe('false');
+    await vi.waitFor(() => expect(select.getAttribute('aria-expanded')).toBe('false'));
     await vi.waitFor(() => expect(optionList.isConnected).toBe(false));
     expect(select.textContent?.trim()).toBe('Summer 2026 · Compost (kg)');
     expect(chart.model()).toMatchObject({

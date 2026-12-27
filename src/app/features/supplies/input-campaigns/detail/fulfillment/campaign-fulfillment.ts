@@ -5,13 +5,13 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  OnInit,
   afterNextRender,
   computed,
   inject,
   input,
   output,
   signal,
-  OnInit,
 } from '@angular/core';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';

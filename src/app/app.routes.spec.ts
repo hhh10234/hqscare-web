@@ -838,7 +838,7 @@ describe('AppRoutes', () => {
     for (const link of links) {
       authServiceMock.sessionState.set('anonymous');
       authServiceMock.role.set(null);
-      await harness.navigateByUrl(link + '?Status=Active&unknown=bad#catalog', Login);
+      await harness.navigateByUrl(link + '?SearchTerm=Mango&unknown=bad#catalog', Login);
       const returnUrl = router.parseUrl(router.url).queryParamMap.get('returnUrl');
       expect(returnUrl?.split(/[?#]/)[0]).toBe('/catalogs/crops');
       if (link !== links[0]) expect(returnUrl).not.toContain('Status');

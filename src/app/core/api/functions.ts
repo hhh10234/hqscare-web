@@ -93,6 +93,8 @@ export type { CommitmentsGetById$Params as CommitmentsGetById$Params } from './f
 export { commitmentsGetById as commitmentsGetById } from './fn/commitments/commitments-get-by-id';
 export type { CommitmentsRevise$Params as CommitmentsRevise$Params } from './fn/commitments/commitments-revise';
 export { commitmentsRevise as commitmentsRevise } from './fn/commitments/commitments-revise';
+export type { CommitmentsReconfirm$Params as CommitmentsReconfirm$Params } from './fn/commitments/commitments-reconfirm';
+export { commitmentsReconfirm as commitmentsReconfirm } from './fn/commitments/commitments-reconfirm';
 export type { CommitmentsWithdraw$Params as CommitmentsWithdraw$Params } from './fn/commitments/commitments-withdraw';
 export { commitmentsWithdraw as commitmentsWithdraw } from './fn/commitments/commitments-withdraw';
 export type { ContractCommitmentsGetPaged$Params as ContractCommitmentsGetPaged$Params } from './fn/contract-commitments/contract-commitments-get-paged';
@@ -173,6 +175,12 @@ export type { DeliveryLotsCancel$Params as DeliveryLotsCancel$Params } from './f
 export { deliveryLotsCancel as deliveryLotsCancel } from './fn/delivery-lots/delivery-lots-cancel';
 export type { DeliveryLotsInspect$Params as DeliveryLotsInspect$Params } from './fn/delivery-lots/delivery-lots-inspect';
 export { deliveryLotsInspect as deliveryLotsInspect } from './fn/delivery-lots/delivery-lots-inspect';
+export type { DeliveryLotsReceive$Params as DeliveryLotsReceive$Params } from './fn/delivery-lots/delivery-lots-receive';
+export { deliveryLotsReceive as deliveryLotsReceive } from './fn/delivery-lots/delivery-lots-receive';
+export type { DeliveryLotsCorrectReceipt$Params as DeliveryLotsCorrectReceipt$Params } from './fn/delivery-lots/delivery-lots-correct-receipt';
+export { deliveryLotsCorrectReceipt as deliveryLotsCorrectReceipt } from './fn/delivery-lots/delivery-lots-correct-receipt';
+export type { DeliveryLotsRespondToReceipt$Params as DeliveryLotsRespondToReceipt$Params } from './fn/delivery-lots/delivery-lots-respond-to-receipt';
+export { deliveryLotsRespondToReceipt as deliveryLotsRespondToReceipt } from './fn/delivery-lots/delivery-lots-respond-to-receipt';
 export type { DeliveryLotsCorrectInspection$Params as DeliveryLotsCorrectInspection$Params } from './fn/delivery-lots/delivery-lots-correct-inspection';
 export { deliveryLotsCorrectInspection as deliveryLotsCorrectInspection } from './fn/delivery-lots/delivery-lots-correct-inspection';
 export type { DeliveryLotsGetPaged$Params as DeliveryLotsGetPaged$Params } from './fn/delivery-lots/delivery-lots-get-paged';
@@ -219,6 +227,8 @@ export type { FulfillmentGetContributions$Params as FulfillmentGetContributions$
 export { fulfillmentGetContributions as fulfillmentGetContributions } from './fn/fulfillment/fulfillment-get-contributions';
 export type { FulfillmentGetSummary$Params as FulfillmentGetSummary$Params } from './fn/fulfillment/fulfillment-get-summary';
 export { fulfillmentGetSummary as fulfillmentGetSummary } from './fn/fulfillment/fulfillment-get-summary';
+export type { GradeSuggestionsGet$Params as GradeSuggestionsGet$Params } from './fn/grade-suggestions/grade-suggestions-get';
+export { gradeSuggestionsGet as gradeSuggestionsGet } from './fn/grade-suggestions/grade-suggestions-get';
 export type { DeliveryHoldsGet$Params as DeliveryHoldsGet$Params } from './fn/delivery-holds/delivery-holds-get';
 export { deliveryHoldsGet as deliveryHoldsGet } from './fn/delivery-holds/delivery-holds-get';
 export type { DeliveryHoldsDecide$Params as DeliveryHoldsDecide$Params } from './fn/delivery-holds/delivery-holds-decide';

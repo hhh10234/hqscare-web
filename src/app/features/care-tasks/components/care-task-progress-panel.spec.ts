@@ -70,7 +70,7 @@ describe('CareTaskProgressPanel', () => {
       });
     fixture.detectChanges();
     expect(host.textContent).toContain('Loading progress updates…');
-    await fixture.whenStable();
+    await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
     expect(getProgressUpdates).toHaveBeenCalledWith('one', 1, expect.any(Function));
     await vi.waitFor(() => {
       fixture.detectChanges();
@@ -89,13 +89,11 @@ describe('CareTaskProgressPanel', () => {
     const buttons = host.querySelectorAll('button');
     expect(buttons[0].disabled).toBe(true);
     buttons[1].click();
-    await fixture.whenStable();
-    expect(host.textContent).toContain('Could not load progress updates.');
+    await vi.waitFor(() => expect(host.textContent).toContain('Could not load progress updates.'));
     expect(host.textContent).not.toContain('private');
     host.querySelector('button')?.click();
-    await fixture.whenStable();
+    await vi.waitFor(() => expect(host.textContent).toContain('No issue reported'));
     expect(getProgressUpdates.mock.calls.map((call) => call[1])).toEqual([1, 2, 2]);
-    expect(host.textContent).toContain('No issue reported');
     expect(host.querySelectorAll('button')[1].disabled).toBe(true);
   });
 
@@ -117,7 +115,7 @@ describe('CareTaskProgressPanel', () => {
     expect(host.querySelector('article')).toBeNull();
     fixture.componentRef.setInput('rowVersion', 'v2');
     fixture.detectChanges();
-    await fixture.whenStable();
+    await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
     expect(getProgressUpdates).toHaveBeenLastCalledWith('one', 1, expect.any(Function));
     await vi.waitFor(() => {
       fixture.detectChanges();

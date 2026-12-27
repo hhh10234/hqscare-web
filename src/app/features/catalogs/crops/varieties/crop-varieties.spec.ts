@@ -287,10 +287,7 @@ describe('CropVarieties', () => {
       .mockReturnValueOnce(oldRows.promise)
       .mockResolvedValueOnce(batch([{ ...RIPE, fruitTypeId: GUAVA.id, name: 'Guava variety' }]));
     const harness = await render(path(MANGO.id) + '?SearchTerm=Sweet');
-    await harness.navigateByUrl(
-      path(GUAVA.id) + '?VarietySearchTerm=Guava&VarietyStatus=Inactive',
-      CropVarieties,
-    );
+    await harness.navigateByUrl(path(GUAVA.id) + '?VarietySearchTerm=Guava', CropVarieties);
     await harness.fixture.whenStable();
     expect(list.mock.calls).toEqual([
       [
