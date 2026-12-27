@@ -429,13 +429,54 @@
               form.controls.supplyRequestItemId.touched && form.controls.supplyRequestItemId.invalid
             "
             class="w-full"
-          />
+          >
+            <ng-template #item let-option>
+              <span class="flex min-w-0 flex-col">
+                <span>{{ option.label }}</span>
+                @if (quotas().get(option.id); as quota) {
+                  <span
+                    class="text-xs text-muted-color"
+                    [textContent]="
+                      'Quota {{quota}} {{unit}} · delivered {{delivered}} · accepted {{accepted}}'
+                        | translate
+                          : {
+                              quota: (quota.quota | number: '1.0-4'),
+                              delivered: (quota.delivered | number: '1.0-4'),
+                              accepted: (quota.accepted | number: '1.0-4'),
+                              unit: option.unitCode ?? '',
+                            }
+                    "
+                  ></span>
+                } @else {
+                  <span class="text-xs text-muted-color">{{
+                    'For a supplementary request only' | translate
+                  }}</span>
+                }
+              </span>
+            </ng-template>
+          </p-select>
           @if (
             form.controls.supplyRequestItemId.touched && form.controls.supplyRequestItemId.invalid
           ) {
             <p-message severity="error" variant="simple" size="small" role="alert">{{
               'Choose a supply request item.' | translate
             }}</p-message>
+          }
+          @if (selectedQuota(); as quota) {
+            <small
+              id="lot-item-quota"
+              class="font-medium"
+              [textContent]="
+                'Quota {{quota}} {{unit}} · delivered {{delivered}} · accepted {{accepted}}'
+                  | translate
+                    : {
+                        quota: (quota.quota | number: '1.0-4'),
+                        delivered: (quota.delivered | number: '1.0-4'),
+                        accepted: (quota.accepted | number: '1.0-4'),
+                        unit: quota.unitCode,
+                      }
+              "
+            ></small>
           }
           <small class="text-muted-color">{{
             'You can deliver when the cooperative allocated a quota to your orchard or sent you an open supplementary request.'

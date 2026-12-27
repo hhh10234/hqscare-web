@@ -224,6 +224,11 @@
           </ng-template>
           <ng-template appTableCell="item" [appTableCellType]="rows()" let-row>
             <app-table-text size="name" [value]="itemLabel(row.contractItemId)" />
+            @if (severalRequests()) {
+              <span class="block font-mono text-xs text-muted-color">{{
+                requestCode(row.supplyRequestItemId)
+              }}</span>
+            }
           </ng-template>
           <ng-template appTableCell="committed" [appTableCellType]="rows()" let-row>
             {{ row.committed === null ? '—' : (row.committed | number: '1.0-4') }}
@@ -237,29 +242,41 @@
             }
           </ng-template>
           <ng-template appTableCell="currentAllocation" [appTableCellType]="rows()" let-row>
-            {{ currentAllocation(row.contractItemId, row.memberOrchardId) | number: '1.0-4' }}
+            {{ allocation(row)?.allocatedQuantity ?? 0 | number: '1.0-4' }}
           </ng-template>
           <ng-template appTableCell="answer" [appTableCellType]="rows()" let-row>
-            @if (response(row.contractItemId, row.memberOrchardId); as answer) {
-              @switch (answer.allocationResponseStatus) {
+            @if (response(row); as answer) {
+              @switch (answer.responseStatus) {
                 @case ('Pending') {
-                  <p-tag
-                    severity="warn"
-                    [rounded]="true"
-                    [value]="
-                      'Awaiting answer by {{date}}'
-                        | translate
-                          : { date: (answer.allocationResponseDeadline | date: 'dd/MM/yyyy') }
-                    "
-                  />
+                  @if (answer.responseExpired) {
+                    <p-tag
+                      severity="danger"
+                      [rounded]="true"
+                      [value]="'Answer expired' | translate"
+                    />
+                    @if (context().open) {
+                      <span class="mt-1 block text-xs text-muted-color">{{
+                        'Apply the plan again to ask the orchard for 2 more days.' | translate
+                      }}</span>
+                    }
+                  } @else {
+                    <p-tag
+                      severity="warn"
+                      [rounded]="true"
+                      [value]="
+                        'Awaiting answer by {{date}}'
+                          | translate: { date: (answer.responseDeadline | date: 'dd/MM/yyyy') }
+                      "
+                    />
+                  }
                 }
                 @case ('Declined') {
                   <p-tag severity="danger" [rounded]="true" [value]="'Declined' | translate" />
-                  @if (answer.allocationDeclineReason) {
+                  @if (answer.declineReason) {
                     <span
                       class="block max-w-56 truncate text-xs text-muted-color"
-                      [title]="answer.allocationDeclineReason"
-                      >{{ answer.allocationDeclineReason }}</span
+                      [title]="answer.declineReason"
+                      >{{ answer.declineReason }}</span
                     >
                   }
                 }
@@ -269,7 +286,7 @@
                     [rounded]="true"
                     [value]="
                       'Accepted {{qty}}'
-                        | translate: { qty: (answer.acceptedAllocation | number: '1.0-4') }
+                        | translate: { qty: (answer.acceptedQuantity | number: '1.0-4') }
                     "
                   />
                 }
@@ -299,9 +316,7 @@
                     'Cannot be lower than {{qty}}: accepted in inspected lots plus lots awaiting inspection.'
                       | translate
                         : {
-                            qty:
-                              (deliveredQuantity(row.contractItemId, row.memberOrchardId)
-                              | number: '1.0-4'),
+                            qty: (allocation(row)?.deliveredQuantity ?? 0 | number: '1.0-4'),
                           }
                   "
                 ></span

@@ -108,6 +108,7 @@ export type { ConfirmHandoverLineInput } from './models/confirm-handover-line-in
 export type { ConfirmPasswordResetRequest } from './models/confirm-password-reset-request';
 export type { ConfirmPurchaseInput } from './models/confirm-purchase-input';
 export type { ConfirmRecoveryEmailChangeRequest } from './models/confirm-recovery-email-change-request';
+export type { ContractAllocationResponse } from './models/contract-allocation-response';
 export type { ContractAmendmentResponse } from './models/contract-amendment-response';
 export type { ContractCommitmentItemSummaryResponse } from './models/contract-commitment-item-summary-response';
 export type { ContractCommitmentSummaryResponse } from './models/contract-commitment-summary-response';

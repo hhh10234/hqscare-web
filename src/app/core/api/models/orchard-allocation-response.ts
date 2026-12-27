@@ -8,12 +8,15 @@ export interface OrchardAllocationResponse {
   commitmentId: (string | null);
   committedQuantity: (number | null);
   contractCode: string;
+  contractOpen?: boolean;
   declineReason: (string | null);
+  deliveredQuantity?: number;
   deliveryDeadline: string;
   downgradedMemberPrice?: (number | null);
   fruitTypeName: string;
   grade: (string | null);
   id: string;
+  inspectedAcceptedQuantity?: number;
   memberPurchasePrice?: (number | null);
   outputContractId: string;
   pendingAdjustmentQuantity: (number | null);

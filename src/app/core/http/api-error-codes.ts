@@ -137,7 +137,7 @@ export const API_ERROR_CODES = {
   /**
    * The shipment or return date is invalid.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: The date is after today in Vietnam, or a return date is before its shipment date.
+   * Conditions: The date is after today in Vietnam, a shipment date is before one of its lots reached the cooperative, or a return date is before its shipment date.
    */
   BuyerShipment_DateInvalid: 'BuyerShipment.DateInvalid',
   /**

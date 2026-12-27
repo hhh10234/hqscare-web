@@ -55,6 +55,7 @@ describe('Contract workspace reads', () => {
     listAmendments: vi.fn<OutputContractsService['listAmendments']>(),
     listAttachments: vi.fn<OutputContractsService['listAttachments']>(),
     adjustments: vi.fn<OutputContractsService['adjustments']>(),
+    contractAllocations: vi.fn<OutputContractsService['contractAllocations']>(),
     listShipments: vi.fn<OutputContractsService['listShipments']>(),
   };
 
@@ -86,6 +87,7 @@ describe('Contract workspace reads', () => {
     service.listAmendments.mockResolvedValue(empty);
     service.listAttachments.mockResolvedValue(empty);
     service.adjustments.mockResolvedValue([]);
+    service.contractAllocations.mockResolvedValue([]);
     service.listShipments.mockResolvedValue([]);
     TestBed.configureTestingModule({
       providers: [

@@ -137,6 +137,23 @@ export class RecordShipmentDialog {
     );
   });
 
+  /** Day the last of the entered lots reached the cooperative; null when no lot is entered. */
+  protected readonly lastArrival = computed(() => {
+    const quantities = this.formValue().quantities ?? [];
+    const days = this.groups()
+      .flatMap((group) => group.lines)
+      .filter((line) => (parseDecimal(quantities[line.index]) ?? 0) > 0)
+      .map((line) => line.arrivedOn?.slice(0, 10) ?? '');
+    return days.length ? days.reduce((last, day) => (day > last ? day : last)) : null;
+  });
+
+  /** Whether the goods would leave before they reached the cooperative. */
+  protected readonly tooEarly = computed(() => {
+    const shipped = formatLocalDate(this.formValue().shipmentDate ?? null);
+    const arrival = this.lastArrival();
+    return !!shipped && !!arrival && shipped < arrival;
+  });
+
   constructor() {
     effect(() => {
       if (!this.visible()) return;
@@ -284,7 +301,7 @@ export class RecordShipmentDialog {
     if (this.saving() || this.uploading() || this.loading()) return;
     this.form.markAllAsTouched();
     this.nothingEntered.set(false);
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.tooEarly()) return;
     const value = this.form.getRawValue();
     const lines = this.groups()
       .flatMap((group) => group.lines)

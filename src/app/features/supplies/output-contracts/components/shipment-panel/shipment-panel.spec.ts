@@ -56,6 +56,7 @@ const proposal: ShipmentProposalDto = {
           orchardName: 'Orchard A',
           grade: null,
           deliveryDate: '2026-12-01',
+          arrivedOn: '2020-12-01',
           unshippedQuantity: 500,
           proposedQuantity: 500,
         },
@@ -65,6 +66,7 @@ const proposal: ShipmentProposalDto = {
           orchardName: 'Orchard B',
           grade: null,
           deliveryDate: '2026-12-05',
+          arrivedOn: '2020-12-04',
           unshippedQuantity: 600,
           proposedQuantity: 300,
         },
@@ -234,6 +236,21 @@ describe('Shipments to the buyer', () => {
     await dialog['submit']();
     expect(dialog['nothingEntered']()).toBe(true);
     expect(service.recordShipment).not.toHaveBeenCalled();
+  });
+
+  it('refuses a date before the entered lots reached the cooperative', async () => {
+    const fixture = await render(RecordShipmentDialog, { context, visible: true });
+    const dialog = fixture.componentInstance;
+    dialog['form'].controls.shipmentCode.setValue('CG-02');
+    dialog['form'].controls.shipmentDate.setValue(new Date(2020, 11, 3));
+    await dialog['submit']();
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('the last of these lots reached the cooperative');
+    expect(service.recordShipment).not.toHaveBeenCalled();
+    // Without the lot of 4 December the same date is fine.
+    dialog['form'].controls.quantities.at(1).setValue('');
+    await dialog['submit']();
+    expect(service.recordShipment).toHaveBeenCalledTimes(1);
   });
 
   it('asks before going above the tolerance, then sends the confirmation', async () => {

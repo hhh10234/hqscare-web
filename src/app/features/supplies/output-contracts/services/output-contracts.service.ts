@@ -18,6 +18,7 @@ import {
   AllocationPreviewResponse as AllocationPreviewDto,
   BuyerShipmentResponse as BuyerShipmentDto,
   CommitmentAdjustmentResponse as CommitmentAdjustmentDto,
+  ContractAllocationResponse as ContractAllocationDto,
   CommitmentAdjustmentResultResponse as CommitmentAdjustmentResultDto,
   ContractCommitmentSummaryResponse as ContractCommitmentSummaryDto,
   DeliveryLotDetailResponse as DeliveryLotDetailDto,
@@ -45,6 +46,7 @@ import {
 } from '@api/models';
 import { offerResponsesCloseRegistration } from '@api/fn/offer-responses/offer-responses-close-registration';
 import { offerResponsesGetAdjustments } from '@api/fn/offer-responses/offer-responses-get-adjustments';
+import { offerResponsesGetContractAllocations } from '@api/fn/offer-responses/offer-responses-get-contract-allocations';
 import { offerResponsesDecideAdjustment } from '@api/fn/offer-responses/offer-responses-decide-adjustment';
 import {
   dashboardsGetCooperativeCoordinationIndicator,
@@ -639,6 +641,15 @@ export class OutputContractsService {
       { id, body: { rowVersion } },
       this.context(),
     );
+  }
+
+  /**
+   * Reads every quota of a contract with the orchard's answer (UC-027).
+   * @param id - Contract UUID.
+   * @returns {Promise<ContractAllocationDto[]>} One quota per supply request item and orchard.
+   */
+  contractAllocations(id: string): Promise<ContractAllocationDto[]> {
+    return this.api.invoke(offerResponsesGetContractAllocations, { id }, this.context());
   }
 
   /**
