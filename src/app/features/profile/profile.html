@@ -99,7 +99,17 @@
         (onClick)="confirmExistingEmailCode()"
       />
       @if (verificationError(); as failure) {
-        @if (!failure.fields['code']) {
+        @if (failure.conflict) {
+          <p-button
+            [label]="'Load latest version' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            [disabled]="loading() || verifying() || savingEmail()"
+            (onClick)="reloadForEmail()"
+          />
+        } @else if (!failure.fields['code']) {
           <p-message severity="error">{{ failure.key | translate }}</p-message>
         }
       }
@@ -464,7 +474,17 @@
             <p-message severity="success" size="small">{{ emailNotice() | translate }}</p-message>
           }
           @if (emailError(); as failure) {
-            @if (!failure.fields['email'] && !failure.fields['code']) {
+            @if (failure.conflict) {
+              <p-button
+                [label]="'Load latest version' | translate"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [disabled]="loading() || verifying() || savingEmail()"
+                (onClick)="reloadForEmail()"
+              />
+            } @else if (!failure.fields['email'] && !failure.fields['code']) {
               <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
             }
           }

@@ -118,9 +118,9 @@ export class OrchardOwnersService {
   }
 
   /**
-   * Resets an owner's access and issues a one-time temporary password (UC-009).
+   * Emails the owner a one-time password reset link and signs them out everywhere (UC-009).
    * @param params - Owner ID, identity confirmation, reason and row version.
-   * @returns {Promise<ResetOrchardOwnerAccessResponseDto>} Temporary password to hand over once.
+   * @returns {Promise<void>} Completion of the request.
    */
   resetAccess(params: UsersResetOrchardOwnerAccess$Params): Promise<void> {
     return this.api.invoke(usersResetOrchardOwnerAccess, params, this.context());

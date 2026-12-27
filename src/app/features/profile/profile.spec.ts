@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
+import { provideTranslateService } from '@ngx-translate/core';
 import { UserProfileResponse as UserProfileDto } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
@@ -90,6 +91,7 @@ describe('Profile (UC-005)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        provideTranslateService({ lang: 'en' }),
         { provide: MyAccountService, useValue: service },
         { provide: ProfileService, useValue: shared },
         { provide: AuthService, useValue: auth },
@@ -313,6 +315,99 @@ describe('Profile (UC-005)', () => {
     expect(service.requestEmailChange).not.toHaveBeenCalled();
     expect(service.confirmEmailChange).toHaveBeenCalledWith({
       body: { email: 'new@example.com', code: '654321', rowVersion: owner.rowVersion },
+    });
+  });
+
+  describe('after another session changed the profile', () => {
+    const conflict = new HttpErrorResponse({
+      status: 409,
+      error: { status: 409, errorCode: 'Common.ConcurrencyConflict' },
+    });
+    const latest = { ...owner, rowVersion: 'AAAAAAAAAAI=' };
+
+    /**
+     * Renders the page and returns its element with a finder for buttons by label.
+     * @returns Component instance, page element and button finder.
+     */
+    async function render() {
+      const fixture = TestBed.createComponent(Profile);
+      await fixture.whenStable();
+      const root: HTMLElement = fixture.nativeElement;
+      /**
+       * Finds a rendered button by its exact label.
+       * @param label - Visible button text.
+       * @returns {HTMLButtonElement | undefined} The button, when rendered.
+       */
+      const button = (label: string): HTMLButtonElement | undefined =>
+        Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.trim() === label);
+      /**
+       * Clicks a rendered button and waits for the page to settle.
+       * @param label - Visible button text.
+       * @returns {Promise<void>} Stable page.
+       */
+      const click = async (label: string): Promise<void> => {
+        const target = button(label);
+        if (!target) throw new Error(`Missing button: ${label}`);
+        target.click();
+        await fixture.whenStable();
+      };
+      return { fixture, page: fixture.componentInstance, button, click };
+    }
+
+    it('loads the latest version while verifying the current email, then asks for a new code', async () => {
+      const { page, button, click } = await render();
+      await click('Verify current email');
+      page['verificationCode'].setValue('123456');
+      service.confirmVerification.mockRejectedValueOnce(conflict);
+      await click('Confirm email verification');
+      expect(button('Load latest version')).toBeDefined();
+
+      service.get.mockResolvedValue(latest);
+      await click('Load latest version');
+      expect(button('Load latest version')).toBeUndefined();
+      expect(button('Confirm email verification')).toBeUndefined();
+      expect(page['verificationCode'].value).toBe('');
+      await click('Verify current email');
+      expect(service.requestVerification).toHaveBeenLastCalledWith(latest.rowVersion);
+    });
+
+    it('loads the latest version while changing the email and sends a new code to the same address', async () => {
+      const { page, button } = await render();
+      page['startEmailChange']();
+      page['email'].controls.email.setValue('new@example.com');
+      await page['requestEmailCode']();
+      page['email'].controls.code.setValue('654321');
+      service.confirmEmailChange.mockRejectedValueOnce(conflict);
+      await page['confirmEmail']();
+      await vi.waitFor(() => expect(button('Load latest version')).toBeDefined());
+
+      service.get.mockResolvedValue(latest);
+      button('Load latest version')?.click();
+      await vi.waitFor(() => expect(button('Load latest version')).toBeUndefined());
+      expect(page['emailStep']()).toBe('request');
+      expect(page['email'].getRawValue()).toEqual({ email: 'new@example.com', code: '' });
+      await page['requestEmailCode']();
+      expect(service.requestEmailChange).toHaveBeenLastCalledWith({
+        body: { email: 'new@example.com', rowVersion: latest.rowVersion },
+      });
+    });
+
+    it('keeps a code sent by the cooperative, which stays valid for the latest version', async () => {
+      const { page, button } = await render();
+      page['confirmExistingEmailCode']();
+      page['email'].setValue({ email: 'new@example.com', code: '654321' });
+      service.confirmEmailChange.mockRejectedValueOnce(conflict);
+      await page['confirmEmail']();
+      await vi.waitFor(() => expect(button('Load latest version')).toBeDefined());
+
+      service.get.mockResolvedValue(latest);
+      button('Load latest version')?.click();
+      await vi.waitFor(() => expect(button('Load latest version')).toBeUndefined());
+      expect(page['emailStep']()).toBe('confirm');
+      await page['confirmEmail']();
+      expect(service.confirmEmailChange).toHaveBeenLastCalledWith({
+        body: { email: 'new@example.com', code: '654321', rowVersion: latest.rowVersion },
+      });
     });
   });
 });
