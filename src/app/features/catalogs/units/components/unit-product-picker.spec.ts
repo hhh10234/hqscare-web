@@ -76,7 +76,7 @@ describe('UnitProductPicker', () => {
    * @param label - Expected button text.
    */
   function click(label: string): void {
-    const button = Array.from(root.querySelectorAll('button')).find(
+    const button = Array.from(document.querySelectorAll('button')).find(
       (item) => item.textContent?.trim() === label,
     );
     if (!button) throw new Error('Missing button ' + label);
@@ -88,7 +88,7 @@ describe('UnitProductPicker', () => {
    * @param term - Draft search text.
    */
   function search(term: string): void {
-    const field = root.querySelector('input[type="search"]');
+    const field = document.querySelector('input[type="search"]');
     if (!(field instanceof HTMLInputElement)) throw new Error('Missing search field');
     field.value = term;
     field.dispatchEvent(new Event('input'));
@@ -171,21 +171,22 @@ describe('UnitProductPicker', () => {
 
   it('supports one historical filter, retains its name during empty searches and clears it', async () => {
     fixture.componentRef.setInput('mode', 'filter');
-    invoke
-      .mockResolvedValueOnce(page(1, 'Inactive'))
-      .mockResolvedValueOnce({
-        items: [],
-        metadata: { ...page(1).metadata, totalCount: 0, totalPages: 0, hasNextPage: false },
-      });
+    invoke.mockResolvedValueOnce(page(1, 'Inactive')).mockResolvedValueOnce({
+      items: [],
+      metadata: { ...page(1).metadata, totalCount: 0, totalPages: 0, hasNextPage: false },
+    });
     await fixture.whenStable();
     expect(invoke).toHaveBeenCalledWith(inputProductsGetPaged, { PageNumber: 1, PageSize: 12 });
     const select = fixture.debugElement.query(By.directive(Select));
     select.triggerEventHandler('ngModelChange', 'internal-1');
     await fixture.whenStable();
+    select.injector.get(Select).show();
+    await fixture.whenStable();
     search('missing');
     await fixture.whenStable();
-    expect(root.textContent).toContain('No matching input products');
-    expect(select.injector.get(Select).options).toEqual([{ id: 'internal-1', name: 'Lime' }]);
+    expect(document.body.textContent).toContain('No matching input products');
+    expect(select.injector.get(Select).options).toEqual([]);
+    expect(root.querySelector('p-select')?.textContent).toContain('Lime');
     expect(fixture.componentInstance.filterProduct()).toEqual({ id: 'internal-1', name: 'Lime' });
     click('Clear filter');
     await fixture.whenStable();
