@@ -5,4 +5,6 @@ export interface ShipmentDocumentResponse {
   attachmentId: string;
   contentType: string;
   fileName: string;
+  removalReason?: (string | null);
+  removedAt?: (string | null);
 }

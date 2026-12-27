@@ -34,6 +34,10 @@ import {
   DocumentViewerDialog,
   ViewedFile,
 } from '@app/features/supplies/output-contracts/components/document-viewer/document-viewer-dialog';
+import {
+  RemovableDocument,
+  RemoveDocumentDialog,
+} from '@app/features/supplies/output-contracts/components/remove-document-dialog/remove-document-dialog';
 import { ContractContext } from '@app/features/supplies/output-contracts/models/contract-context.model';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
 import {
@@ -71,6 +75,7 @@ export const RETURN_REASON_LABELS: Record<BuyerReturnReason, string> = {
     Tag,
     Tooltip,
     DocumentViewerDialog,
+    RemoveDocumentDialog,
     DeliveryScheduleDialog,
     RecordReturnDialog,
     RecordShipmentDialog,
@@ -96,6 +101,8 @@ export class ShipmentPanel {
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly downloading = signal<string | null>(null);
   protected readonly viewed = signal<ViewedFile | null>(null);
+  /** Delivery note chosen for removal; null keeps the dialog closed. */
+  protected readonly removing = signal<RemovableDocument | null>(null);
   protected readonly recording = signal(false);
   protected readonly returning = signal<BuyerShipmentDto | null>(null);
   protected readonly scheduling = signal<OutputContractItemDto | null>(null);
@@ -207,6 +214,19 @@ export class ShipmentPanel {
   protected onRecorded(): void {
     void this.load();
     this.changed.emit();
+  }
+
+  /**
+   * Opens the removal dialog of a delivery note.
+   * @param document - Delivery note uploaded by mistake.
+   * @returns {void}
+   */
+  protected askRemoval(document: ShipmentDocumentDto): void {
+    this.removing.set({
+      attachmentId: document.attachmentId,
+      fileName: document.fileName,
+      kind: 'BuyerShipment',
+    });
   }
 
   /**

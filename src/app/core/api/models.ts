@@ -453,6 +453,7 @@ export type { RegisterPlantsRequest } from './models/register-plants-request';
 export type { RegisterPlantsResponse } from './models/register-plants-response';
 export type { RelocateOrchardRequest } from './models/relocate-orchard-request';
 export type { RelocateOrchardResponse } from './models/relocate-orchard-response';
+export type { RemoveContractDocumentRequest } from './models/remove-contract-document-request';
 export type { RenameCropSeasonRequest } from './models/rename-crop-season-request';
 export type { ReplacePlantRequest } from './models/replace-plant-request';
 export type { ReplacePlantResponse } from './models/replace-plant-response';

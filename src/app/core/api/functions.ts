@@ -463,6 +463,8 @@ export type { OutputContractsGetAttachments$Params as OutputContractsGetAttachme
 export { outputContractsGetAttachments as outputContractsGetAttachments } from './fn/output-contracts/output-contracts-get-attachments';
 export type { OutputContractsGetAttachmentContent$Params as OutputContractsGetAttachmentContent$Params } from './fn/output-contracts/output-contracts-get-attachment-content';
 export { outputContractsGetAttachmentContent as outputContractsGetAttachmentContent } from './fn/output-contracts/output-contracts-get-attachment-content';
+export type { OutputContractsRemoveAttachment$Params as OutputContractsRemoveAttachment$Params } from './fn/output-contracts/output-contracts-remove-attachment';
+export { outputContractsRemoveAttachment as outputContractsRemoveAttachment } from './fn/output-contracts/output-contracts-remove-attachment';
 export type { SettlementStatementsGetList$Params as SettlementStatementsGetList$Params } from './fn/settlement-statements/settlement-statements-get-list';
 export { settlementStatementsGetList as settlementStatementsGetList } from './fn/settlement-statements/settlement-statements-get-list';
 export type { SettlementStatementsPrepare$Params as SettlementStatementsPrepare$Params } from './fn/settlement-statements/settlement-statements-prepare';

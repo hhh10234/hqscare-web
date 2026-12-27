@@ -216,32 +216,52 @@
                 <span class="min-w-0 truncate" [title]="document.fileName">{{
                   document.fileName
                 }}</span>
-                @if (viewable(document.fileName)) {
+                @if (document.removedAt) {
+                  <p-tag class="shrink-0" [value]="'Taken out' | translate" severity="danger" />
+                  <span class="wrap-anywhere text-xs text-muted-color">{{
+                    document.removalReason
+                  }}</span>
+                } @else {
+                  @if (viewable(document.fileName)) {
+                    <p-button
+                      icon="pi pi-eye"
+                      severity="secondary"
+                      [text]="true"
+                      size="small"
+                      [ariaLabel]="'View {{name}}' | translate: { name: document.fileName }"
+                      (onClick)="view(document)"
+                      [pTooltip]="'View {{name}}' | translate: { name: document.fileName }"
+                      tooltipEvent="both"
+                      tooltipPosition="top"
+                    />
+                  }
                   <p-button
-                    icon="pi pi-eye"
+                    icon="pi pi-download"
                     severity="secondary"
                     [text]="true"
                     size="small"
-                    [ariaLabel]="'View {{name}}' | translate: { name: document.fileName }"
-                    (onClick)="view(document)"
-                    [pTooltip]="'View {{name}}' | translate: { name: document.fileName }"
+                    [ariaLabel]="'Download {{name}}' | translate: { name: document.fileName }"
+                    [loading]="downloading() === document.attachmentId"
+                    [disabled]="downloading() !== null"
+                    (onClick)="download(document)"
+                    [pTooltip]="'Download {{name}}' | translate: { name: document.fileName }"
                     tooltipEvent="both"
                     tooltipPosition="top"
                   />
+                  @if (context().open) {
+                    <p-button
+                      icon="pi pi-trash"
+                      severity="danger"
+                      [text]="true"
+                      size="small"
+                      [ariaLabel]="'Take out {{name}}' | translate: { name: document.fileName }"
+                      (onClick)="askRemoval(document)"
+                      [pTooltip]="'Take out {{name}}' | translate: { name: document.fileName }"
+                      tooltipEvent="both"
+                      tooltipPosition="top"
+                    />
+                  }
                 }
-                <p-button
-                  icon="pi pi-download"
-                  severity="secondary"
-                  [text]="true"
-                  size="small"
-                  [ariaLabel]="'Download {{name}}' | translate: { name: document.fileName }"
-                  [loading]="downloading() === document.attachmentId"
-                  [disabled]="downloading() !== null"
-                  (onClick)="download(document)"
-                  [pTooltip]="'Download {{name}}' | translate: { name: document.fileName }"
-                  tooltipEvent="both"
-                  tooltipPosition="top"
-                />
               </li>
             }
           </ul>
@@ -259,6 +279,11 @@
   </section>
 </div>
 
+<app-remove-document-dialog
+  [contractId]="context().contractId"
+  [(document)]="removing"
+  (changed)="load()"
+/>
 <app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />
 <app-record-shipment-dialog
   [(visible)]="recording"

@@ -5,6 +5,7 @@ export interface ContractAmendmentResponse {
   actorId: string;
   actorName: (string | null);
   appendixAttachmentId: (string | null);
+  appendixRemoved?: boolean;
   id: string;
   newValues: string;
   occurredAt: string;

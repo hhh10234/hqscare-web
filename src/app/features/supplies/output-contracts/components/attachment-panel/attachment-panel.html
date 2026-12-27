@@ -58,7 +58,16 @@
           @if (row.isPrimary) {
             <p-tag class="shrink-0" [value]="'Primary' | translate" severity="success" />
           }
+          @if (row.removedAt) {
+            <p-tag class="shrink-0" [value]="'Taken out' | translate" severity="danger" />
+          }
         </div>
+        @if (row.removedAt) {
+          <p class="m-0 mt-1 wrap-anywhere text-xs text-muted-color">
+            {{ row.removedByName }} · {{ row.removedAt | date: 'dd/MM/yyyy HH:mm' }} ·
+            {{ row.removalReason }}
+          </p>
+        }
       </ng-template>
       <ng-template appTableCell="kind" [appTableCellType]="rows()" let-row>
         <p-tag [value]="kindLabel(row.documentKind) | translate" severity="secondary" />
@@ -70,36 +79,57 @@
         {{ row.uploadedAt | date: 'dd/MM/yyyy HH:mm' }}
       </ng-template>
       <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
-        @if (viewable(row.fileName)) {
+        @if (!row.removedAt) {
+          @if (viewable(row.fileName)) {
+            <p-button
+              class="mr-2"
+              icon="pi pi-eye"
+              severity="secondary"
+              variant="outlined"
+              size="small"
+              [ariaLabel]="'View {{name}}' | translate: { name: row.fileName }"
+              (onClick)="view(row)"
+              [pTooltip]="'View {{name}}' | translate: { name: row.fileName }"
+              tooltipEvent="both"
+              tooltipPosition="top"
+            />
+          }
           <p-button
-            class="mr-2"
-            icon="pi pi-eye"
+            icon="pi pi-download"
             severity="secondary"
             variant="outlined"
             size="small"
-            [ariaLabel]="'View {{name}}' | translate: { name: row.fileName }"
-            (onClick)="view(row)"
-            [pTooltip]="'View {{name}}' | translate: { name: row.fileName }"
+            [ariaLabel]="'Download {{name}}' | translate: { name: row.fileName }"
+            [loading]="downloading() === row.id"
+            [disabled]="downloading() !== null"
+            (onClick)="download(row)"
+            [pTooltip]="'Download {{name}}' | translate: { name: row.fileName }"
             tooltipEvent="both"
             tooltipPosition="top"
           />
         }
-        <p-button
-          icon="pi pi-download"
-          severity="secondary"
-          variant="outlined"
-          size="small"
-          [ariaLabel]="'Download {{name}}' | translate: { name: row.fileName }"
-          [loading]="downloading() === row.id"
-          [disabled]="downloading() !== null"
-          (onClick)="download(row)"
-          [pTooltip]="'Download {{name}}' | translate: { name: row.fileName }"
-          tooltipEvent="both"
-          tooltipPosition="top"
-        />
+        @if (removable(row)) {
+          <p-button
+            class="ml-2"
+            icon="pi pi-trash"
+            severity="danger"
+            variant="outlined"
+            size="small"
+            [ariaLabel]="'Take out {{name}}' | translate: { name: row.fileName }"
+            (onClick)="askRemoval(row)"
+            [pTooltip]="'Take out {{name}}' | translate: { name: row.fileName }"
+            tooltipEvent="both"
+            tooltipPosition="top"
+          />
+        }
       </ng-template>
     </app-table>
   }
 </div>
 
 <app-document-viewer-dialog [contractId]="context().contractId" [(file)]="viewed" />
+<app-remove-document-dialog
+  [contractId]="context().contractId"
+  [(document)]="removing"
+  (changed)="load()"
+/>

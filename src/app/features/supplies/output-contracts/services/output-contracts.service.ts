@@ -80,6 +80,10 @@ import {
   outputContractsGetAttachmentContent,
   OutputContractsGetAttachmentContent$Params,
 } from '@api/fn/output-contracts/output-contracts-get-attachment-content';
+import {
+  outputContractsRemoveAttachment,
+  OutputContractsRemoveAttachment$Params,
+} from '@api/fn/output-contracts/output-contracts-remove-attachment';
 import { contractDocumentUploadsUpload } from '@api/fn/contract-document-uploads/contract-document-uploads-upload';
 import {
   supplyRequestsGetPaged,
@@ -519,6 +523,15 @@ export class OutputContractsService {
    */
   downloadAttachment(params: OutputContractsGetAttachmentContent$Params): Promise<Blob> {
     return this.api.invoke(outputContractsGetAttachmentContent, params, this.context());
+  }
+
+  /**
+   * Takes a wrongly uploaded document out of a contract, optionally putting the right file in its place (UC-088).
+   * @param params - Contract, attachment, reason and optional staged replacement.
+   * @returns {Promise<void>} Completion of the removal.
+   */
+  removeDocument(params: OutputContractsRemoveAttachment$Params): Promise<void> {
+    return this.api.invoke(outputContractsRemoveAttachment, params, this.context());
   }
 
   /**

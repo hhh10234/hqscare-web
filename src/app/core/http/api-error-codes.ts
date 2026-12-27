@@ -9,6 +9,12 @@
  */
 export const API_ERROR_CODES = {
   /**
+   * The document has already been removed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Another request removed the same document first.
+   */
+  Attachment_AlreadyRemoved: 'Attachment.AlreadyRemoved',
+  /**
    * The attachment file content was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The attachment metadata exists but the stored object is missing.
@@ -38,6 +44,12 @@ export const API_ERROR_CODES = {
    * Conditions: Unknown attachment, an attachment of another contract, or a document kind outside the contract attachment list.
    */
   Attachment_NotFound: 'Attachment.NotFound',
+  /**
+   * This kind of document cannot be removed.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The document is a final handover record or a settlement payment receipt.
+   */
+  Attachment_RemovalNotAllowed: 'Attachment.RemovalNotAllowed',
   /**
    * The file type is not supported.
    * HTTP 400 | Default location hint: errorCode
@@ -8491,10 +8503,12 @@ export const API_ERROR_CODES = {
  * NOTE: Location is a catalog hint, not a runtime allowlist. Actual response contract governs.
  */
 export const ROOT_ERROR_CODES = {
+  Attachment_AlreadyRemoved: 'Attachment.AlreadyRemoved',
   Attachment_ContentNotFound: 'Attachment.ContentNotFound',
   Attachment_InvalidFileContent: 'Attachment.InvalidFileContent',
   Attachment_InvalidUploadPurpose: 'Attachment.InvalidUploadPurpose',
   Attachment_NotFound: 'Attachment.NotFound',
+  Attachment_RemovalNotAllowed: 'Attachment.RemovalNotAllowed',
   Attachment_UnsupportedFileType: 'Attachment.UnsupportedFileType',
   Attachment_UploadConflict: 'Attachment.UploadConflict',
   Attachment_UploadExpired: 'Attachment.UploadExpired',
