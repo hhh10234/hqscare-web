@@ -59,6 +59,10 @@ const FORBIDDEN_MESSAGE = 'You do not have permission to perform this action.';
 const FINAL_DELIVERY_RECEIPT_REQUIRED_MESSAGE = 'Attach at least one final delivery receipt.';
 const SHIPMENT_INVALID_MESSAGE =
   'Enter the shipment details and a quantity above zero for at least one lot.';
+const SCHEDULE_DEADLINE_MESSAGE =
+  'Tranche deadlines must follow each other and end by the delivery deadline of the item.';
+const PAYMENT_INVALID_MESSAGE =
+  'Enter a payment date from the issue date up to today and a reference of at most 100 characters.';
 const ALLOCATION_ROW_COUNT_MESSAGE = 'Select between one and 100 allocation rows.';
 
 /**
@@ -122,7 +126,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'This contract already has delivery lots. Close it short instead of cancelling.',
   [API_ERROR_CODES.OutputContract_Reason_Required]: OUTPUT_REASON_LENGTH_MESSAGE,
   [API_ERROR_CODES.OutputContract_Reason_TooLong]: OUTPUT_REASON_LENGTH_MESSAGE,
-  // Shipments to the buyer, and returns (UC-095, UC-096).
+  // Shipments to the buyer, returns and delivery schedule (UC-095, UC-096, UC-101).
   [API_ERROR_CODES.BuyerShipment_AboveTolerance]:
     'This shipment takes an item above the contract quantity and its tolerance. Confirm to continue.',
   [API_ERROR_CODES.BuyerShipment_CodeAlreadyExists]:
@@ -139,10 +143,46 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The returned quantity is above what is left of this shipment line.',
   [API_ERROR_CODES.BuyerShipment_ReturnPeriodEnded]:
     'Returns can only be recorded within 30 days after the contract ended.',
+  [API_ERROR_CODES.ContractItem_ScheduleQuantityMismatch]:
+    'The tranche quantities must add up to the required quantity.',
+  [API_ERROR_CODES.ContractItem_ScheduleDeadlineInvalid]: SCHEDULE_DEADLINE_MESSAGE,
+  [API_ERROR_CODES.ContractItem_TrancheLocked]:
+    'A tranche that is already shipped in full cannot be changed.',
   [API_ERROR_CODES.OutputContract_PenaltyTerms_TooLong]:
     'Enter penalty terms of at most 2000 characters.',
   [API_ERROR_CODES.DeliveryLot_AcceptedBelowShipped]:
     'The accepted quantity cannot be lower than what was already shipped to the buyer.',
+  // Settlement with member orchards (UC-097 to UC-099).
+  [API_ERROR_CODES.SettlementStatement_ContractNotEnded]:
+    'Statements can only be prepared after the contract is completed or closed short.',
+  [API_ERROR_CODES.SettlementStatement_LotsPending]:
+    'A delivery lot still awaits receipt or inspection. Finish it before preparing statements.',
+  [API_ERROR_CODES.SettlementStatement_ShipmentsMissing]:
+    'This contract ended before shipments were recorded, so the quantity sold per orchard is unknown.',
+  [API_ERROR_CODES.SettlementStatement_PriceMissing]:
+    'A supply request item has no member purchase price, so its orchards cannot be settled.',
+  [API_ERROR_CODES.SettlementStatement_NothingToSettle]:
+    'There is nothing new to settle: every orchard already has a statement.',
+  [API_ERROR_CODES.SettlementStatement_InvalidStatus]:
+    'The status of this statement has changed. The list was reloaded.',
+  [API_ERROR_CODES.SettlementStatement_DraftOutdated]:
+    'The figures changed after this draft was prepared. Prepare the statements again.',
+  [API_ERROR_CODES.SettlementStatement_InputAlreadyDeducted]:
+    'An input advance is already deducted in another statement. Prepare the statements again.',
+  [API_ERROR_CODES.SettlementStatement_DeductionInvalid]:
+    'Enter a description and a whole VND amount above zero for every deduction.',
+  [API_ERROR_CODES.SettlementStatement_NotConfirmed]:
+    'Payment can only be recorded after the orchard has confirmed the statement.',
+  [API_ERROR_CODES.SettlementStatement_NotFound]: 'The settlement statement was not found.',
+  [API_ERROR_CODES.SettlementStatement_PaymentInvalid]: PAYMENT_INVALID_MESSAGE,
+  [API_ERROR_CODES.SettlementStatement_ReasonRequired]: OUTPUT_REASON_LENGTH_MESSAGE,
+  [API_ERROR_CODES.SettlementStatement_ReturnNotSettled]:
+    'The buyer returned goods after this statement was issued. Cancel it and prepare a new one before paying.',
+  // Expected yield and supply capacity (UC-100).
+  [API_ERROR_CODES.CropSeason_ExpectedYieldInvalid]:
+    'Enter the expected yield together with the harvest start and end dates.',
+  [API_ERROR_CODES.OutputCommitment_AboveExpectedYield]:
+    'Your commitments would be above the expected yield still available. Confirm to continue.',
   [API_ERROR_CODES.SupplyRequestItem_ServiceFeeInvalid]:
     'Enter a fee from 0 up to the member purchase price, with at most two decimals.',
   // FE-02 changes after publishing (AMENDMENT-v0.5 §2–§6).
