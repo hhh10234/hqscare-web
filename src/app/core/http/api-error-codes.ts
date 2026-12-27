@@ -6485,6 +6485,12 @@ export const API_ERROR_CODES = {
    */
   SettlementStatement_DraftOutdated: 'SettlementStatement.DraftOutdated',
   /**
+   * The settlement statement input is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Missing identifier, list, action or row version, an action other than Confirm or Dispute, text above its limit, or a repeated statement.
+   */
+  SettlementStatement_Input_InvalidValue: 'SettlementStatement.Input.InvalidValue',
+  /**
    * An input handover line is already deducted in another statement.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Two active statements would deduct the same input handover line.
@@ -6520,6 +6526,12 @@ export const API_ERROR_CODES = {
    * Conditions: Every participating orchard already has an active statement, or no lot has a quantity to pay for.
    */
   SettlementStatement_NothingToSettle: 'SettlementStatement.NothingToSettle',
+  /**
+   * The settlement payment input is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Missing identifier, date, method, reference or row version, or a receipt upload without its row version.
+   */
+  SettlementStatement_Payment_InvalidValue: 'SettlementStatement.Payment.InvalidValue',
   /**
    * The payment information is invalid.
    * HTTP 400 | Default location hint: errorCode
@@ -9740,6 +9752,8 @@ export const VALIDATION_ERROR_CODES = {
   ProtocolCompliance_PeriodEnd_BeforeStart: 'ProtocolCompliance.PeriodEnd.BeforeStart',
   ProtocolCompliance_SeasonStatus_InvalidValue: 'ProtocolCompliance.SeasonStatus.InvalidValue',
   SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
+  SettlementStatement_Input_InvalidValue: 'SettlementStatement.Input.InvalidValue',
+  SettlementStatement_Payment_InvalidValue: 'SettlementStatement.Payment.InvalidValue',
   SupplementaryRequest_Field_InvalidValue: 'SupplementaryRequest.Field.InvalidValue',
   SupplementaryRequest_Field_Required: 'SupplementaryRequest.Field.Required',
   SupplierDelivery_CampaignItemId_Required: 'SupplierDelivery.CampaignItemId.Required',

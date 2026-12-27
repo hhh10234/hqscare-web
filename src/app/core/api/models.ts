@@ -55,6 +55,7 @@ export type { CancelCropSeasonRequest } from './models/cancel-crop-season-reques
 export type { CancelDeliveryLotRequest } from './models/cancel-delivery-lot-request';
 export type { CancelFindingRequest } from './models/cancel-finding-request';
 export type { CancelOutputContractRequest } from './models/cancel-output-contract-request';
+export type { CancelStatementRequest } from './models/cancel-statement-request';
 export type { CareActionRecurrence } from './models/care-action-recurrence';
 export type { CareActionResponse } from './models/care-action-response';
 export type { CareEnforcementLevel } from './models/care-enforcement-level';
@@ -256,6 +257,7 @@ export type { InventoryItemSortField } from './models/inventory-item-sort-field'
 export type { InventoryItemStatus } from './models/inventory-item-status';
 export type { InventoryItemType } from './models/inventory-item-type';
 export type { InventoryMovementResponse } from './models/inventory-movement-response';
+export type { IssueStatementsRequest } from './models/issue-statements-request';
 export type { JoinWorkerTaskRequest } from './models/join-worker-task-request';
 export type { LifecycleStageResponse } from './models/lifecycle-stage-response';
 export type { LinkedTaskItem } from './models/linked-task-item';
@@ -303,10 +305,12 @@ export type { OrchardOperationalDashboardResponse } from './models/orchard-opera
 export type { OrchardOwnerResponse } from './models/orchard-owner-response';
 export type { OrchardProtocolComplianceDetailResponse } from './models/orchard-protocol-compliance-detail-response';
 export type { OrchardProtocolComplianceSummaryResponse } from './models/orchard-protocol-compliance-summary-response';
+export type { OrchardSettlementStatementResponse } from './models/orchard-settlement-statement-response';
 export type { OrchardSpatialSummaryResponse } from './models/orchard-spatial-summary-response';
 export type { OrchardStatus } from './models/orchard-status';
 export type { OrchardSupplyContributionResponse } from './models/orchard-supply-contribution-response';
 export type { OrchardTaskSummaryResponse } from './models/orchard-task-summary-response';
+export type { OtherDeductionBody } from './models/other-deduction-body';
 export type { OutputCommitmentDetailResponse } from './models/output-commitment-detail-response';
 export type { OutputContractDetailResponse } from './models/output-contract-detail-response';
 export type { OutputContractItemResponse } from './models/output-contract-item-response';
@@ -348,6 +352,7 @@ export type { PaginatedListOfOrchardCommitmentDetailResponse } from './models/pa
 export type { PaginatedListOfOrchardIndicatorItemResponse } from './models/paginated-list-of-orchard-indicator-item-response';
 export type { PaginatedListOfOrchardLayoutVersionSummaryResponse } from './models/paginated-list-of-orchard-layout-version-summary-response';
 export type { PaginatedListOfOrchardOwnerResponse } from './models/paginated-list-of-orchard-owner-response';
+export type { PaginatedListOfOrchardSettlementStatementResponse } from './models/paginated-list-of-orchard-settlement-statement-response';
 export type { PaginatedListOfOrchardSupplyContributionResponse } from './models/paginated-list-of-orchard-supply-contribution-response';
 export type { PaginatedListOfOutputCommitmentDetailResponse } from './models/paginated-list-of-output-commitment-detail-response';
 export type { PaginatedListOfPhiEvidenceItemResponse } from './models/paginated-list-of-phi-evidence-item-response';
@@ -430,6 +435,7 @@ export type { RecordBuyerReturnRequest } from './models/record-buyer-return-requ
 export type { RecordHarvestRequest } from './models/record-harvest-request';
 export type { RecordHarvestResponse } from './models/record-harvest-response';
 export type { RecordMaterialStockReceiptRequest } from './models/record-material-stock-receipt-request';
+export type { RecordSettlementPaymentRequest } from './models/record-settlement-payment-request';
 export type { RecordShipmentRequest } from './models/record-shipment-request';
 export type { RecordStockAdjustmentRequest } from './models/record-stock-adjustment-request';
 export type { RecordTaskLaborCostRequest } from './models/record-task-labor-cost-request';
@@ -460,6 +466,7 @@ export type { ResolveFindingRequest } from './models/resolve-finding-request';
 export type { ResourceResponse } from './models/resource-response';
 export type { ResourceVerificationItem } from './models/resource-verification-item';
 export type { RespondToReceiptRequest } from './models/respond-to-receipt-request';
+export type { RespondToStatementRequest } from './models/respond-to-statement-request';
 export type { RetireHarvestGradeRequest } from './models/retire-harvest-grade-request';
 export type { ReturnLineBody } from './models/return-line-body';
 export type { ReviewPhiEvidenceRequest } from './models/review-phi-evidence-request';
@@ -494,6 +501,15 @@ export type { SeasonProductionSummaryPreviewGradeResponse } from './models/seaso
 export type { SeasonProductionSummaryPreviewResponse } from './models/season-production-summary-preview-response';
 export type { SeasonProductionSummaryResponse } from './models/season-production-summary-response';
 export type { SetAllocationsInput } from './models/set-allocations-input';
+export type { SettlementDeductionKind } from './models/settlement-deduction-kind';
+export type { SettlementDeductionResponse } from './models/settlement-deduction-response';
+export type { SettlementLineKind } from './models/settlement-line-kind';
+export type { SettlementLineResponse } from './models/settlement-line-response';
+export type { SettlementMutationResponse } from './models/settlement-mutation-response';
+export type { SettlementPaymentMethod } from './models/settlement-payment-method';
+export type { SettlementStatementKind } from './models/settlement-statement-kind';
+export type { SettlementStatementResponse } from './models/settlement-statement-response';
+export type { SettlementStatementStatus } from './models/settlement-statement-status';
 export type { ShipmentDocumentResponse } from './models/shipment-document-response';
 export type { ShipmentLineBody } from './models/shipment-line-body';
 export type { ShipmentMutationResponse } from './models/shipment-mutation-response';
@@ -512,6 +528,7 @@ export type { SpatialVarietyBreakdownResponse } from './models/spatial-variety-b
 export type { SpatialZoneBreakdownResponse } from './models/spatial-zone-breakdown-response';
 export type { StagedContractUploadReceipt } from './models/staged-contract-upload-receipt';
 export type { StartCareTaskRequest } from './models/start-care-task-request';
+export type { StatementVersionBody } from './models/statement-version-body';
 export type { StockAdjustmentReason } from './models/stock-adjustment-reason';
 export type { Stream } from './models/stream';
 export type { SubmitCommitmentItem } from './models/submit-commitment-item';
@@ -569,6 +586,7 @@ export type { UpdatePlantInformationRequest } from './models/update-plant-inform
 export type { UpdatePlantingRowRequest } from './models/update-planting-row-request';
 export type { UpdatePlantingRowResponse } from './models/update-planting-row-response';
 export type { UpdateProfileRequest } from './models/update-profile-request';
+export type { UpdateStatementDeductionsRequest } from './models/update-statement-deductions-request';
 export type { UpdateSupplyRequestBody } from './models/update-supply-request-body';
 export type { UpdateSupplyRequestItem } from './models/update-supply-request-item';
 export type { UpdateUnitRequest } from './models/update-unit-request';

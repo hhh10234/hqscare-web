@@ -175,9 +175,12 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Payment can only be recorded after the orchard has confirmed the statement.',
   [API_ERROR_CODES.SettlementStatement_NotFound]: 'The settlement statement was not found.',
   [API_ERROR_CODES.SettlementStatement_PaymentInvalid]: PAYMENT_INVALID_MESSAGE,
+  [API_ERROR_CODES.SettlementStatement_Payment_InvalidValue]: PAYMENT_INVALID_MESSAGE,
   [API_ERROR_CODES.SettlementStatement_ReasonRequired]: OUTPUT_REASON_LENGTH_MESSAGE,
   [API_ERROR_CODES.SettlementStatement_ReturnNotSettled]:
     'The buyer returned goods after this statement was issued. Cancel it and prepare a new one before paying.',
+  [API_ERROR_CODES.SettlementStatement_Input_InvalidValue]:
+    'The statement data is not valid. Reload the page and try again.',
   // Expected yield and supply capacity (UC-100).
   [API_ERROR_CODES.CropSeason_ExpectedYieldInvalid]:
     'Enter the expected yield together with the harvest start and end dates.',

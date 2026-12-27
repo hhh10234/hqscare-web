@@ -46,6 +46,7 @@ import { AllocationPanel } from '../components/allocation-panel/allocation-panel
 import { DeliveryLotPanel } from '../components/delivery-lot-panel/delivery-lot-panel';
 import { SupplementaryPanel } from '../components/supplementary-panel/supplementary-panel';
 import { ShipmentPanel } from '../components/shipment-panel/shipment-panel';
+import { SettlementPanel } from '../components/settlement-panel/settlement-panel';
 import { ContributionPanel } from '../components/contribution-panel/contribution-panel';
 import { AttachmentPanel } from '../components/attachment-panel/attachment-panel';
 import {
@@ -68,6 +69,7 @@ export type ContractTab =
   | 'inspection'
   | 'supplementary'
   | 'shipments'
+  | 'settlement'
   | 'records';
 
 /** Reference records grouped under the records tab. */
@@ -91,6 +93,7 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
   { value: 'inspection', label: 'Receiving and inspection', step: 5 },
   { value: 'supplementary', label: 'Supplementary', step: 6 },
   { value: 'shipments', label: 'Buyer shipments', step: 7 },
+  { value: 'settlement', label: 'Orchard settlement', step: 8 },
   { value: 'records', label: 'Records', step: null },
 ];
 
@@ -117,6 +120,7 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
     DeliveryLotPanel,
     SupplementaryPanel,
     ShipmentPanel,
+    SettlementPanel,
     ContributionPanel,
     AttachmentPanel,
     CompleteContractDialog,

@@ -248,6 +248,9 @@
         @case ('shipments') {
           <app-shipment-panel [context]="ctx" (changed)="refreshDelivery()" />
         }
+        @case ('settlement') {
+          <app-settlement-panel [context]="ctx" />
+        }
         @case ('records') {
           <div class="flex flex-col gap-4">
             <p-selectbutton
