@@ -1,0 +1,125 @@
+<p-dialog
+  [header]="file()?.fileName ?? ''"
+  [visible]="!!file()"
+  [appModalFocus]="!!file()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  styleClass="min-w-0 w-full max-w-5xl mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (file(); as shown) {
+    <div class="app-dialog-shell min-w-0">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pb-3 text-sm text-muted-color">
+        <p-tag severity="secondary" [value]="shown.kind | translate" />
+        @if (shown.size) {
+          <span>{{ size(shown.size) }}</span>
+        }
+        @if (shown.uploadedAt) {
+          <span
+            [textContent]="
+              'Uploaded {{time}}'
+                | translate: { time: (shown.uploadedAt | date: 'dd/MM/yyyy HH:mm') ?? '' }
+            "
+          ></span>
+        }
+      </div>
+      <div
+        class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-y border-surface px-5 py-2 text-sm font-medium"
+      >
+        @if (pages(); as total) {
+          <div class="flex items-center gap-2">
+            <p-button
+              icon="pi pi-chevron-left"
+              severity="secondary"
+              variant="outlined"
+              size="small"
+              [ariaLabel]="'Previous page' | translate"
+              [disabled]="page() === 1"
+              (onClick)="goTo(page() - 1)"
+            />
+            <span
+              class="min-w-24 text-center"
+              aria-live="polite"
+              [textContent]="'Page {{page}} of {{total}}' | translate: { page: page(), total }"
+            ></span>
+            <p-button
+              icon="pi pi-chevron-right"
+              severity="secondary"
+              variant="outlined"
+              size="small"
+              [ariaLabel]="'Next page' | translate"
+              [disabled]="page() === total"
+              (onClick)="goTo(page() + 1)"
+            />
+          </div>
+        }
+        <div class="flex items-center gap-2">
+          <p-button
+            icon="pi pi-minus"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            [ariaLabel]="'Zoom out' | translate"
+            [disabled]="!ready() || zoom() === zooms[0]"
+            (onClick)="changeZoom(-1)"
+          />
+          <span class="min-w-14 text-center" aria-live="polite">{{ zoom() }}%</span>
+          <p-button
+            icon="pi pi-plus"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            [ariaLabel]="'Zoom in' | translate"
+            [disabled]="!ready() || zoom() === zooms[zooms.length - 1]"
+            (onClick)="changeZoom(1)"
+          />
+        </div>
+      </div>
+      <div
+        #scroller
+        class="app-dialog-body h-[70vh] overflow-x-auto bg-surface-100 dark:bg-surface-800"
+        tabindex="0"
+      >
+        @if (loading()) {
+          <p class="m-0 py-10 text-center text-sm text-muted-color" role="status">
+            {{ 'Loading…' | translate }}
+          </p>
+        }
+        @if (errorKey(); as key) {
+          <p-message severity="error" size="small">{{ key | translate }}</p-message>
+        }
+        @if (imageUrl(); as url) {
+          <img
+            class="mx-auto block max-w-none bg-surface-0 shadow-md"
+            [src]="url"
+            [alt]="shown.fileName"
+            [style.width.px]="imageWidth()"
+            (load)="onImageLoad($event)"
+            (error)="onImageError()"
+          />
+        }
+        <div
+          #sheet
+          class="mx-auto w-max bg-white shadow-md empty:hidden"
+          role="img"
+          [attr.aria-label]="shown.fileName"
+        ></div>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Close' | translate"
+          severity="secondary"
+          [text]="true"
+          (onClick)="close(false)"
+        />
+        <p-button
+          icon="pi pi-download"
+          [label]="'Download' | translate"
+          [disabled]="!downloadable()"
+          (onClick)="download()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>

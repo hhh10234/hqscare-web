@@ -4,9 +4,13 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTranslateService } from '@ngx-translate/core';
-import { HarvestRecordResponse as HarvestRecordDto } from '@api/models';
+import {
+  DeliveryLotDetailResponse as DeliveryLotDetailDto,
+  HarvestRecordResponse as HarvestRecordDto,
+} from '@api/models';
 import { Select } from 'primeng/select';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
+import { SupplyItemOption } from '../utils/supply-format.util';
 import { MyDeliveryLots } from './my-delivery-lots';
 
 @Component({
@@ -30,12 +34,19 @@ class MyDeliveryLotsHarness extends MyDeliveryLots {
     harvestLoading: this.harvestLoading,
     supplementary: this.supplementary,
     items: this.items,
+    deliverableItems: this.deliverableItems,
+    quotas: this.quotas,
     supplementaryOptions: this.supplementaryOptions,
     toggle: this.toggle.bind(this),
     close: this.close.bind(this),
     load: this.load.bind(this),
     loadHarvests: this.loadHarvests.bind(this),
     itemLabel: this.itemLabel.bind(this),
+    disputing: this.disputing,
+    disputeReason: this.disputeReason,
+    acknowledgeReceipt: this.acknowledgeReceipt.bind(this),
+    openDispute: this.openDispute.bind(this),
+    disputeReceipt: this.disputeReceipt.bind(this),
   };
 }
 
@@ -66,6 +77,43 @@ const record: HarvestRecordDto = {
   },
 };
 
+const received: DeliveryLotDetailDto = {
+  id: 'lot-1',
+  lotCode: 'LOT-01',
+  memberOrchardId: 'orchard',
+  supplyRequestItemId: 'item',
+  cropSeasonId: 'season-1',
+  zoneId: 'zone-1',
+  harvestRecordId: null,
+  supplementaryRequestId: null,
+  deliveryDate: '2026-11-20',
+  deliveredQuantity: 10,
+  deliveryInformation: 'Truck 1',
+  deliveryTripReference: null,
+  deliveredAt: '2026-11-20T02:00:00Z',
+  status: 'Received',
+  receivedQuantity: 9,
+  acceptedQuantity: null,
+  rejectedQuantity: null,
+  qualityResult: null,
+  grade: null,
+  rejectionReason: null,
+  inspectedAt: null,
+  inspectedBy: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  rowVersion: 'token',
+  phiAssessment: {
+    status: 'Compliant',
+    harvestDate: '2026-11-19',
+    earliestSafeHarvestDate: '2026-11-19',
+    permitsDelivery: true,
+    permitsAcceptance: true,
+    applications: [],
+    reasonCodes: [],
+  },
+};
+
 describe('MyDeliveryLots PHI delivery', () => {
   const service = {
     orchardId: vi.fn().mockResolvedValue('orchard'),
@@ -76,9 +124,11 @@ describe('MyDeliveryLots PHI delivery', () => {
       { id: 'season-1', zoneId: 'zone-1' },
       { id: 'season-2', zoneId: 'zone-2' },
     ]),
+    allocations: vi.fn().mockResolvedValue([]),
     supplementaryRequests: vi.fn().mockResolvedValue([]),
     harvests: vi.fn(),
     createDeliveryLot: vi.fn().mockResolvedValue({ lotCode: 'LOT-01' }),
+    respondToReceipt: vi.fn().mockResolvedValue({ id: 'lot-1' }),
   };
 
   beforeEach(() => {
@@ -95,6 +145,120 @@ describe('MyDeliveryLots PHI delivery', () => {
         provideRouter([]),
       ],
     });
+  });
+
+  it('agrees with a weighing or disputes it with a reason', async () => {
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    await page.acknowledgeReceipt(received);
+    expect(service.respondToReceipt).toHaveBeenCalledWith('lot-1', {
+      action: 'Acknowledge',
+      rowVersion: 'token',
+    });
+    service.respondToReceipt.mockClear();
+    page.openDispute(received);
+    page.disputeReason.setValue('   ');
+    await page.disputeReceipt();
+    expect(service.respondToReceipt).not.toHaveBeenCalled();
+    page.disputeReason.setValue(' Scale was wrong ');
+    await page.disputeReceipt();
+    expect(service.respondToReceipt).toHaveBeenCalledWith('lot-1', {
+      action: 'Dispute',
+      reason: 'Scale was wrong',
+      rowVersion: 'token',
+    });
+    expect(page.disputing()).toBeNull();
+  });
+
+  it('offers only items with an accepted quota or an accepted supplementary request', async () => {
+    service.allocations.mockResolvedValueOnce([
+      { supplyRequestItemId: 'accepted', acceptedQuantity: 60, contractOpen: true },
+      { supplyRequestItemId: 'pending', acceptedQuantity: 0, contractOpen: true },
+      { supplyRequestItemId: 'ended', acceptedQuantity: 40, contractOpen: false },
+    ]);
+    service.supplementaryRequests.mockResolvedValueOnce([
+      {
+        status: 'Open',
+        responseStatus: 'Accepted',
+        contractItemId: 'extra-item',
+        deliveryDeadline: '2099-12-25',
+      },
+      {
+        status: 'Open',
+        responseStatus: 'Pending',
+        contractItemId: 'unanswered-item',
+        deliveryDeadline: '2099-12-25',
+      },
+      {
+        status: 'Open',
+        responseStatus: 'Accepted',
+        contractItemId: 'late-item',
+        deliveryDeadline: '2026-01-01',
+      },
+    ]);
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    const item = (id: string, contractItemId = id): SupplyItemOption => ({
+      id,
+      contractItemId,
+      requestCode: 'TB-01',
+      quantityNeeded: 100,
+      qualityCriteria: 'Grade A',
+      responseDeadline: '2026-12-20',
+      deliveryDeadline: '2026-12-31',
+      product: id,
+      grade: null,
+      label: id,
+      unitCode: 'KG',
+    });
+    page.items.set([
+      item('accepted'),
+      item('pending'),
+      item('ended'),
+      item('extra', 'extra-item'),
+      item('unanswered', 'unanswered-item'),
+      item('late', 'late-item'),
+    ]);
+    expect(page.deliverableItems().map((i) => i.id)).toEqual(['accepted', 'extra']);
+  });
+
+  it('shows the quota, delivered and accepted quantities of the chosen item', async () => {
+    service.allocations.mockResolvedValueOnce([
+      {
+        supplyRequestItemId: 'accepted',
+        acceptedQuantity: 1500,
+        deliveredQuantity: 610,
+        inspectedAcceptedQuantity: 580,
+        contractOpen: true,
+      },
+    ]);
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    page.items.set([
+      {
+        id: 'accepted',
+        contractItemId: 'accepted-item',
+        requestCode: 'TB-01',
+        quantityNeeded: 2000,
+        qualityCriteria: 'Grade A',
+        responseDeadline: '2026-12-20',
+        deliveryDeadline: '2026-12-31',
+        product: 'Pomelo',
+        grade: null,
+        label: 'TB-01 · Pomelo',
+        unitCode: 'KG',
+      },
+    ]);
+    expect(page.quotas().get('accepted')).toEqual({ quota: 1500, delivered: 610, accepted: 580 });
+    page.open();
+    await fixture.whenStable();
+    expect(document.querySelector('#lot-item-quota')).toBeNull();
+    page.form.controls.supplyRequestItemId.setValue('accepted');
+    await fixture.whenStable();
+    expect(document.querySelector('#lot-item-quota')?.textContent?.trim()).not.toBe('');
   });
 
   it('shows harvest dates as day/month/year in the harvest selector', async () => {
@@ -134,7 +298,7 @@ describe('MyDeliveryLots PHI delivery', () => {
 
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
     expect(activeRow?.nextElementSibling?.textContent).toContain('Initial inspection');
-    expect(activeRow?.nextElementSibling?.querySelector('td')?.colSpan).toBe(9);
+    expect(activeRow?.nextElementSibling?.querySelector('td')?.colSpan).toBe(10);
     expect(root.querySelector('app-table [role="dialog"]')).toBeNull();
 
     expect(
@@ -363,11 +527,24 @@ describe('MyDeliveryLots PHI delivery', () => {
         contractItemId: 'contract-a',
         memberOrchardId: 'orchard',
         additionalQuantity: 5,
-        deliveryDeadline: '2026-12-25',
+        deliveryDeadline: '2099-12-25',
         notes: null,
         requestDate: '2026-12-12',
         responseInformation: 'Accepted',
         status: 'Open',
+        responseStatus: 'Accepted',
+      },
+      {
+        id: 'supp-unanswered',
+        contractItemId: 'contract-a',
+        memberOrchardId: 'orchard',
+        additionalQuantity: 5,
+        deliveryDeadline: '2099-12-25',
+        notes: null,
+        requestDate: '2026-12-12',
+        responseInformation: 'Not answered',
+        status: 'Open',
+        responseStatus: 'Pending',
       },
     ]);
     page.form.patchValue({
@@ -378,6 +555,10 @@ describe('MyDeliveryLots PHI delivery', () => {
       deliveryInformation: 'Carrier',
     });
     expect(page.supplementaryOptions().map((option) => option.id)).toEqual(['supp-a']);
+    page.supplementary.update((rows) =>
+      rows.map((row) => ({ ...row, deliveryDeadline: '2026-01-01' })),
+    );
+    expect(page.supplementaryOptions()).toEqual([]);
     page.form.controls.supplementaryRequestId.markAsDirty();
     page.form.controls.supplementaryRequestId.markAsTouched();
     page.form.controls.supplyRequestItemId.setValue('item-b');

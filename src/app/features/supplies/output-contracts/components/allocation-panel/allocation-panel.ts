@@ -20,8 +20,9 @@ import { TranslatePipe } from '@ngx-translate/core';
 import {
   AllocationPair,
   AllocationPreviewResponse as AllocationPreviewDto,
+  CommitmentAdjustmentResponse as CommitmentAdjustmentDto,
+  ContractAllocationResponse as ContractAllocationDto,
   ContractCommitmentItemSummaryResponse as ContractCommitmentItemSummaryDto,
-  ContractFulfillmentContributionResponse as ContractFulfillmentContributionDto,
   OrchardCommitmentDetailResponse as OrchardCommitmentDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
@@ -65,6 +66,26 @@ export interface AllocationRow {
   readonly control: FormControl<string>;
 }
 
+/**
+ * Key of a quota: one orchard has one quota per supply request item.
+ * @param pair - Supply request item and orchard.
+ * @returns {string} Key shared by quotas and plan rows.
+ */
+function allocationKey(
+  pair: Pick<AllocationRow, 'supplyRequestItemId' | 'memberOrchardId'>,
+): string {
+  return `${pair.supplyRequestItemId}:${pair.memberOrchardId}`;
+}
+
+/**
+ * Whether a quota still says something: a quantity is offered, or the orchard declined it.
+ * @param allocation - Quota of the contract.
+ * @returns {boolean} False for a quota that was set back to zero.
+ */
+function isShown(allocation: ContractAllocationDto): boolean {
+  return allocation.allocatedQuantity > 0 || allocation.responseStatus === 'Declined';
+}
+
 /** Part of the allocation workspace shown by the panel. */
 export type AllocationSection = 'commitments' | 'plan';
 
@@ -106,7 +127,8 @@ export class AllocationPanel {
   readonly changed = output<void>();
   protected readonly summary = signal<ContractCommitmentItemSummaryDto[]>([]);
   protected readonly commitments = signal<OrchardCommitmentDetailDto[]>([]);
-  protected readonly contributions = signal<ContractFulfillmentContributionDto[]>([]);
+  /** Quotas of the contract keyed by supply request item and orchard. */
+  protected readonly allocations = signal<ReadonlyMap<string, ContractAllocationDto>>(new Map());
   /** One card per contract item: commitment totals with that item's orchard commitments. */
   protected readonly commitmentCards = computed(() => {
     const commitments = this.commitments();
@@ -121,7 +143,11 @@ export class AllocationPanel {
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
+  /** Failure of the close-registration or decision dialog, shown inside it. */
+  protected readonly dialogError = signal<FeatureError | null>(null);
   protected readonly preview = signal<AllocationPreviewDto | null>(null);
+  /** Pairs the open preview was made for; applying must send exactly these, not the whole plan. */
+  private previewed: AllocationPair[] = [];
   protected readonly busy = signal(false);
   /** Rows whose new allocation is below what the orchard already delivered (MSG-86), by row key. */
   protected readonly belowDelivered = signal<ReadonlySet<string>>(new Set());
@@ -131,14 +157,39 @@ export class AllocationPanel {
     nonNullable: true,
     validators: [Validators.maxLength(500)],
   });
+  /** Commitment adjustment requests of this contract (UC-094). */
+  protected readonly adjustments = signal<CommitmentAdjustmentDto[]>([]);
+  /** Supply request whose registration is being closed, or null. */
+  protected readonly closing = signal<SupplyRequestDetailDto | null>(null);
+  /** Adjustment request being decided, with the chosen decision. */
+  protected readonly deciding = signal<{
+    readonly adjustment: CommitmentAdjustmentDto;
+    readonly decision: 'Approve' | 'Reject';
+  } | null>(null);
+  protected readonly decisionNote = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.maxLength(500)],
+  });
+  /** Published supply requests of this contract, to close their registration before allocating. */
+  protected readonly openRequests = computed(() =>
+    this.supplyRequests().filter((r) => r.status === 'Published'),
+  );
+  /** Whether some published supply request still takes commitments. */
+  protected readonly registrationOpen = computed(() =>
+    this.openRequests().some((r) => !r.registrationClosedAt),
+  );
   protected readonly newItemId = signal<string | null>(null);
   protected readonly newOrchardId = signal<string | null>(null);
   protected readonly warningLabel = allocationWarningLabel;
 
+  /** Whether rows need their request code, because the contract was asked for in several requests. */
+  protected readonly severalRequests = computed(
+    () => this.supplyRequests().filter((r) => r.status !== 'Draft').length > 1,
+  );
   /** Published supply request items of this contract, offered when adding a row. */
   protected readonly requestItemOptions = computed(() =>
     this.supplyRequests()
-      .filter((r) => r.status === 'Published')
+      .filter((r) => r.status !== 'Draft')
       .flatMap((r) =>
         r.items.map((item) => ({
           id: item.id,
@@ -202,35 +253,14 @@ export class AllocationPanel {
   }
 
   /**
-   * Current allocation of an orchard on a contract item, from the fulfillment read model.
-   * @param contractItemId - Contract item UUID.
-   * @param orchardId - Orchard UUID.
-   * @returns {number} Allocated quantity, zero when none.
+   * Finds the quota behind a plan row; the same item may be asked for in several supply requests.
+   * @param row - Supply request item and orchard.
+   * @returns {ContractAllocationDto | undefined} Quota, or undefined when nothing was allocated yet.
    */
-  protected currentAllocation(contractItemId: string, orchardId: string): number {
-    return (
-      this.contributions().find(
-        (c) => c.contractItemId === contractItemId && c.memberOrchardId === orchardId,
-      )?.totalAllocated ?? 0
-    );
-  }
-
-  /**
-   * Loads commitment totals, commitments, current allocations and supply requests.
-   * @returns {Promise<void>} Completion of all reads.
-   */
-  /**
-   * Quantity the orchard has already delivered for a contract item: inspected lots by accepted
-   * quantity plus lots still awaiting inspection (cancelled lots are not counted).
-   * @param contractItemId - Contract item UUID.
-   * @param orchardId - Member orchard UUID.
-   * @returns {number} Delivered quantity read from the fulfillment progress.
-   */
-  protected deliveredQuantity(contractItemId: string, orchardId: string): number {
-    const c = this.contributions().find(
-      (x) => x.contractItemId === contractItemId && x.memberOrchardId === orchardId,
-    );
-    return c ? c.totalAccepted + c.pendingInspectionQuantity : 0;
+  protected allocation(
+    row: Pick<AllocationRow, 'supplyRequestItemId' | 'memberOrchardId'>,
+  ): ContractAllocationDto | undefined {
+    return this.allocations().get(allocationKey(row));
   }
 
   /**
@@ -246,15 +276,54 @@ export class AllocationPanel {
       return false;
     const keys = this.rows()
       .filter(
-        (r) =>
-          (parseDecimal(r.control.value) ?? 0) <
-          this.deliveredQuantity(r.contractItemId, r.memberOrchardId),
+        (r) => (parseDecimal(r.control.value) ?? 0) < (this.allocation(r)?.deliveredQuantity ?? 0),
       )
       .map((r) => r.key);
     this.belowDelivered.set(new Set(keys));
     return true;
   }
 
+  /**
+   * Quota whose answer is worth showing: something is offered, or the orchard declined it.
+   * @param row - Supply request item and orchard.
+   * @returns {ContractAllocationDto | undefined} Quota with the orchard's answer.
+   */
+  protected response(
+    row: Pick<AllocationRow, 'supplyRequestItemId' | 'memberOrchardId'>,
+  ): ContractAllocationDto | undefined {
+    const allocation = this.allocation(row);
+    return allocation && isShown(allocation) ? allocation : undefined;
+  }
+
+  /**
+   * Labels the supply request item of an adjustment request.
+   * @param supplyRequestItemId - Supply request item UUID.
+   * @returns {string} Request code and product.
+   */
+  protected requestItemLabel(supplyRequestItemId: string): string {
+    for (const r of this.supplyRequests()) {
+      const item = r.items.find((i) => i.id === supplyRequestItemId);
+      if (item) return `${r.requestCode} · ${this.itemLabel(item.contractItemId)}`;
+    }
+    return '—';
+  }
+
+  /**
+   * Code of the supply request a plan row belongs to.
+   * @param supplyRequestItemId - Supply request item UUID.
+   * @returns {string} Request code, or a dash when unknown.
+   */
+  protected requestCode(supplyRequestItemId: string): string {
+    return (
+      this.supplyRequests().find((r) => r.items.some((i) => i.id === supplyRequestItemId))
+        ?.requestCode ?? '—'
+    );
+  }
+
+  /**
+   * Loads commitment totals, commitments, current allocations, supply requests and adjustment requests.
+   * @returns {Promise<void>} Completion of all reads.
+   */
   protected async load(): Promise<void> {
     const ticket = ++this.sequence;
     const id = this.context().contractId;
@@ -262,34 +331,31 @@ export class AllocationPanel {
     this.loadFailed.set(false);
     this.error.set(null);
     try {
-      const [summary, commitments, contributions, requests] = await Promise.all([
+      const [summary, commitments, allocations, requests, adjustments] = await Promise.all([
         this.service.commitmentSummary({ id }),
         collectPages((pageNumber) =>
           this.service.listCommitments({ id, pageNumber, pageSize: LOOKUP_PAGE_SIZE }),
         ),
-        collectPages((pageNumber) =>
-          this.service.fulfillmentContributions({ id, pageNumber, pageSize: LOOKUP_PAGE_SIZE }),
-        ),
+        this.service.contractAllocations(id),
         collectPages((pageNumber) =>
           this.service.listSupplyRequests({ pageNumber, pageSize: LOOKUP_PAGE_SIZE }),
         ),
+        this.service.adjustments(id),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.summary.set(summary.items);
       this.commitments.set(commitments);
-      this.contributions.set(contributions);
+      this.allocations.set(new Map(allocations.map((a) => [allocationKey(a), a])));
       this.supplyRequests.set(requests.filter((r) => r.outputContractId === id));
-      this.rows.set(
-        commitments.map((c) =>
-          this.row(
-            c.supplyRequestItemId,
-            c.contractItemId,
-            c.memberOrchardId,
-            c.committedQuantity,
-            c.needsReconfirmation,
-          ),
-        ),
-      );
+      this.adjustments.set(adjustments);
+      const committed = new Set(commitments.map(allocationKey));
+      this.rows.set([
+        ...commitments.map((c) => this.row(c, c.committedQuantity, c.needsReconfirmation)),
+        // A quota may exist without a commitment: allocated directly, or the commitment was withdrawn.
+        ...allocations
+          .filter((a) => isShown(a) && !committed.has(allocationKey(a)))
+          .map((a) => this.row(a, null)),
+      ]);
       this.preview.set(null);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) {
@@ -302,28 +368,29 @@ export class AllocationPanel {
   }
 
   /**
-   * Builds an editable row prefilled with the current allocation, or the commitment when none.
-   * @param supplyRequestItemId - Supply request item UUID.
-   * @param contractItemId - Contract item UUID.
-   * @param memberOrchardId - Orchard UUID.
-   * @param committed - Committed quantity, or null when the orchard did not commit.
-   * @param needsReconfirmation - Whether the commitment awaits reconfirmation of changed terms.
-   * @returns {AllocationRow} Editable row.
+   * Builds an editable row prefilled with the current quota, or with the commitment when nothing is allocated yet.
+   * @param pair - Supply request item, contract item and orchard of the row.
+   * @param committed - Committed quantity; null for an orchard without a commitment.
+   * @param needsReconfirmation - Whether the commitment follows older terms.
+   * @returns {AllocationRow} Row bound to its own control.
    */
   private row(
-    supplyRequestItemId: string,
-    contractItemId: string,
-    memberOrchardId: string,
+    pair: Pick<AllocationRow, 'supplyRequestItemId' | 'contractItemId' | 'memberOrchardId'>,
     committed: number | null,
     needsReconfirmation = false,
   ): AllocationRow {
-    const current = this.currentAllocation(contractItemId, memberOrchardId);
-    const start = current > 0 ? current : (committed ?? 0);
+    const { supplyRequestItemId, contractItemId, memberOrchardId } = pair;
+    const allocation = this.allocation(pair);
+    const current = allocation?.allocatedQuantity ?? 0;
+    // An orchard that declined keeps its current allocation; the commitment is no longer a sensible default.
+    const declined = allocation?.responseStatus === 'Declined';
+    const start =
+      current > 0 || declined || this.isInactive(memberOrchardId) ? current : (committed ?? 0);
     const control = new FormControl(String(start), {
       nonNullable: true,
       validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
     });
-    const key = `${supplyRequestItemId}:${memberOrchardId}`;
+    const key = allocationKey(pair);
     control.valueChanges.subscribe(() => {
       this.preview.set(null);
       if (this.belowDelivered().has(key))
@@ -349,11 +416,18 @@ export class AllocationPanel {
     const orchardId = this.newOrchardId();
     const option = this.requestItemOptions().find((o) => o.id === itemId);
     if (!option || !orchardId) return;
-    const key = `${option.id}:${orchardId}`;
+    const key = allocationKey({ supplyRequestItemId: option.id, memberOrchardId: orchardId });
     if (this.rows().some((r) => r.key === key)) return;
     this.rows.update((rows) => [
       ...rows,
-      this.row(option.id, option.contractItemId, orchardId, null),
+      this.row(
+        {
+          supplyRequestItemId: option.id,
+          contractItemId: option.contractItemId,
+          memberOrchardId: orchardId,
+        },
+        null,
+      ),
     ]);
     this.newOrchardId.set(null);
     this.preview.set(null);
@@ -367,11 +441,28 @@ export class AllocationPanel {
     const rows = this.rows();
     rows.forEach((r) => r.control.markAsTouched());
     if (!rows.length || rows.some((r) => r.control.invalid)) return null;
-    return rows.map((r) => ({
-      supplyRequestItemId: r.supplyRequestItemId,
-      memberOrchardId: r.memberOrchardId,
-      quantity: parseDecimal(r.control.value) ?? 0,
-    }));
+    const pairs = rows
+      .map((r) => ({
+        supplyRequestItemId: r.supplyRequestItemId,
+        memberOrchardId: r.memberOrchardId,
+        quantity: parseDecimal(r.control.value) ?? 0,
+      }))
+      // The server refuses a plan that names an inactive orchard, so its unchanged quota is left out.
+      .filter(
+        (pair) =>
+          !this.isInactive(pair.memberOrchardId) ||
+          pair.quantity !== (this.allocation(pair)?.allocatedQuantity ?? 0),
+      );
+    return pairs.length ? pairs : null;
+  }
+
+  /**
+   * Whether an orchard was deactivated since it committed.
+   * @param orchardId - Orchard UUID.
+   * @returns {boolean} True only for an orchard known to be inactive.
+   */
+  private isInactive(orchardId: string): boolean {
+    return this.context().lookups.orchards.some((o) => o.id === orchardId && !o.active);
   }
 
   /**
@@ -395,6 +486,7 @@ export class AllocationPanel {
       this.confirmBelowTarget.set(false);
       this.confirmAboveCommitment.set(false);
       this.reason.reset();
+      this.previewed = pairs;
       this.preview.set(preview);
     } catch (error: unknown) {
       if (this.destroy.destroyed) return;
@@ -431,7 +523,7 @@ export class AllocationPanel {
       const result = await this.service.applyAllocation({
         id: this.context().contractId,
         body: {
-          pairs: preview.pairs,
+          pairs: this.previewed,
           snapshotToken: preview.snapshotToken,
           rowVersion: preview.rowVersion,
           confirmBelowTarget: this.confirmBelowTarget(),
@@ -466,11 +558,109 @@ export class AllocationPanel {
   }
 
   /**
+   * Closes commitment registration of the supply request in the confirmation dialog (UC-091).
+   * @returns {Promise<void>} Completion of the request.
+   */
+  protected async confirmClose(): Promise<void> {
+    const request = this.closing();
+    if (!request || this.busy()) return;
+    this.busy.set(true);
+    this.dialogError.set(null);
+    try {
+      await this.service.closeRegistration(request.id, request.rowVersion);
+      if (this.destroy.destroyed) return;
+      this.closing.set(null);
+      this.announce('Registration closed. You can now allocate this request.');
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.busy.set(false);
+    }
+  }
+
+  /**
+   * Opens the close-registration confirmation.
+   * @param request - Published supply request.
+   * @returns {void}
+   */
+  protected askClose(request: SupplyRequestDetailDto): void {
+    this.dialogError.set(null);
+    this.closing.set(request);
+  }
+
+  /**
+   * Opens the decision dialog of an adjustment request.
+   * @param adjustment - Pending adjustment request.
+   * @param decision - Approve or reject.
+   * @returns {void}
+   */
+  protected askDecision(adjustment: CommitmentAdjustmentDto, decision: 'Approve' | 'Reject'): void {
+    this.decisionNote.reset();
+    this.dialogError.set(null);
+    this.deciding.set({ adjustment, decision });
+  }
+
+  /**
+   * Sends the decision of the open adjustment dialog; a rejection needs a note.
+   * @returns {Promise<void>} Completion of the request.
+   */
+  protected async decide(): Promise<void> {
+    const current = this.deciding();
+    if (!current || this.busy()) return;
+    const note = this.decisionNote.value.trim();
+    if (this.decisionNote.invalid || (current.decision === 'Reject' && !note)) {
+      this.decisionNote.markAsTouched();
+      return;
+    }
+    this.busy.set(true);
+    this.dialogError.set(null);
+    try {
+      await this.service.decideAdjustment(current.adjustment.id, {
+        decision: current.decision,
+        note: note || null,
+        rowVersion: current.adjustment.rowVersion,
+      });
+      if (this.destroy.destroyed) return;
+      this.deciding.set(null);
+      this.announce(
+        current.decision === 'Approve' ? 'Adjustment approved.' : 'Adjustment rejected.',
+      );
+      this.changed.emit();
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.busy.set(false);
+    }
+  }
+
+  /**
+   * Closes the close-registration or decision dialog unless a request is in flight.
+   * @param visible - New dialog visibility.
+   * @returns {void}
+   */
+  protected closeDialogs(visible: boolean): void {
+    if (visible || this.busy()) return;
+    this.closing.set(null);
+    this.deciding.set(null);
+  }
+
+  /**
    * Closes the preview dialog unless a request is in flight.
    * @param visible - New dialog visibility.
    * @returns {void}
    */
   protected closePreview(visible: boolean): void {
     if (!visible && !this.busy()) this.preview.set(null);
+  }
+
+  /**
+   * Announces a finished action as a success toast.
+   * @param key - Translation key of the message.
+   * @returns {void}
+   */
+  private announce(key: string): void {
+    this.modalToast.show({ key, severity: 'success', owns: () => !this.destroy.destroyed });
   }
 }

@@ -32,6 +32,7 @@
     "@primeuix/themes": "2.0.3",
     "apexcharts": "3.54.1",
     "ol": "10.11.0",
+    "pdfjs-dist": "6.5.438",
     "primeicons": "7.0.0",
     "primelocale": "2.5.0",
     "primeng": "21.1.10",

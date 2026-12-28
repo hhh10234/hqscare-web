@@ -4,6 +4,9 @@ export type TableColumnType = 'text' | 'number' | 'date' | 'boolean';
 
 export type AppTableTextSize = 'code' | 'name' | 'note' | 'tag';
 
+/** Table width under which rows are stacked as cards: 44rem, 66rem or 76rem. */
+export type AppTableCardsBelow = 'md' | 'lg' | 'xl';
+
 export interface BaseTableColumn {
   readonly id?: string;
   readonly name: string;

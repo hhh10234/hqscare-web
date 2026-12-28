@@ -1,6 +1,7 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import {
   PaginationMetadata,
+  SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
   SupplyRequestItemResponse as SupplyRequestItemDto,
 } from '@api/models';
@@ -46,8 +47,21 @@ export interface SupplyItemOption {
   readonly unitCode?: string;
   /** Price the cooperative pays members per unit, when set. */
   readonly memberPurchasePrice?: number | null;
+  /** Price the cooperative pays for fruit below the contract grade, when it buys such fruit. */
+  readonly downgradedMemberPrice?: number | null;
+  /** Service fee the cooperative deducts per sold unit. */
+  readonly serviceFeePerUnit?: number;
   /** Version of the item terms the owner is looking at, sent back when committing. */
   readonly termsVersion?: number;
+}
+
+/** Quota an orchard accepted for one supply request item, with what it has delivered so far. */
+export interface SupplyItemQuota {
+  readonly quota: number;
+  /** Delivered quantity, cancelled lots excluded. */
+  readonly delivered: number;
+  /** Part of the delivered quantity that passed inspection. */
+  readonly accepted: number;
 }
 
 /**
@@ -161,7 +175,8 @@ export function isOnOrBefore(deadline: string, today: Date): boolean {
  * @returns {string} English i18n key.
  */
 export function lotStatusLabel(status: string | null | undefined): string {
-  if (status === 'Delivered') return 'Awaiting inspection';
+  if (status === 'Delivered') return 'Awaiting receipt';
+  if (status === 'Received') return 'Awaiting inspection';
   if (status === 'Inspected') return 'Inspected';
   if (status === 'Cancelled') return 'Lot cancelled';
   return 'Unknown status';
@@ -174,6 +189,7 @@ export function lotStatusLabel(status: string | null | undefined): string {
  */
 export function lotStatusSeverity(status: string | null | undefined): StatusSeverity {
   if (status === 'Delivered') return 'warn';
+  if (status === 'Received') return 'info';
   if (status === 'Inspected') return 'success';
   return 'secondary';
 }
@@ -196,4 +212,31 @@ export function supplementaryStatusLabel(status: string | null | undefined): str
  */
 export function supplementaryStatusSeverity(status: string | null | undefined): StatusSeverity {
   return status === 'Open' ? 'info' : 'secondary';
+}
+
+/**
+ * Translation key of an orchard's answer to a supplementary request (GBR-143).
+ * @param request - Supplementary request with its answer and deadline.
+ * @param today - Current local day as `yyyy-MM-dd`.
+ * @returns {string} English i18n key; an unanswered request past its deadline reads as expired.
+ */
+export function supplementaryResponseLabel(
+  request: Pick<SupplementaryRequestDetailDto, 'responseStatus' | 'responseDeadline'>,
+  today: string,
+): string {
+  if (request.responseStatus === 'Accepted') return 'Orchard accepted';
+  if (request.responseStatus === 'Declined') return 'Orchard declined';
+  const deadline = request.responseDeadline?.slice(0, 10);
+  return deadline && deadline < today ? 'Answer expired' : 'Awaiting answer';
+}
+
+/**
+ * Tag severity of an orchard's answer to a supplementary request.
+ * @param label - Key returned by {@link supplementaryResponseLabel}.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryResponseSeverity(label: string): StatusSeverity {
+  if (label === 'Orchard accepted') return 'success';
+  if (label === 'Awaiting answer') return 'warn';
+  return 'danger';
 }

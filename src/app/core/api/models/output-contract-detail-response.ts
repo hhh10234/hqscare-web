@@ -16,6 +16,7 @@ export interface OutputContractDetailResponse {
   id?: string;
   items?: Array<OutputContractItemResponse>;
   notes?: (string | null);
+  penaltyTerms?: (string | null);
   primaryAttachmentId?: (string | null);
   rowVersion?: string;
   signingDate?: string;

@@ -15,6 +15,14 @@
           'Enter the buyer agreement exactly as signed. Commercial terms stay visible to the cooperative only.'
             | translate
         }}
+        <a
+          class="whitespace-nowrap font-medium text-primary hover:underline"
+          [href]="capacityUrl"
+          target="_blank"
+          rel="noopener"
+          >{{ 'View supply capacity' | translate }}
+          <i class="pi pi-external-link text-xs" aria-hidden="true"></i
+        ></a>
       </p>
 
       @if (lookupsFailed()) {
@@ -233,6 +241,17 @@
               >
             }
           </div>
+          <div class="flex flex-col gap-2 md:col-span-2">
+            <label for="contract-penalty">{{ 'Penalty terms' | translate }}</label>
+            <textarea
+              pTextarea
+              id="contract-penalty"
+              formControlName="penaltyTerms"
+              [placeholder]="'Copy the penalty terms of the agreement, if any' | translate"
+              rows="2"
+              maxlength="2000"
+            ></textarea>
+          </div>
         </div>
       </fieldset>
 
@@ -439,7 +458,13 @@
                         (item.controls.grade.touched && item.controls.grade.invalid) ||
                         !!serverError(item.controls.grade)
                       "
+                      [attr.list]="'grade-options-' + itemKey"
                     />
+                    <datalist [id]="'grade-options-' + itemKey">
+                      @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
+                        <option [value]="name"></option>
+                      }
+                    </datalist>
                     @if (serverError(item.controls.grade); as key) {
                       <p-message
                         [id]="'grade-' + itemKey + '-server-error'"
@@ -533,6 +558,32 @@
                         size="small"
                         >{{ key | translate }}</p-message
                       >
+                    }
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    <label [for]="'tolerance-' + itemKey">{{ 'Tolerance (%)' | translate }}</label>
+                    <input
+                      pInputText
+                      [id]="'tolerance-' + itemKey"
+                      formControlName="tolerancePercent"
+                      [placeholder]="'0'"
+                      [invalid]="
+                        item.controls.tolerancePercent.touched &&
+                        item.controls.tolerancePercent.invalid
+                      "
+                      inputmode="decimal"
+                      [attr.aria-invalid]="
+                        item.controls.tolerancePercent.touched &&
+                        item.controls.tolerancePercent.invalid
+                      "
+                    />
+                    @if (
+                      item.controls.tolerancePercent.touched &&
+                      item.controls.tolerancePercent.invalid
+                    ) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        'Enter a tolerance from 0 to 20 percent.' | translate
+                      }}</p-message>
                     }
                   </div>
                   <div class="flex flex-col gap-2">

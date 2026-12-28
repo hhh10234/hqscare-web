@@ -56,6 +56,7 @@ export const OWNER_NAV_GROUPS: readonly OwnerNavGroup[] = [
       { id: 'supplyBoard' },
       { id: 'myDeliveryLots', titleKey: 'Delivery Lots' },
       { id: 'mySupplyContributions' },
+      { id: 'mySettlements' },
     ],
   },
   {

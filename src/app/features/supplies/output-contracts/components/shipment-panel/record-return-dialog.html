@@ -1,0 +1,153 @@
+<p-dialog
+  [header]="'Record returned goods' | translate"
+  [visible]="!!shipment()"
+  [appModalFocus]="!!shipment()"
+  [focusOnShow]="false"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="min-w-0 w-full max-w-2xl mx-4"
+  contentStyleClass="min-w-0"
+>
+  @if (shipment(); as source) {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="app-dialog-shell min-w-0" novalidate>
+      <div class="app-dialog-body flex min-w-0 flex-col gap-5">
+        <p class="m-0 text-sm text-muted-color">
+          <span class="font-mono font-medium text-color">{{ source.shipmentCode }}</span> ·
+          {{ source.shipmentDate | date: 'dd/MM/yyyy' }}.
+          {{
+            'Returned goods are taken off the delivered quantity and are not paid to the orchard.'
+              | translate
+          }}
+        </p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label for="return-date">{{ 'Return date' | translate }} *</label>
+            <p-datepicker
+              inputId="return-date"
+              formControlName="returnDate"
+              dateFormat="dd/mm/yy"
+              appendTo="body"
+              [minDate]="minDate()"
+              [maxDate]="today"
+              [showIcon]="true"
+              class="w-full"
+            />
+            @if (form.controls.returnDate.touched && form.controls.returnDate.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'This field is required.' | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="return-reason">{{ 'Return reason' | translate }} *</label>
+            <p-select
+              inputId="return-reason"
+              formControlName="reasonGroup"
+              [options]="reasons()"
+              optionValue="value"
+              optionLabel="label"
+              appendTo="body"
+              [placeholder]="'Choose a reason' | translate"
+              [invalid]="form.controls.reasonGroup.touched && form.controls.reasonGroup.invalid"
+              class="w-full"
+            />
+            @if (form.controls.reasonGroup.touched && form.controls.reasonGroup.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'This field is required.' | translate
+              }}</p-message>
+            }
+          </div>
+        </div>
+
+        <section
+          class="flex flex-col gap-3"
+          formArrayName="quantities"
+          aria-labelledby="return-lots-heading"
+        >
+          <h3 id="return-lots-heading" class="m-0 text-sm font-semibold">
+            {{ 'Returned quantity per lot' | translate }}
+          </h3>
+          @for (line of lines(); track line.id; let i = $index) {
+            @let control = form.controls.quantities.at(i);
+            <div class="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_10rem]">
+              <label [for]="'return-qty-' + i" class="min-w-0 text-sm">
+                <span class="font-mono font-medium">{{ line.lotCode }}</span> ·
+                {{ line.orchardName }}
+                <span class="block text-xs text-muted-color">
+                  {{ itemLabel(line.contractItemId) }} ·
+                  <span
+                    [textContent]="
+                      'Buyer keeps {{qty}} {{unit}}'
+                        | translate
+                          : {
+                              qty: (line.kept | number: '1.0-4'),
+                              unit: unitLabel(line.contractItemId),
+                            }
+                    "
+                  ></span>
+                </span>
+              </label>
+              <div class="flex flex-col gap-1">
+                <input
+                  pInputText
+                  [id]="'return-qty-' + i"
+                  [formControlName]="i"
+                  inputmode="decimal"
+                  placeholder="0"
+                  class="w-full text-end"
+                  [invalid]="!!control && control.invalid"
+                />
+                @if (control?.hasError('aboveKept')) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Above what the buyer still keeps.' | translate
+                  }}</p-message>
+                } @else if (control?.invalid) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a nonnegative quantity with at most four decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+            </div>
+          }
+          @if (nothingEntered()) {
+            <p-message severity="error" size="small">{{
+              'Enter a quantity for at least one lot.' | translate
+            }}</p-message>
+          }
+        </section>
+
+        <div class="flex flex-col gap-2">
+          <label for="return-note">{{ 'Note' | translate }}</label>
+          <textarea
+            pTextarea
+            id="return-note"
+            formControlName="note"
+            rows="2"
+            maxlength="500"
+            [placeholder]="'Enter notes...' | translate"
+          ></textarea>
+        </div>
+        @if (error(); as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Save' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

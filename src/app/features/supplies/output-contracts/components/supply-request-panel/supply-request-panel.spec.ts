@@ -43,6 +43,8 @@ const contractItem: OutputContractItemDto = {
   agreedUnitPrice: 50000,
   deliveryDeadline: '2099-12-31',
   quantityDeliveredToBuyer: 0,
+  tolerancePercent: 0,
+  deliveryTranches: [],
 };
 const published: SupplyRequestDetailDto = {
   id: '20000000-0000-4000-8000-000000000002',
@@ -145,12 +147,34 @@ describe('SupplyRequestPanel', () => {
             id: published.items[0]?.id,
             quantityNeeded: 120,
             memberPurchasePrice: null,
+            downgradedMemberPrice: null,
+            serviceFeePerUnit: null,
             qualityCriteria: null,
             responseDeadline: null,
           },
         ],
       },
     });
+  });
+
+  it('keeps the substandard purchase price below the member purchase price', async () => {
+    const panel = await create();
+    panel.openChange(published);
+    const row = panel.changeForm.controls.items.at(0);
+    const member = published.items[0]?.memberPurchasePrice ?? 0;
+    row.controls.downgradedMemberPrice.setValue(String(member));
+    expect(row.hasError('downgradedNotBelow')).toBe(true);
+    row.controls.downgradedMemberPrice.setValue(String(member - 1000));
+    expect(row.hasError('downgradedNotBelow')).toBe(false);
+    panel.changeForm.controls.reason.setValue('Add substandard price');
+    await panel.saveChange();
+    expect(service['changeSupplyRequest']).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          items: [expect.objectContaining({ downgradedMemberPrice: member - 1000 })],
+        }),
+      }),
+    );
   });
 
   it('only accepts a response deadline between the current one and the delivery deadline', async () => {

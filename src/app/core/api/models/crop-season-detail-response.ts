@@ -11,6 +11,9 @@ export interface CropSeasonDetailResponse {
   currentLifecycleStageId?: string;
   currentLifecycleStageName?: string;
   endDate?: (string | null);
+  expectedHarvestFrom?: (string | null);
+  expectedHarvestTo?: (string | null);
+  expectedYieldKg?: (number | null);
   hasCarePlan?: boolean;
   id?: string;
   initialSeasonalStageId?: string;

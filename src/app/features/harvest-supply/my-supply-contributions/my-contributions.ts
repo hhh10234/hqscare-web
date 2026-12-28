@@ -7,6 +7,7 @@ import {
   UnitResponse as UnitDto,
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
@@ -14,6 +15,9 @@ import { Tag } from 'primeng/tag';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
 import {
   SupplyItemOption,
+  StatusSeverity,
+  supplementaryResponseLabel,
+  supplementaryResponseSeverity,
   supplementaryStatusLabel,
   supplementaryStatusSeverity,
   supplyItemOptions,
@@ -29,6 +33,7 @@ export class MyContributions {
   private readonly service = inject(OutputSupplyService);
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
+  private readonly today = formatLocalDate(new Date()) ?? '';
   protected readonly rows = signal<OrchardSupplyContributionDto[]>([]);
   protected readonly supplementary = signal<SupplementaryRequestDetailDto[]>([]);
   protected readonly items = signal<SupplyItemOption[]>([]);
@@ -69,6 +74,24 @@ export class MyContributions {
   protected percent(row: OrchardSupplyContributionDto): number {
     if (row.totalAllocated <= 0) return 0;
     return Math.max(0, Math.min(100, Math.floor((row.totalAccepted / row.totalAllocated) * 100)));
+  }
+
+  /**
+   * Translation key of the orchard's answer.
+   * @param request - Supplementary request.
+   * @returns {string} English i18n key.
+   */
+  protected responseLabel(request: SupplementaryRequestDetailDto): string {
+    return supplementaryResponseLabel(request, this.today);
+  }
+
+  /**
+   * Tag severity of the orchard's answer.
+   * @param request - Supplementary request.
+   * @returns {StatusSeverity} Badge severity.
+   */
+  protected responseSeverity(request: SupplementaryRequestDetailDto): StatusSeverity {
+    return supplementaryResponseSeverity(this.responseLabel(request));
   }
 
   /**

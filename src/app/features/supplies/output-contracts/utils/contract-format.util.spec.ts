@@ -83,6 +83,8 @@ describe('contract-format.util', () => {
       agreedUnitPrice: 1,
       deliveryDeadline: '2026-12-01',
       quantityDeliveredToBuyer: 0,
+      tolerancePercent: 0,
+      deliveryTranches: [],
     };
     expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu · A');
     expect(contractItemLabel({ ...item, varietyId: null, grade: null }, lookups)).toBe('Mango');
@@ -95,7 +97,9 @@ describe('contract-format.util', () => {
     expect(contractStatusLabel('Other')).toBe('Unknown status');
     expect(supplyStatusLabel('Published')).toBe('Published');
     expect(supplyStatusSeverity('Draft')).toBe('secondary');
-    expect(lotStatusLabel('Delivered')).toBe('Awaiting inspection');
+    expect(lotStatusLabel('Delivered')).toBe('Awaiting receipt');
+    expect(lotStatusLabel('Received')).toBe('Awaiting inspection');
+    expect(lotStatusSeverity('Received')).toBe('info');
     expect(lotStatusSeverity('Delivered')).toBe('warn');
     expect(lotStatusSeverity(undefined)).toBe('secondary');
   });
@@ -139,6 +143,8 @@ describe('supply request reminder after a contract amendment', () => {
     agreedUnitPrice: 50000,
     deliveryDeadline: '2099-12-31',
     quantityDeliveredToBuyer: 0,
+    tolerancePercent: 0,
+    deliveryTranches: [],
   };
   const other: OutputContractItemDto = { ...item, id: 'i2' };
 

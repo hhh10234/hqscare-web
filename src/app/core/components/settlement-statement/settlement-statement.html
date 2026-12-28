@@ -1,0 +1,99 @@
+<div class="flex min-w-0 flex-col gap-4 text-sm">
+  <section class="flex flex-col gap-2" [attr.aria-label]="'Goods settled' | translate">
+    <h3 class="m-0 text-sm font-semibold">{{ 'Goods settled' | translate }}</h3>
+    <ul class="m-0 flex list-none flex-col p-0">
+      @for (line of statement().lines; track line.id) {
+        <li
+          class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-surface py-2 last:border-b-0"
+        >
+          <span class="min-w-0">
+            <span class="font-medium">{{ line.itemName }}</span>
+            <span class="block text-xs text-muted-color"
+              ><span class="font-mono">{{ line.lotCode }}</span> ·
+              {{ lineLabels[line.kind] | translate }}</span
+            >
+          </span>
+          <span class="flex items-baseline gap-3 whitespace-nowrap">
+            <span class="text-muted-color"
+              >{{ line.quantity | number: '1.0-4' }} {{ line.unitCode }} ×
+              {{ line.unitPrice | number: '1.0-2' }}</span
+            >
+            <span class="min-w-28 text-end font-medium"
+              >{{ line.amount | number: '1.0-0' }} VND</span
+            >
+          </span>
+        </li>
+      }
+    </ul>
+  </section>
+
+  @if (showDeductions() && deductions().length) {
+    <section class="flex flex-col gap-2" [attr.aria-label]="'Deductions' | translate">
+      <h3 class="m-0 text-sm font-semibold">{{ 'Deductions' | translate }}</h3>
+      <ul class="m-0 flex list-none flex-col p-0">
+        @for (deduction of deductions(); track deduction.id) {
+          <li
+            class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-surface py-2 last:border-b-0"
+          >
+            <span class="min-w-0">
+              @if (deduction.kind === 'InputAdvance') {
+                <span class="block text-xs text-muted-color">{{
+                  'Input advance' | translate
+                }}</span>
+              }
+              <span class="font-medium">{{ deductionLabel(deduction) | translate }}</span>
+            </span>
+            <span class="flex items-baseline gap-3 whitespace-nowrap">
+              @if (deduction.quantity !== null && deduction.unitPrice !== null) {
+                <span class="text-muted-color"
+                  >{{ deduction.quantity | number: '1.0-4' }} ×
+                  {{ deduction.unitPrice | number: '1.0-2' }}</span
+                >
+              }
+              <span class="min-w-28 text-end font-medium"
+                >−{{ deduction.amount | number: '1.0-0' }} VND</span
+              >
+            </span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <dl class="m-0 flex flex-col gap-1 rounded-lg bg-emphasis px-4 py-3">
+    <div class="flex justify-between gap-4">
+      <dt>{{ 'Sale amount' | translate }}</dt>
+      <dd class="m-0">{{ statement().saleAmount | number: '1.0-0' }} VND</dd>
+    </div>
+    <div class="flex justify-between gap-4">
+      <dt>{{ 'Total deductions' | translate }}</dt>
+      <dd class="m-0">−{{ statement().deductionAmount | number: '1.0-0' }} VND</dd>
+    </div>
+    <div class="flex justify-between gap-4 text-base font-semibold">
+      <dt>{{ 'Orchard receives' | translate }}</dt>
+      <dd class="m-0">{{ statement().payableAmount | number: '1.0-0' }} VND</dd>
+    </div>
+    @if (statement().outstandingBalance > 0) {
+      <div class="flex justify-between gap-4 font-medium">
+        <dt>{{ 'Orchard still owes the cooperative' | translate }}</dt>
+        <dd class="m-0">{{ statement().outstandingBalance | number: '1.0-0' }} VND</dd>
+      </div>
+    }
+  </dl>
+
+  @if (statement().paymentDate; as paidOn) {
+    <p class="m-0 text-muted-color">
+      <span
+        [textContent]="
+          'Paid on {{date}} · {{method}} · reference {{reference}}'
+            | translate
+              : {
+                  date: (paidOn | date: 'dd/MM/yyyy'),
+                  method: (methodLabel(statement().paymentMethod) | translate),
+                  reference: statement().paymentReference,
+                }
+        "
+      ></span>
+    </p>
+  }
+</div>

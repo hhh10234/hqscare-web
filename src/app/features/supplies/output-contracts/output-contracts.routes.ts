@@ -12,6 +12,13 @@ const VIETNAMESE_NUMBERS: Provider = { provide: LOCALE_ID, useValue: 'vi' };
 
 export const OUTPUT_CONTRACTS_ROUTES: Routes = [
   {
+    ...routeFor(ROUTE_LINKS.supplyCapacity, {
+      loadComponent: () =>
+        import('../supply-capacity/supply-capacity').then((m) => m.SupplyCapacity),
+    }),
+    providers: [VIETNAMESE_NUMBERS],
+  },
+  {
     path: ROUTE_LINKS.outputContracts.path,
     children: [
       {

@@ -1,4 +1,5 @@
 import type { NotificationError } from '@core/monitoring/models/notification-error.model';
+import { OUTPUT_EVENT_LABELS } from './output-notification-text.util';
 
 /**
  * Immutable lookup map matching wire event type codes to human-readable labels.
@@ -13,6 +14,7 @@ export const NOTIFICATION_EVENT_TYPE_MAP: ReadonlyMap<string, string> = new Map<
   ['CareTaskOverdue', 'CareTaskOverdue'],
   ['CareTaskDue', 'CareTaskDue'],
   ['SummaryPublished', 'SummaryPublished'],
+  ...OUTPUT_EVENT_LABELS,
 ]);
 
 /**

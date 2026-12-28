@@ -180,6 +180,15 @@
           </div>
         </header>
 
+        <!-- UC-100: Expected yield -->
+        @if (current.status === 'Active' || current.expectedYieldKg) {
+          <app-crop-season-expected-yield
+            [season]="current"
+            [editable]="owns()"
+            (saved)="onExpectedYieldSaved()"
+          />
+        }
+
         <!-- Care Plan Applied Warnings -->
         @if (applyWarnings().length > 0) {
           <p-message severity="warn" size="small" class="w-full">

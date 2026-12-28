@@ -261,6 +261,14 @@ export const ROUTES_REGISTRY = defineRouteTree({
 
       inputProducts: { ...inputProductPage },
 
+      supplyCapacity: {
+        path: 'supply-capacity',
+        title: 'Supply capacity',
+        icon: 'pi pi-chart-bar',
+        ...cooperativePage,
+        displayInNav: true,
+      },
+
       outputContracts: {
         path: 'output-contracts',
         title: 'Output contracts',
@@ -313,6 +321,14 @@ export const ROUTES_REGISTRY = defineRouteTree({
         path: 'my-supply-contributions',
         title: 'Supply progress',
         icon: 'pi pi-chart-bar',
+        ...orchardOwnerPage,
+        displayInNav: true,
+      },
+
+      mySettlements: {
+        path: 'my-settlements',
+        title: 'My settlement statements',
+        icon: 'pi pi-wallet',
         ...orchardOwnerPage,
         displayInNav: true,
       },
@@ -551,11 +567,13 @@ export const ROUTE_LINKS = {
   inputCampaignPurchase: inputCampaignPages.detail.child.purchase,
   inputCampaignAllocations: inputCampaignPages.detail.child.allocations,
   inputCampaignDetail: inputCampaignPages.detail,
+  supplyCapacity: suppliesPages.supplyCapacity,
   outputContracts: suppliesPages.outputContracts,
   outputContractDetail: suppliesPages.outputContracts.child.detail,
   supplyBoard: harvestPages.supplyBoard,
   myDeliveryLots: harvestPages.myDeliveryLots,
   mySupplyContributions: harvestPages.mySupplyContributions,
+  mySettlements: harvestPages.mySettlements,
   login: authPages.login,
   forgotPassword: authPages.forgotPassword,
   resetPassword: authPages.resetPassword,

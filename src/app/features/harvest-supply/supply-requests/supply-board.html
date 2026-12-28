@@ -41,6 +41,178 @@
     </div>
   }
 
+  @if (pendingAllocations().length || pendingSupplementary().length) {
+    <article
+      class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+      aria-labelledby="supply-pending-heading"
+    >
+      <header class="border-b border-surface px-5 py-4">
+        <h2 id="supply-pending-heading" class="m-0 font-semibold">
+          {{ 'Waiting for your answer' | translate }}
+        </h2>
+        <p class="m-0 text-sm text-muted-color">
+          {{
+            'Accept to deliver this quantity, or decline with a reason. You have 2 days; after that, contact the cooperative if you still want to deliver.'
+              | translate
+          }}
+        </p>
+      </header>
+      <ul class="m-0 flex list-none flex-col p-0">
+        @for (offer of pendingAllocations(); track offer.id) {
+          <li
+            class="grid gap-3 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_auto]"
+          >
+            <div class="min-w-0">
+              <p class="m-0 flex items-center gap-2 font-medium">
+                <p-tag severity="info" [rounded]="true" [value]="'Allocated quota' | translate" />
+                {{ offer.fruitTypeName }}
+                @if (offer.varietyName) {
+                  · {{ offer.varietyName }}
+                }
+              </p>
+              <p class="m-0 text-sm text-muted-color">
+                <span class="font-mono">{{ offer.requestCode }}</span>
+                @if (offer.grade) {
+                  · {{ 'Grade' | translate }}: {{ offer.grade }}
+                }
+              </p>
+              <dl class="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Quantity offered' | translate }}:</dt>
+                  <dd class="m-0 font-semibold">
+                    {{ offer.allocatedQuantity | number: '1.0-4' }} {{ offer.unitCode }}
+                  </dd>
+                </div>
+                @if (offer.acceptedQuantity > 0) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Already accepted' | translate }}:</dt>
+                    <dd class="m-0">{{ offer.acceptedQuantity | number: '1.0-4' }}</dd>
+                  </div>
+                }
+                @if (
+                  offer.memberPurchasePrice !== null && offer.memberPurchasePrice !== undefined
+                ) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Member purchase price' | translate }}:</dt>
+                    <dd class="m-0 font-semibold">
+                      {{ offer.memberPurchasePrice | number: '1.0-2' }} VND/{{ offer.unitCode }}
+                    </dd>
+                  </div>
+                }
+                @if (offer.downgradedMemberPrice) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">
+                      {{ 'Substandard purchase price' | translate }}:
+                    </dt>
+                    <dd class="m-0">
+                      {{ offer.downgradedMemberPrice | number: '1.0-2' }} VND/{{ offer.unitCode }}
+                    </dd>
+                  </div>
+                }
+                @if (offer.serviceFeePerUnit) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Service fee' | translate }}:</dt>
+                    <dd class="m-0">
+                      {{ offer.serviceFeePerUnit | number: '1.0-2' }} VND/{{ offer.unitCode }}
+                    </dd>
+                  </div>
+                }
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Answer by' | translate }}:</dt>
+                  <dd class="m-0">{{ offer.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Deliver by' | translate }}:</dt>
+                  <dd class="m-0">{{ offer.deliveryDeadline | date: 'dd/MM/yyyy' }}</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+              @if (lapsed(offer)) {
+                <p-tag severity="danger" [rounded]="true" [value]="'Answer expired' | translate" />
+              } @else {
+                <p-button
+                  icon="pi pi-check"
+                  size="small"
+                  [label]="'Accept' | translate"
+                  (onClick)="openAnswer({ kind: 'allocation', decision: 'Accept', offer })"
+                />
+                <p-button
+                  icon="pi pi-times"
+                  severity="danger"
+                  [outlined]="true"
+                  size="small"
+                  [label]="'Decline' | translate"
+                  (onClick)="openAnswer({ kind: 'allocation', decision: 'Decline', offer })"
+                />
+              }
+            </div>
+          </li>
+        }
+        @for (offer of pendingSupplementary(); track offer.id) {
+          <li
+            class="grid gap-3 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_auto]"
+          >
+            <div class="min-w-0">
+              <p class="m-0 flex items-center gap-2 font-medium">
+                <p-tag
+                  severity="warn"
+                  [rounded]="true"
+                  [value]="'Supplementary request' | translate"
+                />
+                @if (contractItem(offer.contractItemId); as item) {
+                  {{ productLabel(item) }}
+                } @else {
+                  —
+                }
+              </p>
+              <p class="m-0 whitespace-pre-line text-sm text-muted-color">
+                {{ offer.responseInformation }}
+              </p>
+              <dl class="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Additional quantity' | translate }}:</dt>
+                  <dd class="m-0 font-semibold">
+                    {{ offer.additionalQuantity | number: '1.0-4' }}
+                    {{ contractItem(offer.contractItemId)?.unitCode }}
+                  </dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Answer by' | translate }}:</dt>
+                  <dd class="m-0">{{ offer.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Deliver by' | translate }}:</dt>
+                  <dd class="m-0">{{ offer.deliveryDeadline | date: 'dd/MM/yyyy' }}</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+              @if (lapsed(offer)) {
+                <p-tag severity="danger" [rounded]="true" [value]="'Answer expired' | translate" />
+              } @else {
+                <p-button
+                  icon="pi pi-check"
+                  size="small"
+                  [label]="'Accept' | translate"
+                  (onClick)="openAnswer({ kind: 'supplementary', decision: 'Accept', offer })"
+                />
+                <p-button
+                  icon="pi pi-times"
+                  severity="danger"
+                  [outlined]="true"
+                  size="small"
+                  [label]="'Decline' | translate"
+                  (onClick)="openAnswer({ kind: 'supplementary', decision: 'Decline', offer })"
+                />
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </article>
+  }
+
   @for (request of shownRequests(); track request.id) {
     <article class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900">
       <header
@@ -51,6 +223,12 @@
             {{ request.requestCode }}
             @if (request.status === 'Closed') {
               <p-tag severity="secondary" [rounded]="true" [value]="'Closed' | translate" />
+            } @else if (request.registrationClosedAt) {
+              <p-tag
+                severity="secondary"
+                [rounded]="true"
+                [value]="'Registration closed' | translate"
+              />
             }
           </h2>
           @if (request.publishedDate) {
@@ -98,6 +276,24 @@
                     </dd>
                   </div>
                 }
+                @if (item.downgradedMemberPrice) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">
+                      {{ 'Substandard purchase price' | translate }}:
+                    </dt>
+                    <dd class="m-0">
+                      {{ item.downgradedMemberPrice | number: '1.0-2' }} VND/{{ item.unitCode }}
+                    </dd>
+                  </div>
+                }
+                @if (item.serviceFeePerUnit) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Service fee' | translate }}:</dt>
+                    <dd class="m-0">
+                      {{ item.serviceFeePerUnit | number: '1.0-2' }} VND/{{ item.unitCode }}
+                    </dd>
+                  </div>
+                }
                 <div class="flex gap-1">
                   <dt class="text-muted-color">{{ 'Respond by' | translate }}:</dt>
                   <dd class="m-0">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
@@ -121,6 +317,38 @@
                 @if (mine.needsReconfirmation) {
                   <p-tag severity="warn" [rounded]="true" [value]="'Terms changed' | translate" />
                 }
+                @if (acceptedAllocations().get(item.id); as quota) {
+                  <p-tag
+                    severity="info"
+                    [rounded]="true"
+                    [value]="
+                      'Quota accepted {{qty}}'
+                        | translate: { qty: (quota.acceptedQuantity | number: '1.0-4') }
+                    "
+                  />
+                  @if (
+                    quota.pendingAdjustmentQuantity !== null &&
+                    quota.pendingAdjustmentQuantity !== undefined
+                  ) {
+                    <p-tag
+                      severity="warn"
+                      [rounded]="true"
+                      [value]="
+                        'Asked to lower to {{qty}}'
+                          | translate: { qty: (quota.pendingAdjustmentQuantity | number: '1.0-4') }
+                      "
+                    />
+                  } @else if (option(request, i); as opt) {
+                    <p-button
+                      icon="pi pi-sliders-h"
+                      severity="secondary"
+                      [outlined]="true"
+                      size="small"
+                      [label]="'Request adjustment' | translate"
+                      (onClick)="open({ kind: 'adjust', item: opt, commitment: mine })"
+                    />
+                  }
+                }
                 @if (option(request, i); as opt) {
                   @if (mine.needsReconfirmation) {
                     <p-button
@@ -130,7 +358,12 @@
                       (onClick)="open({ kind: 'reconfirm', item: opt, commitment: mine })"
                     />
                   }
-                  @if (request.status !== 'Closed' && canRespond(item.responseDeadline)) {
+                  @if (
+                    request.status !== 'Closed' &&
+                    !request.registrationClosedAt &&
+                    !acceptedAllocations().has(item.id) &&
+                    canRespond(item.responseDeadline)
+                  ) {
                     <p-button
                       icon="pi pi-pencil"
                       severity="secondary"
@@ -142,7 +375,10 @@
                   }
                   @if (
                     mine.needsReconfirmation ||
-                    (request.status !== 'Closed' && canRespond(item.responseDeadline))
+                    (!acceptedAllocations().has(item.id) &&
+                      request.status !== 'Closed' &&
+                      !request.registrationClosedAt &&
+                      canRespond(item.responseDeadline))
                   ) {
                     <p-button
                       icon="pi pi-undo"
@@ -154,7 +390,11 @@
                     />
                   }
                 }
-              } @else if (request.status !== 'Closed' && canRespond(item.responseDeadline)) {
+              } @else if (
+                request.status !== 'Closed' &&
+                !request.registrationClosedAt &&
+                canRespond(item.responseDeadline)
+              ) {
                 @if (option(request, i); as opt) {
                   <p-button
                     icon="pi pi-plus"
@@ -168,7 +408,10 @@
                 <p-tag
                   severity="secondary"
                   [rounded]="true"
-                  [value]="'Response closed' | translate"
+                  [value]="
+                    (request.registrationClosedAt ? 'Registration closed' : 'Response closed')
+                      | translate
+                  "
                 />
               }
             </div>
@@ -194,11 +437,13 @@
   [header]="
     (action()?.kind === 'withdraw'
       ? 'Withdraw commitment'
-      : action()?.kind === 'revise'
-        ? 'Revise commitment'
-        : action()?.kind === 'reconfirm'
-          ? 'Confirm new terms'
-          : 'Commit volume'
+      : action()?.kind === 'adjust'
+        ? 'Request adjustment'
+        : action()?.kind === 'revise'
+          ? 'Revise commitment'
+          : action()?.kind === 'reconfirm'
+            ? 'Confirm new terms'
+            : 'Commit volume'
     ) | translate
   "
   [visible]="!!action()"
@@ -219,13 +464,19 @@
       novalidate
     >
       <div class="app-dialog-body flex flex-col gap-4">
+        @if (current.kind === 'adjust') {
+          <p-message severity="info" size="small">{{
+            'You accepted your quota, so the cooperative must approve a lower commitment. You cannot go below what you already delivered.'
+              | translate
+          }}</p-message>
+        }
         @if (current.kind === 'reconfirm') {
           <p-message severity="warn" size="small">{{
             'The cooperative changed the terms of this item. Compare them and confirm to keep delivering.'
               | translate
           }}</p-message>
         }
-        <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
+        <div id="commit-terms" class="rounded-lg bg-emphasis px-4 py-3 text-sm">
           @if (current.kind === 'reconfirm') {
             <p class="m-0 text-xs font-medium text-muted-color">{{ 'New terms' | translate }}</p>
           }
@@ -240,8 +491,13 @@
           <p class="m-0 text-muted-color">
             {{ 'Quantity needed' | translate }}:
             {{ current.item.quantityNeeded | number: '1.0-4' }}
-            {{ current.item.unitCode }} · {{ 'Respond by' | translate }}:
-            {{ current.item.responseDeadline | date: 'dd/MM/yyyy' }}
+            {{ current.item.unitCode }}
+          </p>
+          <p class="m-0 text-muted-color">
+            {{ 'Respond by' | translate }}:
+            {{ current.item.responseDeadline | date: 'dd/MM/yyyy' }} ·
+            {{ 'Deliver by' | translate }}:
+            {{ current.item.deliveryDeadline | date: 'dd/MM/yyyy' }}
           </p>
           @if (
             current.item.memberPurchasePrice !== null &&
@@ -252,6 +508,20 @@
               {{ current.item.memberPurchasePrice | number: '1.0-2' }} VND/{{
                 current.item.unitCode
               }}
+            </p>
+          }
+          @if (current.item.downgradedMemberPrice) {
+            <p class="m-0 text-muted-color">
+              {{ 'Substandard purchase price' | translate }}:
+              {{ current.item.downgradedMemberPrice | number: '1.0-2' }} VND/{{
+                current.item.unitCode
+              }}
+            </p>
+          }
+          @if (current.item.serviceFeePerUnit) {
+            <p class="m-0 text-muted-color">
+              {{ 'Service fee' | translate }}:
+              {{ current.item.serviceFeePerUnit | number: '1.0-2' }} VND/{{ current.item.unitCode }}
             </p>
           }
         </div>
@@ -272,20 +542,34 @@
                 }}
               </p>
             }
+            @if (current.commitment.acceptedServiceFeePerUnit) {
+              <p class="m-0 text-muted-color">
+                {{ 'Service fee' | translate }}:
+                {{ current.commitment.acceptedServiceFeePerUnit | number: '1.0-2' }} VND/{{
+                  current.item.unitCode
+                }}
+              </p>
+            }
           </div>
         }
         @if (current.kind === 'withdraw') {
           <p class="m-0">
             <span
               [textContent]="
-                'Withdraw your commitment of {{qty}}? You can commit again before the deadline.'
+                withdrawQuestion(current)
                   | translate: { qty: (current.commitment.committedQuantity | number: '1.0-4') }
               "
             ></span>
           </p>
         } @else {
           <div class="flex flex-col gap-2">
-            <label for="commit-qty">{{ 'Committed quantity' | translate }} *</label>
+            <label for="commit-qty"
+              >{{
+                (current.kind === 'adjust' ? 'New committed quantity' : 'Committed quantity')
+                  | translate
+              }}
+              *</label
+            >
             <input
               pInputText
               id="commit-qty"
@@ -296,11 +580,19 @@
             />
             @if (form.controls.quantity.touched && form.controls.quantity.invalid) {
               <p-message severity="error" variant="simple" size="small" role="alert">{{
-                'Enter a positive quantity with at most four decimal places.' | translate
+                (current.kind === 'adjust'
+                  ? 'Enter a nonnegative quantity with at most four decimal places.'
+                  : 'Enter a positive quantity with at most four decimal places.'
+                ) | translate
               }}</p-message>
             }
+            @if (current.kind === 'adjust') {
+              <small class="text-muted-color">{{
+                'Enter 0 if your orchard can no longer deliver.' | translate
+              }}</small>
+            }
           </div>
-          @if (current.kind !== 'reconfirm') {
+          @if (current.kind !== 'reconfirm' && current.kind !== 'adjust') {
             <div class="flex flex-col gap-2">
               <label for="commit-notes">{{ 'Notes' | translate }}</label>
               <textarea
@@ -314,6 +606,24 @@
             </div>
           }
         }
+        @if (current.kind === 'adjust') {
+          <div class="flex flex-col gap-2">
+            <label for="adjust-reason">{{ 'Reason for the adjustment' | translate }} *</label>
+            <textarea
+              pTextarea
+              id="adjust-reason"
+              formControlName="reason"
+              [placeholder]="'Enter reason...' | translate"
+              rows="2"
+              maxlength="500"
+            ></textarea>
+            @if (form.controls.reason.touched && !form.controls.reason.value.trim()) {
+              <p-message severity="error" variant="simple" size="small" role="alert">{{
+                'Enter a reason of at most 500 characters.' | translate
+              }}</p-message>
+            }
+          </div>
+        }
         @if (current.kind === 'revise' || current.kind === 'withdraw') {
           <div class="flex flex-col gap-2">
             <label for="commit-reason">{{ 'Reason' | translate }}</label>
@@ -325,6 +635,23 @@
               maxlength="500"
             />
           </div>
+        }
+        @if (confirmYield()) {
+          <p-message severity="warn" size="small">
+            <span class="flex flex-wrap items-center gap-3">
+              {{
+                'Your commitments would be above the expected yield still available. Confirm to continue.'
+                  | translate
+              }}
+              <p-button
+                severity="warn"
+                size="small"
+                [label]="'Commit anyway' | translate"
+                [loading]="saving()"
+                (onClick)="save(true)"
+              />
+            </span>
+          </p-message>
         }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">
@@ -350,12 +677,90 @@
               ? 'Withdraw'
               : current.kind === 'reconfirm'
                 ? 'Confirm new terms'
-                : 'Save'
+                : current.kind === 'adjust'
+                  ? 'Send request'
+                  : 'Save'
             ) | translate
           "
           [loading]="saving()"
         />
       </div>
     </form>
+  }
+</p-dialog>
+
+<p-dialog
+  [header]="(answer()?.decision === 'Decline' ? 'Decline offer' : 'Accept offer') | translate"
+  [visible]="!!answer()"
+  [appModalFocus]="!!answer()"
+  [focusOnShow]="false"
+  (visibleChange)="closeAnswer($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (answer(); as current) {
+    <div class="flex flex-col gap-4">
+      <p class="m-0 text-sm">
+        <span
+          [textContent]="
+            (current.decision === 'Accept'
+              ? 'Accept {{qty}}? You commit to deliver this quantity by {{date}}.'
+              : 'Decline {{qty}}? The cooperative will offer it to another orchard.'
+            )
+              | translate
+                : {
+                    qty:
+                      ((current.kind === 'allocation'
+                        ? current.offer.allocatedQuantity
+                        : current.offer.additionalQuantity
+                      ) | number: '1.0-4') +
+                      ' ' +
+                      (current.kind === 'allocation'
+                        ? current.offer.unitCode
+                        : (contractItem(current.offer.contractItemId)?.unitCode ?? '')),
+                    date: (current.offer.deliveryDeadline | date: 'dd/MM/yyyy'),
+                  }
+          "
+        ></span>
+      </p>
+      @if (current.decision === 'Decline') {
+        <div class="flex flex-col gap-2">
+          <label for="answer-reason">{{ 'Reason for declining' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="answer-reason"
+            [formControl]="answerReason"
+            rows="2"
+            maxlength="500"
+          ></textarea>
+          @if (answerReason.touched && !answerReason.value.trim()) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter why you decline, in at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+      }
+      @if (answerError(); as failure) {
+        <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+      }
+      <div class="flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="closeAnswer(false)"
+        />
+        <p-button
+          [icon]="current.decision === 'Accept' ? 'pi pi-check' : 'pi pi-times'"
+          [severity]="current.decision === 'Accept' ? 'primary' : 'danger'"
+          [label]="(current.decision === 'Accept' ? 'Accept' : 'Decline') | translate"
+          [loading]="saving()"
+          (onClick)="sendAnswer()"
+        />
+      </div>
+    </div>
   }
 </p-dialog>

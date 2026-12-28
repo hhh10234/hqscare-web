@@ -10,6 +10,10 @@ export interface OrchardSupplyContributionResponse {
   totalAllocated: number;
   totalCommitted: number;
   totalDelivered: number;
+  totalReceived?: number;
   totalRejected: number;
+  totalReturned?: number;
+  totalShipped?: number;
+  totalShrinkage?: number;
   unitId: string;
 }

@@ -35,7 +35,6 @@
       [data]="rows()"
       [columns]="[
         { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
-        { kind: 'custom', key: 'item', name: ('Product' | translate) },
         {
           kind: 'custom',
           key: 'committed',
@@ -79,12 +78,20 @@
         },
         {
           kind: 'custom',
+          key: 'shipped',
+          name: ('Shipped' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
           key: 'deadline',
           name: ('Deliver by' | translate),
           bodyClass: 'whitespace-nowrap',
         },
       ]"
       [rowKey]="contributionRowKey"
+      cardsBelow="lg"
       [loading]="loading()"
       [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
       [ariaLabel]="'Orchard contributions' | translate"
@@ -94,9 +101,7 @@
     >
       <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row>
         <app-table-text class="font-medium" size="name" [value]="row.orchardName" />
-      </ng-template>
-      <ng-template appTableCell="item" [appTableCellType]="rows()" let-row>
-        <app-table-text size="name" [value]="itemLabel(row.contractItemId)" />
+        <span class="block text-xs text-muted-color">{{ itemLabel(row.contractItemId) }}</span>
       </ng-template>
       <ng-template appTableCell="committed" [appTableCellType]="rows()" let-row>
         {{ row.totalCommitted | number: '1.0-4' }}
@@ -106,6 +111,12 @@
       </ng-template>
       <ng-template appTableCell="delivered" [appTableCellType]="rows()" let-row>
         {{ row.totalDelivered | number: '1.0-4' }}
+        <span class="block text-xs text-muted-color"
+          >{{ 'Weighed' | translate }}: {{ row.totalReceived | number: '1.0-4' }}</span
+        >
+        <span class="block text-xs text-muted-color"
+          >{{ 'Shrinkage' | translate }}: {{ row.totalShrinkage | number: '1.0-4' }}</span
+        >
       </ng-template>
       <ng-template appTableCell="pending" [appTableCellType]="rows()" let-row>
         {{ row.pendingInspectionQuantity | number: '1.0-4' }}
@@ -126,6 +137,12 @@
             >{{ row.totalAccepted | number: '1.0-4' }} {{ unitLabel(row.unitId) }}</span
           >
         </div>
+      </ng-template>
+      <ng-template appTableCell="shipped" [appTableCellType]="rows()" let-row>
+        {{ row.totalShipped | number: '1.0-4' }}
+        <span class="block text-xs text-muted-color"
+          >{{ 'Returned' | translate }}: {{ row.totalReturned | number: '1.0-4' }}</span
+        >
       </ng-template>
       <ng-template appTableCell="deadline" [appTableCellType]="rows()" let-row>
         {{ row.deliveryDeadline | date: 'dd/MM/yyyy' }}

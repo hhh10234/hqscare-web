@@ -538,6 +538,7 @@ describe('AppLayout', () => {
       '/member-management/member-orchards',
       '/member-management/orchard-owners',
       '/supplies/input-campaigns',
+      '/supplies/supply-capacity',
       '/supplies/output-contracts',
       '/catalogs/crops',
       '/catalogs/units',

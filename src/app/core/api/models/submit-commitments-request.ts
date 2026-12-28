@@ -3,5 +3,6 @@
 
 import { SubmitCommitmentItem } from '../models/submit-commitment-item';
 export interface SubmitCommitmentsRequest {
+  confirmAboveExpectedYield?: boolean;
   items: Array<SubmitCommitmentItem>;
 }
