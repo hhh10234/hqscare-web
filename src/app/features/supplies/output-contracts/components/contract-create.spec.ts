@@ -319,6 +319,30 @@ describe('ContractCreate dependent varieties', () => {
     });
   });
 
+  it('refuses a signing date after today and an item due after the contract expires', async () => {
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    const page = fixture.componentInstance.testing;
+    const { second } = prepareDraft(page);
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    page.form.controls.signingDate.setValue(tomorrow);
+    page.form.controls.expiryDate.setValue(new Date(2099, 0, 1));
+    await page.save();
+    expect(page.form.controls.signingDate.hasError('future')).toBe(true);
+    page.form.controls.signingDate.setValue(new Date(2026, 11, 12));
+    second.controls.deliveryDeadline.setValue(new Date(2099, 0, 2));
+    await page.save();
+    await fixture.whenStable();
+    expect(page.form.hasError('deadlineAfterExpiry')).toBe(true);
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain(
+      'The delivery deadline cannot be after the contract expires.',
+    );
+    expect(service.createContract).not.toHaveBeenCalled();
+    second.controls.deliveryDeadline.setValue(new Date(2099, 0, 1));
+    await page.save();
+    expect(service.createContract).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the attached files fixed while the contract is being saved', async () => {
     const receipt = {
       id: 'upload',
