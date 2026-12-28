@@ -4,6 +4,7 @@
 import { AllocationPair } from '../models/allocation-pair';
 export interface ApplyAllocationRequest {
   confirmAboveCommitment: (boolean | null);
+  confirmAboveTarget?: (boolean | null);
   confirmBelowTarget: (boolean | null);
   pairs: Array<AllocationPair>;
   reason: (string | null);
