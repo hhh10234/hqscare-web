@@ -184,6 +184,8 @@ export class SupplyRequestPanel {
   /** Allowed response deadline range of each item in the change dialog, by item index. */
   protected readonly changeBounds = signal<DeadlineBounds[]>([]);
   protected readonly closing = signal<SupplyRequestDetailDto | null>(null);
+  /** Draft waiting for the delete confirmation, or null. */
+  protected readonly deleting = signal<SupplyRequestDetailDto | null>(null);
   protected readonly saving = signal(false);
   protected readonly formTick = signal(0);
   protected readonly dialogError = signal<FeatureError | null>(null);
@@ -789,6 +791,50 @@ export class SupplyRequestPanel {
         owns: ownsScope,
       });
       this.closing.set(null);
+      await this.load();
+    } catch (error: unknown) {
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Asks before deleting a draft.
+   * @param request - Draft to delete.
+   * @returns {void}
+   */
+  protected openDelete(request: SupplyRequestDetailDto): void {
+    this.modalAttempt++;
+    this.deleting.set(request);
+  }
+
+  /**
+   * Deletes the confirmed draft.
+   * @returns {Promise<void>} Completion of the delete request.
+   */
+  protected async deleteDraft(): Promise<void> {
+    const target = this.deleting();
+    if (!target || this.saving()) return;
+    const scope = this.context().contractId;
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.context().contractId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.deleting() === target;
+    this.saving.set(true);
+    try {
+      await this.service.deleteSupplyRequest(target.id, target.rowVersion);
+      if (this.destroy.destroyed) return;
+      void this.modalToast.show({ key: 'Draft deleted.', severity: 'success', owns: ownsScope });
+      this.deleting.set(null);
       await this.load();
     } catch (error: unknown) {
       if (!owns()) return;

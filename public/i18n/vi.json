@@ -5732,5 +5732,8 @@
   "This is more than what is left of the harvest record. The orchard must correct the harvest record first.": "Số này lớn hơn lượng còn lại của phiếu hái. Vườn cần sửa phiếu hái trước.",
   "I accept allocating more than the contract needs. The cooperative pays for accepted produce it cannot sell.": "Tôi đồng ý phân bổ nhiều hơn số hợp đồng cần. HTX vẫn phải trả tiền cho hàng đạt mà không bán được.",
   "Total allocation is above the contract quantity and its tolerance for this item.": "Tổng phân bổ của mặt hàng này vượt số lượng hợp đồng và dung sai.",
-  "No longer needed": "Không còn hiệu lực"
+  "No longer needed": "Không còn hiệu lực",
+  "Delete draft": "Xóa bản nháp",
+  "Delete draft {{code}}? Orchards never saw it. This cannot be undone.": "Xóa bản nháp {{code}}? Các vườn chưa từng thấy bản này. Không thể hoàn tác.",
+  "Draft deleted.": "Đã xóa bản nháp."
 }
