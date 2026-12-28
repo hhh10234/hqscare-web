@@ -156,6 +156,7 @@ describe('contract-format.util', () => {
   it('maps allocation warnings', () => {
     expect(allocationWarningLabel('ContractAllocation.BelowTarget')).toContain('below');
     expect(allocationWarningLabel('ContractAllocation.AboveCommitment')).toContain('more');
+    expect(allocationWarningLabel('ContractAllocation.AboveTarget')).toContain('tolerance');
     expect(allocationWarningLabel('X')).toBe('The allocation plan has a warning.');
   });
 });

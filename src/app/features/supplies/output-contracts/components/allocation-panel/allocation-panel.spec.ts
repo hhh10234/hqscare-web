@@ -29,6 +29,7 @@ class AllocationPanelHarness extends AllocationPanel {
     apply: this.apply.bind(this),
     adjustments: this.adjustments,
     decisionNote: this.decisionNote,
+    confirmAboveTarget: this.confirmAboveTarget,
     askClose: this.askClose.bind(this),
     confirmClose: this.confirmClose.bind(this),
     askDecision: this.askDecision.bind(this),
@@ -211,6 +212,32 @@ describe('AllocationPanel', () => {
     expect(service['applyAllocation']).toHaveBeenCalledWith({
       id: contractId,
       body: expect.objectContaining({ pairs: [row], snapshotToken: 'token' }),
+    });
+  });
+
+  it('asks on its own before allocating more than the contract needs (GBR-146)', async () => {
+    service['listCommitments']?.mockResolvedValue(page([commitment(orchardA)]));
+    service['contractAllocations']?.mockResolvedValue([quota(orchardA)]);
+    service['previewAllocation']?.mockResolvedValue({
+      pairs: [],
+      warnings: [{ code: 'ContractAllocation.AboveTarget', contractItemId: itemId }],
+      snapshotToken: 'token',
+      rowVersion: 'AAAAAAAAB9E=',
+    });
+    service['applyAllocation'] = vi.fn().mockResolvedValue({ changedCount: 1 });
+    const fixture = TestBed.createComponent(AllocationPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.detectChanges();
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.rows()).toHaveLength(1));
+    await panel.runPreview();
+    await panel.apply();
+    expect(service['applyAllocation']).not.toHaveBeenCalled();
+    panel.confirmAboveTarget.set(true);
+    await panel.apply();
+    expect(service['applyAllocation']).toHaveBeenCalledWith({
+      id: contractId,
+      body: expect.objectContaining({ confirmAboveTarget: true }),
     });
   });
 
