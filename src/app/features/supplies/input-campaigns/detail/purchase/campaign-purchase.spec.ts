@@ -254,7 +254,7 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
     expect(p.t.state()).toBe('synchronized');
     expect(service.demands).toHaveBeenCalledWith(
       id,
-      expect.any(Object),
+      { campaignItemId: '', pageNumber: 1, pageSize: 25, targetOrchardId: '' },
       true,
       expect.any(Function),
       expect.any(Function),

@@ -12,9 +12,11 @@ import {
   inject,
   Injector,
   input,
+  OnChanges,
   OnInit,
   output,
   signal,
+  SimpleChanges,
   viewChild,
   Type,
 } from '@angular/core';
@@ -31,6 +33,7 @@ import {
 import { CreateCropSeasonResponse as CreateCropSeasonResponseDto } from '@api/models/create-crop-season-response';
 import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-response';
 import { AuthService } from '@core/auth/auth.service';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { trackModalSubmitFocus } from '@core/notifications/modal-submit-focus';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
@@ -130,7 +133,7 @@ function validateSeasonDate(control: AbstractControl): ValidationErrors | null {
   templateUrl: './crop-season-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
+export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
   protected readonly orchardMapUrl = ROUTE_LINKS.orchardMap.router;
   private readonly fb = inject(NonNullableFormBuilder);
   protected readonly service = inject(CropSeasonService);
@@ -160,8 +163,14 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   protected readonly savedSuccessfully = signal(false);
   protected readonly discardVisible = signal(false);
   protected readonly failure = signal<CropSeasonFailure | null>(null);
+  private readonly maskedProtocolSelection = computed(
+    () => this.failure()?.errorCode === API_ERROR_CODES.VarietyLifecycle_NotFound,
+  );
+  protected readonly protocolReloadRequired = computed(
+    () => this.maskedProtocolSelection() || this.failure()?.kind === 'conflict',
+  );
 
-  /** The host mounts a new form for each freshly loaded edit snapshot. */
+  /** The host provides the latest persisted setup and row version. */
   readonly editSeason = input<CropSeasonDetailResponse | null>(null);
   readonly reloading = input(false);
   readonly updated = output<void>();
@@ -186,7 +195,18 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     read: ElementRef,
   });
 
-  protected readonly baselineLifecycle = signal<VarietyLifecycleDetailDto | null>(null);
+  private readonly loadedBaseline = signal<{
+    orchardId: string;
+    protocol: VarietyLifecycleDetailDto;
+  } | null>(null);
+  protected readonly baselineLifecycle = computed(() => {
+    const baseline = this.loadedBaseline();
+    return baseline &&
+      baseline.orchardId === this.service.orchardId() &&
+      !this.maskedProtocolSelection()
+      ? baseline.protocol
+      : null;
+  });
   protected readonly lifecycleLoading = signal(false);
   protected readonly lifecycleNotFoundVarietyId = signal<string | null>(null);
   protected readonly lifecycleError = signal<CropSeasonFailure | null>(null);
@@ -425,13 +445,52 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       this.selectedVarietyId.set(season.varietyId ?? null);
       this.selectedGrowthStageId.set(season.currentLifecycleStageId ?? null);
       this.startDateDraft.set(startDate);
-      if (season.varietyId) void this.lookupBaselineLifecycle(season.varietyId);
     }
     if (season && this.service.orchardState() === 'ready') {
       void Promise.all([this.service.ensureZones(), this.service.ensureVarieties()]);
+      if (season.varietyId) void this.lookupBaselineLifecycle(season.varietyId);
     } else {
       void this.initializePage();
     }
+  }
+
+  /** Reconciles fresh season permissions and the persisted pin with an open draft. */
+  ngOnChanges(changes: SimpleChanges<CropSeasonCreate>): void {
+    const season = this.editSeason();
+    const previous = changes.editSeason?.previousValue;
+    if (!season || !previous || season.id !== previous.id || !this.owns()) return;
+
+    this.stale.set(false);
+    this.failure.set(null);
+    const changedPin = season.baselineLifecycleId !== previous.baselineLifecycleId;
+    const draftBaseline = this.baselineLifecycleId();
+    if (changedPin) {
+      this.loadedBaseline.set(null);
+      this.selectedVarietyId.set(season.varietyId ?? null);
+      this.selectedGrowthStageId.set(null);
+      this.form.patchValue(
+        {
+          varietyId: season.varietyId ?? null,
+          currentLifecycleStageId: null,
+          initialSeasonalStageId: null,
+        },
+        { emitEvent: false },
+      );
+    }
+
+    const varietyId = this.selectedVarietyId();
+    if (varietyId) {
+      void this.lookupBaselineLifecycle(
+        varietyId,
+        !changedPin && !!draftBaseline && draftBaseline !== previous.baselineLifecycleId,
+      );
+    }
+  }
+
+  /** Keeps a valid name draft if a linked record has locked the setup since it was opened. */
+  draftSeasonName(): string | null {
+    const name = this.form.controls.seasonName;
+    return name.dirty && name.valid ? name.value : null;
   }
 
   /**
@@ -459,6 +518,10 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       return;
     }
     await Promise.all([this.service.ensureZones(), this.service.ensureVarieties()]);
+    const varietyId = this.editSeason()?.varietyId;
+    if (varietyId && this.service.orchardId() === orchardId) {
+      await this.lookupBaselineLifecycle(varietyId);
+    }
     this.applyVarietyPrefill();
   }
 
@@ -498,6 +561,10 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       return;
     }
     await Promise.all([this.service.ensureZones(), this.service.ensureVarieties()]);
+    const varietyId = this.selectedVarietyId();
+    if (varietyId && this.service.orchardId() === orchardId) {
+      await this.lookupBaselineLifecycle(varietyId);
+    }
     this.applyVarietyPrefill();
   }
 
@@ -532,6 +599,13 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     const varietyId = this.selectedVarietyId();
     if (varietyId && isRecordId(varietyId)) {
       void this.lookupBaselineLifecycle(varietyId);
+    }
+  }
+
+  protected useCurrentProtocol(): void {
+    const varietyId = this.selectedVarietyId();
+    if (varietyId && this.editSeason()?.canEditSetup === true && !this.saving()) {
+      void this.lookupBaselineLifecycle(varietyId, true);
     }
   }
 
@@ -618,7 +692,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     if (restoreFocus) this.varietySelect()?.focus();
     this.selectedVarietyId.set(normalized);
     this.selectedGrowthStageId.set(null);
-    this.baselineLifecycle.set(null);
+    this.loadedBaseline.set(null);
     this.lifecycleNotFoundVarietyId.set(null);
     this.lifecycleError.set(null);
 
@@ -643,8 +717,9 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    * @param varietyId - Selected variety UUID.
    * @returns {Promise<void>} Completes once lifecycle state or missing-template guidance updates.
    */
-  private async lookupBaselineLifecycle(varietyId: string): Promise<void> {
-    if (!this.owns()) {
+  private async lookupBaselineLifecycle(varietyId: string, selectCurrent = false): Promise<void> {
+    const orchardId = this.service.orchardId();
+    if (!this.owns() || !orchardId) {
       return;
     }
 
@@ -655,23 +730,33 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
 
     try {
       const original = this.editSeason();
-      const pinned = original?.varietyId === varietyId ? original.baselineLifecycleId : null;
+      const pinned =
+        !selectCurrent && original?.varietyId === varietyId ? original.baselineLifecycleId : null;
       /** @returns {boolean} Whether this lookup still owns the stage options. */
-      const current = (): boolean => this.owns() && token === this.lifecycleLookupToken;
+      const current = (): boolean =>
+        this.owns() &&
+        token === this.lifecycleLookupToken &&
+        this.service.orchardId() === orchardId;
       const result = pinned
         ? await this.service.getLifecycleById(pinned, current)
         : await this.service.getCurrentLifecycleByVariety(varietyId, current);
-      if (!this.owns() || token !== this.lifecycleLookupToken) {
+      if (!current()) {
         return;
       }
 
       if (result.ok) {
-        if (pinned ? result.value.id === pinned : result.value.status === 'Published') {
-          this.baselineLifecycle.set(result.value);
+        if (pinned ? result.value.id === pinned : result.value.canSelectForNewSeason === true) {
+          const previous = this.loadedBaseline();
+          const changedBaseline =
+            previous?.orchardId === orchardId && previous.protocol.id !== result.value.id;
+          if (this.protocolReloadRequired()) this.failure.set(null);
+          this.loadedBaseline.set({ orchardId, protocol: result.value });
           const growthId = this.selectedGrowthStageId();
-          if (growthId && !this.showSeasonalStage()) {
+          if (changedBaseline || (growthId && !this.showSeasonalStage())) {
             this.form.controls.currentLifecycleStageId.reset(null, { emitEvent: false });
             this.onGrowthStageChanged(null);
+            this.form.controls.initialSeasonalStageId.reset(null, { emitEvent: false });
+            if (selectCurrent) this.form.markAsDirty();
           } else {
             const seasonal = this.form.controls.initialSeasonalStageId;
             if (
@@ -684,7 +769,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
             }
           }
         } else {
-          this.baselineLifecycle.set(null);
+          this.loadedBaseline.set(null);
           this.lifecycleNotFoundVarietyId.set(varietyId);
         }
         return;
@@ -695,7 +780,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       }
 
       if (result.error.kind === 'notFound') {
-        this.baselineLifecycle.set(null);
+        this.loadedBaseline.set(null);
         this.lifecycleNotFoundVarietyId.set(varietyId);
         return;
       }
@@ -903,6 +988,12 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     }
 
     const edit = this.editSeason();
+    if (
+      !edit &&
+      (this.baselineLifecycle()?.canSelectForNewSeason !== true || this.protocolReloadRequired())
+    ) {
+      return;
+    }
     if (
       edit &&
       (this.savedSuccessfully() ||

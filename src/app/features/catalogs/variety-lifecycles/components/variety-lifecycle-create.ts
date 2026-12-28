@@ -63,6 +63,13 @@ import {
   VIETGAP_STANDARD_CODE,
 } from '@core/variety-lifecycles/utils/variety-lifecycle.util';
 import { VarietyLifecycleTreeEditor } from './variety-lifecycle-tree-editor';
+import { ProtocolImpactReview } from '@core/variety-lifecycles/utils/protocol-impact-review';
+import { ProtocolImpact } from './protocol-impact';
+import {
+  createProtocolScopeForm,
+  ProtocolScopeFields,
+  protocolScopePayload,
+} from './protocol-scope-fields';
 
 const APPROVAL_FIELDS = ['approverTechnicalTitle', 'approverCredentialRef'] as const;
 
@@ -88,6 +95,8 @@ const APPROVAL_FIELDS = ['approverTechnicalTitle', 'approverCredentialRef'] as c
     Skeleton,
     AppFormLabelComponent,
     VarietyLifecycleTreeEditor,
+    ProtocolImpact,
+    ProtocolScopeFields,
   ],
   host: { '(document:visibilitychange)': 'refreshEffectiveDateBounds()' },
   templateUrl: './variety-lifecycle-create.html',
@@ -131,6 +140,11 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
   protected readonly approvalSubmitted = signal(false);
   protected readonly formTick = signal(0);
   protected readonly saving = signal(false);
+  protected readonly publicationReview = new ProtocolImpactReview();
+  protected readonly publicationLabel = computed(() => {
+    if (!this.publishImmediately()) return 'Save draft';
+    return this.publicationReview.result() ? 'Confirm publication' : 'Publish protocol';
+  });
   protected readonly savedSuccessfully = signal(false);
   protected readonly discardVisible = signal(false);
   protected readonly failure = signal<VarietyLifecycleFailure | null>(null);
@@ -150,11 +164,46 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
 
   protected readonly standardCode = VIETGAP_STANDARD_CODE;
   protected readonly products = signal<readonly InputProductDto[]>([]);
+  protected readonly scopedMode = signal<boolean | null>(null);
+  protected readonly modeFailed = signal(false);
+  protected readonly retainedScope = signal(false);
+  protected readonly publicationLocked = signal(false);
+  private modeRevision = 0;
+
+  protected async loadWriteMode(): Promise<void> {
+    const varietyId = this.form.controls.varietyId.value;
+    const revision = ++this.modeRevision;
+    this.publicationReview.clear();
+    this.retainedScope.set(Object.keys(protocolScopePayload(this.form.controls.scope)).length > 0);
+    this.scopedMode.set(null);
+    this.modeFailed.set(false);
+    this.publicationLocked.set(false);
+    if (!varietyId || !isRecordId(varietyId) || !this.owns()) return;
+    const owns = (): boolean => this.owns() && revision === this.modeRevision;
+    try {
+      const mode = await this.service.getWriteMode(varietyId, owns);
+      if (!owns()) return;
+      if (
+        typeof mode.orchardScopesEnabled !== 'boolean' ||
+        typeof mode.legacyPublicationLocked !== 'boolean' ||
+        (!mode.orchardScopesEnabled && this.retainedScope())
+      ) {
+        this.modeFailed.set(true);
+        return;
+      }
+      this.scopedMode.set(mode.orchardScopesEnabled === true);
+      this.publicationLocked.set(mode.legacyPublicationLocked === true);
+    } catch {
+      if (owns()) this.modeFailed.set(true);
+    }
+  }
+
   protected readonly scopeOrchards = signal<MemberOrchardDetailDto[]>([]);
   protected readonly lookupFailed = signal(false);
 
   protected readonly form = this.fb.group({
     metadata: createProtocolMetadataForm(this.fb),
+    scope: createProtocolScopeForm(),
     varietyId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     effectiveDate: new FormControl<Date | null>(null, {
       validators: [
@@ -228,6 +277,12 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
     this.form.controls.metadata.controls.scopeType.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((scope) => this.onScopeContextChanged(scope === 'DesignatedOrchards'));
+    this.form.controls.varietyId.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => void this.loadWriteMode());
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.publicationReview.clear());
     this.form.events
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.formTick.update((n) => n + 1));
@@ -253,6 +308,7 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
       this.form.controls.varietyId.setValue(varietyId, { emitEvent: false });
     }
     this.form.markAsPristine();
+    void this.loadWriteMode();
     void this.initializePage();
   }
 
@@ -603,6 +659,8 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
       return;
     }
 
+    const scoped = this.scopedMode();
+    if (scoped === null || (this.publicationLocked() && this.publishImmediately())) return;
     this.saving.set(true);
     const token = ++this.submissionToken;
     const orchardId = this.service.orchardId();
@@ -613,12 +671,34 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
     try {
       const command = {
         ...protocolMetadataPayload(this.form.controls.metadata),
+        expectedOrchardScopesEnabled: scoped,
+        ...(scoped ? protocolScopePayload(this.form.controls.scope) : {}),
         ...toCreateVarietyLifecycleCommand(varietyId, effectiveDate, drafts),
         standardCode: this.standardCode,
         standardVersion: this.standardVersion,
         protocolCode: this.form.controls.metadata.controls.protocolCode.value.trim() || null,
       };
-      const result = await this.service.create(command, snapshot, ownsSubmission);
+      let impactToken: string | undefined;
+      if (scoped && command.publishImmediately) {
+        const proposal = { create: command, update: null, targetLifecycleId: null };
+        const review = await this.publicationReview.confirm(proposal, () =>
+          this.service.previewPublication(proposal, snapshot, ownsSubmission),
+        );
+        if (!ownsSubmission()) return;
+        if (!review.ready) {
+          if (review.error) this.failure.set(review.error);
+          if (review.error?.kind === 'conflict') await this.loadWriteMode();
+          return;
+        }
+        impactToken = review.impactToken;
+      }
+
+      const result = await this.service.create(
+        impactToken ? { ...command, impactToken } : command,
+        snapshot,
+        ownsSubmission,
+      );
+      this.publicationReview.clear();
       if (!ownsSubmission()) {
         return;
       }
@@ -626,6 +706,10 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
       if (!result.ok) {
         if (result.error.kind !== 'discarded') {
           this.failure.set(result.error);
+          if (result.error.kind === 'conflict') {
+            await this.loadWriteMode();
+            if (!ownsSubmission()) return;
+          }
           if (
             !result.handledGlobally &&
             result.error.kind !== 'activeAlreadyExists' &&
@@ -663,7 +747,9 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
 
       this.messageService?.add({
         severity: 'success',
-        summary: this.translate.instant('Lifecycle template created'),
+        summary: this.translate.instant(
+          command.publishImmediately ? 'Lifecycle template created' : 'Protocol draft saved',
+        ),
       });
 
       const createdId = result.value.id;

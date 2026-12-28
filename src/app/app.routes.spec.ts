@@ -840,7 +840,8 @@ describe('AppRoutes', () => {
       authServiceMock.role.set(null);
       await harness.navigateByUrl(link + '?SearchTerm=Mango&unknown=bad#catalog', Login);
       const returnUrl = router.parseUrl(router.url).queryParamMap.get('returnUrl');
-      expect(returnUrl).toContain('/catalogs/crops?SearchTerm=Mango');
+      expect(returnUrl?.split(/[?#]/)[0]).toBe('/catalogs/crops');
+      if (link !== links[0]) expect(returnUrl).not.toContain('Status');
       expect(returnUrl).toContain('#catalog');
       if (link !== links[0]) expect(returnUrl).not.toContain('unknown');
       authServiceMock.sessionState.set('authenticated');
@@ -2008,7 +2009,12 @@ describe('AppRoutes', () => {
         stages: [],
       });
     }
-    for (const r of httpTesting.match(`/api/variety-lifecycles/${detailId}/versions`)) {
+    const versions = httpTesting.match(
+      (req) => req.url === `/api/variety-lifecycles/${detailId}/versions`,
+    );
+    expect(versions).toHaveLength(1);
+    for (const r of versions) {
+      expect(r.request.params.get('orchardId')).toBe('11111111-1111-4111-8111-111111111111');
       r.flush([
         {
           id: detailId,

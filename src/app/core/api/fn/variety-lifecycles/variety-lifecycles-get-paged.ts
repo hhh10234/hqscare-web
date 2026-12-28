@@ -15,6 +15,7 @@ export interface VarietyLifecyclesGetPaged$Params {
   status?: ProtocolLifecycleStatus;
   pageNumber?: number;
   pageSize?: number;
+  orchardId?: string;
 }
 
 export function varietyLifecyclesGetPaged(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfVarietyLifecycleSummaryResponse>> {
@@ -24,6 +25,7 @@ export function varietyLifecyclesGetPaged(http: HttpClient, rootUrl: string, par
     rb.query('status', params.status, {});
     rb.query('pageNumber', params.pageNumber, {});
     rb.query('pageSize', params.pageSize, {});
+    rb.query('orchardId', params.orchardId, {});
   }
 
   return http.request(

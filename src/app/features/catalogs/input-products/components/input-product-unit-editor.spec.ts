@@ -89,6 +89,7 @@ describe('InputProductUnitEditor', () => {
       PageNumber: 1,
       PageSize: 10,
       Status: 'Active',
+      SearchTerm: undefined,
     });
     const search = root.querySelector('input');
     if (!search) throw new Error('Missing search');

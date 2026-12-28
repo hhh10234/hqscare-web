@@ -168,10 +168,14 @@ export class CampaignFulfillment implements OnInit {
         : this.total(),
   );
   private snapshot = '';
+  private orchardSnapshot?: string;
+  private cooperativeSnapshot = false;
   private version = '';
 
   ngOnInit(): void {
     this.snapshot = this.round().id;
+    this.cooperativeSnapshot = this.cooperative();
+    this.orchardSnapshot = this.orchard()?.orchardId;
     this.version = this.round().version;
     void this.history(this.cooperative() && this.initialSupplier());
     if (this.cooperative()) void this.refreshBalances();
@@ -206,7 +210,9 @@ export class CampaignFulfillment implements OnInit {
     this.round().id === this.snapshot &&
     this.round().version === this.version &&
     this.round().effectiveStatus === 'Purchased' &&
-    (this.cooperative() || !!this.orchard()?.orchardId);
+    this.cooperativeSnapshot === this.cooperative() &&
+    (this.cooperative() ||
+      (!!this.orchardSnapshot && this.orchardSnapshot === this.orchard()?.orchardId));
 
   /** Restricts returned documents to the current campaign and orchard.
    * @param ticket - Server record.

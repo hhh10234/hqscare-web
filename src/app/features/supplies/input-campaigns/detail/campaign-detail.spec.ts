@@ -318,6 +318,9 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
     await v.publish();
     expect(v.state()).toBe('conflict');
     expect(v.snapshot()?.version).toBe('old-version');
+    expect(campaigns.publish).toHaveBeenNthCalledWith(1, id, 'old-version', expect.any(Function));
+    await v.publish();
+    expect(campaigns.publish).toHaveBeenCalledTimes(1);
     v.closeReview();
     expect(v.snapshot()?.version).toBe('old-version');
     campaigns.detail.mockResolvedValue({ ...campaign, version: 'new-version' });
@@ -327,10 +330,13 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
     expect(campaigns.publish).toHaveBeenCalledTimes(1);
     v.accept();
     expect(v.snapshot()).toBeNull();
+    expect(campaigns.publish).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(v.canPublish()).toBe(true));
     await v.prepare();
+    expect(v.snapshot()?.version).toBe('new-version');
     await v.publish();
-    expect(campaigns.publish).toHaveBeenLastCalledWith(id, 'new-version', expect.any(Function));
+    expect(campaigns.publish).toHaveBeenCalledTimes(2);
+    expect(campaigns.publish).toHaveBeenNthCalledWith(2, id, 'new-version', expect.any(Function));
   });
   it('blocks auto replay after an uncertain publication and warns before leaving', async () => {
     const page = await mount(),

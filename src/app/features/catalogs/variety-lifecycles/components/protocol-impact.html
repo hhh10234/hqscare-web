@@ -1,0 +1,37 @@
+<section class="flex flex-col gap-3 rounded-lg border border-surface p-4" aria-live="polite">
+  <h3 class="m-0 text-base font-semibold">{{ 'Publication impact' | translate }}</h3>
+  @if (result().conflictingOrchardIds.length) {
+    <p class="m-0 text-sm" role="alert">
+      {{ 'Resolve orchard conflicts before publishing.' | translate }}
+    </p>
+  }
+  @if (!result().orchards.length) {
+    <p class="m-0 text-sm">{{ 'No orchards are included in this publication.' | translate }}</p>
+  } @else {
+    <ul class="m-0 grid list-none gap-2 p-0 md:grid-cols-2">
+      @for (orchard of result().orchards; track orchard.memberOrchardId) {
+        <li class="rounded border border-surface p-3">
+          <strong>{{ orchard.orchardName }}</strong>
+          <dl class="m-0 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+            <dt>{{ 'Distribution' | translate }}</dt>
+            <dd class="m-0">{{ decisions[orchard.decision] ?? 'Conflict' | translate }}</dd>
+            <dt>{{ 'Version before' | translate }}</dt>
+            <dd class="m-0">{{ orchard.previousVersion ?? '–' }}</dd>
+            <dt>{{ 'Version after' | translate }}</dt>
+            <dd class="m-0">
+              {{
+                orchard.proposedVersion ??
+                  (orchard.decision === 'Keep' ? orchard.previousVersion : null) ??
+                  '–'
+              }}
+            </dd>
+            <dt>{{ 'Active seasons' | translate }}</dt>
+            <dd class="m-0">{{ orchard.activeSeasonCount }}</dd>
+            <dt>{{ 'Seasons without a care plan' | translate }}</dt>
+            <dd class="m-0">{{ orchard.unappliedSeasonCount }}</dd>
+          </dl>
+        </li>
+      }
+    </ul>
+  }
+</section>

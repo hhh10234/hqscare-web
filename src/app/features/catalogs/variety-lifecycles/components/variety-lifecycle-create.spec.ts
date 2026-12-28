@@ -81,6 +81,18 @@ describe('VarietyLifecycleCreate', () => {
             ensureVarieties: vi.fn().mockResolvedValue(undefined),
             reloadVarieties: vi.fn().mockResolvedValue(undefined),
             create: createSpy,
+            getWriteMode: vi
+              .fn()
+              .mockResolvedValue({ orchardScopesEnabled: false, legacyPublicationLocked: false }),
+            previewPublication: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                orchardScopesEnabled: false,
+                impactToken: null,
+                orchards: [],
+                conflictingOrchardIds: [],
+              },
+            }),
             getCurrentByVariety: getCurrentByVarietySpy,
           },
         },
@@ -93,6 +105,56 @@ describe('VarietyLifecycleCreate', () => {
       protocolCode: 'VG-001',
       protocolName: 'Orchard care',
     });
+  });
+
+  it('hides scope dates and exclusions when the cooperative is in legacy mode', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('app-protocol-scope-fields')).toBeNull();
+  });
+
+  it('retains the scoped draft and blocks writes when the mode changes', async () => {
+    const service = TestBed.inject(VarietyLifecycleService);
+    vi.mocked(service.getWriteMode).mockResolvedValueOnce({
+      orchardScopesEnabled: true,
+      legacyPublicationLocked: false,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('app-protocol-scope-fields')).not.toBeNull();
+    const component = fixture.componentInstance;
+    const end = component['form'].controls.scope.controls.effectiveTo;
+    end.setValue('2027-01-01');
+    await component['loadWriteMode']();
+    fixture.detectChanges();
+    expect(component['modeFailed']()).toBe(true);
+    expect(end.value).toBe('2027-01-01');
+    expect(root.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('ignores a late mode response and fails closed on lookup error', async () => {
+    const service = TestBed.inject(VarietyLifecycleService);
+    type Mode = Awaited<ReturnType<typeof service.getWriteMode>>;
+    let resolveMode!: (mode: Mode) => void;
+    const pending = new Promise<Mode>((resolve) => {
+      resolveMode = resolve;
+    });
+    vi.mocked(service.getWriteMode).mockReturnValueOnce(pending);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    await component['loadWriteMode']();
+    resolveMode({ orchardScopesEnabled: true, legacyPublicationLocked: false });
+    await fixture.whenStable();
+    expect(component['scopedMode']()).toBe(false);
+    vi.mocked(service.getWriteMode).mockRejectedValueOnce(new Error('Unavailable'));
+    await component['loadWriteMode']();
+    expect(component['modeFailed']()).toBe(true);
+    expect(component['scopedMode']()).toBeNull();
   });
 
   afterEach(() => {
@@ -192,6 +254,46 @@ describe('VarietyLifecycleCreate', () => {
     input.value = name;
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }
+
+  it('publishes only after a second click confirms the reviewed proposal', async () => {
+    vi.mocked(TestBed.inject(VarietyLifecycleService).getWriteMode).mockResolvedValue({
+      orchardScopesEnabled: true,
+      legacyPublicationLocked: false,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    completeStageTree();
+    const form = fixture.componentInstance['form'];
+    form.controls.effectiveDate.setValue(new Date(2026, 10, 27));
+    form.controls.metadata.patchValue({
+      publishImmediately: true,
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'CERT-2026',
+    });
+    const preview = vi.mocked(TestBed.inject(VarietyLifecycleService).previewPublication);
+    preview.mockResolvedValue({
+      ok: true,
+      value: {
+        orchardScopesEnabled: true,
+        impactToken: 'confirmed-creation',
+        conflictingOrchardIds: [],
+        orchards: [],
+      },
+    });
+    createSpy.mockResolvedValue({ ok: true, value: { id: CREATED_ID } });
+    await fixture.whenStable();
+
+    await clickSubmit();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(createSpy).not.toHaveBeenCalled();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('Publication impact');
+
+    await clickSubmit();
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(createSpy).toHaveBeenCalledOnce();
+    expect(createSpy.mock.calls[0]?.[0]).toMatchObject({ impactToken: 'confirmed-creation' });
+  });
 
   it('preselects the variety from the modal caller without marking the form dirty', async () => {
     const translate = TestBed.inject(TranslateService);
@@ -660,6 +762,10 @@ describe('VarietyLifecycleCreate', () => {
       standardVersion: '2026',
       changeSummary: summaryText,
     });
+    expect(commandArg.expectedOrchardScopesEnabled).toBe(false);
+    expect(commandArg).not.toHaveProperty('effectiveTo');
+    expect(commandArg).not.toHaveProperty('reviewOn');
+    expect(commandArg).not.toHaveProperty('excludedOrchardIds');
     expect(commandArg.varietyId).toBe(VARIETY_ID);
     expect(commandArg.stages[0]?.stageOrder).toBe(2);
     expect(messageAddSpy).toHaveBeenCalledTimes(1);

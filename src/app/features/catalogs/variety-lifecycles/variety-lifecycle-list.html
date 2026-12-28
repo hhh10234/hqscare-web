@@ -204,8 +204,13 @@
                 <div class="flex flex-wrap items-center gap-1.5">
                   @if (row.status) {
                     <p-tag [severity]="row.status === 'Published' ? 'success' : 'secondary'"
-                      ><app-table-text size="tag" value="{{ row.status | translate }}"
+                      ><app-table-text
+                        size="tag"
+                        value="{{ row.availability ?? row.status | translate }}"
                     /></p-tag>
+                  }
+                  @if (!isCooperative() && row.canSelectForNewSeason === true) {
+                    <p-tag severity="info" [value]="'Available for new crop seasons' | translate" />
                   }
                   @if (row.scopeType) {
                     <span

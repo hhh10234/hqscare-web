@@ -98,7 +98,6 @@ describe('OperationalExpenseList', () => {
   let mockOrchardName: WritableSignal<string>;
 
   let fakeService: {
-    ownerScope: () => null;
     items: WritableSignal<OperationalExpenseDto[]>;
     totalCount: WritableSignal<number>;
     pageIndex: WritableSignal<number>;
@@ -109,6 +108,7 @@ describe('OperationalExpenseList', () => {
     filterError: WritableSignal<string | null>;
     orchardState: WritableSignal<InventoryOrchardState>;
     orchardName: WritableSignal<string>;
+    ownerScope: OperationalExpenseService['ownerScope'];
     init: ReturnType<typeof vi.fn>;
     retryContext: ReturnType<typeof vi.fn>;
     load: ReturnType<typeof vi.fn>;
@@ -142,7 +142,7 @@ describe('OperationalExpenseList', () => {
       filterError: mockFilterError,
       orchardState: mockOrchardState,
       orchardName: mockOrchardName,
-      ownerScope: () => null,
+      ownerScope: signal({ orchardId: '44444444-4444-4444-8444-444444444444', epoch: 1 }),
       init: vi.fn().mockResolvedValue(undefined),
       retryContext: vi.fn().mockResolvedValue(undefined),
       load: vi.fn().mockResolvedValue(undefined),

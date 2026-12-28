@@ -391,9 +391,23 @@ describe('VarietyLifecycleTreeEditor', () => {
       'Vật tư này không nằm trong danh mục đang sử dụng. Cấm sử dụng',
     );
 
-    const clear = first
-      ?.closest('p-select')
-      ?.querySelector<HTMLElement>('[data-pc-section="clearicon"]');
+    await vi.waitFor(() => expect(root.querySelector('[role="searchbox"]')).toBeNull());
+    const materialPicker = root.querySelector<HTMLElement>(
+      '#action-action-1-material[role="combobox"]',
+    );
+    expect(materialPicker).not.toBeNull();
+    materialPicker?.click();
+    await vi.waitFor(() => {
+      expect(root.querySelector<HTMLInputElement>('[role="searchbox"]')?.value).toBe('');
+    });
+    expect(
+      root.querySelector(
+        '[role="option"][aria-label="Restricted material REG-01 Hạn chế có điều kiện"]',
+      ),
+    ).toBeTruthy();
+    const clear = root.querySelector<HTMLElement>(
+      '[role="option"][aria-label="Không chọn vật tư mặc định"]',
+    );
     expect(clear).toBeTruthy();
     clear?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await fixture.whenStable();

@@ -74,9 +74,10 @@ describe('UnitProductPicker', () => {
   /**
    * Click a visible action by its translated English label.
    * @param label - Expected button text.
+   * @param container - Component or mounted overlay holding the action.
    */
-  function click(label: string): void {
-    const button = Array.from(document.querySelectorAll('button')).find(
+  function click(label: string, container: ParentNode = root): void {
+    const button = Array.from(container.querySelectorAll('button')).find(
       (item) => item.textContent?.trim() === label,
     );
     if (!button) throw new Error('Missing button ' + label);
@@ -86,9 +87,10 @@ describe('UnitProductPicker', () => {
   /**
    * Submit the real search field with Enter.
    * @param term - Draft search text.
+   * @param container - Component or mounted overlay holding the input.
    */
-  function search(term: string): void {
-    const field = document.querySelector('input[type="search"]');
+  function search(term: string, container: ParentNode = root): void {
+    const field = container.querySelector('input[type="search"]');
     if (!(field instanceof HTMLInputElement)) throw new Error('Missing search field');
     field.value = term;
     field.dispatchEvent(new Event('input'));
@@ -182,13 +184,14 @@ describe('UnitProductPicker', () => {
     await fixture.whenStable();
     select.injector.get(Select).show();
     await fixture.whenStable();
-    search('missing');
+    search('missing', root.ownerDocument.body);
     await fixture.whenStable();
-    expect(document.body.textContent).toContain('No matching input products');
+    expect(root.ownerDocument.body.textContent).toContain('No matching input products');
     expect(select.injector.get(Select).options).toEqual([]);
-    expect(root.querySelector('p-select')?.textContent).toContain('Lime');
+    expect(select.injector.get(Select).placeholder()).toBe('Lime');
+    expect(select.nativeElement.textContent).toContain('Lime');
     expect(fixture.componentInstance.filterProduct()).toEqual({ id: 'internal-1', name: 'Lime' });
-    click('Clear filter');
+    click('Clear filter', root.ownerDocument.body);
     await fixture.whenStable();
     expect(fixture.componentInstance.filterProduct()).toBeNull();
     expect(invoke).toHaveBeenCalledTimes(2);

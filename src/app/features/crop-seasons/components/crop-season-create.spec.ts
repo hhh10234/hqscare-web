@@ -37,6 +37,7 @@ const BASELINE_LIFECYCLE: VarietyLifecycleDetailDto = {
   version: 2,
   isCurrent: true,
   status: 'Published',
+  canSelectForNewSeason: true,
   stages: [
     {
       id: GS_1,
@@ -82,10 +83,13 @@ function expectDateError(input: HTMLInputElement, message: string | null): void 
 
 describe('CropSeasonCreate', () => {
   let fixture: ComponentFixture<CropSeasonCreate>;
+  let activeOrchardId: ReturnType<typeof signal<string>>;
+  let sessionEpoch: ReturnType<typeof signal<number>>;
   let orchardState: ReturnType<typeof signal<CropSeasonOrchardState>>;
   let zones: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
   let varieties: ReturnType<typeof signal<LookupCollectionState<VarietyLookupOption>>>;
   let getCurrentLifecycleByVarietySpy: ReturnType<typeof vi.fn>;
+  let getLifecycleByIdSpy: ReturnType<typeof vi.fn>;
   let createSpy: ReturnType<typeof vi.fn>;
   let messageAddSpy: ReturnType<typeof vi.fn>;
   let settlement: Subject<SettlementState>;
@@ -114,7 +118,10 @@ describe('CropSeasonCreate', () => {
       loaded: true,
     });
 
+    activeOrchardId = signal(ORCHARD_ID);
+    sessionEpoch = signal(1);
     getCurrentLifecycleByVarietySpy = vi.fn();
+    getLifecycleByIdSpy = vi.fn();
     createSpy = vi.fn();
     messageAddSpy = vi.fn();
     settlement = new Subject<SettlementState>();
@@ -128,7 +135,7 @@ describe('CropSeasonCreate', () => {
         {
           provide: AuthService,
           useValue: {
-            sessionEpoch: signal(1),
+            sessionEpoch,
             sessionState: signal('authenticated'),
             currentRole: signal('OrchardOwner'),
           },
@@ -138,8 +145,7 @@ describe('CropSeasonCreate', () => {
           provide: CropSeasonService,
           useValue: {
             orchardState,
-            orchardId: signal(ORCHARD_ID),
-            saving: signal(false),
+            orchardId: activeOrchardId,
             zones,
             varieties,
             ensureOrchardReady: vi.fn().mockResolvedValue(ORCHARD_ID),
@@ -148,6 +154,8 @@ describe('CropSeasonCreate', () => {
             reloadZones: vi.fn().mockResolvedValue(undefined),
             reloadVarieties: vi.fn().mockResolvedValue(undefined),
             getCurrentLifecycleByVariety: getCurrentLifecycleByVarietySpy,
+            getLifecycleById: getLifecycleByIdSpy,
+            saving: signal(false),
             create: createSpy,
           },
         },
@@ -254,7 +262,7 @@ describe('CropSeasonCreate', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain(
-      'This variety does not have an active lifecycle template yet.',
+      'No VietGAP protocol is available to select.',
     );
     const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
       'a[href*="/variety-lifecycles/create"]',
@@ -262,11 +270,11 @@ describe('CropSeasonCreate', () => {
     expect(link).toBeNull();
   });
 
-  it('excludes a draft even when the current endpoint returns it for the selected variety', async () => {
+  it('excludes a published protocol when the API forbids selecting it for a new season', async () => {
     await fixture.whenStable();
     getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({
       ok: true,
-      value: { ...BASELINE_LIFECYCLE, status: 'Draft' },
+      value: { ...BASELINE_LIFECYCLE, status: 'Published', canSelectForNewSeason: false },
     });
     const component = fixture.componentInstance;
     component['form'].controls.varietyId.setValue(VARIETY_ID);
@@ -413,6 +421,295 @@ describe('CropSeasonCreate', () => {
     });
     return comp;
   }
+
+  it('retries orchard context and prefills a selectable variety after lookups settle', async () => {
+    const service = TestBed.inject(CropSeasonService);
+    vi.mocked(service.ensureOrchardReady).mockResolvedValueOnce(null);
+    fixture.componentRef.setInput('prefillVarietyId', VARIETY_ID);
+    await fixture.whenStable();
+    const comp = fixture.componentInstance;
+    expect(service.ensureZones).not.toHaveBeenCalled();
+    expect(getCurrentLifecycleByVarietySpy).not.toHaveBeenCalled();
+
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
+    comp['onRetryContext']();
+    await vi.waitFor(() => expect(comp['baselineLifecycle']()?.id).toBe(LIFECYCLE_ID));
+    expect(service.ensureOrchardReady).toHaveBeenLastCalledWith(true);
+    expect(service.ensureZones).toHaveBeenCalledOnce();
+    expect(service.ensureVarieties).toHaveBeenCalledOnce();
+    expect(comp['form'].controls.varietyId.value).toBe(VARIETY_ID);
+    expect(comp['form'].controls.varietyId.pristine).toBe(true);
+    expect(comp['baselineLifecycle']()?.id).toBe(LIFECYCLE_ID);
+  });
+
+  it('retries independent lookups and then recovers from a server error loading the protocol', async () => {
+    const options = varieties();
+    varieties.set({ ...options, options: [], failed: true });
+    fixture.componentRef.setInput('prefillVarietyId', VARIETY_ID);
+    await fixture.whenStable();
+    const comp = fixture.componentInstance;
+    const service = TestBed.inject(CropSeasonService);
+    vi.mocked(service.reloadVarieties).mockImplementationOnce(async () => varieties.set(options));
+    comp['onRetryZones']();
+    expect(service.reloadZones).toHaveBeenCalledOnce();
+
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({
+      ok: false,
+      error: parseCropSeasonError(new HttpErrorResponse({ status: 503 })),
+    });
+    comp['onRetryVarieties']();
+    await fixture.whenStable();
+    expect(comp['lifecycleError']()).not.toBeNull();
+    expect(comp['baselineLifecycle']()).toBeNull();
+    expect(comp['form'].controls.varietyId.value).toBe(VARIETY_ID);
+
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
+    comp['onRetryBaselineLifecycle']();
+    await fixture.whenStable();
+    expect(comp['lifecycleError']()).toBeNull();
+    expect(comp['baselineLifecycle']()?.id).toBe(LIFECYCLE_ID);
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dirty modal open when discard is cancelled and closes only after confirmation', async () => {
+    const comp = await fillDraft();
+    const cancelled = vi.fn();
+    comp.cancelled.subscribe(cancelled);
+    comp['form'].controls.seasonName.markAsDirty();
+    const keep = comp.onCancelClick();
+    expect(comp['discardVisible']()).toBe(true);
+    comp['resolveDiscard'](false);
+    await keep;
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(comp.hasUnsavedChanges()).toBe(true);
+
+    const discard = comp.onCancelClick();
+    comp['resolveDiscard'](true);
+    await discard;
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(comp.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('keeps submit and discard disabled while the embedded request is pending', async () => {
+    const comp = await fillDraft();
+    const cancelled = vi.fn();
+    comp.cancelled.subscribe(cancelled);
+    let complete: (() => void) | undefined;
+    createSpy.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = () => resolve({ ok: true, value: { id: CREATED_SEASON_ID } });
+        }),
+    );
+    const pending = comp['submit']();
+    await comp['submit']();
+    await comp.onCancelClick();
+    expect(await comp.confirmDiscardChanges()).toBe(false);
+    expect(createSpy).toHaveBeenCalledOnce();
+    expect(cancelled).not.toHaveBeenCalled();
+    complete?.();
+    await pending;
+  });
+
+  it('requires fresh stages when explicitly changing from the pinned protocol and emits one update', async () => {
+    const newId = '00000000-0000-4000-8000-000000000099';
+    const service = TestBed.inject(CropSeasonService);
+    const update = vi.fn().mockResolvedValue({ ok: true, value: undefined });
+    Object.assign(service, { update });
+    getLifecycleByIdSpy.mockResolvedValue({ ok: true, value: BASELINE_LIFECYCLE });
+    getCurrentLifecycleByVarietySpy.mockResolvedValue({
+      ok: true,
+      value: { ...BASELINE_LIFECYCLE, id: newId, stages: BASELINE_LIFECYCLE.stages?.slice(0, 1) },
+    });
+    fixture.componentRef.setInput('editSeason', {
+      id: CREATED_SEASON_ID,
+      memberOrchardId: ORCHARD_ID,
+      zoneId: ZONE_ID,
+      varietyId: VARIETY_ID,
+      baselineLifecycleId: LIFECYCLE_ID,
+      currentLifecycleStageId: GS_2,
+      initialSeasonalStageId: SS_2A,
+      seasonName: 'Existing season',
+      startDate: '2026-11-15',
+      rowVersion: 'AQIDBAUGBwg=',
+      canEditSetup: true,
+      status: 'Active',
+    });
+    await fixture.whenStable();
+    const comp = fixture.componentInstance;
+    const updated = vi.fn();
+    comp.updated.subscribe(updated);
+    comp['useCurrentProtocol']();
+    await fixture.whenStable();
+    expect(comp['form'].controls.currentLifecycleStageId.value).toBeNull();
+    expect(comp.hasUnsavedChanges()).toBe(true);
+    await comp['submit']();
+    expect(update).not.toHaveBeenCalled();
+
+    comp['onGrowthStageChanged'](GS_1);
+    comp['form'].patchValue({ currentLifecycleStageId: GS_1, initialSeasonalStageId: SS_1A });
+    await comp['submit']();
+    await comp['submit']();
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      CREATED_SEASON_ID,
+      expect.objectContaining({
+        baselineLifecycleId: newId,
+        currentLifecycleStageId: GS_1,
+        initialSeasonalStageId: SS_1A,
+        rowVersion: 'AQIDBAUGBwg=',
+      }),
+      expect.any(Function),
+    );
+    expect(updated).toHaveBeenCalledOnce();
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('marks a zone chosen on the map as edited and warns before unloading the draft', async () => {
+    const comp = await fillDraft();
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+
+    const nextZoneId = '22222222-2222-4222-8222-222222222223';
+    comp['onZonePickedFromMap'](nextZoneId);
+    expect(comp['form'].controls.zoneId.value).toBe(nextZoneId);
+    expect(comp['form'].controls.zoneId.touched).toBe(true);
+    expect(comp.hasUnsavedChanges()).toBe(true);
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+
+    comp['onZonePickedFromMap'](null);
+    expect(comp['form'].controls.zoneId.hasError('required')).toBe(true);
+    await comp['submit']();
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('treats a discarded lookup as silent and accepts a later successful retry', async () => {
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'discarded' },
+    });
+    await fixture.whenStable();
+    const comp = fixture.componentInstance;
+    comp['form'].controls.varietyId.setValue(VARIETY_ID);
+    comp['onVarietyChanged'](VARIETY_ID);
+    await fixture.whenStable();
+    expect(comp['lifecycleError']()).toBeNull();
+    expect(comp['baselineLifecycle']()).toBeNull();
+    expect(comp['lifecycleLoading']()).toBe(false);
+
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
+    comp['onRetryBaselineLifecycle']();
+    await fixture.whenStable();
+    expect(comp['baselineLifecycle']()?.id).toBe(LIFECYCLE_ID);
+  });
+
+  it('keeps the draft and reloads only the protocol after an effectiveness conflict', async () => {
+    const comp = await fillDraft();
+    const draft = comp['form'].getRawValue();
+    createSpy.mockResolvedValueOnce({
+      ok: false,
+      error: parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: { errorCode: 'CropSeason.ProtocolNotEffective' },
+        }),
+      ),
+    });
+
+    await comp['submit']();
+    expect(comp['failure']()?.messageKey).toContain('not effective');
+    expect(comp['form'].getRawValue()).toEqual(draft);
+    await comp['submit']();
+    expect(createSpy).toHaveBeenCalledTimes(1);
+
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
+    comp['onRetryBaselineLifecycle']();
+    await fixture.whenStable();
+    expect(comp['failure']()).toBeNull();
+    expect(comp['form'].getRawValue()).toEqual(draft);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('masks a rejected protocol selection and keeps the draft until a fresh read', async () => {
+    const comp = await fillDraft();
+    const draft = comp['form'].getRawValue();
+    createSpy.mockResolvedValueOnce({
+      ok: false,
+      error: parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 404,
+          error: { errorCode: 'VarietyLifecycle.NotFound', title: 'Hidden protocol is a draft' },
+        }),
+      ),
+    });
+
+    await comp['submit']();
+    expect(comp['failure']()?.kind).toBe('notFound');
+    expect(comp['failure']()?.messageKey).not.toContain('draft');
+    expect(comp['baselineLifecycle']()).toBeNull();
+    createSpy.mockResolvedValueOnce({ ok: true, value: { id: CREATED_SEASON_ID } });
+    await comp['submit']();
+    expect(createSpy).toHaveBeenCalledTimes(1);
+
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
+    comp['onRetryBaselineLifecycle']();
+    await fixture.whenStable();
+    expect(comp['failure']()).toBeNull();
+    expect(comp['form'].getRawValue()).toEqual(draft);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the edit draft and reloads its pinned protocol when the row version changes', async () => {
+    const season = {
+      id: CREATED_SEASON_ID,
+      memberOrchardId: ORCHARD_ID,
+      zoneId: ZONE_ID,
+      varietyId: VARIETY_ID,
+      baselineLifecycleId: LIFECYCLE_ID,
+      currentLifecycleStageId: GS_2,
+      initialSeasonalStageId: SS_2A,
+      seasonName: 'Existing season',
+      startDate: '2026-11-15',
+      rowVersion: 'AQIDBAUGBwg=',
+      canEditSetup: true,
+      status: 'Active',
+    };
+    getLifecycleByIdSpy.mockResolvedValue({
+      ok: true,
+      value: { ...BASELINE_LIFECYCLE, canSelectForNewSeason: false },
+    });
+    fixture.componentRef.setInput('editSeason', season);
+    await fixture.whenStable();
+    const comp = fixture.componentInstance;
+    comp['form'].controls.seasonName.setValue('My unsaved name');
+
+    fixture.componentRef.setInput('editSeason', { ...season, rowVersion: 'AgIDBAUGBwg=' });
+    await fixture.whenStable();
+
+    expect(comp['form'].controls.seasonName.value).toBe('My unsaved name');
+    expect(comp['form'].controls.initialSeasonalStageId.value).toBe(SS_2A);
+    expect(getLifecycleByIdSpy).toHaveBeenCalledTimes(2);
+    expect(getLifecycleByIdSpy).toHaveBeenLastCalledWith(LIFECYCLE_ID, expect.any(Function));
+    expect(getCurrentLifecycleByVarietySpy).not.toHaveBeenCalled();
+    const nextId = '00000000-0000-4000-8000-000000000099';
+    getLifecycleByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: { ...BASELINE_LIFECYCLE, id: nextId, canSelectForNewSeason: false },
+    });
+    fixture.componentRef.setInput('editSeason', {
+      ...season,
+      baselineLifecycleId: nextId,
+      rowVersion: 'AwIDBAUGBwg=',
+    });
+    await fixture.whenStable();
+
+    expect(comp['form'].controls.seasonName.value).toBe('My unsaved name');
+    expect(comp['form'].controls.currentLifecycleStageId.value).toBeNull();
+    expect(comp['form'].controls.initialSeasonalStageId.value).toBeNull();
+    expect(getLifecycleByIdSpy).toHaveBeenLastCalledWith(nextId, expect.any(Function));
+    expect(getCurrentLifecycleByVarietySpy).not.toHaveBeenCalled();
+  });
 
   it.each([
     {
@@ -704,6 +1001,33 @@ describe('CropSeasonCreate', () => {
     expect(comp['form'].controls.initialSeasonalStageId.value).toBeNull();
     expect(createSpy).not.toHaveBeenCalled();
   });
+
+  it.each(['orchard', 'account'] as const)(
+    'ignores a protocol lookup that completes after the %s changes',
+    async (context) => {
+      await fixture.whenStable();
+      const comp = fixture.componentInstance;
+      let resolveLookup!: (result: { ok: true; value: VarietyLifecycleDetailDto }) => void;
+      const pending = new Promise<{ ok: true; value: VarietyLifecycleDetailDto }>((resolve) => {
+        resolveLookup = resolve;
+      });
+      getCurrentLifecycleByVarietySpy.mockReturnValueOnce(pending);
+      comp['onVarietyChanged'](VARIETY_ID);
+
+      if (context === 'orchard') {
+        activeOrchardId.set('00000000-0000-4000-8000-000000000099');
+      } else {
+        sessionEpoch.set(2);
+      }
+      resolveLookup({ ok: true, value: BASELINE_LIFECYCLE });
+      await pending;
+      await fixture.whenStable();
+
+      expect(comp['baselineLifecycle']()).toBeNull();
+      expect(comp['showGrowthStage']()).toBe(false);
+      expect(createSpy).not.toHaveBeenCalled();
+    },
+  );
 
   it('ignores an older variety lookup after the current variety is cleared', async () => {
     await fixture.whenStable();

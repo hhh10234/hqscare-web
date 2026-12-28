@@ -109,7 +109,7 @@ describe('PhiEvidence', () => {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
       });
     }
-    const combobox = document.querySelector<HTMLElement>(`#${id}[role="combobox"]`);
+    const combobox = document.getElementById(id);
     const select = fixture.debugElement
       .queryAll(By.directive(Select))
       .map((element) => element.injector.get(Select))
@@ -128,7 +128,7 @@ describe('PhiEvidence', () => {
     await fixture.whenStable();
 
     const listboxId = combobox.getAttribute('aria-controls');
-    const listbox = listboxId ? document.getElementById(listboxId) : null;
+    const listbox = listboxId ? combobox.ownerDocument.getElementById(listboxId) : null;
     expect(listbox?.getAttribute('role')).toBe('listbox');
     const options = Array.from(listbox?.querySelectorAll('[role="option"]') ?? []);
     const index = options.findIndex((option) => option.getAttribute('aria-label') === label);

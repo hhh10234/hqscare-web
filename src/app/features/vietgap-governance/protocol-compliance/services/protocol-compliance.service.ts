@@ -1,6 +1,9 @@
 import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Api } from '@api/api';
+import { deliveryHoldsGet } from '@api/fn/delivery-holds/delivery-holds-get';
+import { deliveryHoldsDecide } from '@api/fn/delivery-holds/delivery-holds-decide';
+import { DeliveryHoldRequest as HoldRequest } from '@api/models/delivery-hold-request';
 import { memberOrchardsGetPaged } from '@api/fn/member-orchards/member-orchards-get-paged';
 import {
   reportsGetProtocolCompliance,
@@ -26,6 +29,14 @@ interface LookupOption {
 @Injectable({ providedIn: 'root' })
 export class ProtocolComplianceService {
   private readonly api = inject(Api);
+
+  holds(cropSeasonId: string, owns: () => boolean) {
+    return this.api.invoke(deliveryHoldsGet, { cropSeasonId }, this.context(owns));
+  }
+
+  decideHold(cropSeasonId: string, body: HoldRequest, owns: () => boolean) {
+    return this.api.invoke(deliveryHoldsDecide, { cropSeasonId, body }, this.context(owns));
+  }
 
   /**
    * Reads cooperative report data using server-side filters.

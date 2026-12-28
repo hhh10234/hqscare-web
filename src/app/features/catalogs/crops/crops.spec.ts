@@ -12,7 +12,11 @@ import {
 import { AuthService } from '@core/auth/auth.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
-import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import {
+  MissingTranslationHandler,
+  provideTranslateService,
+  TranslateService,
+} from '@ngx-translate/core';
 import { filter, firstValueFrom } from 'rxjs';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
@@ -194,21 +198,19 @@ describe('Crops', () => {
     expect(listVarieties).not.toHaveBeenCalled();
   });
 
-  it('drops the retired status and fruit type filters of an old link and keeps its search', async () => {
-    const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl(
-      '/catalogs/crops?SearchTerm=Mango&Status=Active&FruitTypeId=' + A.id + '#results',
-      Crops,
-    );
-    await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/catalogs/crops?SearchTerm=Mango#results');
-    expect(listTypes).toHaveBeenCalledExactlyOnceWith({
-      ...filters,
-      FruitTypeId: undefined,
-      SearchTerm: 'Mango',
-      PageNumber: 1,
-      PageSize: 12,
-    });
+  it('keeps draft text local until applying the parent name search', async () => {
+    const fixture = await render();
+    const root: HTMLElement = fixture.nativeElement;
+    const search = root.querySelector<HTMLInputElement>('#crop-catalog-search');
+    if (!search) throw new Error('Missing crop name search');
+    search.value = ' Mango ';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+
+    expect(search.value).toBe(' Mango ');
+    expect(listTypes).toHaveBeenCalledTimes(1);
+    expect(catalog.fruitTypesGetPaged).not.toHaveBeenCalled();
+    expect(listVarieties).not.toHaveBeenCalled();
   });
 
   it('clears a legacy scope on apply and restores the parent filters through history without loading varieties', async () => {
@@ -218,7 +220,10 @@ describe('Crops', () => {
     const location = TestBed.inject(Location);
     router.setUpLocationChangeListener();
     const original = '/catalogs/crops?SearchTerm=Sweet&FilterScope=Variety&PageNumber=2#results';
-    await harness.navigateByUrl(original, Crops);
+    await harness.navigateByUrl(
+      original.replace('&FilterScope=', '&Status=Active&FilterScope='),
+      Crops,
+    );
     await harness.fixture.whenStable();
     const appFilter: AppFilterComponent = harness.routeDebugElement?.query(
       By.directive(AppFilterComponent),
@@ -237,7 +242,6 @@ describe('Crops', () => {
     expect(listTypes).toHaveBeenLastCalledWith({
       PageNumber: 1,
       PageSize: 12,
-      FruitTypeId: undefined,
       SearchTerm: 'Mango',
       FilterScope: undefined,
     });
@@ -313,15 +317,28 @@ describe('Crops', () => {
     expect(catalog.fruitTypesUpdateStatus).not.toHaveBeenCalled();
   });
 
-  it('offers no status filter and shows no status in the fruit type table', async () => {
+  it('translates name search and omits status from the fruit type table', async () => {
     role.set('OrchardOwner');
     const fixture = await render();
     const root: HTMLElement = fixture.nativeElement;
-    expect(root.querySelector('app-filter [role="combobox"]')).toBeNull();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', { 'Search by name': 'Tìm theo tên' });
+    translate.use('vi');
+    await fixture.whenStable();
+
+    const searchLabel = root.querySelector('label[for="crop-catalog-search"]');
+    const search = root.querySelector<HTMLInputElement>('#crop-catalog-search');
     const table = root.querySelector('[data-crop-types]');
-    expect(table?.textContent).toContain(B.name);
-    expect(table?.textContent).not.toContain('Currently in use');
-    expect(table?.textContent).not.toContain('No longer in use');
+    expect(searchLabel?.textContent?.trim()).toBe('Tìm theo tên');
+    expect(search?.placeholder).toBe('Tìm theo tên');
+    expect(table?.querySelector('thead')?.textContent).not.toContain('Trạng thái');
+
+    translate.setTranslation('en', {});
+    translate.use('en');
+    await fixture.whenStable();
+    expect(searchLabel?.textContent?.trim()).toBe('Search by name');
+    expect(search?.placeholder).toBe('Search by name');
+    expect(table?.querySelector('thead')?.textContent).not.toContain('Status');
   });
 
   it('refreshes the parent count after a variety write without making a child read', async () => {
@@ -455,7 +472,10 @@ describe('Crops', () => {
     const harness = await RouterTestingHarness.create();
     const router = TestBed.inject(Router);
     const original = '/catalogs/crops?SearchTerm=Sweet&FilterScope=Variety&PageNumber=2#results';
-    await harness.navigateByUrl(original, Crops);
+    await harness.navigateByUrl(
+      original.replace('&FilterScope=', '&Status=Active&FilterScope='),
+      Crops,
+    );
     await harness.fixture.whenStable();
     const root = harness.routeNativeElement;
     const link = root?.querySelector<HTMLAnchorElement>(
@@ -468,7 +488,6 @@ describe('Crops', () => {
     expect(listTypes).toHaveBeenCalledExactlyOnceWith({
       PageNumber: 2,
       PageSize: 12,
-      FruitTypeId: undefined,
       SearchTerm: 'Sweet',
       FilterScope: 'Variety',
     });

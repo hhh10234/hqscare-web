@@ -404,11 +404,10 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
   }
 
   /**
-   * Tracks linked native edits even when the picker omits its own input event.
+   * Tracks native date edits even when the picker omits its own input event.
    * @param event - Bubbling date input event.
    */
-  protected onLinkedDateInput(event: Event): void {
-    if (!this.dateWindow().linked || this.form.controls.executionDate.disabled) return;
+  protected onExecutionDateInput(event: Event): void {
     captureCareDate(event, this.form.controls.executionDate);
     this.onFieldEdited('executionDate');
   }

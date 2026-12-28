@@ -37,6 +37,7 @@ import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@ap
 import { VarietyLifecycleVersionResponse as VarietyLifecycleVersionDto } from '@api/models/variety-lifecycle-version-response';
 import { AuthService } from '@core/auth/auth.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { ProtocolAcknowledgmentSource } from '@api/models/protocol-acknowledgment-source';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
@@ -88,6 +89,13 @@ import { EmbeddedPhiEvidence } from '@core/crop-seasons/embedded/embedded-phi-ev
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { VarietyLifecycleTreeEditor } from '../components/variety-lifecycle-tree-editor';
 import { VarietyLifecycleTreeView } from '../components/variety-lifecycle-tree-view';
+import { ProtocolImpactReview } from '@core/variety-lifecycles/utils/protocol-impact-review';
+import { ProtocolImpact } from '../components/protocol-impact';
+import {
+  createProtocolScopeForm,
+  ProtocolScopeFields,
+  protocolScopePayload,
+} from '../components/protocol-scope-fields';
 
 /**
  * Displays a specific variety lifecycle version and full version history (`UC-046`).
@@ -120,6 +128,8 @@ import { VarietyLifecycleTreeView } from '../components/variety-lifecycle-tree-v
     AppFormLabelComponent,
     VarietyLifecycleTreeView,
     VarietyLifecycleTreeEditor,
+    ProtocolImpact,
+    ProtocolScopeFields,
     EmbeddedCropSeasonCreate,
     EmbeddedPhiEvidence,
   ],
@@ -198,6 +208,67 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly blockedUpdate = signal(false);
   protected readonly draftSaved = signal(false);
   protected readonly saving = signal(false);
+  protected readonly modeChanged = signal(false);
+
+  /** Keep the original scope and row version until the editor explicitly reloads. */
+  private writeModeRequest = 0;
+  private readonly draftRetry = signal(false);
+  protected readonly writeBlocked = computed(
+    () =>
+      this.modeChanged() &&
+      !(
+        this.draftRetry() &&
+        this.isDraft() &&
+        this.detail()?.orchardScopesEnabled === true &&
+        this.editMetadata()?.publishImmediately === false
+      ),
+  );
+
+  /**
+   * Refreshes the capability after a conflict without updating the draft token.
+   * @returns A promise that settles after the current request has been handled.
+   */
+  protected async refreshWriteMode(): Promise<void> {
+    const request = ++this.writeModeRequest;
+    const current = this.detail();
+    const generation = this.loadGeneration;
+    const owns = (): boolean =>
+      this.owns() &&
+      generation === this.loadGeneration &&
+      this.writeModeRequest === request &&
+      this.detail() === current &&
+      this.editMode();
+    if (!owns()) return;
+    this.modeChanged.set(true);
+    this.draftRetry.set(false);
+    if (!current?.varietyId) return;
+    try {
+      const mode = await this.service.getWriteMode(current.varietyId, owns);
+      if (owns()) {
+        this.modeChanged.set(
+          mode.orchardScopesEnabled !== (current.orchardScopesEnabled === true) ||
+            mode.legacyPublicationLocked !== false,
+        );
+      }
+    } catch {
+      // A manual retry of an existing draft still sends its original mode and row version.
+      // Never publish or switch scope while a capability check is unavailable.
+      if (owns()) {
+        this.draftRetry.set(
+          this.failure()?.errorCode === API_ERROR_CODES.Common_ConcurrencyConflict,
+        );
+      }
+    }
+  }
+  protected readonly publicationReview = new ProtocolImpactReview();
+  protected readonly publicationLabel = computed(() => {
+    if (this.detail()?.orchardScopesEnabled) {
+      if (!this.editMetadata()?.publishImmediately) return 'Save draft';
+      return this.publicationReview.result() ? 'Confirm publication' : 'Review publication';
+    }
+    if (!this.isDraft()) return 'Publish new version';
+    return this.editMetadata()?.publishImmediately ? 'Publish protocol' : 'Save draft';
+  });
   protected readonly discardVisible = signal(false);
   protected readonly failure = signal<VarietyLifecycleFailure | null>(null);
   protected readonly treeStructureError = signal<string | null>(null);
@@ -221,6 +292,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
 
   /** Opens the Create Crop Season modal prefilled with this protocol's variety ID. */
   protected openCreateSeasonModal(varietyId: string | null | undefined): void {
+    if (this.detail()?.canSelectForNewSeason !== true) return;
     this.createSeasonVarietyId.set(varietyId ?? null);
     this.createSeasonModalOpen.set(true);
   }
@@ -247,7 +319,9 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly isCurrentVersion = computed<boolean>(() => this.detail()?.isCurrent === true);
   protected readonly isDraft = computed(() => this.detail()?.status === 'Draft');
   protected readonly canEditVersion = computed(
-    () => this.isCooperative() && (this.isDraft() || this.isCurrentVersion()),
+    () =>
+      this.isCooperative() &&
+      (this.detail()?.canRevise ?? (this.isDraft() || this.isCurrentVersion())),
   );
 
   protected readonly deletion = signal<VarietyLifecycleDetailDto | null>(null);
@@ -395,6 +469,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
 
   protected readonly editForm = this.fb.group({
     metadata: createProtocolMetadataForm(this.fb),
+    scope: createProtocolScopeForm(),
     effectiveDate: new FormControl<Date | null>(null, {
       validators: [Validators.required, this.effectiveDateOnOrAfterValidator],
     }),
@@ -426,6 +501,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     let metadata = this.editForm.controls.metadata;
     let previous = metadata.getRawValue();
     this.editForm.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.publicationReview.clear();
       const current = this.editForm.controls.metadata;
       const next = current.getRawValue();
       const sameDraft = current === metadata;
@@ -545,6 +621,8 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
    * @returns {void}
    */
   private resetEditFormClean(): void {
+    this.publicationReview.clear();
+    this.editForm.controls.scope.reset({}, { emitEvent: false });
     this.stages = buildGrowthStagesFormArray(this.fb, [], this.nextUid);
     this.editForm.setControl('stages', this.stages);
     this.editForm.controls.effectiveDate.setValue(null, { emitEvent: false });
@@ -669,7 +747,8 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       !orchardId ||
       this.adoptionBusy() ||
       this.viewState() !== 'ready' ||
-      detail?.currentOrchardAdoptionStatus !== 'PendingAcknowledgment'
+      detail?.canSelectForNewSeason !== true ||
+      detail.currentOrchardAdoptionStatus !== 'PendingAcknowledgment'
     )
       return;
     const generation = this.loadGeneration;
@@ -713,6 +792,17 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
    * @param dateStr - Backend `YYYY-MM-DD` date string.
    * @returns {string} Localized `dd/MM/yyyy` text or `'—'`.
    */
+  protected acknowledgmentLabel(source: ProtocolAcknowledgmentSource): string {
+    switch (source) {
+      case 'Explicit':
+        return 'Acknowledged by the orchard owner';
+      case 'ViaApply':
+        return 'Recorded when the care plan was applied';
+      default:
+        return 'Legacy acknowledgment source unknown';
+    }
+  }
+
   protected formatCalendarDate(dateStr: string | null | undefined): string {
     return formatCalendarDateDisplay(dateStr);
   }
@@ -744,7 +834,26 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       return;
     }
 
+    ++this.writeModeRequest;
+    this.modeChanged.set(false);
     this.editForm.setControl('metadata', createProtocolMetadataForm(this.fb, current));
+    this.publicationReview.clear();
+    if (current.orchardScopesEnabled) {
+      const draftScopes = current.scopeRows?.filter((scope) => scope.state === 'Proposed') ?? [];
+      this.editForm.controls.metadata.controls.publishImmediately.setValue(false);
+      if (current.status === 'Draft' && draftScopes.length > 0) {
+        this.editForm.controls.metadata.controls.designatedOrchardIds.setValue(
+          draftScopes.filter((scope) => !scope.reason).map((scope) => scope.memberOrchardId),
+        );
+      }
+      this.editForm.controls.scope.setValue({
+        effectiveTo: current.effectiveTo ?? '',
+        reviewOn: current.reviewOn ?? '',
+        excludedOrchardIds: draftScopes
+          .filter((scope) => !!scope.reason)
+          .map((scope) => scope.memberOrchardId),
+      });
+    }
     const drafts = detailStagesToDrafts(current.stages, this.nextUid);
     this.stages = buildGrowthStagesFormArray(this.fb, drafts, this.nextUid);
     this.editForm.setControl('stages', this.stages);
@@ -753,7 +862,10 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       { emitEvent: false },
     );
     this.editForm.controls.effectiveDate.updateValueAndValidity({ emitEvent: false });
-    this.editForm.controls.reason.setValue('', { emitEvent: false });
+    this.editForm.controls.reason.setValue(
+      current.scopeRows?.find((scope) => scope.state === 'Proposed' && scope.reason)?.reason ?? '',
+      { emitEvent: false },
+    );
     this.editForm.markAsPristine();
     this.editForm.markAsUntouched();
 
@@ -1129,17 +1241,27 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   }
 
   /**
-   * Reloads the latest server state after a `409 Common.ConcurrencyConflict` failure, discarding local draft edits.
+   * Reloads a conflicted version after confirming that scoped draft edits can be discarded.
    *
-   * @returns {void}
+   * @returns {Promise<void>} Resolves after the reload or when the editor no longer owns the action.
    */
-  protected reloadAfterConflict(): void {
-    this.editMode.set(false);
-    this.conflictDismissed.set(false);
-    this.failure.set(null);
-    this.resetEditFormClean();
+  protected async reloadAfterConflict(): Promise<void> {
+    if (this.saving() || !this.owns()) return;
+
+    const id = this.routeId();
+    const generation = this.loadGeneration;
+    if (this.detail()?.orchardScopesEnabled && this.hasUnsavedChanges()) {
+      if (!(await this.confirmDiscardChanges())) return;
+      if (!this.owns() || this.routeId() !== id || this.loadGeneration !== generation) return;
+    }
+
+    if (this.saving()) return;
+    this.cancelEdit();
     ++this.loadGeneration;
-    void this.loadVersionData(this.routeId());
+    await this.loadVersionData(id);
+  }
+  protected canReloadConflict(): boolean {
+    return this.failure()?.errorCode !== API_ERROR_CODES.VarietyLifecycle_ImpactChanged;
   }
 
   /**
@@ -1190,6 +1312,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       !current ||
       !this.canEditVersion() ||
       !this.editMode() ||
+      this.writeBlocked() ||
       this.saving() ||
       !isRecordId(id)
     ) {
@@ -1246,6 +1369,8 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     try {
       const request = {
         ...protocolMetadataPayload(this.editForm.controls.metadata),
+        expectedOrchardScopesEnabled: current.orchardScopesEnabled === true,
+        ...(current.orchardScopesEnabled ? protocolScopePayload(this.editForm.controls.scope) : {}),
         ...toUpdateVarietyLifecycleRequest(
           effectiveDate,
           this.editForm.controls.reason.value,
@@ -1254,7 +1379,28 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
         ),
       };
 
-      const result = await this.service.update(id, request, snapshot, ownsUpdate);
+      let impactToken: string | undefined;
+      if (current.orchardScopesEnabled && request.publishImmediately) {
+        const proposal = { update: request, create: null, targetLifecycleId: id };
+        const review = await this.publicationReview.confirm(proposal, () =>
+          this.service.previewPublication(proposal, snapshot, ownsUpdate),
+        );
+        if (!ownsUpdate()) return;
+        if (!review.ready) {
+          if (review.error) this.failure.set(review.error);
+          if (review.error?.kind === 'conflict') await this.refreshWriteMode();
+          return;
+        }
+        impactToken = review.impactToken;
+      }
+
+      const result = await this.service.update(
+        id,
+        impactToken ? { ...request, impactToken } : request,
+        snapshot,
+        ownsUpdate,
+      );
+      this.publicationReview.clear();
       if (!ownsUpdate()) {
         return;
       }
@@ -1272,6 +1418,10 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
           return;
         }
         this.failure.set(result.error);
+        if (result.error.kind === 'conflict') {
+          await this.refreshWriteMode();
+          if (!ownsUpdate()) return;
+        }
         if (
           this.embeddedModal() &&
           !result.handledGlobally &&
@@ -1313,9 +1463,14 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
         detail:
           updated.status === 'Draft'
             ? undefined
-            : this.translate.instant('Version v{{version}} is now active.', {
-                version: updated.version ?? current.version ?? 1,
-              }),
+            : this.translate.instant(
+                current.orchardScopesEnabled
+                  ? 'Version v{{version}} has been published.'
+                  : 'Version v{{version}} is now active.',
+                {
+                  version: updated.version ?? current.version ?? 1,
+                },
+              ),
       });
       this.updated.emit();
       this.onEmbeddedUpdated()?.();
@@ -1326,6 +1481,10 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
           this.routeId.set(updated.id);
           this.detail.set(updated);
           this.resetEditFormClean();
+          if (current.orchardScopesEnabled) {
+            await this.loadVersionData(updated.id);
+            return;
+          }
           const refreshedVersions = await this.service.getVersions(
             updated.id,
             () => this.owns() && this.routeId() === updated.id,
@@ -1344,6 +1503,10 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
 
       this.detail.set(updated);
       this.resetEditFormClean();
+      if (current.orchardScopesEnabled) {
+        await this.loadVersionData(id);
+        return;
+      }
       const refreshedVersions = await this.service.getVersions(updated.id ?? id, ownsUpdate);
       if (ownsUpdate() && refreshedVersions.ok) {
         this.versions.set(refreshedVersions.value);

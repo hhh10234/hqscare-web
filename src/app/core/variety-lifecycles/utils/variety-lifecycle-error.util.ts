@@ -303,7 +303,13 @@ export function parseVarietyLifecycleError(
     return {
       kind: 'conflict',
       messageKey:
-        'This lifecycle template was updated by another session. Reload the latest version before saving.',
+        errorCode === API_ERROR_CODES.VarietyLifecycle_ImpactChanged
+          ? 'Review the current publication impact before publishing.'
+          : errorCode === API_ERROR_CODES.VarietyLifecycle_ScopeConflict
+            ? 'The protocol dates or orchard scopes conflict. Contact the cooperative.'
+            : errorCode === API_ERROR_CODES.CropSeason_ProtocolNotEffective
+              ? 'This protocol is not effective for the orchard. Reload the protocol before continuing.'
+              : 'This lifecycle template was updated by another session. Reload the latest version before saving.',
       errorCode,
       traceId,
       rootFieldErrors,

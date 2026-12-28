@@ -18,6 +18,11 @@ import { UnitProductLookupService } from './components/unit-product-lookup.servi
 import { Units } from './units';
 
 class UnitsHarness extends Units {
+  constructor() {
+    super();
+    Object.defineProperty(this, 'editor', { value: () => ({ valid: () => true }) });
+  }
+
   readonly testing = {
     rows: this.rows,
     loading: this.loading,
@@ -258,6 +263,8 @@ describe('Units page behavior', () => {
       PageSize: 50,
       SearchTerm: 'kg',
     });
+    unit.filter({ values: { searchTerm: ' ' }, sort: null });
+    expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 1, PageSize: 50 });
     unit.resetFilters();
     expect(service.unitsGetNameOptions).toHaveBeenLastCalledWith({ PageNumber: 1, PageSize: 25 });
   });
@@ -300,7 +307,7 @@ describe('Units page behavior', () => {
     pending.resolve({ id: row.id });
     await Promise.all([saving, second]);
     expect(service.unitsCreateByName).toHaveBeenCalledWith({
-      body: { inputProductLinks: [], name: 'Kilogram', description: null },
+      body: { name: 'Kilogram', description: null, inputProductLinks: [] },
     });
     expect(service.unitsCreate).not.toHaveBeenCalled();
     expect(service.unitsGetById).toHaveBeenCalledWith({ id: row.id });

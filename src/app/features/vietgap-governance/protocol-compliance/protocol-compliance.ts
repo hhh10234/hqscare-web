@@ -51,6 +51,8 @@ import { Tooltip } from 'primeng/tooltip';
 import { combineLatest } from 'rxjs';
 import { ProtocolComplianceService } from './services/protocol-compliance.service';
 import { ProtocolRule } from '../protocol-rule/protocol-rule';
+import { SeasonOperations } from '@core/crop-seasons/operations/season-operations';
+import { DeliveryHolds } from './delivery-holds';
 import { EmbeddedPhiEvidence } from '@core/crop-seasons/embedded/embedded-phi-evidence';
 
 const MAX_LOOKAHEAD_DAYS = 2147483647;
@@ -81,6 +83,8 @@ interface ReportFilters extends Record<string, string | number | null> {
     ModalFocus,
     Message,
     NgTemplateOutlet,
+    SeasonOperations,
+    DeliveryHolds,
     EmbeddedPhiEvidence,
     RouterLink,
     Tag,

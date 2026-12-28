@@ -177,7 +177,10 @@ describe('InputProductList', () => {
       categoriesFailed: signal(false),
       loadCategories: vi.fn().mockResolvedValue(undefined),
       load: vi.fn().mockResolvedValue(undefined),
-      getById: vi.fn().mockResolvedValue({ ok: true, value: sampleProduct1 }),
+      getById: vi.fn().mockImplementation(async (id: string) => ({
+        ok: true,
+        value: id === sampleProduct2.id ? sampleProduct2 : sampleProduct1,
+      })),
       setFilter: vi.fn().mockImplementation((f: InputProductFilter, e: PageChangeEvent) => {
         mockFilter.set(f);
         mockPageIndex.set(e.pageIndex);
@@ -342,7 +345,7 @@ describe('InputProductList', () => {
     expect(fixture.nativeElement.textContent).toContain('NPK 20-20-15 Standard');
   });
 
-  it('shows VietGAP in the table and product status neither there nor in the filter', async () => {
+  it('keeps VietGAP in the table and offers the current category filter in both locales', async () => {
     mockItems.set([{ ...sampleProduct1, vietGapPermittedStatus: 'Permitted' }, sampleProduct2]);
     mockTotalCount.set(2);
     fixture.detectChanges();
@@ -415,7 +418,7 @@ describe('InputProductList', () => {
     });
     await fixture.whenStable();
 
-    expect(fakeService.setFilter).toHaveBeenCalledWith(
+    expect(fakeService.setFilter).toHaveBeenLastCalledWith(
       {
         searchTerm: 'Bio',
         category: 'Pesticide',
@@ -725,9 +728,6 @@ describe('InputProductList', () => {
     if (editBtn) {
       editBtn.nativeElement.click();
     }
-    fixture.detectChanges();
-    await fixture.whenStable();
-
     await vi.waitFor(() => expect(formStub.visible()).toBe(true));
     expect(fakeService.getById).toHaveBeenCalledExactlyOnceWith(sampleProduct1.id);
     expect(formStub.mode()).toBe('edit');
@@ -818,6 +818,7 @@ describe('InputProductList', () => {
     await fixture.whenStable();
 
     fakeService.load.mockClear();
+    expect(fakeService.getById).toHaveBeenCalledExactlyOnceWith(sampleProduct1.id);
     fakeService.getById.mockClear();
     const currentProduct = {
       ...sampleProduct1,

@@ -608,9 +608,23 @@ describe.each(pages)(
     it('shows contextual Vietnamese and English labels and keeps owner access read-only', async () => {
       const translate = TestBed.inject(TranslateService);
       if (!dialog) {
+        expect(document.querySelector('label[for="catalog-search"]')?.textContent?.trim()).toBe(
+          viCatalog['Search by name'],
+        );
+        expect(
+          document.querySelector('[role="combobox"][aria-label]')?.getAttribute('aria-label'),
+        ).toBe(viCatalog['Input product']);
         const table = document.querySelector('app-table');
-        expect(table?.querySelectorAll('thead th')).toHaveLength(4);
-        expect(table?.querySelector('thead')?.textContent).not.toContain(viCatalog['Code']);
+        const headings = Array.from(table?.querySelectorAll('thead th') ?? [], (heading) =>
+          heading.textContent?.trim(),
+        );
+        expect(headings).toHaveLength(4);
+        expect(headings.slice(1)).toEqual([
+          viCatalog['Name'],
+          viCatalog['Materials'],
+          viCatalog['Actions'],
+        ]);
+        expect(headings).not.toContain(viCatalog['Code']);
         expect(table?.textContent).toContain(original.name);
         expect(table?.querySelector('tbody tr')?.children).toHaveLength(4);
         expect(table?.textContent).not.toContain('Đang sử dụng');
@@ -641,6 +655,9 @@ describe.each(pages)(
       expect(document.body.textContent).toContain('Currently in use');
       if (!dialog) {
         expect(document.querySelector('app-table')?.textContent).not.toContain('No longer in use');
+        expect(document.querySelector('label[for="catalog-search"]')?.textContent?.trim()).toBe(
+          'Search by name',
+        );
       }
       expect(document.querySelector('label[for$="edit-description"]')?.textContent?.trim()).toBe(
         'Catalog description',

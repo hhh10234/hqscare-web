@@ -389,6 +389,14 @@
             }
           </section>
 
+          @if (owns() && current.id) {
+            <app-season-operations
+              [seasonId]="current.id"
+              [readOnly]="current.status !== 'Active'"
+              [planBusy]="hasUnsavedChanges()"
+              (transferred)="!hasUnsavedChanges() && loadCropSeasonData($event)"
+            />
+          }
           <!-- UC-049: Seasonal Care Plan Overview & Adjustments -->
           @if (owns() || current.status !== 'Active') {
             <app-crop-season-care-plan

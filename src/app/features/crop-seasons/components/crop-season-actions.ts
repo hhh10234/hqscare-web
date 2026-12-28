@@ -337,10 +337,13 @@ export class CropSeasonActions {
     }
     this.orchard = orchard;
     const reloaded = !!this.season();
+    const draftName =
+      this.editor()?.draftSeasonName() ?? (reloaded && this.name.dirty ? this.name.value : null);
     this.mode.set(intent === 'edit' && item.canEditSetup !== true ? 'rename' : intent);
     this.stale.set(false);
     this.fieldError.set('');
-    this.name.reset(item.seasonName ?? '');
+    this.name.reset(draftName ?? item.seasonName ?? '');
+    if (draftName !== null) this.name.markAsDirty();
     this.reason.reset();
     this.end.reset(parseLocalDate(item.endDate));
     this.season.set({ ...item });

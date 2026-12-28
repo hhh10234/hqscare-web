@@ -6,7 +6,11 @@ import { NonNullableFormBuilder } from '@angular/forms';
 import { provideRouter } from '@angular/router';
 import { CropSeasonDetailResponse as CropSeasonDetailDto } from '@api/models/crop-season-detail-response';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
-import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import {
+  MissingTranslationHandler,
+  provideTranslateService,
+  TranslateService,
+} from '@ngx-translate/core';
 import { of, firstValueFrom, Subject } from 'rxjs';
 import {
   CareTaskOrchardState,
@@ -983,30 +987,60 @@ describe('CareTaskCreate', () => {
     expect(comp.getFieldErrorKey('executionDate')).toBeNull();
   });
 
-  it('rejects a pasted invalid date after blur instead of sending the old model', async () => {
-    await mountCreate({
-      cropSeasonId: SEASON_ID,
-      cropSeasonStageId: STAGE_1_ID,
-      expectedCareId: EXP_1_ID,
-    });
-    const comp = fixture.componentInstance;
-    comp.form.controls.targetZoneId.setValue(ZONE_ID);
-    comp.form.controls.executionDate.setValue(futureExecutionDate());
-    comp.serverFieldErrors.set({ executionDate: 'Old error' });
-    await fixture.whenStable();
-    const host: HTMLElement = fixture.nativeElement;
-    const input = host.querySelector<HTMLInputElement>('#care-task-create-date');
-    if (!input) throw new Error('Missing creation date');
-    input.value = '31/02/2099';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new FocusEvent('blur'));
-    await fixture.whenStable();
-    expect(input.value).toBe('31/02/2099');
-    expect(comp.hasUnsavedChanges()).toBe(true);
-    expect(comp.serverFieldErrors()['executionDate']).toBeUndefined();
-    await comp.onSubmit();
-    expect(createRoutineSpy).not.toHaveBeenCalled();
-  });
+  it.each([
+    { linked: true, inputType: 'insertFromPaste' },
+    { linked: true, inputType: 'insertText' },
+    { linked: false, inputType: 'insertFromPaste' },
+    { linked: false, inputType: 'insertText' },
+  ])(
+    'blocks invalid input ($inputType, linked=$linked) until the date is corrected',
+    async ({ linked, inputType }) => {
+      await mountCreate({
+        cropSeasonId: SEASON_ID,
+        cropSeasonStageId: STAGE_1_ID,
+        ...(linked ? { expectedCareId: EXP_1_ID } : {}),
+      });
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Enter a valid date in dd/mm/yyyy format.': 'Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.',
+      });
+      await firstValueFrom(translate.use('vi'));
+      const comp = fixture.componentInstance;
+      comp.form.controls.targetZoneId.setValue(ZONE_ID);
+      comp.form.controls.workInstructions.setValue('Water the marked trees.');
+      comp.form.controls.executionDate.setValue(futureExecutionDate());
+      comp.serverFieldErrors.set({ executionDate: 'Old error' });
+      await fixture.whenStable();
+      const host: HTMLElement = fixture.nativeElement;
+      const input = host.querySelector<HTMLInputElement>('#care-task-create-date');
+      if (!input) throw new Error('Missing creation date');
+      input.focus();
+      input.value = '31/02/2099';
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(input.value).toBe('31/02/2099');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+      expect(comp.serverFieldErrors()['executionDate']).toBeUndefined();
+      expect(comp.form.controls.executionDate.value).toBe('31/02/2099');
+      expect(host.textContent).toContain('Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.');
+      await comp.onSubmit();
+      expect(createRoutineSpy).not.toHaveBeenCalled();
+      input.value = '01/03/2099';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new FocusEvent('blur'));
+      await fixture.whenStable();
+      expect(comp.form.controls.executionDate.value).toEqual(new Date(2099, 2, 1));
+      expect(host.textContent).not.toContain('Nhập ngày hợp lệ theo định dạng dd/mm/yyyy.');
+      await comp.onSubmit();
+      expect(createRoutineSpy).toHaveBeenCalledTimes(1);
+      expect(createRoutineSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ executionDate: '2099-03-01' }),
+        [],
+        expect.any(Function),
+      );
+    },
+  );
 
   it('prefills optional ?cropSeasonStageId= and ?expectedCareId= from ExpectedCare schedule link cleanly (UC-051)', async () => {
     await mountCreate({

@@ -863,8 +863,8 @@
                   [invalid]="!!dateErr"
                   [pt]="{ pcInputText: { root: fieldErrorAria(dateErr, 'care-task-create-date') } }"
                   dateFormat="dd/mm/yy"
-                  [keepInvalid]="dateWindow().linked"
-                  (input)="onLinkedDateInput($event)"
+                  [keepInvalid]="true"
+                  (input)="onExecutionDateInput($event)"
                   [defaultDate]="dateWindow().linked ? dateWindow().min : null"
                   [minDate]="dateWindow().min"
                   [maxDate]="dateWindow().max"
@@ -875,7 +875,6 @@
                   class="w-full"
                   inputStyleClass="w-full"
                   (onSelect)="onFieldEdited('executionDate')"
-                  (onInput)="!dateWindow().linked && onFieldEdited('executionDate')"
                   (onClear)="onFieldEdited('executionDate')"
                 />
                 @if (dateErr) {

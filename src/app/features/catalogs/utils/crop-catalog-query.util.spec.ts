@@ -79,7 +79,7 @@ describe('crop catalog query', () => {
     );
     expect(byVariety.filterScope).toBe('Variety');
     expect(cropCatalogFilterKey(byVariety)).not.toBe(cropCatalogFilterKey(original));
-    expect(cropCatalogFilterKey({ ...paged, searchTerm: 'cam' })).not.toBe(
+    expect(cropCatalogFilterKey({ ...paged, searchTerm: 'xoài' })).not.toBe(
       cropCatalogFilterKey(original),
     );
   });

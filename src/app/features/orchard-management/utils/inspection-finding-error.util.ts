@@ -25,7 +25,7 @@ const PHOTO_ATTACHMENT_ERROR_CODE_SET = new Set<string>(
 );
 
 /**
- * Exhaustive domain mapping from all 50 `Inspection.*` and `Finding.*` backend error codes,
+ * Domain mapping from `Inspection.*` and `Finding.*` backend error codes,
  * corrective task `CareTask.*` codes, and related lookup `404`/`400` codes via `[API_ERROR_CODES.*]`
  * to English translation keys.
  */
@@ -597,7 +597,7 @@ export function parseInspectionFindingError(
       kind: 'conflict',
       messageKey:
         errorCode === API_ERROR_CODES.Inspection_LinkedFieldsLocked
-          ? 'A finding is linked. Reload to correct notes only.'
+          ? INSPECTION_FINDING_ERROR_MESSAGES[errorCode]
           : 'This record was updated by another session. Reload the latest data before saving.',
       errorCode,
       traceId,

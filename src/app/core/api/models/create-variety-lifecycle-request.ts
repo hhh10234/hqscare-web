@@ -9,9 +9,14 @@ export interface CreateVarietyLifecycleRequest {
   changeSummary?: (string | null);
   designatedOrchardIds?: (Array<string> | null);
   effectiveDate: (string | null);
+  effectiveTo?: (string | null);
+  excludedOrchardIds?: (Array<string> | null);
+  expectedOrchardScopesEnabled?: (boolean | null);
+  impactToken?: (string | null);
   protocolCode?: (string | null);
   protocolName?: (string | null);
   publishImmediately?: boolean;
+  reviewOn?: (string | null);
   scopeType?: ProtocolScopeType;
   stages: (Array<CreateLifecycleStageInput> | null);
   standardCode?: (string | null);

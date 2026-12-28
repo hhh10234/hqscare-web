@@ -616,7 +616,7 @@ export class CropSeasonService {
     try {
       const value = await this.api.invoke(
         varietyLifecyclesGetById,
-        { id },
+        { id, orchardId },
         buildFeatureHttpContext(owns),
       );
       if (token !== this.lifecycleByIdToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
@@ -826,6 +826,7 @@ export class CropSeasonService {
     knownSeasonalStageIds: readonly string[],
     owns?: () => boolean,
   ): Promise<CropSeasonResult<ApplySeasonalCarePlanResponseDto>> {
+    if (this.saving()) return Promise.resolve(discardedResult());
     return this.runMutation(
       () => this.api.invoke(cropSeasonsApplyCarePlan, { id, body }, buildFeatureHttpContext(owns)),
       { knownCareActionIds, knownSeasonalStageIds },

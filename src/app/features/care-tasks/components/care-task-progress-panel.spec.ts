@@ -72,6 +72,10 @@ describe('CareTaskProgressPanel', () => {
     expect(host.textContent).toContain('Loading progress updates…');
     await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
     expect(getProgressUpdates).toHaveBeenCalledWith('one', 1, expect.any(Function));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelectorAll('article')).toHaveLength(2);
+    });
     const entries = host.querySelectorAll('article');
     expect(entries[0].textContent).toContain('An');
     expect(entries[0].textContent).toContain('Checked row B');
@@ -113,6 +117,10 @@ describe('CareTaskProgressPanel', () => {
     fixture.detectChanges();
     await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
     expect(getProgressUpdates).toHaveBeenLastCalledWith('one', 1, expect.any(Function));
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(host.querySelectorAll('article')).toHaveLength(2);
+    });
   });
 
   it('ignores an older page and a previous task after switching to an empty log', async () => {

@@ -12,6 +12,7 @@ import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/
 import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review-stage';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
+import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
 import { AuthService } from '@core/auth/auth.service';
 import { WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
@@ -177,6 +178,44 @@ describe('CropSeasonService', () => {
 
     expect(service.orchardState()).toBe('noOrchard');
     expect(invokeSpy).not.toHaveBeenCalled();
+  });
+
+  it('loads a pinned protocol with the orchard captured for the request', async () => {
+    const pinned = { id: VARIETY_ID, canSelectForNewSeason: false };
+    invokeSpy.mockResolvedValueOnce(pinned);
+
+    await expect(service.getLifecycleById(pinned.id)).resolves.toEqual({ ok: true, value: pinned });
+    expect(invokeSpy).toHaveBeenCalledWith(
+      varietyLifecyclesGetById,
+      { id: pinned.id, orchardId: ORCHARD_A },
+      expect.anything(),
+    );
+  });
+
+  it('discards a pinned protocol response after the active orchard changes', async () => {
+    const response = createDeferred<{ id: string }>();
+    invokeSpy.mockReturnValueOnce(response.promise);
+
+    const result = service.getLifecycleById(VARIETY_ID);
+    orchardId.set(ORCHARD_B);
+    response.resolve({ id: VARIETY_ID });
+
+    await expect(result).resolves.toMatchObject({ ok: false, error: { kind: 'discarded' } });
+  });
+
+  it('sends one care plan application while the request is pending', async () => {
+    const pending = createDeferred<object>();
+    invokeSpy.mockReturnValueOnce(pending.promise);
+    const request = { rowVersion: 'AQIDBAUGBwg=' };
+
+    const first = service.applyCarePlan(SEASON_ID, request, [], []);
+    await expect(service.applyCarePlan(SEASON_ID, request, [], [])).resolves.toMatchObject({
+      ok: false,
+      error: { kind: 'discarded' },
+    });
+    expect(invokeSpy).toHaveBeenCalledTimes(1);
+    pending.resolve({ planId: SEASON_ID });
+    await expect(first).resolves.toMatchObject({ ok: true });
   });
 
   it('passes FEATURE_FORM_ERRORS and FEATURE_REQUEST_OWNERSHIP on getCurrentLifecycleByVariety and getPublishedProductionSummary', async () => {

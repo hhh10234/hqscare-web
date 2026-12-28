@@ -1,4 +1,7 @@
 <div class="flex flex-col gap-1 text-sm">
+  @if (assessment()?.hasActiveSafetyHold) {
+    <strong role="alert">{{ 'An active safety hold prevents delivery.' | translate }}</strong>
+  }
   @if (status() === 'Compliant') {
     <strong>{{ statuses.Compliant | translate }}</strong>
   } @else {

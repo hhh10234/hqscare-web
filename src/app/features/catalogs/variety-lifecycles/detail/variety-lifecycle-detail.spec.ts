@@ -59,6 +59,7 @@ describe('VarietyLifecycleDetail modal results', () => {
         varietyId,
         status: 'Published',
         isCurrent: true,
+        canSelectForNewSeason: true,
         currentOrchardAdoptionStatus: 'PendingAcknowledgment',
       },
     });

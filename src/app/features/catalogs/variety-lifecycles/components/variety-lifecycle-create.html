@@ -351,7 +351,7 @@
                   </div>
                   <div
                     id="create-designated-orchards-fields"
-                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                    class="grid [&[inert]]:hidden"
                     [attr.inert]="scopeType() === 'DesignatedOrchards' ? null : ''"
                   >
                     <div class="min-h-0 min-w-0 overflow-hidden">
@@ -547,6 +547,26 @@
             </div>
           </fieldset>
 
+          @if (modeFailed() || publicationLocked()) {
+            <p-message severity="error">{{
+              (modeFailed()
+                ? 'Cannot confirm the protocol write mode. Your draft is still open.'
+                : 'Publishing is locked for this variety until orchard scopes are enabled.'
+              ) | translate
+            }}</p-message>
+            <button type="button" (click)="loadWriteMode()">{{ 'Try again' | translate }}</button>
+          }
+          @if (scopedMode() || (modeFailed() && retainedScope())) {
+            <app-protocol-scope-fields
+              [form]="form.controls.scope"
+              [orchards]="scopeOrchards()"
+              idPrefix="create-protocol-scope"
+            />
+          }
+          @if (publicationReview.result(); as impact) {
+            <app-protocol-impact [result]="impact" />
+          }
+
           <!-- Structure Error Banner -->
           @if (treeStructureError(); as structErr) {
             <p-message severity="error" size="small" class="w-full">
@@ -580,9 +600,14 @@
           <p-button
             type="submit"
             icon="pi pi-plus"
-            [label]="'Create lifecycle template' | translate"
+            [label]="publicationLabel() | translate"
             [loading]="saving()"
-            [disabled]="saving()"
+            [disabled]="
+              saving() ||
+              modeFailed() ||
+              (publicationLocked() && publishImmediately()) ||
+              !!publicationReview.result()?.conflictingOrchardIds?.length
+            "
           />
         </div>
       </form>

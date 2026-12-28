@@ -49,7 +49,7 @@ const RIPE = {
   status: 'Inactive',
 } satisfies CropCatalogVarietyResponse;
 const CURSOR = 'opaque+/=';
-const EMPTY_FILTERS = { SearchTerm: undefined, Status: undefined, FilterScope: undefined };
+const EMPTY_FILTERS = { SearchTerm: undefined, FilterScope: undefined };
 
 /**
  * Builds the transport response with the supplied opaque continuation.
@@ -322,7 +322,8 @@ describe('CropVarieties', () => {
 
   it('applies and resets child filters without changing the original parent return link', async () => {
     const parentQuery = 'SearchTerm=Sweet&FilterScope=Variety&PageNumber=2';
-    const harness = await render(path(MANGO.id) + '?' + parentQuery + '#results');
+    const legacyQuery = parentQuery.replace('&FilterScope=', '&Status=Active&FilterScope=');
+    const harness = await render(path(MANGO.id) + '?' + legacyQuery + '#results');
     const router = TestBed.inject(Router);
     const appFilter: AppFilterComponent = harness.routeDebugElement?.query(
       By.directive(AppFilterComponent),
@@ -346,6 +347,7 @@ describe('CropVarieties', () => {
       FilterScope: 'Variety',
     });
     expect(router.url).toContain('VarietySearchTerm=Ripe');
+    expect(router.parseUrl(router.url).queryParamMap.has('VarietyStatus')).toBe(false);
     expect(element(harness, '[data-crop-back]').getAttribute('href')).toBe(
       '/catalogs/crops?' + parentQuery + '#results',
     );
@@ -410,14 +412,13 @@ describe('CropVarieties', () => {
     expect(element(harness, '[data-crop-varieties] tbody').textContent).toContain(RIPE.name);
   });
 
-  it('keeps tooltips and read-only details for the owner without a status filter', async () => {
+  it('keeps name search, tooltips and read-only details for the owner', async () => {
     role.set('OrchardOwner');
     list.mockResolvedValueOnce(batch([SWEET, RIPE]));
     const harness = await render();
     const translate = TestBed.inject(TranslateService);
     translate.setTranslation('vi', {
-      'Currently in use': 'Đang sử dụng',
-      'No longer in use': 'Ngừng sử dụng',
+      'Search by name': 'Tìm theo tên',
       'View details': 'Xem chi tiết',
       'View details for {{name}}': 'Xem chi tiết {{name}}',
       'Back to crop catalog': 'Trở về Danh mục cây trồng',
@@ -431,8 +432,10 @@ describe('CropVarieties', () => {
     view.dispatchEvent(new FocusEvent('blur'));
     expect(view.ownerDocument.querySelector('[role="tooltip"]')).toBeNull();
 
-    expect(harness.routeNativeElement?.querySelector('app-filter [role="combobox"]')).toBeNull();
-    expect(element(harness, '[data-crop-varieties]').textContent).not.toContain('Ngừng sử dụng');
+    expect(element(harness, 'label[for="crop-varieties-search"]').textContent?.trim()).toBe(
+      'Tìm theo tên',
+    );
+    expect(element(harness, '[data-crop-varieties] thead').textContent).not.toContain('Trạng thái');
     const back = element(harness, '[data-crop-back]');
     expect(back.getAttribute('aria-label')).toBe('Trở về Danh mục cây trồng');
     if (!(back instanceof HTMLAnchorElement)) throw new Error('Missing native back link');

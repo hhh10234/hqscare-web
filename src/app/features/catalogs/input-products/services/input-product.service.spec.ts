@@ -84,8 +84,11 @@ describe('InputProductService', () => {
   });
 
   afterEach(() => {
-    http.verify();
-    TestBed.resetTestingModule();
+    try {
+      http.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
   });
 
   /**
@@ -98,11 +101,6 @@ describe('InputProductService', () => {
     await Promise.resolve();
   }
 
-  /** Answers the category refresh that follows a write able to change the category list. */
-  function flushCategories(): void {
-    http.expectOne('/api/input-products/categories').flush(['Nutrition']);
-  }
-
   /**
    * Answers the list refresh of a write.
    * @returns {Promise<void>} Completes after flushing the refresh response.
@@ -110,6 +108,11 @@ describe('InputProductService', () => {
   async function flushReload(): Promise<void> {
     await settle();
     http.expectOne((request) => request.url === '/api/input-products').flush(page());
+  }
+
+  /** Answers the separate category refresh expected after a catalogue mutation. */
+  function flushCategories(): void {
+    http.expectOne({ method: 'GET', url: '/api/input-products/categories' }).flush(['Nutrition']);
   }
 
   it('loads the first page with filter query params', async () => {

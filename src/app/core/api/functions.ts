@@ -245,6 +245,10 @@ export type { FulfillmentGetContributions$Params as FulfillmentGetContributions$
 export { fulfillmentGetContributions as fulfillmentGetContributions } from './fn/fulfillment/fulfillment-get-contributions';
 export type { FulfillmentGetSummary$Params as FulfillmentGetSummary$Params } from './fn/fulfillment/fulfillment-get-summary';
 export { fulfillmentGetSummary as fulfillmentGetSummary } from './fn/fulfillment/fulfillment-get-summary';
+export type { DeliveryHoldsGet$Params as DeliveryHoldsGet$Params } from './fn/delivery-holds/delivery-holds-get';
+export { deliveryHoldsGet as deliveryHoldsGet } from './fn/delivery-holds/delivery-holds-get';
+export type { DeliveryHoldsDecide$Params as DeliveryHoldsDecide$Params } from './fn/delivery-holds/delivery-holds-decide';
+export { deliveryHoldsDecide as deliveryHoldsDecide } from './fn/delivery-holds/delivery-holds-decide';
 export type { HarvestGradesGetList$Params as HarvestGradesGetList$Params } from './fn/harvest-grades/harvest-grades-get-list';
 export { harvestGradesGetList as harvestGradesGetList } from './fn/harvest-grades/harvest-grades-get-list';
 export type { HarvestGradesCreate$Params as HarvestGradesCreate$Params } from './fn/harvest-grades/harvest-grades-create';
@@ -265,6 +269,10 @@ export type { HarvestRecordsGetById$Params as HarvestRecordsGetById$Params } fro
 export { harvestRecordsGetById as harvestRecordsGetById } from './fn/harvest-records/harvest-records-get-by-id';
 export type { HarvestRecordsCorrect$Params as HarvestRecordsCorrect$Params } from './fn/harvest-records/harvest-records-correct';
 export { harvestRecordsCorrect as harvestRecordsCorrect } from './fn/harvest-records/harvest-records-correct';
+export type { SeasonOperationsRead$Params as SeasonOperationsRead$Params } from './fn/season-operations/season-operations-read';
+export { seasonOperationsRead as seasonOperationsRead } from './fn/season-operations/season-operations-read';
+export type { SeasonOperationsRecord$Params as SeasonOperationsRecord$Params } from './fn/season-operations/season-operations-record';
+export { seasonOperationsRecord as seasonOperationsRecord } from './fn/season-operations/season-operations-record';
 export type { InputCampaignsExportDemandSummary$Params as InputCampaignsExportDemandSummary$Params } from './fn/input-campaigns/input-campaigns-export-demand-summary';
 export { inputCampaignsExportDemandSummary as inputCampaignsExportDemandSummary } from './fn/input-campaigns/input-campaigns-export-demand-summary';
 export type { InputCampaignsGetPaged$Params as InputCampaignsGetPaged$Params } from './fn/input-campaigns/input-campaigns-get-paged';
@@ -617,6 +625,8 @@ export type { VarietiesCreateByName$Params as VarietiesCreateByName$Params } fro
 export { varietiesCreateByName as varietiesCreateByName } from './fn/varieties/varieties-create-by-name';
 export type { VarietiesGetNameOptions$Params as VarietiesGetNameOptions$Params } from './fn/varieties/varieties-get-name-options';
 export { varietiesGetNameOptions as varietiesGetNameOptions } from './fn/varieties/varieties-get-name-options';
+export type { VarietyLifecyclesGetWriteMode$Params as VarietyLifecyclesGetWriteMode$Params } from './fn/variety-lifecycles/variety-lifecycles-get-write-mode';
+export { varietyLifecyclesGetWriteMode as varietyLifecyclesGetWriteMode } from './fn/variety-lifecycles/variety-lifecycles-get-write-mode';
 export type { VarietyLifecyclesGetPaged$Params as VarietyLifecyclesGetPaged$Params } from './fn/variety-lifecycles/variety-lifecycles-get-paged';
 export { varietyLifecyclesGetPaged as varietyLifecyclesGetPaged } from './fn/variety-lifecycles/variety-lifecycles-get-paged';
 export type { VarietyLifecyclesCreate$Params as VarietyLifecyclesCreate$Params } from './fn/variety-lifecycles/variety-lifecycles-create';
@@ -625,6 +635,8 @@ export type { VarietyLifecyclesGetById$Params as VarietyLifecyclesGetById$Params
 export { varietyLifecyclesGetById as varietyLifecyclesGetById } from './fn/variety-lifecycles/variety-lifecycles-get-by-id';
 export type { VarietyLifecyclesUpdate$Params as VarietyLifecyclesUpdate$Params } from './fn/variety-lifecycles/variety-lifecycles-update';
 export { varietyLifecyclesUpdate as varietyLifecyclesUpdate } from './fn/variety-lifecycles/variety-lifecycles-update';
+export type { VarietyLifecyclesPreview$Params as VarietyLifecyclesPreview$Params } from './fn/variety-lifecycles/variety-lifecycles-preview';
+export { varietyLifecyclesPreview as varietyLifecyclesPreview } from './fn/variety-lifecycles/variety-lifecycles-preview';
 export type { VarietyLifecyclesDeleteDraft$Params as VarietyLifecyclesDeleteDraft$Params } from './fn/variety-lifecycles/variety-lifecycles-delete-draft';
 export { varietyLifecyclesDeleteDraft as varietyLifecyclesDeleteDraft } from './fn/variety-lifecycles/variety-lifecycles-delete-draft';
 export type { VarietyLifecyclesGetCurrentByVariety$Params as VarietyLifecyclesGetCurrentByVariety$Params } from './fn/variety-lifecycles/variety-lifecycles-get-current-by-variety';

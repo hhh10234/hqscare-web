@@ -1,0 +1,70 @@
+@if (owns()) {
+  <section class="mb-4 grid gap-3 rounded-lg border border-surface p-4" [attr.aria-busy]="busy()">
+    <h3 class="font-semibold">{{ 'Season delivery holds' | translate }}</h3>
+    @if (busy()) {
+      <p role="status">{{ 'Loading...' | translate }}</p>
+    }
+    @if (failed()) {
+      <p role="alert">
+        {{ 'Could not confirm the safety hold. Check the latest decisions.' | translate }}
+      </p>
+      <button type="button" class="text-primary underline" (click)="refresh()">
+        {{ 'Try again' | translate }}
+      </button>
+    }
+    @if (loaded()) {
+      @for (row of rows(); track row.requestId) {
+        <div class="grid gap-2 border-b border-surface pb-3">
+          <strong class="wrap-anywhere">{{ row.reason }}</strong>
+          <span>{{ (row.releasedAt ? 'Hold released' : 'Delivery blocked') | translate }}</span>
+          @if (row.canRelease) {
+            <label class="grid gap-1"
+              >{{ 'Release evidence reference' | translate }}
+              <input
+                #proof
+                maxlength="500"
+                class="rounded border border-surface bg-transparent p-2"
+                [readOnly]="busy()"
+              />
+            </label>
+            <button
+              type="button"
+              class="justify-self-start text-primary underline"
+              [disabled]="busy()"
+              (click)="decide(row, proof.value)"
+            >
+              {{ 'Verify and release this hold' | translate }}
+            </button>
+          }
+        </div>
+      } @empty {
+        <p>{{ 'No safety holds recorded.' | translate }}</p>
+      }
+      <label class="grid gap-1"
+        >{{ 'Reason for blocking delivery' | translate }}
+        <input
+          [formControl]="reason"
+          maxlength="500"
+          class="rounded border border-surface bg-transparent p-2"
+          [readOnly]="busy()"
+        />
+      </label>
+      <label class="grid gap-1"
+        >{{ 'Assigned cooperative verifier ID' | translate }}
+        <input
+          [formControl]="verifier"
+          class="rounded border border-surface bg-transparent p-2"
+          [readOnly]="busy()"
+        />
+      </label>
+      <button
+        type="button"
+        class="justify-self-start rounded bg-primary px-4 py-2 text-primary-contrast disabled:opacity-50"
+        [disabled]="busy() || !valid()"
+        (click)="decide()"
+      >
+        {{ 'Place safety hold' | translate }}
+      </button>
+    }
+  </section>
+}

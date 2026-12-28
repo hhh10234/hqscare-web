@@ -153,7 +153,7 @@ describe('VarietyLifecycleService', () => {
     expect(service.orchardId()).toBe(ORCHARD_A);
     expect(invokeSpy).toHaveBeenLastCalledWith(
       varietyLifecyclesGetPaged,
-      { pageNumber: 1, pageSize: 25, varietyId: VARIETY_ID },
+      { pageNumber: 1, pageSize: 25, varietyId: VARIETY_ID, orchardId: ORCHARD_A },
       expect.anything(),
     );
 
@@ -282,7 +282,7 @@ describe('VarietyLifecycleService', () => {
     expect(service.pageIndex()).toBe(0);
     expect(invokeSpy).toHaveBeenLastCalledWith(
       varietyLifecyclesGetPaged,
-      { varietyId: VARIETY_ID, pageNumber: 1, pageSize: 25 },
+      { varietyId: VARIETY_ID, pageNumber: 1, pageSize: 25, orchardId: ORCHARD_A },
       expect.anything(),
     );
 
@@ -437,7 +437,7 @@ describe('VarietyLifecycleService', () => {
     expect(versionsRes.ok).toBe(true);
     expect(invokeSpy).toHaveBeenLastCalledWith(
       varietyLifecyclesGetVersions,
-      { id: LIFECYCLE_ID },
+      { id: LIFECYCLE_ID, orchardId: ORCHARD_A },
       expect.anything(),
     );
     if (versionsRes.ok) {

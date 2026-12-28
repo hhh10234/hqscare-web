@@ -1,11 +1,10 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, Injector } from '@angular/core';
 import { Api } from '@api/api';
 import { orchardMapGetMap } from '@api/fn/orchard-map/orchard-map-get-map';
 import { OrchardMapResponse as OrchardMapDto } from '@api/models/orchard-map-response';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
-import { MapConfigService } from '@core/config/map-config.service';
 import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import { extractProblemDetails, HandledHttpError } from '@core/http/utils/http-error.util';
 import {
@@ -15,10 +14,6 @@ import {
   ZoneMapSnapshotLoader,
   ZoneMapSnapshotZone,
 } from '@shared/components/app-zone-map-picker/models/zone-map-picker.model';
-import {
-  buildZoneMapTilerMetadataUrl,
-  parseZoneMapSatelliteTileJson,
-} from '@shared/components/app-zone-map-picker/utils/zone-map-satellite.util';
 import { firstValueFrom } from 'rxjs';
 
 const DEFAULT_LOAD_ERROR_KEY = 'Could not load orchard map zones.';
@@ -56,7 +51,7 @@ export class ZoneMapSnapshotLoaderService implements ZoneMapSnapshotLoader {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly api = inject(Api, { optional: true });
   private readonly authService = inject(AuthService, { optional: true });
-  private readonly mapConfigService = inject(MapConfigService, { optional: true });
+  private readonly injector = inject(Injector);
 
   private cached: { readonly epoch: number | null; readonly snapshot: ZoneMapSnapshot } | null =
     null;
@@ -134,11 +129,19 @@ export class ZoneMapSnapshotLoaderService implements ZoneMapSnapshotLoader {
    * @returns {Promise<ZoneMapSatelliteTiles | null>} Validated tile configuration or null.
    */
   async loadSatelliteTiles(signal?: AbortSignal): Promise<ZoneMapSatelliteTiles | null> {
-    if (signal?.aborted || !this.mapConfigService) {
-      return null;
-    }
+    if (signal?.aborted) return null;
+    // The care-task map can show vector zones without loading satellite support.
+    const satellite = await Promise.all([
+      import('@core/config/map-config.service'),
+      import('@shared/components/app-zone-map-picker/utils/zone-map-satellite.util'),
+    ]).catch(() => null);
+    if (!satellite || signal?.aborted) return null;
+    const [{ MapConfigService }, { buildZoneMapTilerMetadataUrl, parseZoneMapSatelliteTileJson }] =
+      satellite;
+    const mapConfig = this.injector.get(MapConfigService, null);
+    if (!mapConfig) return null;
 
-    const cfg = await this.mapConfigService.ensureLoaded();
+    const cfg = await mapConfig.ensureLoaded();
     if (signal?.aborted || cfg.state !== 'loaded' || !cfg.apiKey) {
       return null;
     }
@@ -184,7 +187,7 @@ export class ZoneMapSnapshotLoaderService implements ZoneMapSnapshotLoader {
         return null;
       }
 
-      if (this.mapConfigService.getSnapshot().epoch === cfg.epoch) {
+      if (mapConfig.getSnapshot().epoch === cfg.epoch) {
         this.cachedSatellite = { configEpoch: cfg.epoch, tiles };
       }
       return tiles;
