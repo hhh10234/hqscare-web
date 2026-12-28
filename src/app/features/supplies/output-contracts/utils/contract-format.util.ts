@@ -248,6 +248,8 @@ export function progressPercent(accepted: number, required: number): number {
 export function allocationWarningLabel(code: string): string {
   if (code === 'ContractAllocation.BelowTarget')
     return 'Total allocation is below the contract target for this item.';
+  if (code === 'ContractAllocation.AboveTarget')
+    return 'Total allocation is above the contract quantity and its tolerance for this item.';
   if (code === 'ContractAllocation.AboveCommitment')
     return 'This orchard is allocated more than it committed.';
   if (code === 'ContractAllocation.TermsNotReconfirmed')

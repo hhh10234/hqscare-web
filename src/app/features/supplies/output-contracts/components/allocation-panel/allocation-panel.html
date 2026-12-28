@@ -635,6 +635,20 @@
             }}</label>
           </div>
         }
+        @if (hasAboveTarget()) {
+          <div class="flex items-center gap-2 text-sm">
+            <p-checkbox
+              inputId="alloc-confirm-target"
+              [binary]="true"
+              [ngModel]="confirmAboveTarget()"
+              (ngModelChange)="confirmAboveTarget.set($event)"
+            />
+            <label for="alloc-confirm-target">{{
+              'I accept allocating more than the contract needs. The cooperative pays for accepted produce it cannot sell.'
+                | translate
+            }}</label>
+          </div>
+        }
         <div class="flex flex-col gap-2">
           <label for="alloc-reason">{{ 'Reason' | translate }}</label>
           <textarea
@@ -661,7 +675,8 @@
           [loading]="busy()"
           [disabled]="
             (hasBelowTarget() && !confirmBelowTarget()) ||
-            (hasAboveCommitment() && !confirmAboveCommitment())
+            (hasAboveCommitment() && !confirmAboveCommitment()) ||
+            (hasAboveTarget() && !confirmAboveTarget())
           "
           (onClick)="apply()"
         />

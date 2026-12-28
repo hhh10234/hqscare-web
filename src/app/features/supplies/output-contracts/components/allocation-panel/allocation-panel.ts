@@ -153,6 +153,7 @@ export class AllocationPanel {
   protected readonly belowDelivered = signal<ReadonlySet<string>>(new Set());
   protected readonly confirmBelowTarget = signal(false);
   protected readonly confirmAboveCommitment = signal(false);
+  protected readonly confirmAboveTarget = signal(false);
   protected readonly reason = new FormControl('', {
     nonNullable: true,
     validators: [Validators.maxLength(500)],
@@ -207,6 +208,11 @@ export class AllocationPanel {
   protected readonly hasBelowTarget = computed(
     () =>
       this.preview()?.warnings.some((w) => w.code === 'ContractAllocation.BelowTarget') ?? false,
+  );
+  /** The cooperative pays for what it allocates, so more than the buyer takes is confirmed on its own (GBR-146). */
+  protected readonly hasAboveTarget = computed(
+    () =>
+      this.preview()?.warnings.some((w) => w.code === 'ContractAllocation.AboveTarget') ?? false,
   );
   protected readonly hasAboveCommitment = computed(
     () =>
@@ -485,6 +491,7 @@ export class AllocationPanel {
       if (this.destroy.destroyed) return;
       this.confirmBelowTarget.set(false);
       this.confirmAboveCommitment.set(false);
+      this.confirmAboveTarget.set(false);
       this.reason.reset();
       this.previewed = pairs;
       this.preview.set(preview);
@@ -506,6 +513,7 @@ export class AllocationPanel {
     if (!preview || this.busy() || this.reason.invalid) return;
     if (this.hasBelowTarget() && !this.confirmBelowTarget()) return;
     if (this.hasAboveCommitment() && !this.confirmAboveCommitment()) return;
+    if (this.hasAboveTarget() && !this.confirmAboveTarget()) return;
     const scope = this.context().contractId;
     const targetAtSubmit = this.preview();
     const attempt = ++this.modalAttempt;
@@ -528,6 +536,7 @@ export class AllocationPanel {
           rowVersion: preview.rowVersion,
           confirmBelowTarget: this.confirmBelowTarget(),
           confirmAboveCommitment: this.confirmAboveCommitment(),
+          confirmAboveTarget: this.confirmAboveTarget(),
           reason: this.reason.value.trim() || null,
         },
       });

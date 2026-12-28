@@ -5729,5 +5729,7 @@
   "This request code is already in use.": "Mã thông báo nhu cầu này đã được dùng.",
   "This lot code is already in use. Enter another code.": "Mã lô này đã được dùng. Hãy nhập mã khác.",
   "This item is not measured in kg, quintal or tonne, so it cannot be delivered from a harvest record. Ask the cooperative.": "Mặt hàng này không tính bằng kg, tạ hoặc tấn nên không giao từ phiếu hái được. Hãy liên hệ HTX.",
-  "This is more than what is left of the harvest record. The orchard must correct the harvest record first.": "Số này lớn hơn lượng còn lại của phiếu hái. Vườn cần sửa phiếu hái trước."
+  "This is more than what is left of the harvest record. The orchard must correct the harvest record first.": "Số này lớn hơn lượng còn lại của phiếu hái. Vườn cần sửa phiếu hái trước.",
+  "I accept allocating more than the contract needs. The cooperative pays for accepted produce it cannot sell.": "Tôi đồng ý phân bổ nhiều hơn số hợp đồng cần. HTX vẫn phải trả tiền cho hàng đạt mà không bán được.",
+  "Total allocation is above the contract quantity and its tolerance for this item.": "Tổng phân bổ của mặt hàng này vượt số lượng hợp đồng và dung sai."
 }
