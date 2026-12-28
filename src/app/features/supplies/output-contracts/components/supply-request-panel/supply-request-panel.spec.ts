@@ -28,6 +28,9 @@ class SupplyRequestPanelHarness extends SupplyRequestPanel {
     bumpsTerms: this.bumpsTerms.bind(this),
     openClose: this.openClose.bind(this),
     close: this.close.bind(this),
+    deleting: this.deleting,
+    openDelete: this.openDelete.bind(this),
+    deleteDraft: this.deleteDraft.bind(this),
   };
 }
 
@@ -94,6 +97,7 @@ describe('SupplyRequestPanel', () => {
       createSupplyRequest: vi.fn().mockResolvedValue({}),
       changeSupplyRequest: vi.fn().mockResolvedValue({}),
       closeSupplyRequest: vi.fn().mockResolvedValue({}),
+      deleteSupplyRequest: vi.fn().mockResolvedValue(undefined),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -232,6 +236,20 @@ describe('SupplyRequestPanel', () => {
     panel.changeForm.controls.reason.setValue('   ');
     await panel.saveChange();
     expect(service['changeSupplyRequest']).not.toHaveBeenCalled();
+  });
+
+  it('deletes a draft only after the confirmation and keeps it when the server refuses', async () => {
+    const panel = await create();
+    const draft: SupplyRequestDetailDto = { ...published, status: 'Draft', publishedDate: null };
+    await panel.deleteDraft();
+    expect(service['deleteSupplyRequest']).not.toHaveBeenCalled();
+    panel.openDelete(draft);
+    service['deleteSupplyRequest']?.mockRejectedValueOnce(new Error('refused'));
+    await panel.deleteDraft();
+    expect(panel.deleting()).toBe(draft);
+    await panel.deleteDraft();
+    expect(service['deleteSupplyRequest']).toHaveBeenLastCalledWith(draft.id, draft.rowVersion);
+    expect(panel.deleting()).toBeNull();
   });
 
   it('closes a published request with a mandatory reason', async () => {
