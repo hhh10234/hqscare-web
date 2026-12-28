@@ -5,7 +5,9 @@ import {
   SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
+import { isHarvestMassUnitCode } from '@core/harvests/utils/harvest-record.util';
 import { IncompleteListError } from '@core/http/utils/http-error.util';
+import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { ContractLookups, LookupOption } from '../models/contract-lookups.model';
 
@@ -29,6 +31,31 @@ export const REASON_VALIDATORS: ValidatorFn[] = [notBlank, Validators.maxLength(
 
 /** Largest delivery tolerance of a contract item, in percent (GBR-147). */
 export const MAX_TOLERANCE_PERCENT = 20;
+
+/**
+ * Units a contract item may use: orchards deliver from harvests kept in kilograms, so only units of mass work (GBR-133).
+ * @param units - Units of the catalog.
+ * @param current - Unit already on the item; it stays selectable even when it is not a unit of mass.
+ * @returns {LookupOption[]} Active units of mass, plus the current one.
+ */
+export function massUnits(units: readonly LookupOption[], current?: string | null): LookupOption[] {
+  return units.filter(
+    (u) => u.id === current || (u.active && isHarvestMassUnitCode(u.shortLabel ?? '')),
+  );
+}
+
+/**
+ * Whether a delivery deadline falls after the contract expires.
+ * @param deadline - Delivery deadline of an item.
+ * @param expiry - Expiry date of the contract.
+ * @returns {boolean} False while either date is missing.
+ */
+export function isAfterExpiry(deadline: unknown, expiry: unknown): boolean {
+  if (!(deadline instanceof Date) || !(expiry instanceof Date)) return false;
+  const a = formatLocalDate(deadline);
+  const b = formatLocalDate(expiry);
+  return !!a && !!b && a > b;
+}
 
 /** Validators of a delivery tolerance: a percentage from 0 to 20 with at most two decimals. */
 export const TOLERANCE_VALIDATORS: ValidatorFn[] = [

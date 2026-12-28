@@ -11,6 +11,8 @@ export interface ContractContext {
   readonly open: boolean;
   /** Whether the contract was completed or closed short, so orchards can be settled (UC-097). */
   readonly ended?: boolean;
+  /** Last day of the contract; nothing can be due after it. */
+  readonly expiryDate?: string | null;
   /** Contract items with commercial terms. */
   readonly items: readonly OutputContractItemDto[];
   /** Catalogs and orchards used to label rows. */

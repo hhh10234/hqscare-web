@@ -23,7 +23,7 @@ import {
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -68,6 +68,8 @@ export class CloseContractDialog {
   readonly mode = input.required<CloseContractMode>();
   readonly contractId = input.required<string>();
   readonly rowVersion = input.required<string>();
+  /** Day the contract was signed; the handover cannot be earlier. */
+  readonly signingDate = input<string | null>(null);
   readonly lines = input.required<readonly CompletionLine[]>();
   readonly visible = model(false);
   readonly closed = output<OutputContractDetailDto>();
@@ -88,6 +90,7 @@ export class CloseContractDialog {
     nonNullable: true,
     validators: [notBlank, Validators.maxLength(CLOSURE_REASON_MAX_LENGTH)],
   });
+  protected readonly minHandoverDate = computed(() => parseLocalDate(this.signingDate()));
   protected readonly handoverDate = new FormControl<Date | null>(this.today, {
     validators: [Validators.required],
   });

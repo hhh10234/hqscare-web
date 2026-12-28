@@ -218,6 +218,7 @@ export class ContractDetail {
       contractId: id,
       open: contract.status === 'Open',
       ended: contract.status === 'Completed' || contract.status === 'ClosedShort',
+      expiryDate: contract.expiryDate ?? null,
       items: contract.items ?? [],
       lookups: this.lookups(),
     };

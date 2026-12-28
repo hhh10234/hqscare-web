@@ -156,6 +156,7 @@
             inputId="handover-date"
             [formControl]="handoverDate"
             dateFormat="dd/mm/yy"
+            [minDate]="minHandoverDate()"
             [maxDate]="today"
             [placeholder]="'Select handover date' | translate"
             [showClear]="true"

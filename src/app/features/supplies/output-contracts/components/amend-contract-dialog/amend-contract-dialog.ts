@@ -59,6 +59,7 @@ import { OutputContractsService } from '@app/features/supplies/output-contracts/
 import {
   collectPages,
   LOOKUP_PAGE_SIZE,
+  massUnits,
   REASON_VALIDATORS,
   TOLERANCE_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
@@ -276,13 +277,12 @@ export class AmendContractDialog {
   }
 
   /**
-   * Units offered on a row: active ones, plus the current one of an existing item.
+   * Units offered on a row: units of mass, plus the current one of an existing item.
    * @param item - Item row.
    * @returns {LookupOption[]} Unit options.
    */
   protected unitsFor(item: AmendItemForm): LookupOption[] {
-    const current = item.controls.unitId.value;
-    return this.lookups().units.filter((u) => u.active || u.id === current);
+    return massUnits(this.lookups().units, item.controls.unitId.value);
   }
 
   /**

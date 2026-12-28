@@ -45,6 +45,7 @@ import { OutputContractsService } from '@app/features/supplies/output-contracts/
 import {
   collectPages,
   contractItemLabel,
+  isAfterExpiry,
   shortLabelOf,
   LOOKUP_PAGE_SIZE,
   REASON_VALIDATORS,
@@ -295,7 +296,7 @@ export class SupplyRequestPanel {
         }),
         memberPurchasePrice: new FormControl(numberText(seed.memberPurchasePrice), {
           nonNullable: true,
-          validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
+          validators: [Validators.required, decimalValidator({ scale: 2, allowZero: false })],
         }),
         downgradedMemberPrice: new FormControl(numberText(seed.downgradedMemberPrice), {
           nonNullable: true,
@@ -318,7 +319,14 @@ export class SupplyRequestPanel {
           Validators.required,
         ),
       },
-      { validators: [responseBeforeDelivery(), downgradedBelowMember(), feeWithinMemberPrice()] },
+      {
+        validators: [
+          responseBeforeDelivery(),
+          this.deliveryWithinContract(),
+          downgradedBelowMember(),
+          feeWithinMemberPrice(),
+        ],
+      },
     );
     row.controls.contractItemId.valueChanges.subscribe((id) => {
       const item = this.context().items.find((i) => i.id === id);
@@ -329,6 +337,29 @@ export class SupplyRequestPanel {
         row.controls.deliveryDeadline.setValue(parseLocalDate(item.deliveryDeadline));
     });
     return row;
+  }
+
+  /**
+   * Latest day the orchards may deliver an item: the deadline the cooperative agreed with the buyer.
+   * @param contractItemId - Contract item of the row.
+   * @returns {Date | null} Deadline of the contract item, or null when no item is chosen.
+   */
+  protected contractDeadline(contractItemId: string | null): Date | null {
+    return parseLocalDate(
+      this.context().items.find((i) => i.id === contractItemId)?.deliveryDeadline,
+    );
+  }
+
+  /**
+   * Rejects a delivery deadline later than the one of the contract item (GBR-122).
+   * @returns {ValidatorFn} Group validator reporting `deliveryAfterContract`.
+   */
+  private deliveryWithinContract(): ValidatorFn {
+    return (group) => {
+      const delivery: unknown = group.get('deliveryDeadline')?.value;
+      const limit = this.contractDeadline(group.get('contractItemId')?.value ?? null);
+      return isAfterExpiry(delivery, limit) ? { deliveryAfterContract: true } : null;
+    };
   }
 
   /**

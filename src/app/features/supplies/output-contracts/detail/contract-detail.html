@@ -296,6 +296,7 @@
         [(visible)]="completing"
         [contractId]="id"
         [rowVersion]="c.rowVersion ?? ''"
+        [signingDate]="c.signingDate ?? null"
         [lines]="completionLines()"
         (completed)="onCompleted($event)"
         (closeShortRequested)="openClose('closeShort')"
@@ -305,6 +306,7 @@
         [mode]="closeMode()"
         [contractId]="id"
         [rowVersion]="c.rowVersion ?? ''"
+        [signingDate]="c.signingDate ?? null"
         [lines]="completionLines()"
         (closed)="onCompleted($event)"
       />

@@ -34,7 +34,7 @@ import {
   resolveValidationControl,
 } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
@@ -99,6 +99,7 @@ export class SupplementaryPanel {
   private sequence = 0;
   private readonly localToday = formatLocalDate(new Date()) ?? '';
   readonly context = input.required<ContractContext>();
+  protected readonly contractExpiry = computed(() => parseLocalDate(this.context().expiryDate));
   /** Fulfillment summary used to find short items. */
   readonly summary = input<FulfillmentSummaryDto | null>(null);
   protected readonly requests = signal<SupplementaryRequestDetailDto[]>([]);

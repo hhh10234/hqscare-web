@@ -242,7 +242,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.SupplyRequestItem_HasActiveCommitments]:
     'Orchards have already committed to this item. You can only extend the response deadline or raise the quantity.',
   [API_ERROR_CODES.SupplyRequestItem_MemberPurchasePriceInvalid]:
-    'Enter a member purchase price that is not negative, with at most two decimals.',
+    'Enter a member purchase price greater than 0, with at most two decimals.',
   [API_ERROR_CODES.SupplyRequestItem_MemberPurchasePriceRequired]:
     'Enter the member purchase price for every item before publishing.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineInPast]:
