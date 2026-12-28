@@ -183,6 +183,16 @@ export class AllocationPanel {
   protected readonly newOrchardId = signal<string | null>(null);
   protected readonly warningLabel = allocationWarningLabel;
 
+  /**
+   * Labels an adjustment request that no longer waits for a decision.
+   * @param status - Status of the request.
+   * @returns {string} Label key.
+   */
+  protected adjustmentLabel(status: string): string {
+    if (status === 'Approved') return 'Approved';
+    return status === 'Cancelled' ? 'No longer needed' : 'Not approved';
+  }
+
   /** Whether rows need their request code, because the contract was asked for in several requests. */
   protected readonly severalRequests = computed(
     () => this.supplyRequests().filter((r) => r.status !== 'Draft').length > 1,
