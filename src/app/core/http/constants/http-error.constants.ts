@@ -132,6 +132,11 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.PhiEvidence_NotFound]: 'The evidence record was not found.',
   [API_ERROR_CODES.PhiEvidence_SelfReviewForbidden]: 'You cannot review evidence you submitted.',
   // FE-02 output contract fulfillment (UC-023 to UC-032).
+  [API_ERROR_CODES.MemberOrchard_NotAvailableForSupply]:
+    'The orchard or its owner account is inactive, so nobody can answer. Choose another orchard.',
+  [API_ERROR_CODES.OrchardSupplyRequest_CodeAlreadyExists]: 'This request code is already in use.',
+  [API_ERROR_CODES.DeliveryLot_CodeAlreadyExists]:
+    'This lot code is already in use. Enter another code.',
   [API_ERROR_CODES.OutputContract_CodeAlreadyExists]: 'This contract code is already in use.',
   [API_ERROR_CODES.OutputContract_NotFound]: 'The output contract was not found.',
   [API_ERROR_CODES.OutputContract_ContractAlreadyCompleted]:
@@ -150,6 +155,19 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.OutputContract_FinalHandoverDocumentRequired]:
     FINAL_DELIVERY_RECEIPT_REQUIRED_MESSAGE,
   [API_ERROR_CODES.OutputContract_FinalUploadIds_Required]: FINAL_DELIVERY_RECEIPT_REQUIRED_MESSAGE,
+  [API_ERROR_CODES.OutputContract_SigningDate_InFuture]: 'The signing date cannot be after today.',
+  [API_ERROR_CODES.OutputContract_DeliveryDeadline_ExceedsExpiry]:
+    'The delivery deadline cannot be after the contract expires.',
+  [API_ERROR_CODES.SupplementaryRequest_DeliveryDeadline_ExceedsExpiry]:
+    'The delivery deadline cannot be after the contract expires.',
+  [API_ERROR_CODES.OutputContract_Items_UnitNotMass]: 'Choose kg, quintal or tonne.',
+  [API_ERROR_CODES.OutputContract_HandoverDate_BeforeSigning]:
+    'The handover date cannot be before the signing date.',
+  [API_ERROR_CODES.ContractItem_ScheduleDeadlineInPast]:
+    'A new delivery cannot be due before today.',
+  [API_ERROR_CODES.SupplyRequestItem_DeliveryDeadlineExceedsContract]:
+    'The delivery deadline of an item cannot be after its deadline in the contract.',
+  [API_ERROR_CODES.DeliveryLot_DeliveryDate_InFuture]: 'The delivery date cannot be after today.',
   [API_ERROR_CODES.OutputContract_HandoverDate_InFuture]:
     'The handover date cannot be in the future.',
   // FE-02 contract closure (AMENDMENT-v0.5 §1).
@@ -262,9 +280,9 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.DeliveryLot_TermsReconfirmationRequired]:
     'Reconfirm the commitment under the new terms before delivering.',
   [API_ERROR_CODES.DeliveryLot_ExceedsHarvestRemaining]:
-    'This exceeds the remaining harvest of the selected record.',
+    'This is more than what is left of the harvest record. The orchard must correct the harvest record first.',
   [API_ERROR_CODES.DeliveryLot_HarvestUnitMismatch]:
-    'The harvest record unit differs from the item unit.',
+    'This item is not measured in kg, quintal or tonne, so it cannot be delivered from a harvest record. Ask the cooperative.',
   [API_ERROR_CODES.HarvestRecord_BelowDeliveredQuantity]:
     'The harvest cannot be reduced below what has already been delivered from it.',
   [API_ERROR_CODES.DeliveryLot_NotDelivered]:
