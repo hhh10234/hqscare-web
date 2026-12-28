@@ -40,9 +40,19 @@ describe('contract-format.util', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('stops at the page bound even when more pages are reported', async () => {
+  it('reports an incomplete list instead of returning only its first pages', async () => {
     const fetch = vi.fn((page: number) =>
       Promise.resolve({ items: [page], metadata: meta(page, true) }),
+    );
+    await expect(collectPages(fetch, 3)).rejects.toThrow(
+      'The list is too long to load completely. Contact the system administrator.',
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('returns a list whose last page is exactly the page bound', async () => {
+    const fetch = vi.fn((page: number) =>
+      Promise.resolve({ items: [page], metadata: meta(page, page < 3) }),
     );
     await expect(collectPages(fetch, 3)).resolves.toEqual([1, 2, 3]);
   });
