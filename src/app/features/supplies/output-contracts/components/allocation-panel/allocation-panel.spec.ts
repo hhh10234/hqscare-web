@@ -34,6 +34,7 @@ class AllocationPanelHarness extends AllocationPanel {
     confirmClose: this.confirmClose.bind(this),
     askDecision: this.askDecision.bind(this),
     decide: this.decide.bind(this),
+    adjustmentLabel: this.adjustmentLabel.bind(this),
   };
 }
 
@@ -389,5 +390,10 @@ describe('AllocationPanel', () => {
       note: null,
       rowVersion: adjustment.rowVersion,
     });
+    expect(['Approved', 'Rejected', 'Cancelled'].map((s) => panel.adjustmentLabel(s))).toEqual([
+      'Approved',
+      'Not approved',
+      'No longer needed',
+    ]);
   });
 });
