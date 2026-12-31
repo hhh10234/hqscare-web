@@ -3,6 +3,7 @@
 
 import { CropSeasonStageResponse } from '../models/crop-season-stage-response';
 export interface CropSeasonDetailResponse {
+  awaitingAcknowledgment?: boolean;
   baselineLifecycleId?: string;
   baselineLifecycleVersion?: number;
   canCancel?: boolean;

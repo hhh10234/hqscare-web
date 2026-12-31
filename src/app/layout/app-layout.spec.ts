@@ -533,6 +533,7 @@ describe('AppLayout', () => {
     expect(flattenedLinks).toEqual([
       '/overview',
       '/vietgap-governance/variety-lifecycles',
+      '/crop-seasons',
       '/vietgap-governance/exceptions',
       '/vietgap-governance/protocol-compliance',
       '/member-management/member-orchards',

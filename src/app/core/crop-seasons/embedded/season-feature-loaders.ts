@@ -4,6 +4,7 @@ import { CreateCropSeasonResponse } from '@api/models/create-crop-season-respons
 export interface CropSeasonForm {
   readonly embeddedModal: InputSignal<boolean>;
   readonly prefillVarietyId: InputSignal<string | null>;
+  readonly prefillLifecycleId: InputSignal<string | null>;
   readonly completed: OutputRef<CreateCropSeasonResponse>;
   readonly cancelled: OutputRef<void>;
   hasUnsavedChanges(): boolean;

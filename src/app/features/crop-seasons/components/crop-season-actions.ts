@@ -71,11 +71,11 @@ export class CropSeasonActions {
   private generation = 0;
   private orchard: string | null = null;
   readonly changed = output<void>();
-  readonly owner = computed(
+  readonly canManage = computed(
     () =>
       this.auth.sessionEpoch() === this.epoch &&
       this.auth.sessionState() === 'authenticated' &&
-      this.auth.currentRole() === 'OrchardOwner',
+      this.auth.currentRole() === 'CooperativeRepresentative',
   );
   readonly busy = computed(() => this.saving() || this.editor()?.busy() === true);
   protected readonly season = signal<CropSeasonDetailResponse | null>(null);
@@ -83,7 +83,7 @@ export class CropSeasonActions {
   protected readonly discard = signal(false);
   protected readonly visible = computed(
     () =>
-      this.owner() &&
+      this.canManage() &&
       this.service.orchardState() === 'ready' &&
       !!this.season() &&
       this.season()?.memberOrchardId === this.service.orchardId(),
@@ -122,7 +122,7 @@ export class CropSeasonActions {
    */
   eligible(row: CropSeasonDetailResponse): boolean {
     return (
-      this.owner() &&
+      this.canManage() &&
       this.service.orchardState() === 'ready' &&
       !!this.service.orchardId?.() &&
       row.status === 'Active' &&
@@ -292,7 +292,7 @@ export class CropSeasonActions {
     /** @returns {boolean} Whether this response belongs to the current selection. */
     const owns = (): boolean =>
       !this.destroy.destroyed &&
-      this.owner() &&
+      this.canManage() &&
       generation === this.generation &&
       orchard === this.service.orchardId() &&
       current();
@@ -306,7 +306,7 @@ export class CropSeasonActions {
     if (!result.ok) {
       afterNextRender(
         () => {
-          if (generation !== this.generation || !this.owner()) return;
+          if (generation !== this.generation || !this.canManage()) return;
           const content = this.actionForm()?.nativeElement ?? this.editorHost()?.nativeElement;
           const target = content?.closest<HTMLElement>('[role="dialog"]') ?? this.opener();
           if (target?.ownerDocument.activeElement === target?.ownerDocument.body) target?.focus();
@@ -329,7 +329,7 @@ export class CropSeasonActions {
     ) {
       this.toast.show({
         key: 'This season is unavailable for changes. Reload the latest data.',
-        owns: () => this.owner() && !this.destroy.destroyed,
+        owns: () => this.canManage() && !this.destroy.destroyed,
       });
       this.reset();
       this.changed.emit();
@@ -361,7 +361,11 @@ export class CropSeasonActions {
 
   /** Closes the dialog after a successful write. */
   protected finish(): void {
-    this.toast.show({ key: 'Crop season updated.', severity: 'success', owns: () => this.owner() });
+    this.toast.show({
+      key: 'Crop season updated.',
+      severity: 'success',
+      owns: () => this.canManage(),
+    });
     this.reset();
     this.changed.emit();
   }
@@ -390,7 +394,7 @@ export class CropSeasonActions {
     /** @returns {boolean} Whether this action still owns the dialog. */
     const owns = (): boolean =>
       !this.destroy.destroyed &&
-      this.owner() &&
+      this.canManage() &&
       generation === this.generation &&
       this.orchard === this.service.orchardId();
     const seasonName = this.name.value.trim();

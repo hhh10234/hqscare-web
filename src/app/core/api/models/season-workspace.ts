@@ -26,6 +26,7 @@ export interface SeasonWorkspace {
   reviewers: Array<OperationOption>;
   revision: string;
   season: string;
+  successors?: (Array<OperationOption> | null);
   tasks: Array<OperationTask>;
   trace: Array<TraceNode>;
   verifiedCount: number;

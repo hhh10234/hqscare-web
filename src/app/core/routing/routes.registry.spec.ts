@@ -479,13 +479,13 @@ describe('FE04-2 orchard crop seasons registry', () => {
   it.each([
     [ROUTE_LINKS.orchardCropSeasons, '/crop-seasons', 'Crop Seasons'],
     [ROUTE_LINKS.orchardCropSeasonDetail, '/crop-seasons/:id', 'Crop Season Details'],
-  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+  ])('shares %s with the cooperative', (item, url, title) => {
     expect(item.router).toBe(url);
     expect(item.path).toBe(url.split('/').at(-1));
     expect(item.title).toBe(title);
     expect(item.protected).toBe(true);
-    expect(item.displayInNav).toBe(false);
-    expect(item.role).toEqual(['OrchardOwner']);
+    expect(item.displayInNav).toBe(item === ROUTE_LINKS.orchardCropSeasons);
+    expect(item.role).toEqual(['OrchardOwner', 'CooperativeRepresentative']);
   });
 });
 

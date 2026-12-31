@@ -10,6 +10,32 @@
     </p>
   }
 
+  <ng-template #orchardPicker>
+    @if (!editSeason() && service.technical()) {
+      <label class="season-field">
+        <span>{{ 'Orchard' | translate }}</span>
+        <select
+          #orchard
+          class="season-control"
+          [disabled]="saving()"
+          (change)="changeOrchard(orchard.value)"
+        >
+          @for (o of service.choices()?.orchards; track o.id) {
+            <option
+              [value]="o.id"
+              [selected]="o.id === service.orchardId()"
+              [disabled]="!o.active || !o.ownerId"
+            >
+              {{ o.name }} · {{ o.ownerName || '—' }}
+            </option>
+          }
+        </select>
+      </label>
+    }
+  </ng-template>
+  @if (service.orchardState() !== 'ready') {
+    <ng-container *ngTemplateOutlet="orchardPicker" />
+  }
   @switch (service.orchardState()) {
     @case ('idle') {
       <section
@@ -83,18 +109,16 @@
         class="app-dialog-form flex flex-col gap-6"
       >
         <div
-          class="app-dialog-body flex flex-col"
+          class="app-dialog-body season-body"
           [attr.inert]="editSeason() && saving() ? '' : null"
         >
-          @if (embeddedModal() && !editSeason()) {
-            <p class="text-sm text-muted-color mb-3">
-              {{
-                'Start a new crop season for a zone and variety using its active lifecycle template.'
-                  | translate
-              }}
-            </p>
+          @if (!editSeason() && service.technical()) {
+            <div class="opening-note">
+              <i class="pi pi-calendar" aria-hidden="true"></i>
+              <span>{{ 'Open today in Vietnam and assign the plan immediately' | translate }}</span>
+              <strong>{{ service.choices()?.today | date: 'dd/MM/yyyy' }}</strong>
+            </div>
           }
-
           @if (!embeddedModal() && !actionToastOwned() && failure()) {
             <p-message severity="error" size="small" class="w-full" [class.mb-3]="embeddedModal()">
               <div class="flex flex-col gap-1 w-full">
@@ -106,19 +130,23 @@
           }
 
           <fieldset
-            class="m-0 min-w-0"
+            class="m-0 min-w-0 season-info"
             [class]="
               embeddedModal()
                 ? 'p-0'
                 : 'rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5'
             "
           >
-            <legend class="font-semibold text-color" [class.sr-only]="embeddedModal()">
+            <legend class="font-semibold text-color">
               {{ 'Season information' | translate }}
             </legend>
-            <div class="grid gap-4 md:grid-cols-2">
+            <div class="season-fields">
+              <ng-container *ngTemplateOutlet="orchardPicker" />
               <!-- Season Name -->
-              <div class="flex flex-col gap-1 md:col-span-2">
+              <div
+                class="flex flex-col gap-1"
+                [class.season-wide]="editSeason() || !service.technical()"
+              >
                 <div class="flex items-baseline justify-between gap-2">
                   <app-form-label for="create-seasonName" [required]="true">
                     {{ 'Season name' | translate }}
@@ -183,18 +211,9 @@
                           'aria-describedby': getDescribedBy('zoneId', 'create-zoneId-error'),
                         },
                       }"
-                      (onChange)="clearFieldError('zoneId')"
+                      (onChange)="zoneChanged()"
                     />
                   </div>
-                  <app-zone-map-picker
-                    [orchardMapRoute]="orchardMapUrl"
-                    [options]="zoneOptions()"
-                    [selectedZoneId]="selectedZoneId()"
-                    [allowClear]="false"
-                    [disabled]="service.zones().loading"
-                    triggerTestId="cs-create-zone-map-btn"
-                    (zoneSelected)="onZonePickedFromMap($event)"
-                  />
                 </div>
                 @if (getFieldError('zoneId'); as zoneErr) {
                   <p-message
@@ -299,8 +318,8 @@
                   inputId="create-startDate"
                   formControlName="startDate"
                   dateFormat="dd/mm/yy"
-                  [minDate]="dateBounds.min"
-                  [maxDate]="dateBounds.max"
+                  [minDate]="editSeason() ? dateBounds.min : openingDay()"
+                  [maxDate]="editSeason() ? dateBounds.max : openingDay()"
                   [keepInvalid]="true"
                   [required]="true"
                   [placeholder]="'Select start date' | translate"
@@ -385,11 +404,9 @@
             class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
             [attr.inert]="selectedVarietyId() ? null : ''"
           >
-            <div class="-mx-1 min-h-0 overflow-hidden px-1">
+            <div class="min-h-0 min-w-0 overflow-hidden">
               <!-- Cascading Lifecycle & Stage Selection -->
-              <fieldset
-                class="min-w-0 mt-6 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
-              >
+              <fieldset class="min-w-0 season-panel flex flex-col gap-4">
                 <legend class="px-2 font-semibold text-color">
                   {{ 'Lifecycle stage baseline' | translate }}
                 </legend>
@@ -523,7 +540,7 @@
                 >
                   <div class="-mx-1 min-h-0 overflow-hidden px-1">
                     <div class="pb-1">
-                      <div class="grid gap-x-4 md:grid-cols-2">
+                      <div class="season-fields">
                         <!-- Current Growth Stage -->
                         <div class="flex flex-col gap-1">
                           <app-form-label
@@ -583,7 +600,7 @@
                           [attr.inert]="showSeasonalStage() ? null : ''"
                         >
                           <div class="-mx-1 min-h-0 overflow-hidden px-1">
-                            <div class="pt-4 pb-1 md:pt-0">
+                            <div class="pb-1">
                               <!-- Initial Seasonal Stage -->
                               <div class="flex flex-col gap-1">
                                 <app-form-label
@@ -645,9 +662,129 @@
               </fieldset>
             </div>
           </div>
-        </div>
 
-        <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-3">
+          @if (!editSeason() && firstStage(); as stage) {
+            <section class="season-panel" aria-labelledby="care-heading">
+              <h3 id="care-heading">
+                <i class="pi pi-calendar-clock" aria-hidden="true"></i
+                >{{ 'Schedule preview' | translate }}
+              </h3>
+              @if (service.recipient()?.ownerName; as owner) {
+                <p class="season-help">
+                  {{ 'Plan recipient' | translate }} <strong>{{ owner }}</strong>
+                </p>
+              }
+              @for (action of stage.careActions; track action.id) {
+                <div class="care-row">
+                  <div class="min-w-0">
+                    <strong>{{ action.careType }}</strong>
+                    @if (action.milestone) {
+                      <p class="season-help">{{ action.milestone }}</p>
+                    }
+                  </div>
+                  @if (action.recurrence === 'OneTime' && action.id; as key) {
+                    <label class="season-field"
+                      >{{ 'Due date' | translate }}
+                      <input
+                        pInputText
+                        class="season-control"
+                        type="date"
+                        #due
+                        [attr.aria-label]="('Due date' | translate) + ' ? ' + action.careType"
+                        [min]="service.choices()?.today"
+                        [value]="dates()[key] || service.choices()?.today"
+                        (change)="setDate(key, due.value)"
+                      />
+                    </label>
+                  } @else {
+                    <div class="cycle-note">
+                      <i class="pi pi-sync" aria-hidden="true"></i>
+                      <span
+                        >{{ 'Cycle in days' | translate: { count: action.cycleIntervalDays } }} ?
+                        {{ 'From' | translate }}
+                        {{ service.choices()?.today | date: 'dd/MM/yyyy' }}</span
+                      >
+                    </div>
+                  }
+                </div>
+              }
+              @if (seasonalStageOptions().length) {
+                <div class="review-group">
+                  <h4>{{ 'Review date' | translate }}</h4>
+                  <p class="season-help">{{ 'Default review schedule' | translate }}</p>
+                  <div class="season-fields">
+                    @for (item of seasonalStageOptions(); track item.id) {
+                      <label class="season-field"
+                        >{{ item.label }}
+                        <input
+                          pInputText
+                          class="season-control"
+                          type="date"
+                          #review
+                          [min]="service.choices()?.today"
+                          [value]="reviews()[item.id] || ''"
+                          (change)="setDate(item.id, review.value, true)"
+                        />
+                      </label>
+                    }
+                  </div>
+                </div>
+              }
+            </section>
+            <section class="season-panel" aria-labelledby="harvest-heading">
+              <h3 id="harvest-heading">
+                <i class="pi pi-chart-line" aria-hidden="true"></i
+                >{{ 'Expected harvest' | translate }}
+              </h3>
+              <p class="season-help">{{ 'Optional harvest estimate' | translate }}</p>
+              <div class="harvest-fields">
+                <label class="season-field"
+                  >{{ 'Expected yield (kg)' | translate }}
+                  <input
+                    pInputText
+                    class="season-control"
+                    type="number"
+                    #kg
+                    min="0"
+                    step="any"
+                    inputmode="decimal"
+                    [value]="estimate().kg || ''"
+                    (input)="
+                      form.markAsDirty();
+                      estimate.set({ kg: +kg.value, from: estimate().from, to: estimate().to })
+                    "
+                /></label>
+                <label class="season-field"
+                  >{{ 'Harvest begins' | translate }}
+                  <input
+                    pInputText
+                    class="season-control"
+                    type="date"
+                    #from
+                    [value]="estimate().from"
+                    (change)="
+                      form.markAsDirty();
+                      estimate.set({ kg: estimate().kg, from: from.value, to: estimate().to })
+                    "
+                /></label>
+                <label class="season-field"
+                  >{{ 'Harvest ends' | translate }}
+                  <input
+                    pInputText
+                    class="season-control"
+                    type="date"
+                    #through
+                    [value]="estimate().to"
+                    (change)="
+                      form.markAsDirty();
+                      estimate.set({ kg: estimate().kg, from: estimate().from, to: through.value })
+                    "
+                /></label>
+              </div>
+            </section>
+          }
+        </div>
+        <div class="app-dialog-footer season-footer flex flex-wrap items-center justify-end gap-3">
           <p-button
             type="button"
             severity="secondary"

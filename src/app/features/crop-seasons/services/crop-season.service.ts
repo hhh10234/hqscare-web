@@ -1,3 +1,6 @@
+import { cropSeasonsGetCareSchedule } from '@api/fn/crop-seasons/crop-seasons-get-care-schedule';
+import { cropSeasonsTechnicalOptions } from '@api/fn/crop-seasons/crop-seasons-technical-options';
+import { TechnicalOptions } from '@api/models/technical-options';
 import { CloseCropSeasonResponse } from '@api/models/close-crop-season-response';
 import { cropSeasonsClose } from '@api/fn/crop-seasons/crop-seasons-close';
 import { CloseCropSeasonRequest } from '@api/models/close-crop-season-request';
@@ -132,6 +135,7 @@ function buildFeatureHttpContext(owns?: () => boolean): HttpContext {
  * with strict `OrchardContextService`, `sessionEpoch`, and `orchardId` race safety.
  */
 export interface CropSeasonListFilter {
+  orchardId?: string | null;
   readonly zoneId: string | null;
   readonly varietyId: string | null;
   readonly status: CropSeasonStatus | null;
@@ -140,6 +144,14 @@ export interface CropSeasonListFilter {
 @Injectable({ providedIn: 'root' })
 export class CropSeasonService {
   private readonly api = inject(Api);
+  /** Reads the seasonal timeline without opening owner task management.
+   * @param cropSeasonId Current season.
+   * @param pageNumber One-based page.
+   * @returns Schedule for the selected season.
+   */
+  technicalSchedule(cropSeasonId: string, pageNumber: number) {
+    return this.api.invoke(cropSeasonsGetCareSchedule, { cropSeasonId, pageNumber });
+  }
   private readonly authService = inject(AuthService);
   private readonly context = inject(OrchardContextService);
 
@@ -186,15 +198,83 @@ export class CropSeasonService {
   readonly loadError = this._loadError.asReadonly();
   readonly saving = this._saving.asReadonly();
   readonly orchardState = this._orchardState.asReadonly();
-  readonly orchardId = computed(() => this.context.orchardId());
-  readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
+  readonly technical = computed(
+    () => this.authService.currentRole?.() === 'CooperativeRepresentative',
+  );
+  readonly choices = signal<TechnicalOptions | null>(null);
+  private readonly selected = signal<string | null>(null);
+  readonly recipient = computed(() =>
+    this.choices()?.orchards.find((o) => o.id === this.selected()),
+  );
+  readonly orchardId = computed(() =>
+    this.technical() ? this.selected() : this.context.orchardId(),
+  );
+
+  /** Loads only technical fields for a selection and invalidates previous requests.
+   * @param id Orchard identifier.
+   * @param reload Whether to refresh the season list.
+   * @returns Current orchard identifier after loading.
+   */
+  async selectOrchard(id: string | null, reload = true): Promise<string | null> {
+    if (!this.technical()) return null;
+    const epoch = this.authService.sessionEpoch();
+    this.selected.set(id);
+    this.synchronizeSession();
+    const token = ++this.contextToken;
+    this._orchardState.set('loading');
+    this._zones.set(EMPTY_ZONE_LOOKUP);
+    this._varieties.set(EMPTY_VARIETY_LOOKUP);
+    this._varietyFilter.set(null);
+    this._statusFilter.set(null);
+    this.choices.update((value) => value && { ...value, plants: [] });
+    try {
+      const options = await this.api.invoke(cropSeasonsTechnicalOptions, {
+        orchardId: id ?? undefined,
+      });
+      if (token !== this.contextToken || epoch !== this.authService.sessionEpoch()) return null;
+      this.choices.set(options);
+      if (!id && reload) {
+        this._orchardState.set('ready');
+        await Promise.all([this.ensureVarieties(), this.load()]);
+        return null;
+      }
+      if (!id) {
+        const initial = options.orchards.find((o) => o.active && o.ownerId);
+        if (initial) return this.selectOrchard(initial.id, reload);
+        this._orchardState.set('noOrchard');
+        return null;
+      }
+      const zones = new Map(options.plants.map((p) => [p.zoneId, p.zoneName]));
+      const varieties = new Map(options.plants.map((p) => [p.varietyId, p.varietyName]));
+      const loaded = { loaded: true, loading: false, truncated: false, failed: false };
+      this._zones.set({
+        ...loaded,
+        options: [...zones].map(([id, name]) => ({ id, name, label: name })),
+      });
+      this._varieties.set({
+        ...loaded,
+        options: [...varieties].map(([id, name]) => ({ id, name, label: name, fruitTypeName: '' })),
+      });
+      this._orchardState.set('ready');
+      if (reload) await this.load();
+      return this.isOperationCurrent(epoch, id) ? id : null;
+    } catch {
+      if (token === this.contextToken && epoch === this.authService.sessionEpoch())
+        this._orchardState.set('error');
+      return null;
+    }
+  }
+
+  readonly orchardName = computed(() =>
+    this.technical() ? (this.recipient()?.name ?? '') : (this.context.data()?.orchardName ?? ''),
+  );
   readonly zones = this._zones.asReadonly();
   readonly varieties = this._varieties.asReadonly();
 
   constructor() {
     effect(() => {
       this.authService.sessionEpoch();
-      this.context.orchardId();
+      this.orchardId();
       untracked(() => {
         this.synchronizeSession();
       });
@@ -209,10 +289,12 @@ export class CropSeasonService {
    */
   private synchronizeSession(): { epoch: number; orchardId: string | null } {
     const epoch = this.authService.sessionEpoch();
-    const orchardId = this.context.orchardId();
+    const orchardId = this.orchardId();
 
     if (epoch !== this.activeEpoch) {
       this.activeEpoch = epoch;
+      this.selected.set(null);
+      this.choices.set(null);
       this.activeOrchardId = orchardId;
       this.contextToken++;
       this.listToken++;
@@ -280,7 +362,7 @@ export class CropSeasonService {
   ): boolean {
     if (
       capturedEpoch !== this.authService.sessionEpoch() ||
-      capturedOrchardId !== this.context.orchardId()
+      capturedOrchardId !== this.orchardId()
     ) {
       return false;
     }
@@ -316,7 +398,24 @@ export class CropSeasonService {
    * @param retry - Whether to bypass cached context via `OrchardContextService.retry()`.
    * @returns {Promise<string | null>} Active orchard UUID, or null when unavailable/discarded.
    */
-  async ensureOrchardReady(retry = false): Promise<string | null> {
+  async ensureOrchardReady(retry = false, seasonId?: string): Promise<string | null> {
+    if (this.technical()) {
+      const epoch = this.authService.sessionEpoch();
+      let id = this.selected();
+      if (seasonId) {
+        const token = ++this.contextToken;
+        try {
+          const detail = await this.api.invoke(cropSeasonsGetById, { id: seasonId });
+          if (epoch !== this.authService.sessionEpoch() || token !== this.contextToken) return null;
+          id = detail.memberOrchardId ?? null;
+        } catch {
+          if (epoch === this.authService.sessionEpoch() && token === this.contextToken)
+            this._orchardState.set('error');
+          return null;
+        }
+      }
+      return this.selectOrchard(id, false);
+    }
     const { epoch } = this.synchronizeSession();
     const token = ++this.contextToken;
     this._orchardState.set('loading');
@@ -345,6 +444,16 @@ export class CropSeasonService {
     initialFilters?: CropSeasonListFilter,
     initialPage?: PageChangeEvent,
   ): Promise<void> {
+    if (this.technical()) {
+      const orchard = initialFilters?.orchardId ?? null;
+      const ready = this.selectOrchard(orchard, true);
+      void this.setFilters(
+        initialFilters ?? { zoneId: null, varietyId: null, status: null },
+        initialPage,
+      );
+      await ready;
+      return;
+    }
     const ready = this.ensureOrchardReady(retry);
     void this.setFilters(
       initialFilters ?? { zoneId: null, varietyId: null, status: null },
@@ -362,7 +471,7 @@ export class CropSeasonService {
   async load(): Promise<void> {
     const { epoch, orchardId } = this.synchronizeSession();
     const token = ++this.listToken;
-    if (!orchardId) {
+    if (!orchardId && !this.technical()) {
       return;
     }
 

@@ -1,3 +1,6 @@
+import { varietyLifecyclesExtend } from '@api/fn/variety-lifecycles/variety-lifecycles-extend';
+import { ExtendProtocolCommand } from '@api/models/extend-protocol-command';
+import { GrantPreview } from '@api/models/grant-preview';
 import { HttpContext } from '@angular/common/http';
 import { varietyLifecyclesGetWriteMode } from '@api/fn/variety-lifecycles/variety-lifecycles-get-write-mode';
 import { varietyLifecyclesPreview } from '@api/fn/variety-lifecycles/variety-lifecycles-preview';
@@ -125,6 +128,14 @@ function buildFeatureHttpContext(owns?: () => boolean): HttpContext {
  */
 @Injectable({ providedIn: 'root' })
 export class VarietyLifecycleService {
+  /** Previews or confirms a grant for a specific version.
+   * @param body Selected orchards and preview token.
+   * @returns Current impact and delivery dates.
+   */
+  extend(body: ExtendProtocolCommand): Promise<GrantPreview> {
+    return this.api.invoke(varietyLifecyclesExtend, { body });
+  }
+
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
   private readonly context = inject(OrchardContextService);

@@ -53,7 +53,7 @@ const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
  * @returns {CropSeasonsGetPaged$Params} Query parameters for `cropSeasonsGetPaged`.
  */
 export function buildCropSeasonsPagedQuery(
-  orchardId: string,
+  orchardId: string | null,
   zoneId: string | null,
   varietyId: string | null,
   status: CropSeasonStatus | null,
@@ -61,7 +61,7 @@ export function buildCropSeasonsPagedQuery(
   pageSize: number,
 ): CropSeasonsGetPaged$Params {
   const query: CropSeasonsGetPaged$Params = {
-    memberOrchardId: orchardId,
+    ...(orchardId ? { memberOrchardId: orchardId } : {}),
     pageNumber: pageIndex + 1,
     pageSize,
   };

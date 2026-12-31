@@ -13,6 +13,7 @@ import {
   linkedSignal,
   ChangeDetectionStrategy,
   Component,
+  Directive,
   computed,
   inject,
   OnInit,
@@ -77,6 +78,13 @@ const COLUMN_KEYS = [
 
 const DEFAULT_FILTERS: CropSeasonListFilter = { zoneId: null, varietyId: null, status: null };
 
+/** Keep draft orchard and lookup changes local to the create dialog. */
+@Directive({
+  selector: '[appSeasonDraftContext]',
+  providers: [CropSeasonService],
+})
+class SeasonDraftContext {}
+
 /**
  * Displays the orchard's crop seasons (`UC-047`) with zone, variety, and status filtering,
  * paginated table rows, care plan/stage indicators, and navigation to creation and details.
@@ -106,6 +114,7 @@ const DEFAULT_FILTERS: CropSeasonListFilter = { zoneId: null, varietyId: null, s
     AppPaginationComponent,
     ZoneMapPicker,
     CropSeasonCreate,
+    SeasonDraftContext,
   ],
   templateUrl: './crop-season-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -175,7 +184,7 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
     const actions = this.actions();
     const orchard = this.service.orchardId?.();
     if (
-      !actions?.owner() ||
+      !actions?.canManage() ||
       !orchard ||
       this.service.loading() ||
       this.service.loadError() ||
@@ -329,11 +338,19 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
 
   private readonly listQuery = injectOrchardListQuery<CropSeasonListFilter>(
     (params) => ({
+      ...(this.service.technical() && queryId(params, 'MemberOrchardId')
+        ? { orchardId: queryId(params, 'MemberOrchardId') }
+        : {}),
       zoneId: queryId(params, 'ZoneId'),
       varietyId: queryId(params, 'VarietyId'),
       status: queryOption(params, 'Status', ['Active', 'Closed', 'Cancelled']),
     }),
-    (filter) => ({ ZoneId: filter.zoneId, VarietyId: filter.varietyId, Status: filter.status }),
+    (filter) => ({
+      MemberOrchardId: filter.orchardId ?? null,
+      ZoneId: filter.zoneId,
+      VarietyId: filter.varietyId,
+      Status: filter.status,
+    }),
   );
 
   /**
@@ -347,7 +364,11 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
         this.filterInitialValues.set(filter);
         this.zoneFilterControl.setValue(filter.zoneId);
       }
-      if (initial) {
+      if (
+        initial ||
+        (this.service.technical() &&
+          (filter.orchardId ?? null) !== (this.service.orchardId?.() ?? null))
+      ) {
         void this.service.init(filter, page);
       } else if (filterChanged) {
         if (page.pageIndex === 0 && page.pageSize === this.service.pageSize()) {
@@ -409,12 +430,20 @@ export class CropSeasonList implements OnInit, HasUnsavedChanges {
    */
   protected onFilterApply({ values }: FilterApplyPayload): void {
     this.listQuery.applyFilter({
+      orchardId: this.service.technical() ? this.service.orchardId?.() : null,
       zoneId: this.zoneFilterControl.value,
       varietyId: typeof values['varietyId'] === 'string' ? values['varietyId'] : null,
       status:
         CROP_SEASON_STATUS_FILTER_OPTIONS.find(({ value }) => value === values['status'])?.value ??
         null,
     });
+  }
+
+  /** Changes list scope and clears filters belonging to the previous orchard.
+   * @param id The selected orchard, or empty for the cooperative overview.
+   */
+  protected filterOrchard(id: string): void {
+    this.listQuery.applyFilter({ ...DEFAULT_FILTERS, orchardId: id || null });
   }
 
   /**

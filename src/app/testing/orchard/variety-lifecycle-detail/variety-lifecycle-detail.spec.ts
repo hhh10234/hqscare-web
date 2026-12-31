@@ -175,6 +175,9 @@ describe('VarietyLifecycleDetail', () => {
           provide: CropSeasonService,
           useValue: {
             orchardState: signal<CropSeasonOrchardState>('idle'),
+            technical: signal(true),
+            choices: signal(null),
+            recipient: signal(null),
             ensureOrchardReady: vi.fn().mockResolvedValue(null),
           },
         },
@@ -207,7 +210,7 @@ describe('VarietyLifecycleDetail', () => {
 
   it('uses the compact dialog header when opening the season form from an adopted protocol', async () => {
     await fixture.whenStable();
-    role.set('OrchardOwner');
+    role.set('CooperativeRepresentative');
     getByIdSpy.mockResolvedValue({
       ok: true,
       value: {
@@ -222,7 +225,7 @@ describe('VarietyLifecycleDetail', () => {
     const host: HTMLElement = fixture.nativeElement;
     const create = await vi.waitFor(() => {
       const button = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((item) =>
-        item.textContent.includes('Create crop season with this protocol'),
+        item.textContent.includes('Create crop season'),
       );
       expect(button).toBeDefined();
       return button;

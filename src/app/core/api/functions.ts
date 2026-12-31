@@ -173,6 +173,8 @@ export type { CropSeasonsGetPublishedSeasonProductionSummary$Params as CropSeaso
 export { cropSeasonsGetPublishedSeasonProductionSummary as cropSeasonsGetPublishedSeasonProductionSummary } from './fn/crop-seasons/crop-seasons-get-published-season-production-summary';
 export type { CropSeasonsGetCareSchedule$Params as CropSeasonsGetCareSchedule$Params } from './fn/crop-seasons/crop-seasons-get-care-schedule';
 export { cropSeasonsGetCareSchedule as cropSeasonsGetCareSchedule } from './fn/crop-seasons/crop-seasons-get-care-schedule';
+export type { CropSeasonsTechnicalOptions$Params as CropSeasonsTechnicalOptions$Params } from './fn/crop-seasons/crop-seasons-technical-options';
+export { cropSeasonsTechnicalOptions as cropSeasonsTechnicalOptions } from './fn/crop-seasons/crop-seasons-technical-options';
 export type { DashboardsGetOrchardOperationalDashboard$Params as DashboardsGetOrchardOperationalDashboard$Params } from './fn/dashboards/dashboards-get-orchard-operational-dashboard';
 export { dashboardsGetOrchardOperationalDashboard as dashboardsGetOrchardOperationalDashboard } from './fn/dashboards/dashboards-get-orchard-operational-dashboard';
 export type { DashboardsGetOrchardOperationalIndicator$Params as DashboardsGetOrchardOperationalIndicator$Params } from './fn/dashboards/dashboards-get-orchard-operational-indicator';
@@ -649,6 +651,8 @@ export type { VarietyLifecyclesGetExceptions$Params as VarietyLifecyclesGetExcep
 export { varietyLifecyclesGetExceptions as varietyLifecyclesGetExceptions } from './fn/variety-lifecycles/variety-lifecycles-get-exceptions';
 export type { VarietyLifecyclesReviewException$Params as VarietyLifecyclesReviewException$Params } from './fn/variety-lifecycles/variety-lifecycles-review-exception';
 export { varietyLifecyclesReviewException as varietyLifecyclesReviewException } from './fn/variety-lifecycles/variety-lifecycles-review-exception';
+export type { VarietyLifecyclesExtend$Params as VarietyLifecyclesExtend$Params } from './fn/variety-lifecycles/variety-lifecycles-extend';
+export { varietyLifecyclesExtend as varietyLifecyclesExtend } from './fn/variety-lifecycles/variety-lifecycles-extend';
 export type { WorkerPortalBootstrap$Params as WorkerPortalBootstrap$Params } from './fn/worker-portal/worker-portal-bootstrap';
 export { workerPortalBootstrap as workerPortalBootstrap } from './fn/worker-portal/worker-portal-bootstrap';
 export type { WorkerPortalJoinTask$Params as WorkerPortalJoinTask$Params } from './fn/worker-portal/worker-portal-join-task';

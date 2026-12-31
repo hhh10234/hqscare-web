@@ -24,6 +24,7 @@ export class EmbeddedCropSeasonCreate implements OnChanges, OnInit {
 
   readonly embeddedModal = input(false);
   readonly prefillVarietyId = input<string | null>(null);
+  readonly prefillLifecycleId = input<string | null>(null);
   readonly completed = output<CreateCropSeasonResponse>();
   readonly cancelled = output<void>();
 
@@ -45,6 +46,10 @@ export class EmbeddedCropSeasonCreate implements OnChanges, OnInit {
 
   /** Passes the latest host inputs to the mounted season form. */
   private syncInputs(): void {
+    this.component?.setInput(
+      'prefillLifecycleId' satisfies keyof CropSeasonForm,
+      this.prefillLifecycleId(),
+    );
     this.component?.setInput('embeddedModal' satisfies keyof CropSeasonForm, this.embeddedModal());
     this.component?.setInput(
       'prefillVarietyId' satisfies keyof CropSeasonForm,

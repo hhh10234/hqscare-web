@@ -6,6 +6,7 @@ import { cropSeasonsAdjustCarePlan } from '@api/fn/crop-seasons/crop-seasons-adj
 import { cropSeasonsCreate } from '@api/fn/crop-seasons/crop-seasons-create';
 import { cropSeasonsGetCarePlanAdjustments } from '@api/fn/crop-seasons/crop-seasons-get-care-plan-adjustments';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
+import { cropSeasonsTechnicalOptions } from '@api/fn/crop-seasons/crop-seasons-technical-options';
 import { cropSeasonsGetSeasonProductionSummaryPreview } from '@api/fn/crop-seasons/crop-seasons-get-season-production-summary-preview';
 import { cropSeasonsGetSeasonalCarePlan } from '@api/fn/crop-seasons/crop-seasons-get-seasonal-care-plan';
 import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
@@ -52,6 +53,7 @@ function createDeferred<T>(): {
 
 describe('CropSeasonService', () => {
   let service: CropSeasonService;
+  const role = signal('OrchardOwner');
   let invokeSpy: ReturnType<typeof vi.fn>;
   let sessionEpoch: ReturnType<typeof signal<number>>;
   let contextData: ReturnType<typeof signal<OrchardContextData | null>>;
@@ -61,6 +63,7 @@ describe('CropSeasonService', () => {
   let retrySpy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    role.set('OrchardOwner');
     invokeSpy = vi.fn();
     sessionEpoch = signal(1);
     contextData = signal<OrchardContextData | null>({
@@ -82,7 +85,7 @@ describe('CropSeasonService', () => {
           useValue: {
             sessionEpoch,
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: role,
           },
         },
         {
@@ -104,6 +107,55 @@ describe('CropSeasonService', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('discards the previous technical selection when another orchard finishes first', async () => {
+    role.set('CooperativeRepresentative');
+    const first = createDeferred<unknown>();
+    invokeSpy.mockReturnValueOnce(first.promise).mockResolvedValueOnce({
+      today: '2026-12-28',
+      orchards: [{ id: ORCHARD_B, name: 'B', ownerId: 'recipient' }],
+      plants: [{ zoneId: 'zone-b', zoneName: 'B', varietyId: VARIETY_ID, varietyName: 'Fruit' }],
+    });
+    const old = service.selectOrchard(ORCHARD_A, false);
+    await service.selectOrchard(ORCHARD_B, false);
+    first.resolve({ orchards: [], plants: [] });
+    expect(await old).toBeNull();
+    expect(service.orchardId()).toBe(ORCHARD_B);
+    expect(service.recipient()?.ownerId).toBe('recipient');
+    expect(service.zones().options.map((z) => z.id)).toEqual(['zone-b']);
+    expect(ensureInitializedSpy).not.toHaveBeenCalled();
+  });
+
+  it('lists all cooperative seasons before opening a draft, then scopes only by explicit selection', async () => {
+    role.set('CooperativeRepresentative');
+    const row = { seasonName: 'Winter', orchardName: 'Second orchard' };
+    invokeSpy.mockImplementation(async (fn, params) => {
+      if (fn === cropSeasonsTechnicalOptions) {
+        return {
+          orchards: [ORCHARD_A, ORCHARD_B].map((id) => ({ id, active: true, ownerId: 'owner' })),
+          plants: [],
+        };
+      }
+      const items = fn === cropSeasonsGetPaged && params.memberOrchardId !== ORCHARD_A ? [row] : [];
+      return { items, metadata: { totalCount: items.length } };
+    });
+    await service.init();
+    expect(service.orchardId()).toBeNull();
+    expect(service.items()).toEqual([row]);
+    expect(
+      invokeSpy.mock.calls.filter(([fn]) => fn === cropSeasonsGetPaged).map(([, params]) => params),
+    ).toEqual([{ pageNumber: 1, pageSize: 12 }]);
+    await service.init({ orchardId: ORCHARD_A, zoneId: null, varietyId: null, status: null });
+    expect(service.items()).toEqual([]);
+    expect(service.orchardId()).toBe(ORCHARD_A);
+    await service.init();
+    expect(service.items()).toEqual([row]);
+  });
+
+  it('does not query technical options for an owner', async () => {
+    expect(await service.selectOrchard(ORCHARD_B)).toBeNull();
+    expect(invokeSpy).not.toHaveBeenCalled();
   });
 
   it('initializes context, loads zones and varieties lookups, and queries cropSeasonsGetPaged with memberOrchardId', async () => {

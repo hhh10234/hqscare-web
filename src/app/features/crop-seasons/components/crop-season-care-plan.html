@@ -226,7 +226,7 @@
                       }}</strong></span
                     >
                   }
-                  @if (item.pendingCareTaskId; as pendingCareTaskId) {
+                  @if (!service.technical() && item.pendingCareTaskId; as pendingCareTaskId) {
                     <a
                       pButton
                       severity="secondary"

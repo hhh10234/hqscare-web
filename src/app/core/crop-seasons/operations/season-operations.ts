@@ -22,6 +22,12 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { SeasonOperationsService } from './season-operations.service';
 
 const operations = [
+  { id: 'handover', coop: true, fields: 'successor confirmHandover' },
+  { id: 'receipt', coop: false, fields: '' },
+  { id: 'feedback', coop: false, fields: 'incident detail' },
+  { id: 'reschedule', coop: false, fields: 'obligation proposedDate interval detail' },
+  { id: 'accept', coop: true, fields: '@feedback' },
+  { id: 'decline', coop: true, fields: '@feedback' },
   { id: 'sale', coop: false, fields: 'source date amount quantity price grade note' },
   { id: 'propose', coop: false, fields: 'protocol' },
   { id: 'execute', coop: false, fields: '@approve' },
@@ -60,6 +66,7 @@ const operations = [
   { id: 'close', coop: true, fields: '@recall' },
 ];
 const classifications = new Map<string, string[]>([
+  ['incident', ['rain', 'pest', 'supply', 'advance', 'finish', 'cancel', 'other']],
   ['severity', ['minor', 'major', 'critical']],
   ['applicability', ['variety', 'group']],
   ['scope', ['season', 'orchard', 'variety', 'product', 'lot']],
@@ -212,6 +219,25 @@ export class SeasonOperations {
     OpenFindings: 'Open findings',
     OverdueFindings: 'Overdue findings',
     sale: 'Record a sale',
+    successor: 'New orchard owner',
+    confirmHandover:
+      'Transfer the entire orchard and all unfinished work. The previous owner loses access.',
+    handover: 'Transfer orchard ownership',
+    feedback: 'Report an incident or request a decision',
+    receipt: 'Acknowledge this season plan',
+    incident: 'Issue or request',
+    reschedule: 'Request a schedule change',
+    obligation: 'Care obligation',
+    proposedDate: 'New date for one-time work',
+    interval: 'New interval in days for recurring work',
+    accept: 'Accept a request for technical follow-up',
+    decline: 'Decline a request',
+    rain: 'Rain',
+    pest: 'Pests or disease',
+    supply: 'Missing supplies',
+    advance: 'Stage transition',
+    finish: 'Close season',
+    other: 'Other',
     propose: 'Propose a protocol change',
     execute: 'Confirm approved change',
     approve: 'Approve a proposal',
@@ -244,8 +270,10 @@ export class SeasonOperations {
     receive: 'Record returned quantity',
     close: 'Verify recall closure',
   };
-  readonly numerical = ['amount', 'price', 'weight', 'quantity'];
+  readonly numerical = ['interval', 'amount', 'price', 'weight', 'quantity'];
   readonly optional = [
+    'proposedDate',
+    'interval',
     'portion',
     'handler',
     'price',
@@ -336,6 +364,13 @@ export class SeasonOperations {
 
   /** Return allowed options for a dependent field. */
   options(key: string, w: SeasonWorkspace): OperationOption[] | null {
+    if (key === 'successor') return w.successors ?? [];
+    if (key === 'obligation')
+      return this.currentActions().map((a) => ({ id: a.id, caption: a.caption }));
+    if (key === '@feedback')
+      return w.history
+        .filter((r) => r.kind === 'feedback' && r.outcome === 'pending')
+        .map((r) => ({ id: r.id, caption: r.reference + ' · ' + r.detail }));
     if (key.startsWith('@'))
       return w.history
         .filter(
@@ -657,6 +692,8 @@ export class SeasonOperations {
       reference: text('reference') ?? '',
       parentId: text('parent'),
       subjectId:
+        text('successor') ??
+        text('obligation') ??
         text('protocol') ??
         delivery ??
         text('lot') ??
@@ -691,15 +728,25 @@ export class SeasonOperations {
             };
           }) ?? null,
       scope: text('applicability') ?? text('scope') ?? text('method') ?? text('basis'),
-      code: text('code') ?? text('source'),
+      code: text('incident') ?? text('code') ?? text('source'),
       detail: text('detail') ?? text('note'),
-      from: text('date'),
+      from: text('proposedDate') ?? text('date'),
       through: text('until') ?? text('end'),
-      required: data.has('mandatory') || data.has('blocking'),
+      required: data.has('confirmHandover') || data.has('mandatory') || data.has('blocking'),
       kilograms: number('weight') ?? number('quantity'),
       unitPrice: number('price'),
-      amount: number('amount'),
-      revision: this.kind() === 'propose' ? w.revision : null,
+      amount: number('interval') ?? number('amount'),
+      revision: [
+        'handover',
+        'propose',
+        'feedback',
+        'receipt',
+        'reschedule',
+        'accept',
+        'decline',
+      ].includes(this.kind())
+        ? w.revision
+        : null,
       choices:
         this.kind() === 'propose'
           ? w.tasks
@@ -747,7 +794,8 @@ export class SeasonOperations {
       this.choose('');
       this.busy.set(false);
       await this.refresh(true);
-      if (body.kind === 'execute' && this.owns(id)) this.transferred.emit(id);
+      if (['handover', 'execute', 'reschedule'].includes(body.kind) && this.owns(id))
+        this.transferred.emit(id);
     } catch (error: unknown) {
       if (!this.owns(id)) return;
       const status = error instanceof HttpErrorResponse ? error.status : 0;

@@ -111,7 +111,7 @@
             @let field = key.startsWith('@') ? 'parent' : key;
             @let pick = options(key, w);
             @let types = labels.get(key);
-            @let check = ['mandatory', 'blocking'].includes(key);
+            @let check = ['mandatory', 'blocking', 'confirmHandover'].includes(key);
             @let required = !optional.includes(key) && !check;
             <label
               [for]="seasonId() + '-' + field"
@@ -147,6 +147,7 @@
               } @else if (check) {
                 <input
                   type="checkbox"
+                  [required]="key === 'confirmHandover'"
                   [id]="seasonId() + '-' + field"
                   [name]="key"
                   class="size-5"
@@ -159,7 +160,11 @@
                   [name]="key"
                   [required]="required"
                   [type]="
-                    numeric ? 'number' : ['date', 'end', 'until'].includes(key) ? 'date' : 'text'
+                    numeric
+                      ? 'number'
+                      : ['date', 'end', 'until', 'proposedDate'].includes(key)
+                        ? 'date'
+                        : 'text'
                   "
                   [attr.min]="
                     numeric
@@ -281,7 +286,11 @@
             <span>{{ row.kilograms }} kg</span>
           }
           <p>
-            {{ row.reference }} {{ row.code }} {{ row.version }} {{ row.groupCode }}
+            {{ row.reference }}
+            @if (row.code) {
+              {{ row.kind === 'feedback' ? (copy[row.code] | translate) : row.code }}
+            }
+            {{ row.version }} {{ row.groupCode }}
             {{ row.detail }}
           </p>
           @for (clause of clausesOf(row); track clause.code) {
@@ -312,7 +321,11 @@
             !row.outcome.startsWith('[') &&
             row.outcome !== row.reference
           ) {
-            <p>{{ row.outcome }}</p>
+            @if (row.kind === 'feedback' || row.kind === 'reschedule') {
+              <p>{{ 'Decision ' + row.outcome | translate }}</p>
+            } @else if (!['receipt', 'accept', 'decline'].includes(row.kind)) {
+              <p>{{ row.outcome }}</p>
+            }
           }
         </article>
       } @empty {

@@ -194,6 +194,17 @@
                 </div>
               </button>
               @if (!devSampleService.isSampleModeActive()) {
+                @if (
+                  item.referenceRecordType === 'CropSeason' &&
+                  item.referenceRecordId &&
+                  recordId(item.referenceRecordId)
+                ) {
+                  <a
+                    class="self-center underline"
+                    [routerLink]="[seasonList, item.referenceRecordId]"
+                    >{{ 'Crop Season Details' | translate }}</a
+                  >
+                }
                 <button
                   pButton
                   type="button"

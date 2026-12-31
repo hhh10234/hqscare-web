@@ -49,11 +49,25 @@ describe('CropSeasonActions rename', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
       ],
     });
+  });
+
+  it('blocks technical actions for orchard owners even with a valid active season', async () => {
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        sessionEpoch: signal(1),
+        sessionState: signal('authenticated'),
+        currentRole: signal('OrchardOwner'),
+      },
+    });
+    const actions = TestBed.createComponent(CropSeasonActions).componentInstance;
+    expect(actions.eligible(season)).toBe(false);
+    await actions.open(season, 'edit', season, null, () => true);
+    expect(actions['season']()).toBeNull();
   });
 
   it('renames an active season with a care plan using only the display name and original version', async () => {

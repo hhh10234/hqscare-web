@@ -348,7 +348,7 @@ try {
       .filter({ hasText: 'Browser fixture recall' })
       .getByText('Resolved')
       .waitFor();
-    await switchTo('owner');
+    await switchTo('staff');
     assert.equal(await page.evaluate(() => globalThis.closeFixtureSeason()), 'Closed');
   }
 } finally {

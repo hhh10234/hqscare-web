@@ -540,7 +540,7 @@ describe('ORCHARD_ROUTES', () => {
       for (const route of [listRoute, detailRoute]) {
         expect(route?.canActivate).toEqual([authGuard]);
         expect(route?.canDeactivate).toEqual([dirtyNavigationGuard]);
-        expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+        expect(route?.data?.['roles']).toEqual(['OrchardOwner', 'CooperativeRepresentative']);
       }
       expect(findRouteNode(orchardRoutes, 'crop-seasons/:id')?.canMatch).toHaveLength(1);
     });
@@ -665,23 +665,26 @@ describe('ORCHARD_ROUTES', () => {
         }
       });
 
-      it('activates CropSeasonList and CropSeasonDetail for their registered URLs', async () => {
-        currentRole.set('OrchardOwner');
-        const harness = await RouterTestingHarness.create();
+      it.each(['OrchardOwner', 'CooperativeRepresentative'])(
+        'activates CropSeasonList and CropSeasonDetail for %s',
+        async (role) => {
+          currentRole.set(role);
+          const harness = await RouterTestingHarness.create();
 
-        const list = await harness.navigateByUrl('/crop-seasons', CropSeasonList);
-        expect(list).toBeInstanceOf(CropSeasonList);
-        expect(TestBed.inject(Router).url).toBe('/crop-seasons');
+          const list = await harness.navigateByUrl('/crop-seasons', CropSeasonList);
+          expect(list).toBeInstanceOf(CropSeasonList);
+          expect(TestBed.inject(Router).url).toBe('/crop-seasons');
 
-        const detailComp = await harness.navigateByUrl(
-          `/crop-seasons/${cropSeasonDetailId}`,
-          CropSeasonDetail,
-        );
-        expect(detailComp).toBeInstanceOf(CropSeasonDetail);
-        expect(TestBed.inject(Router).url).toBe(`/crop-seasons/${cropSeasonDetailId}`);
-      });
+          const detailComp = await harness.navigateByUrl(
+            `/crop-seasons/${cropSeasonDetailId}`,
+            CropSeasonDetail,
+          );
+          expect(detailComp).toBeInstanceOf(CropSeasonDetail);
+          expect(TestBed.inject(Router).url).toBe(`/crop-seasons/${cropSeasonDetailId}`);
+        },
+      );
 
-      it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+      it.each(['Worker', 'Admin', 'UnknownRole'])(
         'redirects authenticated %s to /403 before initializing crop season service',
         async (role) => {
           currentRole.set(role);
@@ -695,7 +698,7 @@ describe('ORCHARD_ROUTES', () => {
       );
 
       it('blocks route deactivation when the CropSeasonList modal has an unsaved draft', async () => {
-        currentRole.set('OrchardOwner');
+        currentRole.set('CooperativeRepresentative');
         vi.spyOn(TestBed.inject(CropSeasonService), 'orchardState').mockReturnValue('ready');
         const harness = await RouterTestingHarness.create();
         await harness.navigateByUrl('/crop-seasons', CropSeasonList);
@@ -703,7 +706,7 @@ describe('ORCHARD_ROUTES', () => {
       });
 
       it('blocks deactivation via dirtyNavigationGuard when detail care plan form has unsaved edits', async () => {
-        currentRole.set('OrchardOwner');
+        currentRole.set('CooperativeRepresentative');
         const csService = TestBed.inject(CropSeasonService);
         vi.spyOn(csService, 'getById').mockResolvedValueOnce({
           ok: true,

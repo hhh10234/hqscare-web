@@ -24,6 +24,7 @@ const seasonId = '44444444-4444-4444-8444-444444444444';
 class FixtureSeasonCreate {
   readonly embeddedModal = input(false);
   readonly prefillVarietyId = input<string | null>(null);
+  readonly prefillLifecycleId = input<string | null>(null);
   readonly completed = output<CreateCropSeasonResponse>();
   readonly cancelled = output<void>();
 
@@ -49,6 +50,7 @@ describe('VarietyLifecycleDetail modal results', () => {
   const toast = vi.fn();
   const acknowledgeAdoption = vi.fn();
   const getById = vi.fn();
+  const extend = vi.fn();
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -89,6 +91,7 @@ describe('VarietyLifecycleDetail modal results', () => {
             orchardId: signal(orchardId),
             ensureOrchardReady: vi.fn().mockResolvedValue(orchardId),
             getById,
+            extend,
             getVersions: vi.fn().mockResolvedValue({ ok: true, value: [] }),
             acknowledgeAdoption,
           },
@@ -99,7 +102,133 @@ describe('VarietyLifecycleDetail modal results', () => {
     });
   });
 
+  it('keeps opening and supplemental assignment unavailable to an owner', async () => {
+    const fixture = TestBed.createComponent(VarietyLifecycleDetail);
+    fixture.componentRef.setInput('embeddedModal', true);
+    fixture.componentRef.setInput('lifecycleIdInput', versionId);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    host['openCreateSeasonModal'](varietyId);
+    await host['extend']('list');
+    expect(host['createSeasonModalOpen']()).toBe(false);
+    expect(extend).not.toHaveBeenCalled();
+  });
+
+  it('shows per-orchard decisions under a single migration warning and prevents confirmation', async () => {
+    getById.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        id: versionId,
+        varietyId,
+        status: 'Published',
+        version: 2,
+        adoptions: [
+          {
+            id: orchardId,
+            memberOrchardId: orchardId,
+            orchardName: 'Orchard A',
+            assignedAt: '2026-12-28T00:00:00Z',
+            adoptionStatus: 'PendingAcknowledgment',
+            activeSeasons: [{ seasonId, seasonName: 'Winter 2027', version: 1 }],
+          },
+        ],
+      },
+    });
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        currentRole: signal('CooperativeRepresentative'),
+        sessionEpoch: signal(1),
+        sessionState: signal('authenticated'),
+      },
+    });
+    const fixture = TestBed.createComponent(VarietyLifecycleDetail);
+    fixture.componentRef.setInput('embeddedModal', true);
+    fixture.componentRef.setInput('lifecycleIdInput', versionId);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const options = ['Existing', 'OtherVersion', 'Assign', 'Prepare'].map((decision, i) => ({
+      orchard: { id: String(i), name: decision, ownerName: 'Grower' },
+      decision,
+      currentVersion: [2, 1, null, null][i],
+      hasPlants: i !== 3,
+    }));
+    const data = { blockedReason: 'Migration', today: '2026-12-30', impactToken: 'token', options };
+    extend.mockResolvedValueOnce(data).mockResolvedValueOnce({ ...data, options: [options[2]] });
+    await host['extend']('list');
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('Awaiting orchard owner');
+    expect(element.textContent).toMatch(/Winter 2027\s*·\s*V1/);
+    expect(element.textContent).toContain('Not used in a season');
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Grant Migration');
+    const boxes = Array.from(
+      element.querySelectorAll<HTMLInputElement>('fieldset label input[type=checkbox]'),
+    );
+    expect(boxes.slice(-4).map((box) => box.disabled)).toEqual([true, true, false, false]);
+    expect(element.textContent).toMatch(/Grant Existing\s+V2/);
+    host['toggleGrant']('2');
+    await host['extend']('preview');
+    await host['extend']('confirm');
+    expect(extend).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates the preview after a selection change and confirms the selected version only', async () => {
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        currentRole: signal('CooperativeRepresentative'),
+        sessionEpoch: signal(1),
+        sessionState: signal('authenticated'),
+      },
+    });
+    const fixture = TestBed.createComponent(VarietyLifecycleDetail);
+    fixture.componentRef.setInput('embeddedModal', true);
+    fixture.componentRef.setInput('lifecycleIdInput', versionId);
+    await fixture.whenStable();
+    const host = fixture.componentInstance;
+    const orchard = {
+      id: orchardId,
+      name: 'C',
+      active: true,
+      ownerId: seasonId,
+      ownerName: 'Grower',
+    };
+    const candidate = {
+      orchard,
+      decision: 'Prepare',
+      currentVersion: null,
+      hasPlants: false,
+      assignedAt: null,
+      validTo: null,
+    };
+    extend.mockResolvedValue({ today: '2026-11-15', impactToken: 'preview', options: [candidate] });
+    await host['extend']('list');
+    expect(host['candidates']()).toEqual([candidate]);
+    host['toggleGrant'](orchardId);
+    await host['extend']('preview');
+    host['toggleGrant'](orchardId);
+    await host['extend']('confirm');
+    expect(extend).toHaveBeenCalledTimes(2);
+    host['toggleGrant'](orchardId);
+    await host['extend']('preview');
+    await host['extend']('confirm');
+    expect(extend).toHaveBeenLastCalledWith({
+      lifecycleId: versionId,
+      orchardIds: [orchardId],
+      reason: null,
+      impactToken: 'preview',
+    });
+    expect(host['grants']()).toBeNull();
+  });
+
   it('passes the season and PHI modal context to the lazy children and closes on completion', async () => {
+    const role = signal('CooperativeRepresentative');
+    TestBed.overrideProvider(AuthService, {
+      useValue: {
+        currentRole: role,
+        sessionEpoch: signal(1),
+        sessionState: signal('authenticated'),
+      },
+    });
     const fixture = TestBed.createComponent(VarietyLifecycleDetail);
     fixture.componentRef.setInput('embeddedModal', true);
     fixture.componentRef.setInput('lifecycleIdInput', versionId);
@@ -113,11 +242,13 @@ describe('VarietyLifecycleDetail modal results', () => {
       .injector.get(FixtureSeasonCreate);
     expect(season.embeddedModal()).toBe(true);
     expect(season.prefillVarietyId()).toBe(varietyId);
+    expect(season.prefillLifecycleId()).toBe(versionId);
     season.completed.emit({ id: seasonId });
     await fixture.whenStable();
     expect(host['createSeasonModalOpen']()).toBe(false);
     expect(getById).toHaveBeenCalledTimes(2);
 
+    role.set('OrchardOwner');
     host['phiModalSeasonId'].set(seasonId);
     await fixture.whenStable();
     const evidence = fixture.debugElement

@@ -5,8 +5,19 @@ export interface CreateCropSeasonRequest {
   baselineLifecycleId: (string | null);
   currentLifecycleStageId: (string | null);
   endDate?: (string | null);
+  expectedHarvestFrom?: (string | null);
+  expectedHarvestTo?: (string | null);
+  expectedReviewDates?: ({
+[key: string]: string;
+} | null);
+  expectedYieldKg?: (number | null);
   initialSeasonalStageId: (string | null);
   memberOrchardId: (string | null);
+  oneTimeDates?: ({
+[key: string]: string;
+} | null);
+  recipientId?: (string | null);
+  requestId?: (string | null);
   seasonName: (string | null);
   startDate: (string | null);
   varietyId: (string | null);

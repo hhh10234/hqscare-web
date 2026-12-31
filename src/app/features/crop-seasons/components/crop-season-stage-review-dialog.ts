@@ -950,7 +950,7 @@ export class CropSeasonStageReviewDialog {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      this.authService.currentRole() === 'CooperativeRepresentative'
     );
   }
 }

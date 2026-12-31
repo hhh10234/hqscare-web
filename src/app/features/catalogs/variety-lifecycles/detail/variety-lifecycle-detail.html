@@ -355,7 +355,124 @@
                   </dl>
                 </div>
               }
+              @if (isCooperative() && current.status === 'Published' && !hideCreateSeasonAction()) {
+                <section class="rounded-xl border border-surface p-4 flex flex-col gap-3">
+                  <div class="flex flex-wrap gap-2">
+                    <p-button
+                      [label]="'Apply to new orchards' | translate"
+                      [loading]="grantBusy()"
+                      (onClick)="extend('list')"
+                    />
+                    <p-button
+                      severity="secondary"
+                      [label]="'Create crop season' | translate"
+                      (onClick)="openCreateSeasonModal(current.varietyId)"
+                    />
+                  </div>
+                  @if (grantMessage()) {
+                    <p role="status">{{ grantMessage() | translate }}</p>
+                  }
+                  @if (grants(); as data) {
+                    <strong
+                      >{{ current.protocolCode }} V{{ current.version }} ·
+                      {{ current.varietyName }} · {{ data.today }} →
+                      {{ current.effectiveTo || '—' }}</strong
+                    >
+                    @if (data.blockedReason; as reasonCode) {
+                      <p role="alert" class="rounded border border-amber-500 p-3">
+                        {{ 'Grant ' + reasonCode | translate }}
+                      </p>
+                    }
+                    <fieldset [disabled]="grantBusy()" class="flex flex-col gap-3">
+                      <input
+                        class="p-2 border border-surface rounded"
+                        #search
+                        type="search"
+                        [placeholder]="'Search orchard or owner' | translate"
+                        (input)="grantSearch.set(search.value)"
+                      />
+                      <label
+                        ><input
+                          type="checkbox"
+                          [checked]="missingOnly()"
+                          (change)="missingOnly.set(!missingOnly())"
+                        />
+                        {{ 'No protocol yet' | translate }}</label
+                      >
+                      <div class="max-h-72 overflow-auto divide-y divide-surface">
+                        @for (row of candidates(); track row.orchard.id) {
+                          <label class="flex gap-3 items-center py-2">
+                            <input
+                              type="checkbox"
+                              [checked]="selectedOrchards().includes(row.orchard.id)"
+                              [disabled]="row.decision !== 'Assign' && row.decision !== 'Prepare'"
+                              (change)="toggleGrant(row.orchard.id)"
+                            />
+                            <span class="grow"
+                              >{{ row.orchard.name }} · {{ row.orchard.ownerName || '—' }}<br />
+                              {{
+                                (row.hasPlants ? 'Active plants' : 'No active plants') | translate
+                              }}
+                              @if (row.currentVersion && row.decision !== 'Existing') {
+                                · V{{ row.currentVersion }}
+                              }
+                            </span>
+                            <strong>
+                              {{ 'Grant ' + row.decision | translate }}
+                              @if (row.decision === 'Existing') {
+                                V{{ row.currentVersion ?? current.version }}
+                              }
+                            </strong>
+                          </label>
+                        } @empty {
+                          <p>{{ 'No matching orchard' | translate }}</p>
+                        }
+                      </div>
+                      <label class="flex flex-col"
+                        >{{ 'Reason for expanding scope' | translate }}
+                        <input
+                          #reason
+                          class="p-2 border border-surface rounded"
+                          maxlength="500"
+                          [value]="grantReason()"
+                          (input)="grantReason.set(reason.value); preview.set(null)"
+                        />
+                      </label>
+                      <p-button
+                        [label]="'Preview' | translate"
+                        [disabled]="
+                          !selectedOrchards().length ||
+                          (current.scopeType === 'DesignatedOrchards' && !grantReason().trim())
+                        "
+                        (onClick)="extend('preview')"
+                      />
+                    </fieldset>
+                    @if (preview(); as impact) {
+                      @for (row of impact.options; track row.orchard.id) {
+                        <p>
+                          {{ row.orchard.name }} · {{ row.orchard.ownerName }} ·
+                          {{ 'Grant ' + row.decision | translate }} · {{ impact.today }} →
+                          {{ row.validTo || '—' }}
+                        </p>
+                      }
+                      <p-button
+                        [label]="'Confirm' | translate"
+                        [disabled]="grantBusy() || !!impact.blockedReason"
+                        (onClick)="extend('confirm')"
+                      />
+                    }
+                  }
+                </section>
+              }
               @if (!isCooperative()) {
+                @if (current.currentOrchardAssignedAt) {
+                  <span
+                    >{{ 'Assigned on' | translate }} ·
+                    {{
+                      current.currentOrchardAssignedAt | date: 'dd/MM/yyyy HH:mm' : '+0700'
+                    }}</span
+                  >
+                }
                 @if (protocol.currentOrchardAdoptionStatus; as status) {
                   <div
                     class="rounded-lg border p-4 flex flex-wrap items-center justify-between gap-3"
@@ -406,17 +523,6 @@
                         [loading]="adoptionBusy()"
                         (onClick)="acknowledgeAdoption()"
                       />
-                    } @else if (
-                      current.canSelectForNewSeason === true &&
-                      status === 'Adopted' &&
-                      !hideCreateSeasonAction()
-                    ) {
-                      <p-button
-                        type="button"
-                        icon="pi pi-plus"
-                        [label]="'Create crop season with this protocol' | translate"
-                        (onClick)="openCreateSeasonModal(current.varietyId)"
-                      />
                     }
                   </div>
                 }
@@ -437,23 +543,26 @@
                         name: ('Orchard' | translate),
                         bodyClass: 'font-medium',
                       },
-                      { kind: 'custom', key: 'status', name: ('Status' | translate) },
                       {
                         kind: 'custom',
                         key: 'assignedAt',
-                        name: ('Assigned on' | translate),
+                        name: ('Distribution' | translate),
                         bodyClass: 'text-muted-color whitespace-nowrap',
                       },
                       {
                         kind: 'custom',
-                        key: 'acknowledgedAt',
-                        name: ('Acknowledged on' | translate),
-                        bodyClass: 'text-muted-color whitespace-nowrap',
+                        key: 'status',
+                        name: ('Owner acknowledgment' | translate),
                       },
                       {
                         kind: 'custom',
                         key: 'firstAppliedCropSeasonId',
-                        name: ('First applied crop season' | translate),
+                        name: ('Application of this version' | translate) + ' V' + protocol.version,
+                      },
+                      {
+                        kind: 'custom',
+                        key: 'activeSeasons',
+                        name: ('Active seasons for this variety' | translate),
                       },
                     ]"
                     [ariaLabel]="'Orchard adoptions' | translate"
@@ -474,8 +583,18 @@
                         "
                         ><app-table-text
                           size="tag"
-                          value="{{ adoption.adoptionStatus ?? 'Unspecified' | translate }}"
+                          [value]="
+                            (adoption.adoptionStatus === 'PendingAcknowledgment'
+                              ? 'Awaiting orchard owner'
+                              : (adoption.adoptionStatus ?? 'Unspecified')
+                            ) | translate
+                          "
                       /></p-tag>
+                      @if (hasValidCreatedAt(adoption.acknowledgedAt) && adoption.acknowledgedAt) {
+                        <span class="block text-sm">{{
+                          adoption.acknowledgedAt | date: 'dd/MM/yyyy'
+                        }}</span>
+                      }
                       @if (adoption.acknowledgmentSource; as source) {
                         <span class="block text-sm text-muted-color">{{
                           acknowledgmentLabel(source) | translate
@@ -488,20 +607,27 @@
                       let-adoption
                     >
                       @if (hasValidCreatedAt(adoption.assignedAt) && adoption.assignedAt) {
+                        <strong class="block text-color"
+                          >{{ 'Grant Existing' | translate }} V{{ protocol.version }}</strong
+                        >
                         {{ adoption.assignedAt | date: 'dd/MM/yyyy' }}
                       } @else {
                         —
                       }
                     </ng-template>
                     <ng-template
-                      appTableCell="acknowledgedAt"
+                      appTableCell="activeSeasons"
                       [appTableCellType]="protocol.adoptions ?? []"
                       let-adoption
                     >
-                      @if (hasValidCreatedAt(adoption.acknowledgedAt) && adoption.acknowledgedAt) {
-                        {{ adoption.acknowledgedAt | date: 'dd/MM/yyyy' }}
-                      } @else {
-                        —
+                      @for (season of adoption.activeSeasons; track season.seasonId) {
+                        <div>
+                          {{ season.seasonName }} · <strong>V{{ season.version }}</strong>
+                        </div>
+                      } @empty {
+                        <span class="text-muted-color text-sm">{{
+                          'No active season plan' | translate
+                        }}</span>
                       }
                     </ng-template>
                     <ng-template
@@ -531,7 +657,7 @@
                         </div>
                       } @else {
                         <span class="text-muted-color text-xs">{{
-                          'Not applied yet' | translate
+                          'Not used in a season' | translate
                         }}</span>
                       }
                     </ng-template>
@@ -1381,10 +1507,11 @@
         />
       </div>
     </ng-template>
-    @if (createSeasonModalOpen()) {
+    @if (isCooperative() && createSeasonModalOpen()) {
       <ng-container
         appEmbeddedCropSeasonCreate
         [embeddedModal]="true"
+        [prefillLifecycleId]="detail()?.id ?? null"
         [prefillVarietyId]="createSeasonVarietyId()"
         (completed)="onSeasonCreatedFromProtocol()"
         (cancelled)="requestCloseCreateSeasonModal()"

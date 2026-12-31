@@ -6,6 +6,7 @@ export interface CropSeasonSummaryResponse {
   endDate?: (string | null);
   hasCarePlan?: boolean;
   id?: string;
+  orchardName?: string;
   rowVersion?: string;
   seasonName?: string;
   startDate?: string;

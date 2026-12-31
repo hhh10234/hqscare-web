@@ -378,6 +378,7 @@ export const COOPERATIVE_NAV_GROUPS = [
     icon: 'pi pi-verified',
     childIds: [
       'cooperativeVarietyLifecycles',
+      'orchardCropSeasons',
       'cooperativeProtocolExceptions',
       'cooperativeProtocolCompliance',
     ],

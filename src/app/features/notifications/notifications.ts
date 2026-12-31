@@ -4,7 +4,9 @@ import {
   readListPageIndex,
   readSingleListParam,
 } from '@core/routing/utils/list-route-query';
-import { ActivatedRoute, Router } from '@angular/router';
+import { isRecordId } from '@core/routing/utils/route-url.util';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -118,6 +120,7 @@ function getSyntheticSampleSafeBranch(notification: NotificationDto): ResolvedSa
 @Component({
   selector: 'app-notifications',
   imports: [
+    RouterLink,
     AppFilterComponent,
     DevSampleBanner,
     NotificationDetailDrawer,
@@ -137,6 +140,8 @@ export class Notifications implements OnInit, OnDestroy {
   readonly facade = inject(NotificationsGetService);
   readonly devSampleService = inject(MonitoringDevSampleService);
   private readonly listRoute = injectListRouteQuery();
+  protected readonly recordId = isRecordId;
+  protected readonly seasonList = ROUTE_LINKS.orchardCropSeasons.router;
   private readonly router = inject(Router, { optional: true });
   private readonly activeRoute = inject(ActivatedRoute, { optional: true });
   private readonly routed =

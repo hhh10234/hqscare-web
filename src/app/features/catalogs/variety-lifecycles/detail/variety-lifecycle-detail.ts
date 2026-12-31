@@ -1,3 +1,4 @@
+import { GrantPreview } from '@api/models/grant-preview';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -273,6 +274,86 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly failure = signal<VarietyLifecycleFailure | null>(null);
   protected readonly treeStructureError = signal<string | null>(null);
   protected readonly conflictDismissed = signal(false);
+  protected readonly grants = signal<GrantPreview | null>(null);
+  protected readonly preview = signal<GrantPreview | null>(null);
+  protected readonly selectedOrchards = signal<string[]>([]);
+  protected readonly grantSearch = signal('');
+  protected readonly missingOnly = signal(false);
+  protected readonly grantReason = signal('');
+  protected readonly grantBusy = signal(false);
+  protected readonly grantMessage = signal('');
+  protected readonly candidates = computed(() =>
+    (this.grants()?.options ?? []).filter(
+      (row) =>
+        (!this.missingOnly() || !row.currentVersion) &&
+        (row.orchard.name + ' ' + (row.orchard.ownerName ?? ''))
+          .toLocaleLowerCase()
+          .includes(this.grantSearch().trim().toLocaleLowerCase()),
+    ),
+  );
+
+  /** Updates the selection and invalidates the previous preview.
+   * @param id Orchard identifier.
+   */
+  protected toggleGrant(id: string): void {
+    this.preview.set(null);
+    this.selectedOrchards.update((ids) =>
+      ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
+    );
+  }
+
+  /** Loads grant candidates, previews affected owners or commits an approved selection.
+   * @param mode Operation requested by the representative.
+   */
+  protected async extend(mode: 'list' | 'preview' | 'confirm'): Promise<void> {
+    const lifecycleId = this.detail()?.id;
+    if (!this.isCooperative() || !lifecycleId || this.grantBusy()) return;
+    const token = this.preview()?.impactToken;
+    if (mode === 'confirm' && (!token || this.preview()?.blockedReason)) return;
+    this.grantBusy.set(true);
+    this.grantMessage.set('');
+    this.preview.set(null);
+    try {
+      const impact = await this.service.extend({
+        lifecycleId,
+        orchardIds: mode === 'list' ? null : this.selectedOrchards(),
+        reason: this.grantReason() || null,
+        impactToken: mode === 'confirm' ? (token ?? null) : null,
+      });
+      if (this.detail()?.id !== lifecycleId || !this.isCooperative()) return;
+      if (mode === 'preview') {
+        const list = this.grants();
+        if (list) {
+          const refreshed = new Map(impact.options.map((row) => [row.orchard.id, row]));
+          this.grants.set({
+            ...list,
+            blockedReason: impact.blockedReason,
+            options: list.options.map((row) => refreshed.get(row.orchard.id) ?? row),
+          });
+        }
+        if (impact.options.some((row) => row.decision !== 'Assign' && row.decision !== 'Prepare')) {
+          this.selectedOrchards.set([]);
+          this.grantMessage.set('Check eligibility and reload the preview');
+          return;
+        }
+        this.preview.set(impact);
+      } else {
+        this.selectedOrchards.set([]);
+        this.grants.set(mode === 'list' ? impact : null);
+        if (mode === 'confirm') {
+          this.grantMessage.set('Protocol assigned');
+          this.onSeasonCreatedFromProtocol();
+        }
+      }
+    } catch {
+      this.grants.set(null);
+      this.selectedOrchards.set([]);
+      this.grantMessage.set('Check eligibility and reload the preview');
+    } finally {
+      this.grantBusy.set(false);
+    }
+  }
+
   protected readonly createSeasonVarietyId = signal<string | null>(null);
   protected readonly createSeasonModalOpen = signal(false);
   protected readonly phiModalSeasonId = signal<string | null>(null);
@@ -292,7 +373,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
 
   /** Opens the Create Crop Season modal prefilled with this protocol's variety ID. */
   protected openCreateSeasonModal(varietyId: string | null | undefined): void {
-    if (this.detail()?.canSelectForNewSeason !== true) return;
+    if (!this.isCooperative() || this.detail()?.status !== 'Published') return;
     this.createSeasonVarietyId.set(varietyId ?? null);
     this.createSeasonModalOpen.set(true);
   }

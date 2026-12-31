@@ -22,6 +22,7 @@ export interface VarietyLifecycleDetailResponse {
   currentOrchardAcknowledgmentSource?: (null | ProtocolAcknowledgmentSource);
   currentOrchardAdoptionId?: (string | null);
   currentOrchardAdoptionStatus?: (null | ProtocolAdoptionStatus);
+  currentOrchardAssignedAt?: (string | null);
   effectiveDate?: string;
   effectiveTo?: (string | null);
   fruitTypeName?: string;

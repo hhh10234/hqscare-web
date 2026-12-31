@@ -14,6 +14,7 @@ describe('menu-builder', () => {
   const cooperativeDestinations = [
     ['overview', '/overview'],
     ['cooperativeVarietyLifecycles', '/vietgap-governance/variety-lifecycles'],
+    ['orchardCropSeasons', '/crop-seasons'],
     ['cooperativeProtocolExceptions', '/vietgap-governance/exceptions'],
     ['cooperativeProtocolCompliance', '/vietgap-governance/protocol-compliance'],
     ['orchards', '/member-management/member-orchards'],
@@ -78,7 +79,7 @@ describe('menu-builder', () => {
     ]);
     expect(destinations).toEqual(cooperativeDestinations);
     expect(items.filter((item) => item.items).map((item) => item.items?.length)).toEqual([
-      3, 2, 3, 3,
+      4, 2, 3, 3,
     ]);
     expect(items).toHaveLength(8);
 

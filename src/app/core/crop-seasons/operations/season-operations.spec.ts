@@ -54,7 +54,14 @@ describe('SeasonOperations', () => {
     fixture.componentRef.setInput('seasonId', id);
     const panel = fixture.componentInstance;
     await panel.refresh();
-    expect(panel.actions().map((a) => a.id)).toEqual(['sale', 'propose', 'execute']);
+    expect(panel.actions().map((a) => a.id)).toEqual([
+      'receipt',
+      'feedback',
+      'reschedule',
+      'sale',
+      'propose',
+      'execute',
+    ]);
     operations.mockResolvedValue({ ...data, isCooperative: true, revenue: null });
     await panel.refresh();
     expect(panel.actions().map((a) => a.id)).not.toContain('sale');
@@ -71,7 +78,13 @@ describe('SeasonOperations', () => {
     const panel = fixture.componentInstance;
     await panel.refresh();
     fixture.componentRef.setInput('planBusy', true);
-    expect(panel.actions().map((a) => a.id)).toEqual(['sale', 'propose']);
+    expect(panel.actions().map((a) => a.id)).toEqual([
+      'receipt',
+      'feedback',
+      'reschedule',
+      'sale',
+      'propose',
+    ]);
     panel.choose('sale');
     fixture.componentRef.setInput('readOnly', true);
     await fixture.whenStable();

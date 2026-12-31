@@ -123,16 +123,27 @@
                   (onClick)="phiModalOpen.set(true)"
                 />
               }
-              <a
-                pButton
-                severity="secondary"
-                [outlined]="true"
-                [routerLink]="registry.orchardCareTasks.router"
-                [queryParams]="timelineQueryParams()"
-              >
-                <i class="pi pi-calendar" aria-hidden="true"></i>
-                {{ 'Care schedule timeline' | translate }}
-              </a>
+              @if (!service.technical()) {
+                <a
+                  pButton
+                  severity="secondary"
+                  [outlined]="true"
+                  [routerLink]="registry.orchardCareTasks.router"
+                  [queryParams]="timelineQueryParams()"
+                >
+                  <i class="pi pi-calendar" aria-hidden="true"></i>
+                  {{ 'Care schedule timeline' | translate }}
+                </a>
+              } @else {
+                <p-button
+                  icon="pi pi-calendar"
+                  severity="secondary"
+                  [outlined]="true"
+                  [loading]="scheduleLoading()"
+                  [label]="'Care schedule timeline' | translate"
+                  (onClick)="showSchedule()"
+                />
+              }
               @if (canReviewActiveStage()) {
                 <p-button
                   type="button"
@@ -144,6 +155,53 @@
             </div>
           </div>
 
+          @if (service.technical() && scheduleError()) {
+            <p role="alert">
+              {{ 'Unable to load the season timeline. Please try again.' | translate }}
+            </p>
+          }
+          @if (service.technical() && schedule(); as report) {
+            <section class="flex flex-col gap-2 border-t border-surface pt-3">
+              <strong
+                >{{ 'Care schedule timeline' | translate }} ·
+                {{ report.summaryMetrics?.completedVerifiedCount }} /
+                {{ report.summaryMetrics?.totalItems }} {{ 'Completed' | translate }}</strong
+              >
+              @for (row of report.pagedTimeline?.items; track $index) {
+                <div class="flex flex-wrap gap-3 justify-between border-b border-surface py-2">
+                  <span
+                    >{{ formatCalendarDate(row.scheduledDate) }} ·
+                    {{ row.careActionName || row.taskType }} · {{ row.cropSeasonStageName }}</span
+                  >
+                  <span [class.text-red-600]="row.isOverdue">{{
+                    (row.operationalState && row.operationalState !== 'Normal'
+                      ? scheduleState(row.operationalState)
+                      : scheduleStatus(row.status)
+                    ).labelKey | translate
+                  }}</span>
+                </div>
+              } @empty {
+                <p>{{ 'No work scheduled for this season' | translate }}</p>
+              }
+              @if (report.pagedTimeline?.metadata; as meta) {
+                <div class="flex gap-3 items-center">
+                  <p-button
+                    severity="secondary"
+                    [label]="'Previous' | translate"
+                    [disabled]="scheduleLoading() || !meta.hasPreviousPage"
+                    (onClick)="showSchedule(meta.pageNumber - 1)"
+                  />
+                  {{ meta.pageNumber }} / {{ meta.totalPages || 1 }}
+                  <p-button
+                    severity="secondary"
+                    [label]="'Next' | translate"
+                    [disabled]="scheduleLoading() || !meta.hasNextPage"
+                    (onClick)="showSchedule(meta.pageNumber + 1)"
+                  />
+                </div>
+              }
+            </section>
+          }
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface pt-4">
             <div class="flex flex-col gap-1">
               <span class="text-xs text-muted-color">{{ 'Variety' | translate }}</span>
@@ -184,12 +242,17 @@
         @if (current.status === 'Active' || current.expectedYieldKg) {
           <app-crop-season-expected-yield
             [season]="current"
-            [editable]="owns()"
+            [editable]="service.technical() && owns()"
             (saved)="onExpectedYieldSaved()"
           />
         }
 
         <!-- Care Plan Applied Warnings -->
+        @if (current.awaitingAcknowledgment) {
+          <p-message severity="warn">{{
+            'Awaiting orchard owner acknowledgment' | translate
+          }}</p-message>
+        }
         @if (applyWarnings().length > 0) {
           <p-message severity="warn" size="small" class="w-full">
             <div class="flex flex-col gap-1">
@@ -205,7 +268,7 @@
           </p-message>
         }
 
-        @if (pendingCareTaskIdsAfterWrite().length > 0) {
+        @if (!service.technical() && pendingCareTaskIdsAfterWrite().length > 0) {
           <p-message severity="info" size="small">
             <div class="flex flex-wrap items-center gap-2">
               <span>{{ 'Care tasks awaiting scheduling' | translate }}</span>
@@ -368,7 +431,7 @@
                                   formatCalendarDate(care.expectedDate)
                                 }}</strong>
                               </span>
-                              @if (care.pendingCareTaskId; as taskId) {
+                              @if (!service.technical() && care.pendingCareTaskId; as taskId) {
                                 <a
                                   pButton
                                   severity="secondary"

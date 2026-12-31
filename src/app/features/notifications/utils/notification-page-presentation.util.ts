@@ -14,6 +14,11 @@ export const NOTIFICATION_EVENT_TYPE_MAP: ReadonlyMap<string, string> = new Map<
   ['CareTaskOverdue', 'CareTaskOverdue'],
   ['CareTaskDue', 'CareTaskDue'],
   ['SummaryPublished', 'SummaryPublished'],
+  ['SeasonPlanAssigned', 'Season plan assigned'],
+  ['SeasonFeedback', 'Season feedback'],
+  ['SeasonAcknowledgmentPending', 'Awaiting orchard owner acknowledgment'],
+  ['ProtocolPublished', 'Protocol assigned'],
+  ['ProtocolExceptionReviewed', 'Schedule exception reviewed'],
   ...OUTPUT_EVENT_LABELS,
 ]);
 

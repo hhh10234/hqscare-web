@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 import { VarietyLifecycleDetailResponse as VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-response';
 import { AuthService } from '@core/auth/auth.service';
 import { MessageService } from 'primeng/api';
+import { providePrimeNG } from 'primeng/config';
+import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { Subject } from 'rxjs';
 import { LanguageService } from '@core/i18n/language.service';
@@ -129,6 +131,15 @@ describe('CropSeasonCreate', () => {
     await TestBed.configureTestingModule({
       imports: [CropSeasonCreate],
       providers: [
+        providePrimeNG({
+          theme: {
+            preset: AppPreset,
+            options: {
+              darkModeSelector: '.app-dark',
+              cssLayer: { name: 'primeng', order: 'theme, base, primeng' },
+            },
+          },
+        }),
         provideRouter([]),
         provideTranslateService(),
         { provide: LanguageService, useValue: { waitForSettlement: () => settlement } },
@@ -137,13 +148,20 @@ describe('CropSeasonCreate', () => {
           useValue: {
             sessionEpoch,
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
         { provide: MessageService, useValue: { add: messageAddSpy } },
         {
           provide: CropSeasonService,
           useValue: {
+            technical: signal(true),
+            choices: signal({
+              today: '2026-11-15',
+              orchards: [],
+              plants: [{ varietyId: VARIETY_ID, zoneId: ZONE_ID }],
+            }),
+            recipient: signal(null),
             orchardState,
             orchardId: activeOrchardId,
             zones,
@@ -207,20 +225,15 @@ describe('CropSeasonCreate', () => {
       expect(legend).toBeInstanceOf(HTMLLegendElement);
       expect(legend?.textContent?.trim()).toBe('Season information');
       expect(legend?.closest('[hidden], [aria-hidden="true"]')).toBeNull();
-      expect(legend?.classList.contains('sr-only')).toBe(embedded);
+      expect(legend?.classList.contains('sr-only')).toBe(false);
       expect(group?.querySelectorAll('legend, h2')).toHaveLength(1);
       expect(group?.classList.contains('p-0')).toBe(embedded);
       expect(group?.classList.contains('border')).toBe(!embedded);
       expect(group?.classList.contains('p-5')).toBe(!embedded);
       expect(group?.classList.contains('rounded-xl')).toBe(!embedded);
 
-      if (embedded) {
-        const description = body?.querySelector(':scope > p');
-        expect(description?.textContent?.trim()).toBe(
-          'Start a new crop season for a zone and variety using its active lifecycle template.',
-        );
-        expect(description?.nextElementSibling).toBe(group);
-      }
+      expect(body?.querySelector('.opening-note')?.textContent).toContain('15/11/2026');
+      expect(group?.querySelector('label select.season-control')).toBeInstanceOf(HTMLSelectElement);
 
       const name = group?.querySelector('#create-seasonName');
       const nameLabel = group?.querySelector('label[for="create-seasonName"]');
@@ -228,7 +241,7 @@ describe('CropSeasonCreate', () => {
       expect(nameLabelRow?.textContent?.trim()).toContain('0/150');
       expect(nameLabelRow?.nextElementSibling).toBe(name);
       expect(name?.nextElementSibling).toBeNull();
-      const grid = name?.closest('.grid');
+      const grid = name?.closest('.season-fields');
       expect(legend?.nextElementSibling).toBe(grid);
       expect(grid?.classList.contains('border')).toBe(false);
       expect(grid?.classList.contains('p-5')).toBe(false);
@@ -239,6 +252,51 @@ describe('CropSeasonCreate', () => {
       ).toEqual(['seasonName', 'zoneId', 'varietyId', 'startDate', 'endDate']);
     },
   );
+
+  it('keeps schedule and harvest fields in the scrolling body with visible labels', async () => {
+    await fixture.whenStable();
+    const lifecycle = structuredClone(BASELINE_LIFECYCLE);
+    const stage = lifecycle.stages?.[0]?.seasonalStages?.[0];
+    if (!stage) throw new Error('Missing seasonal stage in lifecycle fixture');
+    stage.careActions = [{ id: GS_1, careType: 'Watering', recurrence: 'OneTime' }];
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: lifecycle });
+    const comp = fixture.componentInstance;
+    comp['form'].controls.varietyId.setValue(VARIETY_ID);
+    comp['onVarietyChanged'](VARIETY_ID);
+    await fixture.whenStable();
+    comp['form'].controls.currentLifecycleStageId.setValue(GS_1);
+    comp['onGrowthStageChanged'](GS_1);
+    comp['form'].controls.initialSeasonalStageId.setValue(SS_1A);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const body = host.querySelector<HTMLElement>('form > .season-body');
+    if (!body) throw new Error('Missing scrollable form body');
+    expect(body.nextElementSibling?.classList.contains('app-dialog-footer')).toBe(true);
+    const inputs = Array.from(
+      body.querySelectorAll<HTMLInputElement>('section input.season-control'),
+    );
+    expect(inputs.map((field) => field.type)).toEqual(['date', 'date', 'number', 'date', 'date']);
+    for (const field of inputs) {
+      expect(field.labels?.[0]?.textContent?.trim()).toBeTruthy();
+      expect(field.classList.contains('p-inputtext')).toBe(true);
+    }
+    if (body.clientWidth) {
+      for (const width of [320, 820]) {
+        body.style.width = width + 'px';
+        expect(body.scrollWidth).toBeLessThanOrEqual(body.clientWidth + 1);
+        for (const field of inputs) {
+          expect(field.offsetHeight).toBeGreaterThanOrEqual(44);
+          expect(getComputedStyle(field).borderTopStyle).toBe('solid');
+        }
+        expect(inputs[2].offsetTop === inputs[3].offsetTop).toBe(width === 820);
+      }
+    }
+    inputs[2].value = '420.5';
+    inputs[2].dispatchEvent(new Event('input'));
+    inputs[3].value = '2026-12-10';
+    inputs[3].dispatchEvent(new Event('change'));
+    expect(comp['estimate']()).toEqual({ kg: 420.5, from: '2026-12-10', to: '' });
+  });
 
   it('shows guidance without a create link when the orchard has no published protocol', async () => {
     await fixture.whenStable();
@@ -353,7 +411,8 @@ describe('CropSeasonCreate', () => {
     enterDate(start, '16/11/2026');
     await fixture.whenStable();
     expect(end.value).toBe('15/11/2026');
-    expectDateError(end, 'Season end date must be on or after the start date.');
+    expectDateError(start, 'Open today in Vietnam and assign the plan immediately');
+    expectDateError(end, null);
 
     enterDate(start, '31/02/2026');
     start.dispatchEvent(new FocusEvent('blur'));
@@ -384,7 +443,10 @@ describe('CropSeasonCreate', () => {
     await fixture.whenStable();
 
     expect(createSpy).toHaveBeenCalledTimes(1);
-    expect(createSpy.mock.calls[0]?.[0]).toEqual({
+    expect(createSpy.mock.calls[0]?.[0]).toMatchObject({
+      requestId: expect.any(String),
+      oneTimeDates: {},
+      expectedYieldKg: null,
       memberOrchardId: ORCHARD_ID,
       zoneId: ZONE_ID,
       varietyId: VARIETY_ID,
@@ -432,7 +494,9 @@ describe('CropSeasonCreate', () => {
     expect(getCurrentLifecycleByVarietySpy).not.toHaveBeenCalled();
 
     getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({ ok: true, value: BASELINE_LIFECYCLE });
-    comp['onRetryContext']();
+    await comp['retryContextAndLookups']();
+    comp['form'].controls.zoneId.setValue(ZONE_ID);
+    comp['zoneChanged']();
     await vi.waitFor(() => expect(comp['baselineLifecycle']()?.id).toBe(LIFECYCLE_ID));
     expect(service.ensureOrchardReady).toHaveBeenLastCalledWith(true);
     expect(service.ensureZones).toHaveBeenCalledOnce();
@@ -457,6 +521,7 @@ describe('CropSeasonCreate', () => {
       ok: false,
       error: parseCropSeasonError(new HttpErrorResponse({ status: 503 })),
     });
+    comp['form'].controls.zoneId.setValue(ZONE_ID);
     comp['onRetryVarieties']();
     await fixture.whenStable();
     expect(comp['lifecycleError']()).not.toBeNull();
@@ -867,7 +932,7 @@ describe('CropSeasonCreate', () => {
     expect(messageAddSpy).not.toHaveBeenCalled();
   });
 
-  it('shows a required start on blur, rejects short input and accepts the lower calendar bound', async () => {
+  it('defaults to the Vietnamese opening day and rejects incomplete input', async () => {
     await fixture.whenStable();
     const host: HTMLElement = fixture.nativeElement;
     const start = host.querySelector<HTMLInputElement>('#create-startDate');
@@ -875,6 +940,8 @@ describe('CropSeasonCreate', () => {
 
     expect(start.getAttribute('aria-required')).toBe('true');
     expectDateError(start, null);
+    expect(start.value).toBe('15/11/2026');
+    enterDate(start, '', 'deleteContentBackward');
     start.dispatchEvent(new FocusEvent('blur'));
     await fixture.whenStable();
     expectDateError(start, 'Start date is required.');
@@ -892,7 +959,10 @@ describe('CropSeasonCreate', () => {
     expect(start.value).toBe('31/12/1999');
     expectDateError(start, 'The start date must be between 01/01/2000 and 31/12/2100.');
 
-    enterDate(start, '01/01/2000');
+    enterDate(start, '16/11/2026');
+    await fixture.whenStable();
+    expectDateError(start, 'Open today in Vietnam and assign the plan immediately');
+    enterDate(start, '15/11/2026');
     await fixture.whenStable();
     expectDateError(start, null);
     enterDate(start, '', 'deleteContentBackward');

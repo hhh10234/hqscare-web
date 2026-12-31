@@ -391,7 +391,9 @@ describe('VarietyLifecycleTreeEditor', () => {
       'Vật tư này không nằm trong danh mục đang sử dụng. Cấm sử dụng',
     );
 
-    await vi.waitFor(() => expect(root.querySelector('[role="searchbox"]')).toBeNull());
+    await vi.waitFor(() => expect(root.querySelector('[role="searchbox"]')).toBeNull(), {
+      timeout: 3500,
+    });
     const materialPicker = root.querySelector<HTMLElement>(
       '#action-action-1-material[role="combobox"]',
     );

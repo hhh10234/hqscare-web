@@ -89,12 +89,14 @@ export const ROUTES_REGISTRY = defineRouteTree({
   cropSeasons: {
     path: 'crop-seasons',
     title: 'Crop Seasons',
-    ...orchardOwnerPage,
+    ...bothRolesPage,
+    displayInNav: true,
+    icon: 'pi pi-calendar',
     child: {
       detail: {
         path: ':id',
         title: 'Crop Season Details',
-        ...orchardOwnerPage,
+        ...bothRolesPage,
         child: {
           phiEvidence: {
             path: 'phi-evidence',

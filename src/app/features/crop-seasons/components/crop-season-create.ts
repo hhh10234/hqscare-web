@@ -1,7 +1,6 @@
 import { CropSeasonDetailResponse } from '@api/models/crop-season-detail-response';
 import { LOAD_VARIETY_LIFECYCLE_DETAIL } from '@core/crop-seasons/embedded/season-feature-loaders';
-import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
-import { DOCUMENT, NgComponentOutlet } from '@angular/common';
+import { DatePipe, DOCUMENT, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -74,7 +73,6 @@ import {
   toCreateCropSeasonCommand,
 } from '@core/crop-seasons/utils/crop-season.util';
 import { requiredTrimmedValidator } from '@core/variety-lifecycles/utils/variety-lifecycle.util';
-import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 
 type SeasonDateField = 'startDate' | 'endDate';
 type SeasonDateValue = Date | string | null;
@@ -115,6 +113,8 @@ function validateSeasonDate(control: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-crop-season-create',
   imports: [
+    DatePipe,
+    NgTemplateOutlet,
     NgComponentOutlet,
     ReactiveFormsModule,
     TranslatePipe,
@@ -128,13 +128,12 @@ function validateSeasonDate(control: AbstractControl): ValidationErrors | null {
     Skeleton,
     Tag,
     AppFormLabelComponent,
-    ZoneMapPicker,
   ],
   templateUrl: './crop-season-create.html',
+  styleUrl: './crop-season-create.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
-  protected readonly orchardMapUrl = ROUTE_LINKS.orchardMap.router;
   private readonly fb = inject(NonNullableFormBuilder);
   protected readonly service = inject(CropSeasonService);
   private readonly authService = inject(AuthService);
@@ -156,6 +155,9 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
   private protocolUpdatedInModal = false;
 
   protected readonly limits = CROP_SEASON_LIMITS;
+  protected readonly openingDay = computed(
+    () => parseLocalDate(this.service.choices()?.today ?? '') ?? undefined,
+  );
   protected readonly dateBounds = CROP_SEASON_DATE_BOUNDS;
 
   protected readonly submitted = signal(false);
@@ -181,6 +183,8 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
   readonly embeddedModal = input(false);
   /** Optional variety UUID prefill when launched from a protocol detail modal flow. */
   readonly prefillVarietyId = input<string | null>(null);
+  readonly prefillOrchardId = input<string | null>(null);
+  readonly prefillLifecycleId = input<string | null>(null);
   /** Emitted with the created crop season response when hosted inside a modal dialog. */
   readonly completed = output<CreateCropSeasonResponseDto>();
   /** Emitted when the user cancels creation inside a modal dialog. */
@@ -289,14 +293,36 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
       validators: [Validators.required],
     }),
     startDate: new FormControl<SeasonDateValue>(null, {
-      validators: [Validators.required, validateSeasonDate],
+      validators: [
+        Validators.required,
+        validateSeasonDate,
+        (control) => {
+          const day = this.service.choices()?.today;
+          return !this.editSeason() &&
+            day &&
+            control.value instanceof Date &&
+            formatLocalDate(control.value) !== day
+            ? { openingDay: true }
+            : null;
+        },
+      ],
     }),
     endDate: new FormControl<SeasonDateValue>(null, {
       validators: [this.endDateAfterStartValidator],
     }),
   });
 
-  /** Reactive zone ID synced from `form.controls.zoneId` for companion map picker highlight. */
+  /** Selected stage for schedule preview. */
+  protected readonly initialId = toSignal(this.form.controls.initialSeasonalStageId.valueChanges);
+  protected readonly firstStage = computed(() =>
+    this.baselineLifecycle()
+      ?.stages?.find((l) => l.id === this.selectedGrowthStageId())
+      ?.seasonalStages?.find((s) => s.id === this.initialId()),
+  );
+  protected readonly dates = signal<Record<string, string>>({});
+  protected readonly reviews = signal<Record<string, string>>({});
+  protected readonly estimate = signal({ kg: 0, from: '', to: '' });
+  private readonly requestId = crypto.randomUUID();
   protected readonly selectedZoneId = toSignal(this.form.controls.zoneId.valueChanges, {
     initialValue: this.form.controls.zoneId.value,
   });
@@ -331,7 +357,13 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
 
   /** Mutable variety options array compatible with PrimeNG Select `[options]`. */
   protected readonly varietyOptions = computed<VarietyLookupOption[]>(() => {
-    const options = [...this.service.varieties().options];
+    const options = this.service
+      .varieties()
+      .options.filter((v) =>
+        this.service
+          .choices()
+          ?.plants.some((p) => p.zoneId === this.selectedZoneId() && p.varietyId === v.id),
+      );
     const season = this.editSeason();
     if (
       season?.varietyId &&
@@ -503,7 +535,7 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      this.authService.currentRole() === 'CooperativeRepresentative'
     );
   }
 
@@ -513,7 +545,11 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
    * @returns {Promise<void>} Completes once bootstrap and initial lookups settle.
    */
   protected async initializePage(): Promise<void> {
-    const orchardId = await this.service.ensureOrchardReady();
+    const prefill = this.prefillOrchardId();
+    const orchardId =
+      prefill && this.service.technical()
+        ? await this.service.selectOrchard(prefill, false)
+        : await this.service.ensureOrchardReady();
     if (!this.owns() || !orchardId) {
       return;
     }
@@ -522,17 +558,56 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
     if (varietyId && this.service.orchardId() === orchardId) {
       await this.lookupBaselineLifecycle(varietyId);
     }
-    this.applyVarietyPrefill();
+    if (!this.editSeason()) {
+      this.form.controls.startDate.setValue(parseLocalDate(this.service.choices()?.today ?? ''));
+      this.onDateChanged('startDate');
+    }
   }
 
   /** Applies the variety supplied by the host when it is valid. */
+  protected zoneChanged(): void {
+    this.clearFieldError('zoneId');
+    this.form.controls.varietyId.reset(null);
+    this.onVarietyChanged(null);
+    this.dates.set({});
+    this.reviews.set({});
+    this.applyVarietyPrefill();
+  }
+
+  /** Clears every dependent field before loading the new selection.
+   * @param id Selected orchard identifier.
+   */
+  protected async changeOrchard(id: string): Promise<void> {
+    this.form.reset();
+    this.onVarietyChanged(null);
+    this.dates.set({});
+    this.reviews.set({});
+    this.estimate.set({ kg: 0, from: '', to: '' });
+    this.failure.set(null);
+    if (await this.service.selectOrchard(id, false)) {
+      this.form.controls.startDate.setValue(parseLocalDate(this.service.choices()?.today ?? ''));
+      this.onDateChanged('startDate');
+    }
+  }
+
+  /** Sets a preview date for a single obligation or review.
+   * @param id Stage or action identifier.
+   * @param date Vietnam calendar date.
+   * @param review Whether the target is a review.
+   */
+  protected setDate(id: string, date: string, review = false): void {
+    this.form.markAsDirty();
+    (review ? this.reviews : this.dates).update((values) => ({ ...values, [id]: date }));
+  }
+
+  /** Selects the prefilled variety when present in the chosen zone. */
   private applyVarietyPrefill(): void {
     const preselectedVarietyId = (this.prefillVarietyId() ?? '').trim();
     if (
       !preselectedVarietyId ||
       !isRecordId(preselectedVarietyId) ||
       this.form.controls.varietyId.value ||
-      !this.service.varieties().options.some((option) => option.id === preselectedVarietyId)
+      !this.varietyOptions().some((option) => option.id === preselectedVarietyId)
     ) {
       return;
     }
@@ -565,7 +640,10 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
     if (varietyId && this.service.orchardId() === orchardId) {
       await this.lookupBaselineLifecycle(varietyId);
     }
-    this.applyVarietyPrefill();
+    if (!this.editSeason()) {
+      this.form.controls.startDate.setValue(parseLocalDate(this.service.choices()?.today ?? ''));
+      this.onDateChanged('startDate');
+    }
   }
 
   /**
@@ -584,9 +662,7 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
    */
   protected onRetryVarieties(): void {
     void this.service.reloadVarieties().then(() => {
-      if (this.owns()) {
-        this.applyVarietyPrefill();
-      }
+      if (this.owns() && !this.editSeason()) this.applyVarietyPrefill();
     });
   }
 
@@ -690,6 +766,8 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
     this.growthStageSelect()?.hide();
     this.seasonalStageSelect()?.hide();
     if (restoreFocus) this.varietySelect()?.focus();
+    this.dates.set({});
+    this.reviews.set({});
     this.selectedVarietyId.set(normalized);
     this.selectedGrowthStageId.set(null);
     this.loadedBaseline.set(null);
@@ -697,7 +775,7 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
     this.lifecycleError.set(null);
 
     this.form.controls.currentLifecycleStageId.reset(null, { emitEvent: false });
-    this.form.controls.initialSeasonalStageId.reset(null, { emitEvent: false });
+    this.form.controls.initialSeasonalStageId.reset(null);
 
     this.clearFieldError('varietyId');
     this.clearFieldError('currentLifecycleStageId');
@@ -745,7 +823,12 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
       }
 
       if (result.ok) {
-        if (pinned ? result.value.id === pinned : result.value.canSelectForNewSeason === true) {
+        if (
+          pinned
+            ? result.value.id === pinned
+            : result.value.canSelectForNewSeason === true &&
+              (!this.prefillLifecycleId() || this.prefillLifecycleId() === result.value.id)
+        ) {
           const previous = this.loadedBaseline();
           const changedBaseline =
             previous?.orchardId === orchardId && previous.protocol.id !== result.value.id;
@@ -755,7 +838,7 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
           if (changedBaseline || (growthId && !this.showSeasonalStage())) {
             this.form.controls.currentLifecycleStageId.reset(null, { emitEvent: false });
             this.onGrowthStageChanged(null);
-            this.form.controls.initialSeasonalStageId.reset(null, { emitEvent: false });
+            this.form.controls.initialSeasonalStageId.reset(null);
             if (selectCurrent) this.form.markAsDirty();
           } else {
             const seasonal = this.form.controls.initialSeasonalStageId;
@@ -810,8 +893,10 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
         ?.contains(this.document.activeElement);
     this.seasonalStageSelect()?.hide();
     if (restoreFocus) this.growthStageSelect()?.focus();
+    this.dates.set({});
+    this.reviews.set({});
     this.selectedGrowthStageId.set(normalized);
-    this.form.controls.initialSeasonalStageId.reset(null, { emitEvent: false });
+    this.form.controls.initialSeasonalStageId.reset(null);
     this.clearFieldError('currentLifecycleStageId');
     this.clearFieldError('initialSeasonalStageId');
   }
@@ -911,6 +996,8 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
       case 'initialSeasonalStageId':
         return 'Initial seasonal stage is required.';
       case 'startDate':
+        if (ctrl.hasError('openingDay') && !ctrl.hasError('dateRange'))
+          return 'Open today in Vietnam and assign the plan immediately';
         return ctrl.hasError('dateRange')
           ? 'The start date must be between 01/01/2000 and 31/12/2100.'
           : 'Start date is required.';
@@ -1087,7 +1174,29 @@ export class CropSeasonCreate implements OnChanges, OnInit, HasUnsavedChanges {
               },
               ownsSubmission,
             )
-          : await this.service.create(command, ownsSubmission);
+          : await this.service.create(
+              {
+                ...command,
+                recipientId: this.service.recipient()?.ownerId ?? null,
+                requestId: this.requestId,
+                oneTimeDates: Object.fromEntries(
+                  (this.firstStage()?.careActions ?? []).flatMap((a) =>
+                    a.id && a.recurrence === 'OneTime'
+                      ? [[a.id, this.dates()[a.id] || command.startDate || '']]
+                      : [],
+                  ),
+                ),
+                expectedReviewDates: Object.fromEntries(
+                  this.seasonalStageOptions()
+                    .filter((s) => this.reviews()[s.id])
+                    .map((s) => [s.id, this.reviews()[s.id]]),
+                ),
+                expectedYieldKg: this.estimate().kg || null,
+                expectedHarvestFrom: this.estimate().from || null,
+                expectedHarvestTo: this.estimate().to || null,
+              },
+              ownsSubmission,
+            );
       if (!ownsSubmission()) {
         return;
       }

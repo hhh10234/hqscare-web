@@ -1,3 +1,4 @@
+import { CareScheduleResponse } from '@api/models/care-schedule-response';
 import { SeasonOperations } from '@core/crop-seasons/operations/season-operations';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
@@ -62,6 +63,8 @@ import {
 import { CropSeasonService } from '../services/crop-season.service';
 import {
   resolveAssignedCareOwnerName,
+  resolveCareScheduleStatusDisplay,
+  resolveOperationalStateDisplay,
   resolveCareActionLabelKey,
 } from '@core/care-tasks/utils/care-task.util';
 import {
@@ -110,7 +113,16 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   private readonly fb = inject(NonNullableFormBuilder);
   protected readonly service = inject(CropSeasonService);
   private readonly authService = inject(AuthService);
-  protected readonly ownerProfile = inject(ProfileService).profile;
+  private readonly signedInProfile = inject(ProfileService).profile;
+  protected readonly ownerProfile = computed(() => {
+    if (!this.service.technical()) return this.signedInProfile();
+    const recipient = this.service.recipient();
+    return recipient?.ownerId && recipient.ownerName
+      ? { id: recipient.ownerId, fullName: recipient.ownerName }
+      : null;
+  });
+  protected readonly scheduleStatus = resolveCareScheduleStatusDisplay;
+  protected readonly scheduleState = resolveOperationalStateDisplay;
   protected readonly assignedOwnerName = resolveAssignedCareOwnerName;
   protected readonly actionLabelKey = resolveCareActionLabelKey;
   private readonly messageService = inject(MessageService);
@@ -123,6 +135,34 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   private readonly initialEpoch = this.authService.sessionEpoch();
   private destroyed = false;
   private loadGeneration = 0;
+  private scheduleToken = 0;
+  protected readonly schedule = signal<CareScheduleResponse | null>(null);
+  protected readonly scheduleLoading = signal(false);
+  protected readonly scheduleError = signal(false);
+
+  /** Displays one page of technical progress for the same season and session.
+   * @param page Requested page.
+   */
+  protected async showSchedule(page = 1): Promise<void> {
+    const id = this.detail()?.id;
+    if (!id || !this.owns() || !this.service.technical()) return;
+    const token = ++this.scheduleToken;
+    const current = () =>
+      this.owns() &&
+      this.service.technical() &&
+      this.detail()?.id === id &&
+      this.scheduleToken === token;
+    this.scheduleLoading.set(true);
+    this.scheduleError.set(false);
+    try {
+      const result = await this.service.technicalSchedule(id, page);
+      if (current() && result.cropSeasonId === id) this.schedule.set(result);
+    } catch {
+      if (current()) this.scheduleError.set(true);
+    } finally {
+      if (current()) this.scheduleLoading.set(false);
+    }
+  }
   private discardResolve: ((accept: boolean) => void) | null = null;
 
   private readonly carePlanPanel = viewChild(CropSeasonCarePlan);
@@ -214,7 +254,11 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly canApplyCarePlan = computed<boolean>(() => {
     const current = this.detail();
     return (
-      this.owns() && current !== null && current.hasCarePlan !== true && current.status === 'Active'
+      this.service.technical() &&
+      this.owns() &&
+      current !== null &&
+      current.hasCarePlan !== true &&
+      current.status === 'Active'
     );
   });
 
@@ -232,6 +276,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly canReviewActiveStage = computed<boolean>(() => {
     const current = this.detail();
     return (
+      this.service.technical() &&
       this.owns() &&
       current !== null &&
       current.status === 'Active' &&
@@ -323,7 +368,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      (this.authService.currentRole() === 'OrchardOwner' ||
+        this.authService.currentRole() === 'CooperativeRepresentative')
     );
   }
 
@@ -430,6 +476,10 @@ export class CropSeasonDetail implements HasUnsavedChanges {
       return;
     }
 
+    ++this.scheduleToken;
+    this.schedule.set(null);
+    this.scheduleLoading.set(false);
+    this.scheduleError.set(false);
     const generation = this.loadGeneration;
     /**
      * Verifies that this async load still owns the mounted detail route and session.
@@ -449,7 +499,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
       this.applyWarnings.set([]);
     }
 
-    const orchardId = await this.service.ensureOrchardReady();
+    const orchardId = await this.service.ensureOrchardReady(false, id);
     if (!ownsLoad()) {
       return;
     }
@@ -504,7 +554,11 @@ export class CropSeasonDetail implements HasUnsavedChanges {
     this.viewState.set('ready');
     this.applyPublishedSummaryResult(summaryResult);
 
-    if (detailResult.value.hasCarePlan !== true && detailResult.value.status === 'Active') {
+    if (
+      this.service.technical() &&
+      detailResult.value.hasCarePlan !== true &&
+      detailResult.value.status === 'Active'
+    ) {
       void this.loadBaselineLifecycleForSeason(detailResult.value, generation, preservePlanDraft);
     } else {
       this.carePlanPrompts.set(null);

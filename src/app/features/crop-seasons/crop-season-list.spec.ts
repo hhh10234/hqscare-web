@@ -1,4 +1,5 @@
 import { By } from '@angular/platform-browser';
+import { Api } from '@api/api';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -108,6 +109,20 @@ describe('CropSeasonList', () => {
     await TestBed.configureTestingModule({
       imports: [CropSeasonList],
       providers: [
+        {
+          provide: Api,
+          useValue: {
+            invoke: vi.fn().mockResolvedValue({
+              today: '2026-12-31',
+              orchards: [
+                { id: ZONE_ID, name: 'Empty orchard', ownerId: VARIETY_ID, active: true },
+                { id: SEASON_ID, name: 'Sun Orchard', ownerId: VARIETY_ID, active: true },
+              ],
+              plants: [],
+              pending: [],
+            }),
+          },
+        },
         provideRouter([]),
         provideTranslateService({
           missingTranslationHandler: {
@@ -120,12 +135,16 @@ describe('CropSeasonList', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
         {
           provide: CropSeasonService,
           useValue: {
+            technical: signal(true),
+            orchardId: signal<string | null>(null),
+            choices: signal(null),
+            recipient: signal(null),
             orchardState,
             orchardName,
             items,
@@ -195,7 +214,7 @@ describe('CropSeasonList', () => {
     expect(createBtn).toBeTruthy();
   });
 
-  it('opens the season form with a compact dialog header and closes it with the header button', async () => {
+  it('keeps the overview visible after changing the draft orchard and discarding from the header', async () => {
     await fixture.whenStable();
 
     const host: HTMLElement = fixture.nativeElement;
@@ -212,12 +231,37 @@ describe('CropSeasonList', () => {
     expect(header?.classList.contains('pt-2')).toBe(true);
     expect(header?.classList.contains('pb-0')).toBe(true);
     expect(dialog?.querySelector('app-crop-season-create form')).toBeTruthy();
+    const draft = fixture.debugElement
+      .query(By.css('app-crop-season-create'))
+      .injector.get(CropSeasonService);
+    expect(draft).not.toBe(TestBed.inject(CropSeasonService));
+    expect(draft.orchardId()).toBe(ZONE_ID);
+    const picker = dialog?.querySelector<HTMLSelectElement>('select.season-control');
+    if (!picker) throw new Error('Missing draft orchard selector');
+    picker.value = SEASON_ID;
+    picker.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(draft.orchardId()).toBe(SEASON_ID);
+    const name = dialog?.querySelector<HTMLInputElement>('#create-seasonName');
+    if (!name) throw new Error('Missing draft name');
+    name.value = 'Unsaved season';
+    name.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
 
     const close = header?.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
     expect(close).toBeTruthy();
     close?.click();
     await fixture.whenStable();
+    const discard = Array.from(document.querySelectorAll('button')).find((button) =>
+      button.textContent.includes('Discard and leave'),
+    );
+    expect(discard).toBeDefined();
+    discard?.click();
+    await fixture.whenStable();
     expect(host.querySelector('app-crop-season-create')).toBeNull();
+    expect(TestBed.inject(CropSeasonService).orchardId()).toBeNull();
+    expect(host.textContent).toContain('Winter-Spring 2026');
+    expect(loadSpy).not.toHaveBeenCalled();
   });
 
   it('keeps the active status on one line with date and action cells in the scrollable table', async () => {
@@ -278,7 +322,7 @@ describe('CropSeasonList', () => {
     await fixture.whenStable();
     expect(host.querySelector('app-table table')).toBe(table);
     expect(table?.querySelector('tbody td[colspan]')?.textContent).toContain(
-      'This orchard has no crop seasons yet',
+      'No crop seasons found.',
     );
     expect(host.querySelector('app-pagination')).toBeNull();
     expect(createButtons()).toHaveLength(1);
@@ -319,7 +363,7 @@ describe('CropSeasonList', () => {
     items.set([]);
     totalCount.set(0);
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('This orchard has no crop seasons yet');
+    expect(fixture.nativeElement.textContent).toContain('No crop seasons found.');
     const recoveredTable = host.querySelector('app-table table');
     expect(recoveredTable).not.toBeNull();
 

@@ -171,13 +171,16 @@ describe('CropSeasonCarePlan', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
         { provide: MessageService, useValue: { add: messageAddSpy } },
         {
           provide: CropSeasonService,
           useValue: {
+            technical: signal(true),
+            choices: signal(null),
+            recipient: signal(null),
             orchardState: signal<CropSeasonOrchardState>('ready'),
             getSeasonalCarePlan: getSeasonalCarePlanSpy,
             getCarePlanAdjustments: getCarePlanAdjustmentsSpy,
@@ -202,7 +205,9 @@ describe('CropSeasonCarePlan', () => {
     return fixture.componentInstance.carePlanChild();
   }
 
-  it('links directly to the pending task returned for the milestone', async () => {
+  it('links the owner directly to the pending task returned for the milestone', async () => {
+    vi.spyOn(TestBed.inject(CropSeasonService), 'technical').mockReturnValue(false);
+    vi.spyOn(TestBed.inject(AuthService), 'currentRole').mockReturnValue('OrchardOwner');
     getSeasonalCarePlanSpy.mockResolvedValueOnce({
       ok: true,
       value: buildCarePlanFixture({

@@ -166,13 +166,16 @@ describe('CropSeasonStageReviewDialog', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
         { provide: MessageService, useValue: { add: messageAddSpy } },
         {
           provide: CropSeasonService,
           useValue: {
+            technical: signal(true),
+            choices: signal(null),
+            recipient: signal(null),
             orchardState: signal<CropSeasonOrchardState>('ready'),
             getLifecycleById: getLifecycleByIdSpy,
             reviewStage: reviewStageSpy,

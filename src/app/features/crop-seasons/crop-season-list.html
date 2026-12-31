@@ -4,7 +4,7 @@
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <span class="text-xs uppercase text-muted-color font-semibold">
-        {{ 'YOUR ORCHARD' | translate }}
+        {{ (service.technical() ? 'Orchard' : 'YOUR ORCHARD') | translate }}
       </span>
       <h1 class="text-2xl font-bold m-0 text-color">
         @if (service.orchardName(); as orchardName) {
@@ -15,13 +15,46 @@
       </h1>
       <p class="text-sm text-muted-color mt-1 mb-0">
         {{
-          'Manage seasonal crop cycles by zone and variety, apply care plans, and publish yield summaries.'
-            | translate
+          (service.technical()
+            ? 'Manage technical plans and review progress'
+            : 'View assigned work and report production'
+          ) | translate
         }}
       </p>
     </div>
   </header>
 
+  @if (service.technical()) {
+    <label class="flex flex-col gap-1"
+      >{{ 'Orchard' | translate }}
+      <select
+        #orchard
+        class="border border-surface rounded-lg p-2 bg-surface-0 dark:bg-surface-900"
+        (change)="filterOrchard(orchard.value)"
+      >
+        <option value="" [selected]="!service.orchardId()">{{ 'All orchards' | translate }}</option>
+        @for (o of service.choices()?.orchards; track o.id) {
+          <option
+            [value]="o.id"
+            [selected]="o.id === service.orchardId()"
+            [disabled]="!o.active || !o.ownerId"
+          >
+            {{ o.name }} · {{ o.ownerName || '—' }}
+          </option>
+        }
+      </select>
+    </label>
+  }
+  @if (service.technical() && service.choices()?.pending?.length) {
+    <section class="border border-surface rounded-xl p-3 flex flex-col gap-2">
+      <strong>{{ 'Pending orchard requests' | translate }}</strong>
+      @for (item of service.choices()?.pending; track $index) {
+        <a class="text-primary underline" [routerLink]="detailRoute(item.seasonId)"
+          >{{ item.seasonName }} · {{ item.reason }}</a
+        >
+      }
+    </section>
+  }
   <!-- Filters -->
   @if (service.orchardState() === 'ready') {
     <div class="flex flex-col gap-3">
@@ -35,7 +68,11 @@
         (filterApply)="onFilterApply($event)"
         (filterReset)="onFilterReset()"
       >
-        <div appFilterFields class="flex flex-col gap-1">
+        <div
+          appFilterFields
+          class="flex flex-col gap-1"
+          [class.hidden]="service.technical() && !service.orchardId()"
+        >
           <label
             id="cs-filter-zone-label"
             for="cs-filter-zone"
@@ -60,18 +97,20 @@
               (keydown.enter)="$event.stopPropagation()"
               class="flex-1 min-w-0"
             />
-            <app-zone-map-picker
-              [orchardMapRoute]="orchardMapUrl"
-              [options]="zoneOptions()"
-              [selectedZoneId]="selectedFilterZoneId()"
-              [allowClear]="true"
-              [disabled]="service.zones().loading"
-              triggerTestId="cs-filter-zone-map-btn"
-              (zoneSelected)="onZonePickedFromMap($event)"
-            />
+            @if (!service.technical()) {
+              <app-zone-map-picker
+                [orchardMapRoute]="orchardMapUrl"
+                [options]="zoneOptions()"
+                [selectedZoneId]="selectedFilterZoneId()"
+                [allowClear]="true"
+                [disabled]="service.zones().loading"
+                triggerTestId="cs-filter-zone-map-btn"
+                (zoneSelected)="onZonePickedFromMap($event)"
+              />
+            }
           </div>
         </div>
-        @if (actions.owner()) {
+        @if (actions.canManage()) {
           <p-button
             appFilterActions
             type="button"
@@ -202,7 +241,9 @@
             [emptyMessage]="
               (viewState() === 'emptyFiltered'
                 ? 'No crop seasons match the current filters'
-                : 'This orchard has no crop seasons yet'
+                : service.technical() && !service.orchardId()
+                  ? 'No crop seasons found.'
+                  : 'This orchard has no crop seasons yet'
               ) | translate
             "
           >
@@ -210,8 +251,10 @@
               @if (viewState() === 'empty') {
                 <p class="m-0 text-sm text-muted-color">
                   {{
-                    'Create a crop season for a zone and variety using an active lifecycle template.'
-                      | translate
+                    (service.technical()
+                      ? 'Create a crop season for a zone and variety using an active lifecycle template.'
+                      : 'View assigned work and report production'
+                    ) | translate
                   }}
                 </p>
               } @else if (viewState() === 'emptyFiltered') {
@@ -231,6 +274,9 @@
               <span class="font-medium text-color"
                 ><app-table-text size="name" value="{{ row.seasonName ?? '—' }}"
               /></span>
+              @if (service.technical() && row.orchardName) {
+                <span class="block text-sm text-muted-color">{{ row.orchardName }}</span>
+              }
             </ng-template>
 
             <ng-template appTableCell="zoneName" [appTableCellType]="service.items()" let-row="row">
@@ -348,7 +394,7 @@
 
   <!-- Create Crop Season Modal -->
   <p-dialog
-    [visible]="createModalOpen() && actions.owner()"
+    [visible]="createModalOpen() && actions.canManage()"
     [appModalFocus]="createModalOpen()"
     [focusOnShow]="false"
     [pt]="{ header: { class: 'pt-2 pb-0' } }"
@@ -373,8 +419,10 @@
         />
       </div>
     </ng-template>
-    @if (createModalOpen() && actions.owner()) {
+    @if (createModalOpen() && actions.canManage()) {
       <app-crop-season-create
+        appSeasonDraftContext
+        [prefillOrchardId]="service.technical() ? service.orchardId() : null"
         [embeddedModal]="true"
         (completed)="onSeasonCreated()"
         (cancelled)="requestCloseCreateModal()"

@@ -194,6 +194,14 @@ describe('CropSeasonDetail', () => {
         {
           provide: CropSeasonService,
           useValue: {
+            technical: signal(true),
+            technicalSchedule: vi.fn().mockResolvedValue({
+              cropSeasonId: SEASON_ID,
+              pagedTimeline: {
+                items: [{ careActionName: 'Scheduled inspection', scheduledDate: '2026-11-15' }],
+              },
+            }),
+            recipient: signal({ ownerId: 'owner-fixture', ownerName: 'Vườn An' }),
             orchardState,
             orchardId: signal('orch-1'),
             ensureOrchardReady: vi.fn().mockResolvedValue('orch-1'),
@@ -319,7 +327,7 @@ describe('CropSeasonDetail', () => {
     expect(fixture.nativeElement.textContent).toContain('08/11/2026');
     expect(
       fixture.nativeElement.querySelector(`a[href="/care-tasks/${PENDING_TASK_ID}"]`),
-    ).not.toBeNull();
+    ).toBeNull();
   });
 
   it('keeps the initial dates and unapplied plan when a proposed plan date is out of range', async () => {
@@ -455,6 +463,7 @@ describe('CropSeasonDetail', () => {
       },
     });
 
+    vi.spyOn(TestBed.inject(CropSeasonService), 'technical').mockReturnValue(false);
     fixture = TestBed.createComponent(CropSeasonDetail);
     await fixture.whenStable();
 
@@ -541,7 +550,7 @@ describe('CropSeasonDetail', () => {
     expect(translateSpy.mock.calls.map(([key]) => key)).not.toContain('—');
   });
 
-  it('embeds UC-049 care plan overview, enables UC-050 stage review dialog on Active stage, exposes timeline deep link, and refreshes after stage review', async () => {
+  it('embeds UC-049 care plan overview, enables UC-050 stage review dialog on Active stage, hides owner timeline deep link, and refreshes after stage review', async () => {
     getByIdSpy
       .mockResolvedValueOnce({
         ok: true,
@@ -586,14 +595,16 @@ describe('CropSeasonDetail', () => {
     const comp = fixture.componentInstance;
     const text = String(fixture.nativeElement.textContent ?? '');
     expect(text).toContain('Care schedule timeline');
+    await comp['showSchedule']();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Scheduled inspection');
     expect(text).toContain('Seasonal care plan overview & adjustments');
     expect(text).toContain('Review active stage');
     expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(1);
     expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(1);
 
     const timelineLink = fixture.nativeElement.querySelector('a[href*="/care-tasks"]');
-    expect(timelineLink?.getAttribute('href')).toContain('view=timeline');
-    expect(timelineLink?.getAttribute('href')).toContain(`cropSeasonId=${SEASON_ID}`);
+    expect(timelineLink).toBeNull();
 
     comp['openStageReviewDialog']();
     expect(comp['stageReviewDialogVisible']()).toBe(true);

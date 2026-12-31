@@ -144,9 +144,16 @@ export class CropSeasonCarePlan {
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly adjustOneTimeDate = viewChild<DatePicker>('adjustOneTimeDate');
   protected readonly careTasksRoute = ROUTE_LINKS.orchardCareTasks.router;
-  private readonly service = inject(CropSeasonService);
+  protected readonly service = inject(CropSeasonService);
   private readonly authService = inject(AuthService);
-  protected readonly ownerProfile = inject(ProfileService).profile;
+  private readonly signedInProfile = inject(ProfileService).profile;
+  protected readonly ownerProfile = computed(() => {
+    if (!this.service.technical()) return this.signedInProfile();
+    const recipient = this.service.recipient();
+    return recipient?.ownerId && recipient.ownerName
+      ? { id: recipient.ownerId, fullName: recipient.ownerName }
+      : null;
+  });
   protected readonly assignedOwnerName = resolveAssignedCareOwnerName;
   protected readonly actionLabelKey = resolveCareActionLabelKey;
   private readonly fb = inject(NonNullableFormBuilder);
@@ -247,6 +254,7 @@ export class CropSeasonCarePlan {
   /** True when season is Active and care plan has an active stage allowing adjustments. */
   protected readonly canAdjustCarePlan = computed<boolean>(
     () =>
+      this.authService.currentRole() === 'CooperativeRepresentative' &&
       this.season().status === 'Active' &&
       this.carePlanState() === 'loaded' &&
       this.carePlan()?.activeStage !== null &&
@@ -1031,7 +1039,8 @@ export class CropSeasonCarePlan {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      (this.authService.currentRole() === 'OrchardOwner' ||
+        this.authService.currentRole() === 'CooperativeRepresentative')
     );
   }
 }
