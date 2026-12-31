@@ -12,7 +12,6 @@ export interface SeasonWorkspace {
   currentProtocol: string;
   deliveries: Array<OperationOption>;
   dueActions: Array<OperationOption>;
-  grades: Array<OperationOption>;
   harvests: Array<OperationOption>;
   history: Array<OperationRow>;
   investigations: Array<Investigation>;
