@@ -231,12 +231,6 @@ export class DeliveryLotPanel {
   });
 
   /** Quantity the inspection splits: the weighed quantity, or the declared one for lots inspected before weighing existed. */
-  /** Grade the accepted quantity takes: always the grade of the contract item (AMENDMENT-v0.7 F1 a). */
-  protected readonly inspectionGrade = computed(() => {
-    const lot = this.inspecting();
-    const row = lot ? this.lots().find((l) => l.id === lot.id) : undefined;
-    return this.context().items.find((i) => i.id === row?.contractItemId)?.grade ?? null;
-  });
   protected readonly inspectionBase = computed(() => {
     const lot = this.inspecting();
     return lot ? inspectedBase(lot) : 0;
@@ -348,6 +342,7 @@ export class DeliveryLotPanel {
     return contractItemLabel(
       ctx.items.find((i) => i.id === contractItemId),
       ctx.lookups,
+      ctx.items,
     );
   }
 
@@ -711,7 +706,6 @@ export class DeliveryLotPanel {
       acceptedQuantity: parseDecimal(value.acceptedQuantity),
       rejectedQuantity: parseDecimal(value.rejectedQuantity),
       qualityResult: value.qualityResult.trim(),
-      grade: null,
       rejectionReason: value.rejectionReason.trim() || null,
       ...(this.needsReason()
         ? {

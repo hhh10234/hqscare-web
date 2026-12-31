@@ -72,9 +72,6 @@
               </p>
               <p class="m-0 text-sm text-muted-color">
                 <span class="font-mono">{{ offer.requestCode }}</span>
-                @if (offer.grade) {
-                  · {{ 'Grade' | translate }}: {{ offer.grade }}
-                }
               </p>
               <dl class="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 <div class="flex gap-1">
@@ -257,9 +254,6 @@
               <p class="m-0 font-medium">{{ productLabel(item) }}</p>
               <p class="m-0 text-sm text-muted-color">
                 {{ item.qualityCriteria }}
-                @if (item.grade) {
-                  · {{ 'Grade' | translate }}: {{ item.grade }}
-                }
               </p>
               <dl class="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 <div class="flex gap-1">
@@ -484,9 +478,6 @@
           <p class="m-0 font-medium">{{ current.item.product }}</p>
           <p class="m-0">
             {{ current.item.qualityCriteria }}
-            @if (current.item.grade) {
-              · {{ 'Grade' | translate }}: {{ current.item.grade }}
-            }
           </p>
           <p class="m-0 text-muted-color">
             {{ 'Quantity needed' | translate }}:

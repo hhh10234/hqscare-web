@@ -5,6 +5,7 @@ export interface SnapshotItem {
   readonly varietyId: string | null;
   readonly unitId: string | null;
   readonly qualityCriteria: string | null;
+  /** Only in amendments made before grades were removed from contracts. */
   readonly grade: string | null;
   readonly requiredQuantity: number | null;
   readonly agreedUnitPrice: number | null;

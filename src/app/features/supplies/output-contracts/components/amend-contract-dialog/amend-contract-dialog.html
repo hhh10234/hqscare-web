@@ -322,36 +322,6 @@
                 }
               </div>
               <div class="flex flex-col gap-2">
-                <label [for]="'amend-grade-' + i">{{ 'Grade' | translate }}</label>
-                @let gradeError = serverError(item.controls.grade);
-                <input
-                  pInputText
-                  [id]="'amend-grade-' + i"
-                  [formControl]="item.controls.grade"
-                  [placeholder]="'Optional' | translate"
-                  maxlength="100"
-                  [invalid]="!!gradeError"
-                  [attr.aria-invalid]="gradeError ? true : null"
-                  [attr.aria-describedby]="gradeError ? 'amend-grade-' + i + '-server-error' : null"
-                  [attr.list]="'amend-grade-options-' + i"
-                />
-                <datalist [id]="'amend-grade-options-' + i">
-                  @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
-                    <option [value]="name"></option>
-                  }
-                </datalist>
-                @if (gradeError) {
-                  <p-message
-                    [id]="'amend-grade-' + i + '-server-error'"
-                    severity="error"
-                    variant="simple"
-                    size="small"
-                  >
-                    {{ gradeError | translate }}
-                  </p-message>
-                }
-              </div>
-              <div class="flex flex-col gap-2">
                 <label [for]="'amend-qty-' + i">{{ 'Required quantity' | translate }} *</label>
                 @let requiredQuantityError = serverError(item.controls.requiredQuantity);
                 <input

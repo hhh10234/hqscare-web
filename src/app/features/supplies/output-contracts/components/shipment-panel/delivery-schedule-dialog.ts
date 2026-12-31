@@ -78,7 +78,7 @@ export class DeliveryScheduleDialog {
   private readonly value = toSignal(this.rows.valueChanges, { initialValue: [] });
 
   protected readonly label = computed(() =>
-    contractItemLabel(this.item() ?? undefined, this.context().lookups),
+    contractItemLabel(this.item() ?? undefined, this.context().lookups, this.context().items),
   );
   protected readonly unit = computed(() =>
     shortLabelOf(this.context().lookups.units, this.item()?.unitId),
