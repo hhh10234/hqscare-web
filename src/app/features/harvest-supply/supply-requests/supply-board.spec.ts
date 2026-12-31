@@ -62,7 +62,6 @@ const request: SupplyRequestDetailDto = {
       unitId: 'u0000000-0000-4000-8000-00000000000a',
       unitName: 'kg',
       unitCode: 'KG',
-      grade: null,
       memberPurchasePrice: 42000,
     },
   ],
@@ -199,7 +198,6 @@ describe('SupplyBoard', () => {
         requestCode: request.requestCode,
         fruitTypeName: 'Mango',
         varietyName: null,
-        grade: null,
         unitCode: 'KG',
         allocatedQuantity: 40,
         acceptedQuantity: 0,
@@ -220,15 +218,14 @@ describe('SupplyBoard', () => {
     expect(card?.textContent).toContain('1,500 VND/KG');
   });
 
-  it('names the product and grade of an item for the owner', async () => {
+  it('names the product of an item for the owner', async () => {
     const board = await create();
-    const graded: SupplyRequestDetailDto = {
+    const named: SupplyRequestDetailDto = {
       ...request,
-      items: request.items.map((i) => ({ ...i, varietyName: 'Cat Hoa Loc', grade: 'A' })),
+      items: request.items.map((i) => ({ ...i, varietyName: 'Cat Hoa Loc' })),
     };
-    const option = board.option(graded, 0);
+    const option = board.option(named, 0);
     expect(option?.product).toBe('Mango · Cat Hoa Loc · kg');
-    expect(option?.grade).toBe('A');
   });
 
   it('does not submit an invalid quantity', async () => {
@@ -484,7 +481,6 @@ describe('SupplyBoard', () => {
       requestCode: 'SR-01',
       fruitTypeName: 'Mango',
       varietyName: null,
-      grade: null,
       unitCode: 'kg',
       allocatedQuantity: 30,
       acceptedQuantity: 0,

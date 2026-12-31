@@ -49,7 +49,6 @@ const lot: DeliveryLotDetailDto = {
   acceptedQuantity: null,
   rejectedQuantity: null,
   qualityResult: null,
-  grade: null,
   rejectionReason: null,
   inspectedAt: null,
   inspectedBy: null,

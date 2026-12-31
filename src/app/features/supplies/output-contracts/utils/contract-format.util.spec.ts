@@ -94,7 +94,7 @@ describe('contract-format.util', () => {
     expect(isAfterExpiry(null, expiry)).toBe(false);
   });
 
-  it('labels contract items from catalogs and grade', () => {
+  it('labels contract items from catalogs, and by criteria when two items share a variety', () => {
     const lookups = {
       units: [],
       fruitTypes: [{ id: 'f', label: 'Mango', active: true }],
@@ -107,7 +107,6 @@ describe('contract-format.util', () => {
       varietyId: 'v',
       unitId: 'u',
       qualityCriteria: 'Q',
-      grade: 'A',
       requiredQuantity: 1,
       agreedUnitPrice: 1,
       deliveryDeadline: '2026-12-01',
@@ -115,8 +114,16 @@ describe('contract-format.util', () => {
       tolerancePercent: 0,
       deliveryTranches: [],
     };
-    expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu · A');
-    expect(contractItemLabel({ ...item, varietyId: null, grade: null }, lookups)).toBe('Mango');
+    expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu');
+    expect(contractItemLabel({ ...item, varietyId: null }, lookups)).toBe('Mango');
+    const long = { ...item, id: 'i2', qualityCriteria: 'x'.repeat(41) };
+    expect(contractItemLabel(item, lookups, [item, long])).toBe('Mango · Cat Chu · Q');
+    expect(contractItemLabel(long, lookups, [item, long])).toBe(
+      `Mango · Cat Chu · ${'x'.repeat(39)}…`,
+    );
+    expect(contractItemLabel(item, lookups, [item, { ...long, varietyId: null }])).toBe(
+      'Mango · Cat Chu',
+    );
     expect(contractItemLabel(undefined, lookups)).toBe('—');
   });
 
@@ -167,7 +174,6 @@ describe('supply request reminder after a contract amendment', () => {
     fruitTypeId: 'f',
     varietyId: null,
     unitId: 'u',
-    grade: null,
     qualityCriteria: 'Grade A',
     requiredQuantity: 100,
     agreedUnitPrice: 50000,
@@ -178,13 +184,12 @@ describe('supply request reminder after a contract amendment', () => {
   };
   const other: OutputContractItemDto = { ...item, id: 'i2' };
 
-  it('lists items whose criteria, grade or required quantity changed', () => {
+  it('lists items whose criteria or required quantity changed', () => {
     const after = [
       { ...item, qualityCriteria: 'Grade A+' },
       { ...other, agreedUnitPrice: 1, deliveryDeadline: '2099-12-30' },
     ];
     expect([...termsChangedItemIds([item, other], after)]).toEqual(['i1']);
-    expect([...termsChangedItemIds([item], [{ ...item, grade: 'L1' }])]).toEqual(['i1']);
     expect([...termsChangedItemIds([item], [{ ...item, requiredQuantity: 90 }])]).toEqual(['i1']);
     expect(termsChangedItemIds([item], [{ ...item, qualityCriteria: ' Grade A ' }]).size).toBe(0);
   });
@@ -218,7 +223,6 @@ describe('supply request reminder after a contract amendment', () => {
           unitId: 'u',
           unitName: 'kg',
           unitCode: 'KG',
-          grade: null,
           memberPurchasePrice: null,
         },
       ],

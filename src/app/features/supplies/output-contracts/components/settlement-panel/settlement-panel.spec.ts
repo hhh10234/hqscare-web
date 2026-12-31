@@ -48,7 +48,6 @@ const draft: SettlementStatementDto = {
       deliveryLotId: 'lot',
       lotCode: 'LG-01',
       itemName: 'Mango',
-      grade: null,
       unitCode: 'KG',
       kind: 'Sale',
       quantity: 250,
