@@ -449,8 +449,6 @@ export type { BuyerShipmentsRecord$Params as BuyerShipmentsRecord$Params } from 
 export { buyerShipmentsRecord as buyerShipmentsRecord } from './fn/buyer-shipments/buyer-shipments-record';
 export type { BuyerShipmentsRecordReturn$Params as BuyerShipmentsRecordReturn$Params } from './fn/buyer-shipments/buyer-shipments-record-return';
 export { buyerShipmentsRecordReturn as buyerShipmentsRecordReturn } from './fn/buyer-shipments/buyer-shipments-record-return';
-export type { GradeSuggestionsGet$Params as GradeSuggestionsGet$Params } from './fn/grade-suggestions/grade-suggestions-get';
-export { gradeSuggestionsGet as gradeSuggestionsGet } from './fn/grade-suggestions/grade-suggestions-get';
 export type { OutputContractsCreate$Params as OutputContractsCreate$Params } from './fn/output-contracts/output-contracts-create';
 export { outputContractsCreate as outputContractsCreate } from './fn/output-contracts/output-contracts-create';
 export type { OutputContractsGetById$Params as OutputContractsGetById$Params } from './fn/output-contracts/output-contracts-get-by-id';

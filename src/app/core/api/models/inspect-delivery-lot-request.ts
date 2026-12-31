@@ -6,7 +6,6 @@ export interface InspectDeliveryLotRequest {
   destroyedQuantity?: (number | null);
   destructionReason?: (string | null);
   downgradedQuantity?: (number | null);
-  grade: (string | null);
   qualityResult: string;
   rejectedQuantity: (number | null);
   rejectionReason: (string | null);

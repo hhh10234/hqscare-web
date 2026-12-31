@@ -5288,7 +5288,7 @@ export const API_ERROR_CODES = {
   /**
    * Item value is outside its valid bounds.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Quantity, price, criteria or grade exceeds its SQL range or length.
+   * Conditions: Quantity, price or criteria exceeds its SQL range or length.
    */
   OutputContract_Items_InvalidValue: 'OutputContract.Items.InvalidValue',
   /**

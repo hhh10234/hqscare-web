@@ -14,7 +14,6 @@ export interface OrchardAllocationResponse {
   deliveryDeadline: string;
   downgradedMemberPrice?: (number | null);
   fruitTypeName: string;
-  grade: (string | null);
   id: string;
   inspectedAcceptedQuantity?: number;
   memberPurchasePrice?: (number | null);

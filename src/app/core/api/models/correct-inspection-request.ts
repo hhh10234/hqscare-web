@@ -6,7 +6,6 @@ export interface CorrectInspectionRequest {
   destroyedQuantity?: (number | null);
   destructionReason?: (string | null);
   downgradedQuantity?: (number | null);
-  grade: (string | null);
   qualityResult: string;
   reason: (string | null);
   rejectedQuantity: (number | null);

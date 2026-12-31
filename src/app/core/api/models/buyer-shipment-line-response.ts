@@ -4,7 +4,6 @@
 export interface BuyerShipmentLineResponse {
   contractItemId: string;
   deliveryLotId: string;
-  grade: (string | null);
   id: string;
   lotCode: string;
   memberOrchardId: string;

@@ -7,7 +7,6 @@ export interface SupplyRequestItemResponse {
   downgradedMemberPrice?: (number | null);
   fruitTypeId: string;
   fruitTypeName: string;
-  grade: (string | null);
   id: string;
   memberPurchasePrice: (number | null);
   qualityCriteria: string;

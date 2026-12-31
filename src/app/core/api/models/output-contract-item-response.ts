@@ -7,7 +7,6 @@ export interface OutputContractItemResponse {
   deliveryDeadline: string;
   deliveryTranches: Array<DeliveryTrancheResponse>;
   fruitTypeId: string;
-  grade: (string | null);
   id: string;
   qualityCriteria: string;
   quantityDeliveredToBuyer: number;
