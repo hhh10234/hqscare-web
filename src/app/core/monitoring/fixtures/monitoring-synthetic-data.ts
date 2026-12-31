@@ -36,29 +36,6 @@ export const SYNTHETIC_PRODUCTION_SUMMARY_DRAFT: NormalizedProductionSummary = {
   publicationDate: null,
   publishedAt: null,
   harvestRecordsCount: 24,
-  grades: [
-    {
-      harvestGradeId: 'grade-export-1',
-      gradeName: 'Loại 1 - Xuất khẩu (Hàn Quốc, Nhật)',
-      quantity: 17250,
-      percentage: 50,
-      color: '#2a78d6',
-    },
-    {
-      harvestGradeId: 'grade-premium-2',
-      gradeName: 'Loại 2 - Siêu thị nội địa cao cấp',
-      quantity: 10350,
-      percentage: 30,
-      color: '#eb6834',
-    },
-    {
-      harvestGradeId: 'grade-standard-3',
-      gradeName: 'Loại 3 - Chợ truyền thống & chế biến',
-      quantity: 6900,
-      percentage: 20,
-      color: '#1baf7a',
-    },
-  ],
 };
 
 export const SYNTHETIC_PRODUCTION_SUMMARY_PUBLISHED: NormalizedProductionSummary = {
@@ -128,12 +105,6 @@ export const SYNTHETIC_SEASON_COMPARE_ITEMS: readonly CropSeasonComparisonItemDt
     variety: 'Xoài Cát Hòa Lộc',
     yieldMetrics: {
       totalActualYieldKg: 28000,
-      gradeDistributions: [
-        { gradeId: 'g-1', gradeName: 'Loại 1', totalKg: 14000, percentage: 50 },
-        { gradeId: 'g-2', gradeName: 'Loại 2', totalKg: 8400, percentage: 30 },
-        { gradeId: 'g-3', gradeName: 'Loại 3', totalKg: 4200, percentage: 15 },
-        { gradeId: 'g-4', gradeName: 'Dạt', totalKg: 1400, percentage: 5 },
-      ],
     },
     financialMetrics: {
       totalRecordedRevenue: 280000000,
@@ -156,12 +127,6 @@ export const SYNTHETIC_SEASON_COMPARE_ITEMS: readonly CropSeasonComparisonItemDt
     variety: 'Xoài Cát Hòa Lộc',
     yieldMetrics: {
       totalActualYieldKg: 32500,
-      gradeDistributions: [
-        { gradeId: 'g-1', gradeName: 'Loại 1', totalKg: 17875, percentage: 55 },
-        { gradeId: 'g-2', gradeName: 'Loại 2', totalKg: 9750, percentage: 30 },
-        { gradeId: 'g-3', gradeName: 'Loại 3', totalKg: 3250, percentage: 10 },
-        { gradeId: 'g-4', gradeName: 'Dạt', totalKg: 1625, percentage: 5 },
-      ],
     },
     financialMetrics: {
       totalRecordedRevenue: 357500000,
@@ -184,12 +149,6 @@ export const SYNTHETIC_SEASON_COMPARE_ITEMS: readonly CropSeasonComparisonItemDt
     variety: 'Xoài Cát Hòa Lộc',
     yieldMetrics: {
       totalActualYieldKg: 38200,
-      gradeDistributions: [
-        { gradeId: 'g-1', gradeName: 'Loại 1', totalKg: 22920, percentage: 60 },
-        { gradeId: 'g-2', gradeName: 'Loại 2', totalKg: 9550, percentage: 25 },
-        { gradeId: 'g-3', gradeName: 'Loại 3', totalKg: 3820, percentage: 10 },
-        { gradeId: 'g-4', gradeName: 'Dạt', totalKg: 1910, percentage: 5 },
-      ],
     },
     financialMetrics: {
       totalRecordedRevenue: 439300000,

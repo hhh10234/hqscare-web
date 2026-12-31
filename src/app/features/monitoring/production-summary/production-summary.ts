@@ -24,7 +24,6 @@ import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import { isRecord } from '@shared/utils/type-guards.util';
 import { DevSampleBanner } from '@app/composition/monitoring/dev-sample-banner/dev-sample-banner';
 import { ProductionSummaryDetails } from './components/production-summary-details/production-summary-details';
-import { ProductionSummaryYieldChart } from './components/production-summary-yield-chart/production-summary-yield-chart';
 import {
   SYNTHETIC_PRODUCTION_SUMMARY_DRAFT,
   SYNTHETIC_PRODUCTION_SUMMARY_PUBLISHED,
@@ -53,7 +52,6 @@ import { ProductionSummaryService, SeasonOptionItem } from './services/productio
     TranslatePipe,
     DevSampleBanner,
     ProductionSummaryDetails,
-    ProductionSummaryYieldChart,
   ],
   templateUrl: './production-summary.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

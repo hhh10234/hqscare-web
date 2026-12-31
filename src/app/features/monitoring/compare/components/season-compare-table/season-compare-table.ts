@@ -28,19 +28,10 @@ import {
   formatMonitoringVnd,
 } from '@core/monitoring/utils/monitoring-locale.util';
 
-/**
- * Dynamic harvest grade row tracked uniquely by gradeId.
- */
-export interface DynamicGradeRow {
-  readonly gradeId: string;
-  readonly gradeName: string;
-}
-
 interface MetricRow {
   readonly id: string;
   readonly label: string;
   readonly style?: 'section' | 'cost' | 'margin';
-  readonly gradeId?: string;
 }
 
 const METRIC_ROWS: readonly MetricRow[] = [
@@ -64,7 +55,7 @@ const METRIC_ROWS: readonly MetricRow[] = [
 /**
  * Detailed tabular comparison component for UC-085 Season Compare.
  * Provides accessible, side-by-side metric inspection across all compared seasons,
- * dynamic harvest grade distributions, and financial data-quality indicators.
+ * and financial data-quality indicators.
  */
 @Component({
   selector: 'app-season-compare-table',
@@ -102,22 +93,6 @@ export class SeasonCompareTable {
     return this.badgeRegistry() ?? this._localRegistry();
   });
 
-  /**
-   * Discovers unique dynamic grades across all seasons tracked by gradeId.
-   * Preserves distinct rows for duplicate grade names across different gradeIds.
-   */
-  readonly allGrades = computed<readonly DynamicGradeRow[]>(() => {
-    const map = new Map<string, string>();
-    for (const s of this.seasons()) {
-      for (const g of s.yieldMetrics.gradeDistributions || []) {
-        if (g.gradeId && !map.has(g.gradeId)) {
-          map.set(g.gradeId, g.gradeName || g.gradeId);
-        }
-      }
-    }
-    return Array.from(map.entries()).map(([gradeId, gradeName]) => ({ gradeId, gradeName }));
-  });
-
   protected readonly columns = computed<readonly AppTableColumn<MetricRow>[]>(() => [
     {
       kind: 'custom',
@@ -140,20 +115,7 @@ export class SeasonCompareTable {
     () => new Map(this.seasons().map((season) => [season.cropSeasonId, season])),
   );
 
-  protected readonly metricRows = computed<readonly MetricRow[]>(() =>
-    METRIC_ROWS.flatMap((row) =>
-      row.id === 'yield'
-        ? [
-            row,
-            ...this.allGrades().map((grade) => ({
-              id: `grade:${grade.gradeId}`,
-              label: grade.gradeName,
-              gradeId: grade.gradeId,
-            })),
-          ]
-        : [row],
-    ),
-  );
+  protected readonly metricRows = METRIC_ROWS;
 
   /**
    * Identifies a row whose heading spans the comparison.
@@ -223,26 +185,5 @@ export class SeasonCompareTable {
    */
   formatVnd(vnd: number | null | undefined): string {
     return formatMonitoringVnd(vnd, this.languageService.currentLang());
-  }
-
-  /**
-   * Finds specific dynamic grade metrics for a season by gradeId.
-   *
-   * @param {CropSeasonComparisonItemDto} season - The season object.
-   * @param {string} gradeId - Target grade ID.
-   * @returns {{ kg: string; pct: string } | null} Formatted grade data or null.
-   */
-  getGradeData(
-    season: CropSeasonComparisonItemDto,
-    gradeId: string,
-  ): { kg: string; pct: string } | null {
-    const found = season.yieldMetrics.gradeDistributions?.find((g) => g.gradeId === gradeId);
-    if (!found) {
-      return null;
-    }
-    return {
-      kg: this.formatKg(found.totalKg),
-      pct: `${found.percentage}%`,
-    };
   }
 }

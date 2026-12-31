@@ -1020,7 +1020,7 @@ export class CropSeasonService {
   }
 
   /**
-   * Previews aggregated harvest grades and yield for an unpublished crop season (`GET /api/crop-seasons/{cropSeasonId}/production-summary/preview`).
+   * Previews the harvested total of an unpublished crop season (`GET /api/crop-seasons/{cropSeasonId}/production-summary/preview`).
    *
    * @param cropSeasonId - Crop season UUID.
    * @param owns - Optional mounted component ownership predicate.

@@ -1,8 +1,6 @@
 import { CorrectHarvestRecordRequest } from '@api/models/correct-harvest-record-request';
 import { CropSeasonDetailResponse as CropSeasonDetailDto } from '@api/models/crop-season-detail-response';
 import { CropSeasonSummaryResponse as CropSeasonSummaryDto } from '@api/models/crop-season-summary-response';
-import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
-import { HarvestGradeQuantityRequest } from '@api/models/harvest-grade-quantity-request';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { RecordHarvestRequest } from '@api/models/record-harvest-request';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
@@ -18,7 +16,6 @@ import {
 import {
   CropSeasonOption,
   HarvestBalance,
-  HarvestGradeLine,
   HarvestMassUnitCode,
   HarvestRecordField,
   HarvestRecordFormErrors,
@@ -76,19 +73,6 @@ export function toScaled(value: number): number {
  */
 export function toKg(quantity: number, code: HarvestMassUnitCode): number {
   return (toScaled(quantity) * HARVEST_MASS_UNIT_FACTORS[code]) / HARVEST_QUANTITY_SCALE;
-}
-
-/**
- * Sums an array of kilogram quantities safely using fixed-scale integer math.
- * @param values - Quantities in kilograms.
- * @returns {number} Sum in kilograms, or 0 if empty.
- */
-export function sumKg(values: readonly number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-  const scaledTotal = values.reduce((acc, v) => acc + toScaled(v), 0);
-  return scaledTotal / HARVEST_QUANTITY_SCALE;
 }
 
 /**
@@ -225,57 +209,6 @@ export function defaultUnitId(units: readonly HarvestUnitOption[]): string | nul
 }
 
 /**
- * Merges active grades with any grades previously recorded on a harvest record.
- * @param activeGrades - Current active harvest grades for the season variety.
- * @param record - Existing harvest record being viewed or corrected, if any.
- * @returns {HarvestGradeLine[]} Combined grade lines sorted by order and name.
- */
-export function buildGradeLines(
-  activeGrades: readonly HarvestGradeDto[],
-  record: HarvestRecordDto | null,
-): HarvestGradeLine[] {
-  const linesMap = new Map<string, HarvestGradeLine>();
-
-  for (const grade of activeGrades) {
-    if (grade.status === 'Active') {
-      linesMap.set(grade.id, {
-        harvestGradeId: grade.id,
-        gradeName: grade.gradeName,
-        gradeOrder: grade.gradeOrder,
-        isRetired: false,
-      });
-    }
-  }
-
-  if (record?.gradeQuantities) {
-    for (const gq of record.gradeQuantities) {
-      if (!linesMap.has(gq.harvestGradeId)) {
-        linesMap.set(gq.harvestGradeId, {
-          harvestGradeId: gq.harvestGradeId,
-          gradeName: gq.gradeName,
-          gradeOrder: gq.gradeOrder,
-          isRetired: gq.gradeStatus === 'Retired',
-        });
-      }
-    }
-  }
-
-  const result = Array.from(linesMap.values());
-  result.sort((a, b) => {
-    if (a.gradeOrder !== b.gradeOrder) {
-      return a.gradeOrder - b.gradeOrder;
-    }
-    const nameComp = a.gradeName.localeCompare(b.gradeName, 'vi');
-    if (nameComp !== 0) {
-      return nameComp;
-    }
-    return a.harvestGradeId.localeCompare(b.harvestGradeId);
-  });
-
-  return result;
-}
-
-/**
  * Initializes form values for creating a new harvest entry.
  * @param today - Current calendar date in Vietnam.
  * @param seasonStartDate - Season start calendar date.
@@ -292,7 +225,6 @@ export function createFormValue(
     measurementUnitId: defaultUnitId(units),
     enteredQuantity: null,
     estimatedDiscardedQuantityKg: null,
-    gradeQuantities: {},
     correctionReason: '',
   };
 }
@@ -303,25 +235,20 @@ export function createFormValue(
  * @returns {HarvestRecordFormValue} Form values reflecting the record state.
  */
 export function correctionFormValue(record: HarvestRecordDto): HarvestRecordFormValue {
-  const gradeQuantities: Record<string, number | null> = {};
-  for (const g of record.gradeQuantities) {
-    gradeQuantities[g.harvestGradeId] = g.quantityKg;
-  }
   return {
     harvestDate: record.harvestDate,
     measurementUnitId: record.measurementUnitId,
     enteredQuantity: record.enteredQuantity,
     estimatedDiscardedQuantityKg: record.estimatedDiscardedQuantityKg,
-    gradeQuantities,
     correctionReason: '',
   };
 }
 
 /**
- * Computes live production balance and detects over-allocation across grades and discarded mass.
+ * Computes what is left of the harvest after the discarded quantity.
  * @param value - Form input values.
  * @param units - Available unit options.
- * @returns {HarvestBalance} Total, allocated, remaining mass in kg and exceedance flag.
+ * @returns {HarvestBalance} Total, discarded, remaining mass in kg and exceedance flag.
  */
 export function computeBalance(
   value: HarvestRecordFormValue,
@@ -331,27 +258,14 @@ export function computeBalance(
   const code = unit?.code;
   const totalKg = code && value.enteredQuantity !== null ? toKg(value.enteredQuantity, code) : null;
 
-  const quantitiesToSum: number[] = [];
-  for (const qty of Object.values(value.gradeQuantities)) {
-    if (qty !== null && qty !== undefined) {
-      quantitiesToSum.push(qty);
-    }
-  }
-  if (
-    value.estimatedDiscardedQuantityKg !== null &&
-    value.estimatedDiscardedQuantityKg !== undefined
-  ) {
-    quantitiesToSum.push(value.estimatedDiscardedQuantityKg);
-  }
-
-  const allocatedKg = sumKg(quantitiesToSum);
+  const discardedKg = value.estimatedDiscardedQuantityKg ?? 0;
   const remainingKg =
-    totalKg === null ? null : (toScaled(totalKg) - toScaled(allocatedKg)) / HARVEST_QUANTITY_SCALE;
-  const exceeds = totalKg !== null && toScaled(allocatedKg) > toScaled(totalKg);
+    totalKg === null ? null : (toScaled(totalKg) - toScaled(discardedKg)) / HARVEST_QUANTITY_SCALE;
+  const exceeds = totalKg !== null && toScaled(discardedKg) > toScaled(totalKg);
 
   return {
     totalKg,
-    allocatedKg,
+    discardedKg,
     remainingKg,
     exceeds,
   };
@@ -361,14 +275,13 @@ export function computeBalance(
  * Validates harvest record form controls against client business rules.
  * @param value - Current form input values.
  * @param ctx - Validation context providing rules and catalog collections.
- * @returns {HarvestRecordFormErrors} Structured field errors, grade line errors, and balance calculation.
+ * @returns {HarvestRecordFormErrors} Structured field errors and balance calculation.
  */
 export function validateHarvestRecordForm(
   value: HarvestRecordFormValue,
   ctx: HarvestValidationContext,
 ): HarvestRecordFormErrors {
   const fieldErrors: Partial<Record<HarvestRecordField, string>> = {};
-  const gradeLineErrors: Record<string, string> = {};
 
   if (ctx.mode === 'create') {
     if (value.harvestDate === null) {
@@ -402,14 +315,6 @@ export function validateHarvestRecordForm(
       HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.DiscardedQuantityMustBeNonNegative'];
   }
 
-  for (const line of ctx.lines) {
-    const qty = value.gradeQuantities[line.harvestGradeId];
-    if (qty !== null && qty !== undefined && qty <= 0) {
-      gradeLineErrors[line.harvestGradeId] =
-        HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required'];
-    }
-  }
-
   if (ctx.mode === 'correct') {
     const trimmedReason = value.correctionReason.trim();
     if (trimmedReason === '') {
@@ -426,7 +331,6 @@ export function validateHarvestRecordForm(
 
   return {
     fieldErrors,
-    gradeLineErrors,
     balance,
   };
 }
@@ -434,21 +338,17 @@ export function validateHarvestRecordForm(
 /**
  * Checks whether client validation errors or quantity exceedance are present.
  * @param errors - Validation outcome structure.
- * @returns {boolean} True if any field or line error exists or total is exceeded.
+ * @returns {boolean} True if any field error exists or total is exceeded.
  */
 export function hasHarvestFormErrors(errors: HarvestRecordFormErrors): boolean {
-  return (
-    Object.keys(errors.fieldErrors).length > 0 ||
-    Object.keys(errors.gradeLineErrors).length > 0 ||
-    errors.balance.exceeds
-  );
+  return Object.keys(errors.fieldErrors).length > 0 || errors.balance.exceeds;
 }
 
 /**
- * Detects whether any editable field or grade allocation has changed during correction.
+ * Detects whether any editable field has changed during correction.
  * @param value - Current form input values.
  * @param record - Original harvest record DTO being corrected.
- * @returns {boolean} True if unit, quantity, discarded quantity, or grade allocations changed.
+ * @returns {boolean} True if unit, quantity or discarded quantity changed.
  */
 export function isCorrectionChanged(
   value: HarvestRecordFormValue,
@@ -476,107 +376,38 @@ export function isCorrectionChanged(
     }
   }
 
-  const valueMap = new Map<string, number>();
-  for (const [id, qty] of Object.entries(value.gradeQuantities)) {
-    if (qty !== null && qty !== undefined) {
-      valueMap.set(id, toScaled(qty));
-    }
-  }
-
-  const recordMap = new Map<string, number>();
-  for (const g of record.gradeQuantities) {
-    recordMap.set(g.harvestGradeId, toScaled(g.quantityKg));
-  }
-
-  if (valueMap.size !== recordMap.size) {
-    return true;
-  }
-
-  for (const [id, scaled] of recordMap.entries()) {
-    const valScaled = valueMap.get(id);
-    if (valScaled === undefined || valScaled !== scaled) {
-      return true;
-    }
-  }
-
   return false;
 }
 
 /**
- * Constructs a create request DTO with exactly five expected properties.
+ * Constructs a create request DTO with exactly four expected properties.
  * @param value - Form input values.
- * @param lines - Configured grade lines in presentation order.
  * @returns {RecordHarvestRequest} Request payload for record creation.
  */
-export function toRecordHarvestRequest(
-  value: HarvestRecordFormValue,
-  lines: readonly HarvestGradeLine[],
-): RecordHarvestRequest {
-  const gradeQuantities: HarvestGradeQuantityRequest[] = [];
-  for (const line of lines) {
-    const qty = value.gradeQuantities[line.harvestGradeId];
-    if (qty !== null && qty !== undefined) {
-      gradeQuantities.push({
-        harvestGradeId: line.harvestGradeId,
-        quantityKg: qty,
-      });
-    }
-  }
-
+export function toRecordHarvestRequest(value: HarvestRecordFormValue): RecordHarvestRequest {
   return {
     enteredQuantity: value.enteredQuantity,
     estimatedDiscardedQuantityKg: value.estimatedDiscardedQuantityKg,
-    gradeQuantities,
     harvestDate: value.harvestDate,
     measurementUnitId: value.measurementUnitId,
   };
 }
 
 /**
- * Constructs a correction request DTO with exactly six expected properties.
+ * Constructs a correction request DTO with exactly five expected properties.
  * @param value - Form input values.
- * @param lines - Configured grade lines in presentation order.
  * @param rowVersion - Existing record concurrency version.
  * @returns {CorrectHarvestRecordRequest} Request payload for record correction.
  */
 export function toCorrectHarvestRecordRequest(
   value: HarvestRecordFormValue,
-  lines: readonly HarvestGradeLine[],
   rowVersion: string,
 ): CorrectHarvestRecordRequest {
-  const gradeQuantities: HarvestGradeQuantityRequest[] = [];
-  for (const line of lines) {
-    const qty = value.gradeQuantities[line.harvestGradeId];
-    if (qty !== null && qty !== undefined) {
-      gradeQuantities.push({
-        harvestGradeId: line.harvestGradeId,
-        quantityKg: qty,
-      });
-    }
-  }
-
   return {
     correctionReason: value.correctionReason.trim(),
     enteredQuantity: value.enteredQuantity,
     estimatedDiscardedQuantityKg: value.estimatedDiscardedQuantityKg,
-    gradeQuantities,
     measurementUnitId: value.measurementUnitId,
     rowVersion,
   };
-}
-
-/**
- * Extracts non-null harvestGradeId strings in request transmission order.
- * @param request - Request object containing grade line allocations.
- * @returns {string[]} Ordered list of sent grade identifiers.
- */
-export function sentGradeIds(request: {
-  gradeQuantities: HarvestGradeQuantityRequest[] | null;
-}): string[] {
-  if (!request.gradeQuantities) {
-    return [];
-  }
-  return request.gradeQuantities
-    .map((g) => g.harvestGradeId)
-    .filter((id): id is string => typeof id === 'string' && id.length > 0);
 }

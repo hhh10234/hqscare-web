@@ -23,9 +23,6 @@ export const HARVEST_QUANTITY_SCALE = 10_000;
 /** Maximum allowed character length for harvest correction reasons. */
 export const HARVEST_CORRECTION_REASON_MAX_LENGTH = 500;
 
-/** Maximum number of harvest grade lines permitted for a record. */
-export const HARVEST_GRADE_LINES_MAX = 50;
-
 /** Default page size for paginated harvest record listings. */
 export const HARVEST_RECORD_PAGE_SIZE = 20;
 

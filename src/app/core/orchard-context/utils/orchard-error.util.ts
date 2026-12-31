@@ -566,26 +566,6 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
   SeasonProductionSummary_TotalYieldMustBePositive: 'Total yield must be greater than 0.',
   'SeasonProductionSummary.TotalYieldScaleExceeded': 'Total yield has too many decimal places.',
   SeasonProductionSummary_TotalYieldScaleExceeded: 'Total yield has too many decimal places.',
-  'SeasonProductionSummaryGrades.GradeIdRequired': 'Harvest grade ID is required.',
-  SeasonProductionSummaryGrades_GradeIdRequired: 'Harvest grade ID is required.',
-  'SeasonProductionSummaryGrades.GradeNameExceedsLength':
-    'Harvest grade name exceeds maximum allowed length.',
-  SeasonProductionSummaryGrades_GradeNameExceedsLength:
-    'Harvest grade name exceeds maximum allowed length.',
-  'SeasonProductionSummaryGrades.GradeNameRequired': 'Harvest grade name is required.',
-  SeasonProductionSummaryGrades_GradeNameRequired: 'Harvest grade name is required.',
-  'SeasonProductionSummaryGrades.QuantityExceedsAllowedRange':
-    'Grade quantity exceeds the allowed range.',
-  SeasonProductionSummaryGrades_QuantityExceedsAllowedRange:
-    'Grade quantity exceeds the allowed range.',
-  'SeasonProductionSummaryGrades.QuantityMustBePositive': 'Grade quantity must be greater than 0.',
-  SeasonProductionSummaryGrades_QuantityMustBePositive: 'Grade quantity must be greater than 0.',
-  'SeasonProductionSummaryGrades.QuantityScaleExceeded':
-    'Grade quantity has too many decimal places.',
-  SeasonProductionSummaryGrades_QuantityScaleExceeded:
-    'Grade quantity has too many decimal places.',
-  'SeasonProductionSummaryGrades.SummaryIdRequired': 'Production summary ID is required.',
-  SeasonProductionSummaryGrades_SummaryIdRequired: 'Production summary ID is required.',
   'CareTask.AmbiguousCarePlanAdjustment':
     'Multiple care plan adjustments conflict on the same effective date.',
   CareTask_AmbiguousCarePlanAdjustment:

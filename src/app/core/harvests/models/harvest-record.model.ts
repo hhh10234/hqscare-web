@@ -42,14 +42,6 @@ export interface HarvestUnitOption {
   readonly isInactive: boolean;
 }
 
-/** One grade input row of the dialog. */
-export interface HarvestGradeLine {
-  readonly harvestGradeId: string;
-  readonly gradeName: string;
-  readonly gradeOrder: number;
-  readonly isRetired: boolean;
-}
-
 /** Raw values of the record/correct dialog. */
 export interface HarvestRecordFormValue {
   /** yyyy-MM-dd or null. Read-only in correct mode. */
@@ -57,8 +49,6 @@ export interface HarvestRecordFormValue {
   measurementUnitId: string | null;
   enteredQuantity: number | null;
   estimatedDiscardedQuantityKg: number | null;
-  /** Quantity in kg per harvestGradeId; null or missing = no line. */
-  gradeQuantities: Readonly<Record<string, number | null>>;
   /** Used only in correct mode. */
   correctionReason: string;
 }
@@ -71,10 +61,10 @@ export type HarvestRecordField =
   | 'estimatedDiscardedQuantityKg'
   | 'correctionReason';
 
-/** Live production balance in kg (D3.7). */
+/** Harvested, discarded and remaining quantity in kg while the form is filled in. */
 export interface HarvestBalance {
   readonly totalKg: number | null;
-  readonly allocatedKg: number;
+  readonly discardedKg: number;
   readonly remainingKg: number | null;
   readonly exceeds: boolean;
 }
@@ -82,8 +72,6 @@ export interface HarvestBalance {
 /** Client-side validation result. */
 export interface HarvestRecordFormErrors {
   readonly fieldErrors: Readonly<Partial<Record<HarvestRecordField, string>>>;
-  /** Error key per harvestGradeId. */
-  readonly gradeLineErrors: Readonly<Record<string, string>>;
   readonly balance: HarvestBalance;
 }
 
@@ -95,12 +83,10 @@ export interface HarvestValidationContext {
   readonly seasonStartDate: string;
   readonly seasonClosed: boolean;
   readonly units: readonly HarvestUnitOption[];
-  readonly lines: readonly HarvestGradeLine[];
 }
 
 export type HarvestRecordErrorKind =
   | 'validation'
-  | 'gradesChanged'
   | 'unitInactive'
   | 'unitNotFound'
   | 'seasonClosed'
@@ -118,10 +104,6 @@ export interface ParsedHarvestRecordError {
   readonly errorCode?: string;
   readonly traceId?: string;
   readonly fieldErrors: Readonly<Partial<Record<HarvestRecordField, readonly string[]>>>;
-  /** Keyed by harvestGradeId (mapped from `gradeQuantities[i].quantityKg` via the sent grade ids). */
-  readonly gradeLineErrors: Readonly<Record<string, readonly string[]>>;
-  /** Messages shown at the top of the grade block. */
-  readonly gradesErrors: readonly string[];
   /** Messages shown in the balance box. */
   readonly balanceErrors: readonly string[];
   /** Messages shown in the dialog/page banner. */
@@ -132,8 +114,6 @@ export interface ParsedHarvestRecordError {
 export interface HarvestErrorParseOptions {
   /** Picks MSG-64 for a missing correction reason when the season is Closed. */
   readonly seasonClosed?: boolean;
-  /** harvestGradeId of each `gradeQuantities` entry in the order it was sent. */
-  readonly sentGradeIds?: readonly string[];
 }
 
 export type HarvestRecordResult<T> =

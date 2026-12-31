@@ -6,7 +6,7 @@ import { checkSafeEnvelopeGate } from '../notification-safe-gate.util';
  * Resolves a SeasonProductionSummary safe branch from raw envelope detail.
  *
  * Verifies full envelope security gate, confirms canonical SeasonProductionSummary record type,
- * validates inner ID matching, and preserves full payload metrics and grades.
+ * validates inner ID matching, and preserves full payload metrics.
  *
  * @param targetAvailability - Availability state returned by the server.
  * @param detail - Raw safe record detail envelope DTO returned by the server.

@@ -10,10 +10,6 @@ import { routePrefix } from '@core/routing/route-prefix';
 const VIETNAMESE_NUMBERS: Provider = { provide: LOCALE_ID, useValue: 'vi' };
 
 export const ORCHARD_HARVEST_ROUTES: Routes = [
-  routeFor(ROUTE_LINKS.orchardHarvestGrades, {
-    loadComponent: () =>
-      import('./harvest-grades/harvest-grade-list').then((m) => m.HarvestGradeList),
-  }),
   routeFor(ROUTE_LINKS.orchardHarvests, {
     loadComponent: () => import('./harvests/harvest-record-list').then((m) => m.HarvestRecordList),
   }),

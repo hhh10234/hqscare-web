@@ -42,8 +42,6 @@ const ACCOUNT_WITHOUT_ORCHARD_MESSAGE =
 const RESPONSE_DEADLINE_AFTER_DELIVERY_MESSAGE =
   'Choose both deadlines; the response deadline cannot be after the delivery deadline.';
 const CODE_ALREADY_IN_USE_MESSAGE = 'This code is already in use.';
-const GRADE_LIST_CHANGED_MESSAGE =
-  'The grade list has changed. It has been reloaded; please check again.';
 const TOO_MANY_REQUESTS_MESSAGE =
   'System is busy due to too many requests. Please try again later.';
 const INVALID_EVIDENCE_CONTENT_MESSAGE =
@@ -930,15 +928,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.Finding_PhotoNotFound]: 'Finding photo was not found.',
   [API_ERROR_CODES.Finding_TooManyPhotos]:
     'Maximum limit of 10 photos per finding has been reached.',
-  [API_ERROR_CODES.HarvestGrade_AlreadyRetired]: 'This grade was already retired.',
-  [API_ERROR_CODES.HarvestGrade_CannotDeleteReferenced]:
-    'This harvest grade has been used in harvest data and cannot be deleted. Please retire it instead.',
-  [API_ERROR_CODES.HarvestGrade_DuplicateName]:
-    'This grade name already exists for the variety (including retired grades).',
-  [API_ERROR_CODES.HarvestGrade_LimitExceeded]:
-    'This variety already has the maximum of 50 grades (including retired grades). Delete an unused grade to add a new one.',
-  [API_ERROR_CODES.HarvestGrade_NotFound]: 'This grade no longer exists.',
-  [API_ERROR_CODES.HarvestRecord_AccumulationOverflow]: 'The quantities are too large to add up.',
   [API_ERROR_CODES.HarvestRecord_DiscardedQuantityExceedsAllowedRange]:
     'The discarded quantity is too large.',
   [API_ERROR_CODES.HarvestRecord_DiscardedQuantityMustBeNonNegative]:
@@ -950,14 +939,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The total harvested quantity must be greater than 0.',
   [API_ERROR_CODES.HarvestRecord_EnteredQuantityScaleExceeded]: 'Use at most 4 decimal places.',
   [API_ERROR_CODES.HarvestRecord_ExceedsTotalHarvested]:
-    'Graded and discarded quantities exceed the total harvested quantity.',
-  [API_ERROR_CODES.HarvestRecord_GradeQuantityExceedsAllowedRange]:
-    'A grade quantity is too large.',
-  [API_ERROR_CODES.HarvestRecord_GradeQuantityMustBePositive]:
-    'Quantity must be greater than 0; leave it blank if none.',
-  [API_ERROR_CODES.HarvestRecord_GradeQuantityScaleExceeded]:
-    'Grade quantities allow at most 4 decimal places.',
-  [API_ERROR_CODES.HarvestRecord_GradeVarietyMismatch]: GRADE_LIST_CHANGED_MESSAGE,
+    'The discarded quantity exceeds the total harvested quantity.',
   [API_ERROR_CODES.HarvestRecord_HarvestDateBeforeSeasonStart]:
     'The harvest date cannot be before the crop season start date.',
   [API_ERROR_CODES.HarvestRecord_InvalidMassUnit]: 'Choose kg, quintal or tonne.',
@@ -966,7 +948,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.HarvestRecord_NormalizedQuantityOverflow]:
     'The total harvested quantity is too large.',
   [API_ERROR_CODES.HarvestRecord_NotFound]: 'This harvest record no longer exists.',
-  [API_ERROR_CODES.HarvestRecord_RetiredGradeNotAllowedForNewSelection]: GRADE_LIST_CHANGED_MESSAGE,
   [API_ERROR_CODES.HarvestRecord_SeasonClosed]:
     'The crop season is closed, so new harvests cannot be recorded. You can still correct recorded harvests.',
   [API_ERROR_CODES.InputProduct_AlreadyActive]: 'The product is already in use.',
@@ -1120,19 +1101,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Total yield must be greater than 0.',
   [API_ERROR_CODES.SeasonProductionSummary_TotalYieldScaleExceeded]:
     'Total yield has too many decimal places.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_GradeIdRequired]: 'Harvest grade ID is required.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_GradeNameExceedsLength]:
-    'Harvest grade name exceeds maximum allowed length.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_GradeNameRequired]:
-    'Harvest grade name is required.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_QuantityExceedsAllowedRange]:
-    'Grade quantity exceeds the allowed range.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_QuantityMustBePositive]:
-    'Grade quantity must be greater than 0.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_QuantityScaleExceeded]:
-    'Grade quantity has too many decimal places.',
-  [API_ERROR_CODES.SeasonProductionSummaryGrades_SummaryIdRequired]:
-    'Production summary ID is required.',
   [API_ERROR_CODES.Variety_Inactive]: 'The selected variety is inactive. Choose an active variety.',
   [API_ERROR_CODES.VarietyLifecycle_ActiveLifecycleAlreadyExists]:
     'An active lifecycle template already exists for this variety in the orchard.',
@@ -1182,10 +1150,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.CampaignItem_NotFound]: 'The purchase round item was not found.',
   [API_ERROR_CODES.Dashboard_NotFound]: 'The requested dashboard data was not found.',
   [API_ERROR_CODES.Dashboard_OrchardNotFound]: ACCOUNT_WITHOUT_ORCHARD_MESSAGE,
-  [API_ERROR_CODES.HarvestGrade_InvalidStatusTransition]:
-    'This operation is not allowed in the current harvest grade status.',
-  [API_ERROR_CODES.HarvestGrade_OrchardOwnershipMismatch]:
-    'The harvest grade does not belong to your orchard.',
   [API_ERROR_CODES.HarvestRecord_OrchardOwnershipMismatch]:
     'The harvest record does not belong to your orchard.',
   [API_ERROR_CODES.InputHandover_AlreadyConfirmed]:

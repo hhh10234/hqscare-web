@@ -215,20 +215,6 @@ export function createSeasonProductionSummaryBranch(
 ): SafeSeasonProductionSummaryDetailDto {
   return {
     cropSeasonId: 'crop-season-sps-2026',
-    grades: [
-      {
-        gradeName: 'Grade 1 Export',
-        harvestGradeId: 'grade-01-export',
-        percentage: 65,
-        quantityKg: 13000,
-      },
-      {
-        gradeName: 'Grade 2 Domestic',
-        harvestGradeId: 'grade-02-domestic',
-        percentage: 35,
-        quantityKg: 7000,
-      },
-    ],
     id,
     publishedAt: '2026-06-30T10:00:00Z',
     seasonName: 'Export Durian Season 2026',

@@ -22,7 +22,7 @@
     <app-table
       class="text-xs"
       [columns]="columns()"
-      [data]="metricRows()"
+      [data]="metricRows"
       rowKey="id"
       [rowClass]="metricRowClass"
       [sectionLabel]="sectionLabel"
@@ -57,17 +57,10 @@
           {{ 'Metric / Season' | translate }}
         }
       </ng-template>
-      <ng-template appTableCell="metric" [appTableCellType]="metricRows()" let-row>
-        @if (row.gradeId) {
-          <span class="inline-flex items-baseline gap-1 pl-2">
-            <span aria-hidden="true">&bull;</span>
-            <app-table-text size="name" [value]="row.label" />
-          </span>
-        } @else {
-          {{ row.label | translate }}
-        }
+      <ng-template appTableCell="metric" [appTableCellType]="metricRows" let-row>
+        {{ row.label | translate }}
       </ng-template>
-      <ng-template appTableCell="season" [appTableCellType]="metricRows()" let-row let-col="col">
+      <ng-template appTableCell="season" [appTableCellType]="metricRows" let-row let-col="col">
         @if (col.kind === 'custom') {
           @if (seasonsById().get(col.key); as season) {
             @switch (row.id) {
@@ -157,16 +150,6 @@
                     <span class="text-surface-400">0</span>
                   }
                 </span>
-              }
-              @default {
-                @if (row.gradeId; as gradeId) {
-                  @if (getGradeData(season, gradeId); as g) {
-                    <span>{{ g.kg }}</span>
-                    <span class="text-surface-400 text-[10px] ml-1">({{ g.pct }})</span>
-                  } @else {
-                    <span class="text-surface-400">—</span>
-                  }
-                }
               }
             }
           }

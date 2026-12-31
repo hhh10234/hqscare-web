@@ -295,12 +295,6 @@ export const ROUTES_REGISTRY = defineRouteTree({
         ...orchardOwnerPage,
       },
 
-      harvestGrades: {
-        path: 'harvest-grades',
-        title: 'Harvest Grades',
-        ...orchardOwnerPage,
-      },
-
       supplyBoard: {
         path: 'supply-requests',
         title: 'Supply requests',
@@ -586,7 +580,6 @@ export const ROUTE_LINKS = {
   orchardOperationalExpenses: costPages.operationalExpenses,
   orchardCostSummary: costPages.costSummary,
   orchardMaterialConsumption: suppliesPages.materialConsumption,
-  orchardHarvestGrades: harvestPages.harvestGrades,
   orchardHarvests: harvestPages.harvests,
   orchardSeasonResults: monitoringPages.seasonResults,
   orchardVarietyLifecycles: catalogPages.varietyLifecycles,

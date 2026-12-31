@@ -86,16 +86,6 @@ export interface SvgFinancialDatum {
 }
 
 /**
- * Harvest grade comparison item for tabular breakdown.
- */
-export interface GradeComparisonItem {
-  readonly gradeName: string;
-  readonly kg: number;
-  readonly percentage: number;
-  readonly color: string;
-}
-
-/**
  * Re-exports comparison DTOs for component consumption.
  */
 export type { CropSeasonComparisonDto, CropSeasonComparisonItemDto };

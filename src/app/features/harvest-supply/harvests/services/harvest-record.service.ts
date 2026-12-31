@@ -4,14 +4,12 @@ import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
 import { cropSeasonsGetById } from '@api/fn/crop-seasons/crop-seasons-get-by-id';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
-import { harvestGradesGetList } from '@api/fn/harvest-grades/harvest-grades-get-list';
 import { harvestRecordsCorrect } from '@api/fn/harvest-records/harvest-records-correct';
 import { harvestRecordsCreate } from '@api/fn/harvest-records/harvest-records-create';
 import { harvestRecordsGetById } from '@api/fn/harvest-records/harvest-records-get-by-id';
 import { harvestRecordsGetList } from '@api/fn/harvest-records/harvest-records-get-list';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { CropSeasonSummaryResponse as CropSeasonSummaryDto } from '@api/models/crop-season-summary-response';
-import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
 import { AuthService } from '@core/auth/auth.service';
@@ -31,7 +29,6 @@ import {
 import {
   CropSeasonOption,
   HarvestErrorParseOptions,
-  HarvestGradeLine,
   HarvestRecordFormValue,
   HarvestRecordResult,
   HarvestSeasonDetail,
@@ -41,7 +38,6 @@ import {
 import { InventoryOrchardState } from '@core/inventory/models/inventory-item.model';
 import { parseHarvestRecordError } from '@core/harvests/utils/harvest-record-error.util';
 import {
-  sentGradeIds,
   toCorrectHarvestRecordRequest,
   toCropSeasonOptions,
   toHarvestUnitOptions,
@@ -75,7 +71,6 @@ export class HarvestRecordService {
   private seasonsToken = 0;
   private detailToken = 0;
   private recordsToken = 0;
-  private gradesToken = 0;
   private unitsToken = 0;
   private pendingMutations = 0;
 
@@ -94,9 +89,6 @@ export class HarvestRecordService {
   private readonly _pageIndex = signal(0);
   private readonly _pageSize = signal<PageSize>(DEFAULT_PAGE_SIZE);
   private readonly _totalCount = signal(0);
-  private readonly _grades = signal<HarvestGradeDto[]>([]);
-  private readonly _gradesLoading = signal(false);
-  private readonly _gradesError = signal<ParsedHarvestRecordError | null>(null);
   private readonly _unitDtos = signal<UnitDto[]>([]);
   private readonly _unitsLoading = signal(false);
   private readonly _unitsLoaded = signal(false);
@@ -120,9 +112,6 @@ export class HarvestRecordService {
   readonly pageIndex = this._pageIndex.asReadonly();
   readonly pageSize = this._pageSize.asReadonly();
   readonly totalCount = this._totalCount.asReadonly();
-  readonly grades = this._grades.asReadonly();
-  readonly gradesLoading = this._gradesLoading.asReadonly();
-  readonly gradesError = this._gradesError.asReadonly();
   readonly unitDtos = this._unitDtos.asReadonly();
   readonly unitsLoading = this._unitsLoading.asReadonly();
   readonly unitsLoaded = this._unitsLoaded.asReadonly();
@@ -187,7 +176,6 @@ export class HarvestRecordService {
       this.seasonsToken++;
       this.detailToken++;
       this.recordsToken++;
-      this.gradesToken++;
       this.unitsToken++;
       this.pendingMutations = 0;
       this._seasons.set([]);
@@ -205,9 +193,6 @@ export class HarvestRecordService {
       this._pageIndex.set(0);
       this._pageSize.set(DEFAULT_PAGE_SIZE);
       this._totalCount.set(0);
-      this._grades.set([]);
-      this._gradesLoading.set(false);
-      this._gradesError.set(null);
       this._unitDtos.set([]);
       this._unitsLoading.set(false);
       this._unitsLoaded.set(false);
@@ -345,8 +330,6 @@ export class HarvestRecordService {
     this._records.set([]);
     this._recordsError.set(null);
     this._totalCount.set(0);
-    this._grades.set([]);
-    this._gradesError.set(null);
     this._notice.set(null);
     this._pageIndex.set(page?.pageIndex ?? 0);
     if (page && isPageSize(page.pageSize)) this._pageSize.set(page.pageSize);
@@ -354,10 +337,8 @@ export class HarvestRecordService {
     if (id === null) {
       this.detailToken++;
       this.recordsToken++;
-      this.gradesToken++;
       this._seasonDetailLoading.set(false);
       this._recordsLoading.set(false);
-      this._gradesLoading.set(false);
       return;
     }
 
@@ -373,8 +354,8 @@ export class HarvestRecordService {
   }
 
   /**
-   * Loads the details of the selected crop season, then triggers harvest grades loading.
-   * @returns {Promise<void>} Resolves when season detail and grades loading settle.
+   * Loads the details of the selected crop season.
+   * @returns {Promise<void>} Resolves when season detail loading settles.
    */
   async loadSeasonDetail(): Promise<void> {
     const epoch = this.synchronizeSession();
@@ -397,7 +378,6 @@ export class HarvestRecordService {
         this._seasonDetailError.set(parseHarvestRecordError(undefined));
       } else {
         this._seasonDetail.set(detail);
-        await this.loadGrades();
       }
     } catch (err: unknown) {
       if (token !== this.detailToken || epoch !== this.authService.sessionEpoch()) {
@@ -500,47 +480,6 @@ export class HarvestRecordService {
   }
 
   /**
-   * Loads active harvest grades for the selected season's variety.
-   * @returns {Promise<void>} Resolves when grades query settles.
-   */
-  async loadGrades(): Promise<void> {
-    const epoch = this.synchronizeSession();
-    const token = ++this.gradesToken;
-    const orchardId = this.context.orchardId();
-    const varietyId = this._seasonDetail()?.varietyId;
-    if (!orchardId || !varietyId) {
-      this._gradesLoading.set(false);
-      return;
-    }
-    this._gradesLoading.set(true);
-    this._gradesError.set(null);
-
-    try {
-      const response = await this.api.invoke(harvestGradesGetList, {
-        orchardId,
-        varietyId,
-        status: 'Active',
-      });
-      if (token !== this.gradesToken || epoch !== this.authService.sessionEpoch()) {
-        return;
-      }
-      this._grades.set(response);
-    } catch (err: unknown) {
-      if (token !== this.gradesToken || epoch !== this.authService.sessionEpoch()) {
-        return;
-      }
-      const parsed = parseHarvestRecordError(err);
-      if (parsed.kind !== 'discarded') {
-        this._gradesError.set(parsed);
-      }
-    } finally {
-      if (token === this.gradesToken && epoch === this.authService.sessionEpoch()) {
-        this._gradesLoading.set(false);
-      }
-    }
-  }
-
-  /**
    * Loads the active measurement units from the catalog.
    * @returns {Promise<void>} Resolves when units query settles.
    */
@@ -587,16 +526,12 @@ export class HarvestRecordService {
   /**
    * Creates a new harvest record and returns to the first page of records.
    * @param value - Validated form values for recording a harvest.
-   * @param lines - Configured grade lines in presentation order.
    * @returns {Promise<HarvestRecordResult<RecordHarvestResponseDto>>} Created record and any PHI warning, or parsed error.
    */
-  create(
-    value: HarvestRecordFormValue,
-    lines: readonly HarvestGradeLine[],
-  ): Promise<HarvestRecordResult<RecordHarvestResponseDto>> {
-    const body = toRecordHarvestRequest(value, lines);
+  create(value: HarvestRecordFormValue): Promise<HarvestRecordResult<RecordHarvestResponseDto>> {
+    const body = toRecordHarvestRequest(value);
     return this.runMutation(
-      { seasonClosed: false, sentGradeIds: sentGradeIds(body) },
+      { seasonClosed: false },
       (cropSeasonId) => this.api.invoke(harvestRecordsCreate, { cropSeasonId, body }),
       async () => {
         this._notice.set(null);
@@ -610,17 +545,15 @@ export class HarvestRecordService {
    * Corrects an existing harvest record with reason and reloads the current page.
    * @param record - Target harvest record being corrected.
    * @param value - Validated form values including correction reason.
-   * @param lines - Configured grade lines in presentation order.
    * @returns {Promise<HarvestRecordResult<void>>} Success indicator or parsed error.
    */
   correct(
     record: HarvestRecordDto,
     value: HarvestRecordFormValue,
-    lines: readonly HarvestGradeLine[],
   ): Promise<HarvestRecordResult<void>> {
-    const body = toCorrectHarvestRecordRequest(value, lines, record.rowVersion);
+    const body = toCorrectHarvestRecordRequest(value, record.rowVersion);
     return this.runMutation(
-      { seasonClosed: this.isSeasonClosed(), sentGradeIds: sentGradeIds(body) },
+      { seasonClosed: this.isSeasonClosed() },
       async (cropSeasonId) => {
         await this.api.invoke(harvestRecordsCorrect, {
           cropSeasonId,
@@ -690,7 +623,7 @@ export class HarvestRecordService {
 
   /**
    * Executes a mutation operation, managing saving indicators and post-mutation error handling.
-   * @param options - Error parse options (e.g. sentGradeIds, seasonClosed).
+   * @param options - Error parse options (e.g. seasonClosed).
    * @param operation - Dispatched API mutation callback.
    * @param onSuccess - Post-success callback (e.g. page reset and reloading).
    * @returns {Promise<HarvestRecordResult<T>>} Mutation payload or parsed failure.
@@ -771,9 +704,6 @@ export class HarvestRecordService {
       case 'unitNotFound':
         await this.loadUnits();
         break;
-      case 'gradesChanged':
-        await this.loadGrades();
-        break;
       case 'validation':
       case 'forbidden':
       case 'network':
@@ -784,7 +714,7 @@ export class HarvestRecordService {
   }
 
   /**
-   * Resets season detail, records, grades, pagination and increments tokens.
+   * Resets season detail, records, pagination and increments tokens.
    */
   private clearSelection(): void {
     this._selectedSeasonId.set(null);
@@ -793,15 +723,11 @@ export class HarvestRecordService {
     this._records.set([]);
     this._recordsError.set(null);
     this._totalCount.set(0);
-    this._grades.set([]);
-    this._gradesError.set(null);
     this._pageIndex.set(0);
     this.detailToken++;
     this.recordsToken++;
-    this.gradesToken++;
     this._seasonDetailLoading.set(false);
     this._recordsLoading.set(false);
-    this._gradesLoading.set(false);
   }
 
   /**

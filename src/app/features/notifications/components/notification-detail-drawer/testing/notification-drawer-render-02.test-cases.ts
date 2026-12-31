@@ -312,7 +312,7 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
       expect(text).not.toContain('quantity');
     });
 
-    it('renders SeasonProductionSummary branch with typed grade rows', () => {
+    it('renders SeasonProductionSummary branch', () => {
       const { fixture, host } = getContext();
       host.selectedId.set('notif-8');
       host.safeDetail.set({
@@ -326,20 +326,6 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
           seasonName: 'Durian 2026',
           publishedAt: '2026-10-01T08:00:00Z',
           totalYieldKg: 12500,
-          grades: [
-            {
-              harvestGradeId: 'g-1',
-              gradeName: 'Grade A',
-              quantityKg: 7500,
-              percentage: 60,
-            },
-            {
-              harvestGradeId: 'g-2',
-              gradeName: 'Grade B',
-              quantityKg: 5000,
-              percentage: 40,
-            },
-          ],
         },
       });
       fixture.detectChanges();
@@ -347,13 +333,6 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
       const text = document.body.textContent ?? '';
       expect(text).toContain('Durian 2026');
       expect(text).toContain('12.500 kg');
-      expect(text).toContain('Grades Summary');
-      expect(text).toContain('Grade A');
-      expect(text).toContain('7.500 kg');
-      expect(text).toContain('(60%)');
-      expect(text).toContain('Grade B');
-      expect(text).toContain('5.000 kg');
-      expect(text).toContain('(40%)');
     });
 
     it('renders SupplementaryRequest branch', () => {
