@@ -68,101 +68,7 @@ describe('parseHarvestRecordError', () => {
           HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.CorrectionReason.TooLong'],
         ],
       },
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
-      formErrors: [],
-    });
-  });
-
-  it('maps grade line validation entries to the sent grade id by index', () => {
-    const entries = [
-      {
-        field: 'gradeQuantities[1].quantityKg',
-        code: 'HarvestRecord.GradeQuantitiesQuantityKg.Required',
-      },
-    ];
-
-    const parsed = parseHarvestRecordError(new ValidationErrors(entries), {
-      sentGradeIds: ['g1', 'g2'],
-    });
-
-    expect(parsed).toMatchObject({
-      kind: 'validation',
-      status: 400,
-      fieldErrors: {},
-      gradeLineErrors: {
-        g2: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required']],
-      },
-      gradesErrors: [],
-      balanceErrors: [],
-      formErrors: [],
-    });
-  });
-
-  it('falls back to the grade block when a grade line index is unknown', () => {
-    const entries = [
-      {
-        field: 'gradeQuantities[5].quantityKg',
-        code: 'HarvestRecord.GradeQuantitiesQuantityKg.Required',
-      },
-      {
-        field: 'gradeQuantities[0].quantityKg',
-        code: 'HarvestRecord.GradeQuantitiesQuantityKg.Required',
-      },
-    ];
-
-    const parsed = parseHarvestRecordError(new ValidationErrors(entries), {
-      sentGradeIds: ['g1'],
-    });
-
-    expect(parsed.gradeLineErrors).toEqual({
-      g1: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required']],
-    });
-    expect(parsed.gradesErrors).toEqual([
-      HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required'],
-    ]);
-  });
-
-  it('maps grade domain codes to the grade block and flags changed grades', () => {
-    const validationParsed = parseHarvestRecordError(
-      new HandledHttpError({
-        status: 400,
-        errorCode: 'HarvestRecord.GradeQuantityMustBePositive',
-      }),
-    );
-    expect(validationParsed).toMatchObject({
-      kind: 'validation',
-      status: 400,
-      gradesErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantityMustBePositive']],
-      formErrors: [],
-    });
-
-    const varietyMismatchParsed = parseHarvestRecordError(
-      new HandledHttpError({
-        status: 400,
-        errorCode: 'HarvestRecord.GradeVarietyMismatch',
-      }),
-    );
-    expect(varietyMismatchParsed).toMatchObject({
-      kind: 'gradesChanged',
-      status: 400,
-      gradesErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeVarietyMismatch']],
-      formErrors: [],
-    });
-
-    const retiredGradeParsed = parseHarvestRecordError(
-      new HandledHttpError({
-        status: 400,
-        errorCode: 'HarvestRecord.RetiredGradeNotAllowedForNewSelection',
-      }),
-    );
-    expect(retiredGradeParsed).toMatchObject({
-      kind: 'gradesChanged',
-      status: 400,
-      gradesErrors: [
-        HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.RetiredGradeNotAllowedForNewSelection'],
-      ],
       formErrors: [],
     });
   });
@@ -178,19 +84,6 @@ describe('parseHarvestRecordError', () => {
       kind: 'validation',
       status: 400,
       balanceErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.ExceedsTotalHarvested']],
-      formErrors: [],
-    });
-
-    const overflowParsed = parseHarvestRecordError(
-      new HandledHttpError({
-        status: 400,
-        errorCode: 'HarvestRecord.AccumulationOverflow',
-      }),
-    );
-    expect(overflowParsed).toMatchObject({
-      kind: 'validation',
-      status: 400,
-      balanceErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.AccumulationOverflow']],
       formErrors: [],
     });
   });
@@ -288,23 +181,6 @@ describe('parseHarvestRecordError', () => {
       fieldErrors: {
         measurementUnitId: [HARVEST_RECORD_ERROR_MESSAGES['Unit.NotFound']],
       },
-      formErrors: [],
-    });
-  });
-
-  it('maps 404 HarvestGrade.NotFound to gradesChanged with a grade block message', () => {
-    const parsed = parseHarvestRecordError(
-      new HandledHttpError({
-        status: 404,
-        errorCode: 'HarvestGrade.NotFound',
-      }),
-    );
-
-    expect(parsed).toMatchObject({
-      kind: 'gradesChanged',
-      status: 404,
-      gradesErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestGrade.NotFound']],
-      fieldErrors: {},
       formErrors: [],
     });
   });

@@ -119,9 +119,6 @@ const PUBLISHED_SUMMARY: SeasonProductionSummaryDto = {
   totalYield: 1850,
   zoneId: 'zone-1',
   zoneName: 'Zone Alpha',
-  summaryGrades: [
-    { id: 'sg-1', harvestGradeId: 'g-1', gradeName: 'Grade A', quantity: 1480, percentage: 80 },
-  ],
 };
 
 describe('CropSeasonDetail', () => {
@@ -483,7 +480,6 @@ describe('CropSeasonDetail', () => {
     expect(getPublishedSummarySpy).toHaveBeenCalledTimes(2);
     expect(comp['summaryState']()).toBe('published');
     expect(fixture.nativeElement.textContent).toContain('26/11/2026');
-    expect(fixture.nativeElement.textContent).toContain('Grade A');
   });
 
   it('shows a dash for missing expected care recurrence and translates known recurrence', async () => {

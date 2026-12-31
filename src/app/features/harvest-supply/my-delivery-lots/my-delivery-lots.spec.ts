@@ -57,8 +57,6 @@ const record: HarvestRecordDto = {
   harvestDate: '2026-11-25',
   enteredQuantity: 10,
   totalHarvestedQuantityKg: 10,
-  gradedQuantityKg: 10,
-  gradeQuantities: [],
   measurementUnitId: 'unit',
   measurementUnitCode: 'kg',
   measurementUnitName: 'kg',

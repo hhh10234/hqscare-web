@@ -4,7 +4,6 @@ import {
   formatDrawerDateOnly,
   formatDrawerDateTime,
   formatDrawerNumber,
-  formatDrawerPercentage,
   formatDrawerRecordType,
   formatDrawerStatus,
   getDrawerErrorMessage,
@@ -50,22 +49,6 @@ describe('notification-drawer-formatting.util', () => {
       expect(formatted).toContain('/2026');
       expect(formatDrawerDateTime('2026-11-01T20:30:00Z')).toBe('03:30 02/11/2026');
       expect(formatDrawerDateTime('2026-11-05T17:30:00Z')).toBe('00:30 06/11/2026');
-    });
-  });
-
-  describe('formatDrawerPercentage', () => {
-    it('formats percentages reactively preserving numeric 0 and distinguishing null/undefined', () => {
-      expect(formatDrawerPercentage(null, 'vi')).toBe('—');
-      expect(formatDrawerPercentage(undefined, 'vi')).toBe('—');
-      expect(formatDrawerPercentage(0, 'vi')).toBe('0%');
-      expect(formatDrawerPercentage(66.67, 'vi')).toBe('66,67%');
-      expect(formatDrawerPercentage(100, 'vi')).toBe('100%');
-
-      expect(formatDrawerPercentage(null, 'en')).toBe('—');
-      expect(formatDrawerPercentage(undefined, 'en')).toBe('—');
-      expect(formatDrawerPercentage(0, 'en')).toBe('0%');
-      expect(formatDrawerPercentage(66.67, 'en')).toBe('66.67%');
-      expect(formatDrawerPercentage(100, 'en')).toBe('100%');
     });
   });
 

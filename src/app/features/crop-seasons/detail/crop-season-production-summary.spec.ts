@@ -96,15 +96,11 @@ describe('CropSeasonProductionSummary', () => {
       totalYield: 1250.5,
       zoneId: 'z-1',
       zoneName: 'Zone A',
-      summaryGrades: [
-        { harvestGradeId: 'g-1', gradeName: 'Grade 1', quantity: 1000, percentage: 80 },
-      ],
     });
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain('Production summary preview');
-    expect(fixture.nativeElement.textContent).toContain('Grade 1');
-    expect(fixture.nativeElement.textContent).toContain('80%');
+    expect(fixture.nativeElement.textContent).toContain('1.250,5');
 
     host.error.set({
       kind: 'noHarvestRecords',
@@ -128,17 +124,13 @@ describe('CropSeasonProductionSummary', () => {
     expect(host.openConfirmCount).toBe(1);
   });
 
-  it('keeps the preview table from loading through a successful empty grade breakdown', async () => {
+  it('shows a placeholder while the preview loads, then the total', async () => {
     const root: HTMLElement = fixture.nativeElement;
     await fixture.whenStable();
-    expect(root.querySelector('app-table')).toBeNull();
 
     host.previewLoading.set(true);
     await fixture.whenStable();
-    const table = root.querySelector('app-table table');
-    expect(table).not.toBeNull();
-    expect(table?.querySelector('tbody p-skeleton')).not.toBeNull();
-    expect(table?.textContent).not.toContain('No grade breakdown entries recorded.');
+    expect(root.querySelector('p-skeleton')).not.toBeNull();
 
     host.preview.set({
       cropSeasonId: 'cs-1',
@@ -149,17 +141,14 @@ describe('CropSeasonProductionSummary', () => {
       totalYield: 0,
       zoneId: 'z-1',
       zoneName: 'Zone A',
-      summaryGrades: [],
     });
     host.previewLoading.set(false);
     await fixture.whenStable();
-    expect(root.querySelector('app-table table')).toBe(table);
-    expect(table?.querySelector('tbody td[colspan]')?.textContent).toContain(
-      'No grade breakdown entries recorded.',
-    );
+    expect(root.querySelector('p-skeleton')).toBeNull();
+    expect(root.textContent).toContain('Total yield');
   });
 
-  it('renders read-only published summary with +0700 timestamp, CalendarDate publicationDate, and grade breakdown', async () => {
+  it('renders read-only published summary with +0700 timestamp, CalendarDate publicationDate, and the total', async () => {
     host.state.set('published');
     host.summary.set({
       id: 'sum-1',
@@ -174,9 +163,6 @@ describe('CropSeasonProductionSummary', () => {
       totalYield: 2500.25,
       zoneId: 'z-1',
       zoneName: 'Zone A',
-      summaryGrades: [
-        { id: 'sg-1', harvestGradeId: 'g-1', gradeName: 'Export', quantity: 2000, percentage: 80 },
-      ],
     });
     await fixture.whenStable();
 
@@ -184,7 +170,7 @@ describe('CropSeasonProductionSummary', () => {
     expect(text).toContain('Published');
     expect(text).toContain('26/11/2026');
     expect(text).toContain('26/11/2026 12:30');
-    expect(text).toContain('Export');
+    expect(text).toContain('2.500,25');
     expect(text).not.toContain('Publish production summary');
   });
 

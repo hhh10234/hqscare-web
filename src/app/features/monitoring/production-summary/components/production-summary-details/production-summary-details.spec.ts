@@ -30,7 +30,6 @@ describe('ProductionSummaryDetails', () => {
     publicationDate: null,
     publishedAt: null,
     harvestRecordsCount: 15,
-    grades: [],
   };
 
   const mockPublishedSummary: NormalizedProductionSummary = {

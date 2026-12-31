@@ -90,22 +90,6 @@ describe('ProductionSummary', () => {
     publicationDate: null,
     publishedAt: null,
     harvestRecordsCount: 18,
-    grades: [
-      {
-        harvestGradeId: 'g-1',
-        gradeName: 'Grade 1',
-        quantity: 35000,
-        percentage: 70,
-        color: '#10b981',
-      },
-      {
-        harvestGradeId: 'g-2',
-        gradeName: 'Grade 2',
-        quantity: 15000,
-        percentage: 30,
-        color: '#3b82f6',
-      },
-    ],
   };
 
   beforeEach(async () => {
@@ -221,13 +205,12 @@ describe('ProductionSummary', () => {
     expect(compiled.textContent).toContain('No Season Summary Loaded');
   });
 
-  it('renders details and yield chart components when summary is populated', () => {
+  it('renders the details when summary is populated', () => {
     summarySignal.set(mockSummaryData);
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement;
     expect(compiled.querySelector('app-production-summary-details')).toBeTruthy();
-    expect(compiled.querySelector('app-production-summary-yield-chart')).toBeTruthy();
     expect(compiled.querySelector('.data-empty-prompt')).toBeFalsy();
   });
 
@@ -299,7 +282,6 @@ describe('ProductionSummary', () => {
 
     const compiled = fixture.nativeElement;
     expect(compiled.querySelector('app-production-summary-details')).toBeTruthy();
-    expect(compiled.querySelector('app-production-summary-yield-chart')).toBeTruthy();
     expect(component.effectiveSummary()?.seasonName).toContain('Mùa Xoài Cát Hòa Lộc 2026');
   });
 

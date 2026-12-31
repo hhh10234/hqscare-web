@@ -40,20 +40,6 @@ describe('season-production-summary-branch.resolver', () => {
     );
     const expectedSnapshot: SafeSeasonProductionSummaryDetailDto = {
       cropSeasonId: testCase.cropSeasonId,
-      grades: [
-        {
-          gradeName: 'Grade 1 Export',
-          harvestGradeId: 'grade-01-export',
-          percentage: 65,
-          quantityKg: 13000,
-        },
-        {
-          gradeName: 'Grade 2 Domestic',
-          harvestGradeId: 'grade-02-domestic',
-          percentage: 35,
-          quantityKg: 7000,
-        },
-      ],
       id: testCase.id,
       publishedAt: testCase.publishedAt,
       seasonName: testCase.seasonName,
@@ -91,57 +77,6 @@ describe('season-production-summary-branch.resolver', () => {
       expect(result.payload.publishedAt).toBe(testCase.publishedAt);
       expect(result.payload.seasonName).toBe(testCase.seasonName);
       expect(result.payload.totalYieldKg).toBe(testCase.totalYieldKg);
-
-      expect(result.payload.grades).toHaveLength(2);
-      expect(result.payload.grades[0].gradeName).toBe('Grade 1 Export');
-      expect(result.payload.grades[0].harvestGradeId).toBe('grade-01-export');
-      expect(result.payload.grades[0].quantityKg).toBe(13000);
-      expect(result.payload.grades[0].percentage).toBe(65);
-
-      expect(result.payload.grades[1].gradeName).toBe('Grade 2 Domestic');
-      expect(result.payload.grades[1].harvestGradeId).toBe('grade-02-domestic');
-      expect(result.payload.grades[1].quantityKg).toBe(7000);
-      expect(result.payload.grades[1].percentage).toBe(35);
-    } else {
-      throw new Error('Unexpected branch variant in test assertion');
-    }
-  });
-
-  it('preserves empty grades array when SeasonProductionSummary has no grade items', () => {
-    const branch = createSeasonProductionSummaryBranch('sps-empty-grades', {
-      grades: [],
-      totalYieldKg: 15000,
-    });
-    const expectedSnapshot: SafeSeasonProductionSummaryDetailDto = {
-      cropSeasonId: 'crop-season-sps-2026',
-      grades: [],
-      id: 'sps-empty-grades',
-      publishedAt: '2026-06-30T10:00:00Z',
-      seasonName: 'Export Durian Season 2026',
-      totalYieldKg: 15000,
-    };
-    const detail = createDetailEnvelope(
-      'SeasonProductionSummary',
-      'sps-empty-grades',
-      'Active',
-      'Empty Grades Summary',
-    );
-    detail.seasonProductionSummary = branch;
-
-    const result = resolveSeasonProductionSummaryBranch(
-      'Available',
-      detail,
-      'OrchardOwner',
-      'SeasonProductionSummary',
-      'sps-empty-grades',
-    );
-
-    if (result?.recordType === 'SeasonProductionSummary') {
-      expect(result.payload).toBe(branch);
-      expect(result.payload).toEqual(expectedSnapshot);
-      expect(branch).toEqual(expectedSnapshot);
-      expect(result.payload.grades).toEqual([]);
-      expect(result.payload.totalYieldKg).toBe(15000);
     } else {
       throw new Error('Unexpected branch variant in test assertion');
     }
@@ -149,26 +84,10 @@ describe('season-production-summary-branch.resolver', () => {
 
   it('preserves zero metrics without coercion to falsy or null', () => {
     const branch = createSeasonProductionSummaryBranch('sps-zero-metrics', {
-      grades: [
-        {
-          gradeName: 'Grade 3 Processing',
-          harvestGradeId: 'grade-03-proc',
-          percentage: 0,
-          quantityKg: 0,
-        },
-      ],
       totalYieldKg: 0,
     });
     const expectedSnapshot: SafeSeasonProductionSummaryDetailDto = {
       cropSeasonId: 'crop-season-sps-2026',
-      grades: [
-        {
-          gradeName: 'Grade 3 Processing',
-          harvestGradeId: 'grade-03-proc',
-          percentage: 0,
-          quantityKg: 0,
-        },
-      ],
       id: 'sps-zero-metrics',
       publishedAt: '2026-06-30T10:00:00Z',
       seasonName: 'Export Durian Season 2026',
@@ -195,10 +114,6 @@ describe('season-production-summary-branch.resolver', () => {
       expect(result.payload).toEqual(expectedSnapshot);
       expect(branch).toEqual(expectedSnapshot);
       expect(result.payload.totalYieldKg).toBe(0);
-      expect(result.payload.grades).toHaveLength(1);
-      expect(result.payload.grades[0].percentage).toBe(0);
-      expect(result.payload.grades[0].quantityKg).toBe(0);
-      expect(result.payload.grades[0].gradeName).toBe('Grade 3 Processing');
     } else {
       throw new Error('Unexpected branch variant in test assertion');
     }

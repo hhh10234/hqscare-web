@@ -368,9 +368,6 @@ describe('CropSeasonService', () => {
           orchardName: 'Orchard Alpha',
           seasonName: 'Winter-Spring 2026',
           totalYield: 1200.5,
-          summaryGrades: [
-            { harvestGradeId: 'g1', gradeName: 'Grade A', quantity: 900, percentage: 75 },
-          ],
           zoneId: 'z-1',
           zoneName: 'North Hill',
         };
@@ -387,15 +384,6 @@ describe('CropSeasonService', () => {
           publishedByUserId: 'u-1',
           seasonName: 'Winter-Spring 2026',
           totalYield: 1200.5,
-          summaryGrades: [
-            {
-              id: 'sg-1',
-              harvestGradeId: 'g1',
-              gradeName: 'Grade A',
-              quantity: 900,
-              percentage: 75,
-            },
-          ],
           zoneId: 'z-1',
           zoneName: 'North Hill',
         };
