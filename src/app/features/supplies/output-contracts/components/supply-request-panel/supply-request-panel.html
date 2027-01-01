@@ -582,7 +582,7 @@
     >
       <div class="app-dialog-body flex flex-col gap-4">
         <p-message severity="info" size="small">{{
-          'Changing the quality criteria or lowering the member price asks orchards that committed to reconfirm. Raising the price, changing the quantity or extending the deadline does not. Lots already recorded keep their price.'
+          'Changing the quality criteria or lowering the member price asks orchards that committed to reconfirm. Raising the price, changing the quantity or moving a deadline does not. Lots already recorded keep their price.'
             | translate
         }}</p-message>
         <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
@@ -595,7 +595,7 @@
                 <p class="m-0 font-medium md:col-span-2 lg:col-span-6">
                   {{ itemLabel(item.contractItemId) }}
                 </p>
-                <div class="flex flex-col gap-2 lg:col-span-3">
+                <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-2">
                   <label [for]="'sc-qty-' + i"
                     >{{ 'Quantity needed' | translate }} ({{
                       unitLabel(item.contractItemId)
@@ -618,22 +618,30 @@
                     }}</p-message>
                   }
                 </div>
-                <div class="flex flex-col gap-2 lg:col-span-3">
+                <div class="flex flex-col gap-2 lg:col-span-2">
                   <label [for]="'sc-resp-' + i">{{ 'Respond by' | translate }}</label>
                   <p-datepicker
                     [inputId]="'sc-resp-' + i"
                     formControlName="responseDeadline"
                     dateFormat="dd/mm/yy"
-                    [minDate]="changeBounds()[i]?.min ?? today"
-                    [maxDate]="changeBounds()[i]?.max ?? null"
+                    [minDate]="pickerMin(changeBounds()[i]?.response)"
+                    [maxDate]="row.controls.deliveryDeadline.value"
                     [placeholder]="'Select response deadline' | translate"
                     [showClear]="true"
                     [showIcon]="true"
+                    [invalid]="
+                      (row.controls.responseDeadline.touched ||
+                        row.controls.responseDeadline.dirty) &&
+                      row.controls.responseDeadline.invalid
+                    "
                     appendTo="body"
                     class="w-full"
                   />
                   @if (
-                    row.controls.responseDeadline.touched && row.controls.responseDeadline.invalid
+                    ((row.controls.responseDeadline.touched ||
+                      row.controls.responseDeadline.dirty) &&
+                      row.controls.responseDeadline.invalid) ||
+                    (row.hasError('responseAfterDelivery') && !row.controls.deliveryDeadline.dirty)
                   ) {
                     <p-message severity="error" variant="simple" size="small" role="alert"
                       ><span
@@ -641,8 +649,61 @@
                           'Choose a date from {{from}} to the delivery deadline {{to}}.'
                             | translate
                               : {
-                                  from: (changeBounds()[i]?.min | date: 'dd/MM/yyyy'),
-                                  to: (item.deliveryDeadline | date: 'dd/MM/yyyy'),
+                                  from: (changeBounds()[i]?.response?.min | date: 'dd/MM/yyyy'),
+                                  to: (row.controls.deliveryDeadline.value | date: 'dd/MM/yyyy'),
+                                }
+                        "
+                      ></span
+                    ></p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2 lg:col-span-2">
+                  <label [for]="'sc-deliv-' + i">{{ 'Deliver by' | translate }}</label>
+                  <p-datepicker
+                    [inputId]="'sc-deliv-' + i"
+                    formControlName="deliveryDeadline"
+                    dateFormat="dd/mm/yy"
+                    [minDate]="pickerMin(changeBounds()[i]?.delivery)"
+                    [maxDate]="changeBounds()[i]?.delivery?.max ?? null"
+                    [placeholder]="'Select delivery deadline' | translate"
+                    [showClear]="true"
+                    [showIcon]="true"
+                    [invalid]="
+                      (row.controls.deliveryDeadline.touched ||
+                        row.controls.deliveryDeadline.dirty) &&
+                      (row.controls.deliveryDeadline.invalid ||
+                        row.hasError('responseAfterDelivery'))
+                    "
+                    appendTo="body"
+                    class="w-full"
+                  />
+                  @if (
+                    (row.controls.deliveryDeadline.touched ||
+                      row.controls.deliveryDeadline.dirty) &&
+                    row.controls.deliveryDeadline.invalid
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert"
+                      ><span
+                        [textContent]="
+                          'Choose a date from {{from}} to {{to}}, the deadline of this item in the contract.'
+                            | translate
+                              : {
+                                  from: (changeBounds()[i]?.delivery?.min | date: 'dd/MM/yyyy'),
+                                  to: (changeBounds()[i]?.delivery?.max | date: 'dd/MM/yyyy'),
+                                }
+                        "
+                      ></span
+                    ></p-message>
+                  } @else if (
+                    row.hasError('responseAfterDelivery') && row.controls.deliveryDeadline.dirty
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert"
+                      ><span
+                        [textContent]="
+                          'The delivery deadline cannot be before the response deadline {{date}}.'
+                            | translate
+                              : {
+                                  date: (row.controls.responseDeadline.value | date: 'dd/MM/yyyy'),
                                 }
                         "
                       ></span
