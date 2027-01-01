@@ -407,6 +407,22 @@
               'Choose the delivery date.' | translate
             }}</p-message>
           }
+          @if (deliveryDeadline(); as deadline) {
+            <small
+              id="lot-deadline"
+              [class]="
+                afterDeadline()
+                  ? 'font-medium text-amber-700 dark:text-amber-400'
+                  : 'text-muted-color'
+              "
+              [textContent]="
+                (afterDeadline()
+                  ? 'Later than the deadline set by the cooperative ({{date}}). You can still record the lot.'
+                  : 'Deadline set by the cooperative: {{date}}.'
+                ) | translate: { date: (deadline | date: 'dd/MM/yyyy') }
+              "
+            ></small>
+          }
         </div>
         <div class="flex flex-col gap-2 sm:col-span-2">
           <label for="lot-item">{{ 'Supply request item' | translate }} *</label>
