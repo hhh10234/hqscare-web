@@ -32,7 +32,8 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DeliveryLotDetailResponse as DeliveryLotDetailDto, DeliveryLotStatus } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -153,14 +154,16 @@ export class DeliveryLotPanel {
     ].map(({ value, key }) => ({ value, label: String(this.translate.instant(key)) }));
   });
 
+  /** Unit of the lot whose form is open. */
+  private formUnit = '';
   protected readonly form = new FormGroup({
     acceptedQuantity: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
+      validators: [Validators.required, quantityValidator(() => this.formUnit, true)],
     }),
     rejectedQuantity: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
+      validators: [Validators.required, quantityValidator(() => this.formUnit, true)],
     }),
     qualityResult: new FormControl('', {
       nonNullable: true,
@@ -172,15 +175,15 @@ export class DeliveryLotPanel {
     }),
     downgradedQuantity: new FormControl('0', {
       nonNullable: true,
-      validators: [decimalValidator({ scale: 4, allowZero: true })],
+      validators: [quantityValidator(() => this.formUnit, true)],
     }),
     returnedQuantity: new FormControl('0', {
       nonNullable: true,
-      validators: [decimalValidator({ scale: 4, allowZero: true })],
+      validators: [quantityValidator(() => this.formUnit, true)],
     }),
     destroyedQuantity: new FormControl('0', {
       nonNullable: true,
-      validators: [decimalValidator({ scale: 4, allowZero: true })],
+      validators: [quantityValidator(() => this.formUnit, true)],
     }),
     destructionReason: new FormControl('', {
       nonNullable: true,
@@ -196,7 +199,7 @@ export class DeliveryLotPanel {
   protected readonly receiptForm = new FormGroup({
     receivedQuantity: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+      validators: [Validators.required, quantityValidator(() => this.formUnit)],
     }),
     weighingNote: new FormControl('', {
       nonNullable: true,
@@ -358,6 +361,16 @@ export class DeliveryLotPanel {
   }
 
   /**
+   * Reads the unit of a listed lot.
+   * @param lotId - Lot UUID.
+   * @returns {string} Unit code, or an empty text when the lot is no longer listed.
+   */
+  private unitOfLot(lotId: string): string {
+    const row = this.lots().find((lot) => lot.id === lotId);
+    return row ? this.unitLabel(row.contractItemId) : '';
+  }
+
+  /**
    * Loads every lot of every contract item for the selected status.
    * @returns {Promise<void>} Completion of the list requests.
    */
@@ -459,6 +472,7 @@ export class DeliveryLotPanel {
       if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
       const permitted = latest.phiAssessment?.permitsAcceptance === true;
       const base = String(inspectedBase(latest));
+      this.formUnit = this.unitOfLot(lot.id);
       this.form.reset({
         acceptedQuantity: permitted ? base : '0',
         rejectedQuantity: permitted ? '0' : base,
@@ -504,6 +518,7 @@ export class DeliveryLotPanel {
         latest.downgradedQuantity == null &&
         latest.returnedQuantity == null &&
         latest.destroyedQuantity == null;
+      this.formUnit = this.unitOfLot(lot.id);
       this.form.reset({
         acceptedQuantity: String(latest.acceptedQuantity ?? inspectedBase(latest)),
         rejectedQuantity: String(rejected),
@@ -582,6 +597,7 @@ export class DeliveryLotPanel {
         latest.status !== (correct ? 'Received' : 'Delivered')
       )
         return;
+      this.formUnit = this.unitOfLot(lot.id);
       this.receiptForm.reset({
         receivedQuantity: String(latest.receivedQuantity ?? latest.deliveredQuantity),
         weighingNote: latest.weighingNote ?? '',

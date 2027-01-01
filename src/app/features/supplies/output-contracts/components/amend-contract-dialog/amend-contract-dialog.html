@@ -359,7 +359,8 @@
                     ></p-message>
                   } @else if (item.controls.requiredQuantity.invalid) {
                     <p-message severity="error" variant="simple" size="small">{{
-                      'Enter a positive quantity with at most four decimal places.' | translate
+                      'Enter a quantity greater than 0 with at most 2 decimals (3 for tonnes).'
+                        | translate
                     }}</p-message>
                   }
                 }

@@ -327,7 +327,7 @@
             />
             @if (row.control.touched && row.control.invalid) {
               <p-message severity="error" variant="simple" size="small">{{
-                'Enter a nonnegative quantity with at most four decimal places.' | translate
+                'Enter a quantity of 0 or more with at most 2 decimals (3 for tonnes).' | translate
               }}</p-message>
             } @else if (belowDelivered().has(row.key)) {
               <p-message severity="error" variant="simple" size="small"

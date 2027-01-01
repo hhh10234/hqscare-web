@@ -22,7 +22,8 @@ import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -129,7 +130,7 @@ export class SupplyBoard {
   protected readonly form = new FormGroup({
     quantity: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+      validators: [Validators.required],
     }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] }),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] }),
@@ -358,7 +359,7 @@ export class SupplyBoard {
     // An orchard that can no longer deliver asks to lower its commitment to zero (UC-094).
     this.form.controls.quantity.setValidators([
       Validators.required,
-      decimalValidator({ scale: 4, allowZero: action.kind === 'adjust' }),
+      quantityValidator(() => action.item.unitCode, action.kind === 'adjust'),
     ]);
     this.form.reset({
       quantity: String(quantity),

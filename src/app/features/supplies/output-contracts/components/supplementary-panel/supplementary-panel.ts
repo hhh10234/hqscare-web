@@ -35,7 +35,8 @@ import {
 } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -52,6 +53,7 @@ import {
   contractItemLabel,
   labelOf,
   LOOKUP_PAGE_SIZE,
+  shortLabelOf,
   StatusSeverity,
   supplementaryResponseLabel,
   supplementaryResponseSeverity,
@@ -117,13 +119,15 @@ export class SupplementaryPanel {
   protected readonly closing = signal(false);
   protected readonly stale = signal(false);
   protected readonly controlError = controlError;
+  /** Contract item of the request being changed. */
+  private changing: string | null = null;
   protected readonly change = new FormGroup({
     additionalQuantity: new FormControl('', {
       nonNullable: true,
       validators: [
         Validators.required,
         Validators.pattern(/\S/),
-        decimalValidator({ scale: 4, allowZero: false }),
+        quantityValidator(() => this.itemUnit(this.changing)),
       ],
     }),
     deliveryDeadline: new FormControl('', { nonNullable: true, validators: Validators.required }),
@@ -183,6 +187,7 @@ export class SupplementaryPanel {
    */
   protected beginChange(row: SupplementaryRequestDetailDto, close: boolean): void {
     if (this.saving() || !this.eligible(row, close)) return;
+    this.changing = row.contractItemId;
     this.change.reset({
       additionalQuantity: String(row.additionalQuantity),
       deliveryDeadline: row.deliveryDeadline,
@@ -440,6 +445,17 @@ export class SupplementaryPanel {
   }
 
   /**
+   * Reads the unit of a contract item.
+   * @param contractItemId - Contract item UUID.
+   * @returns {string} Unit code.
+   */
+  private itemUnit(contractItemId: string | null): string {
+    if (!contractItemId) return '';
+    const { items, lookups } = this.context();
+    return shortLabelOf(lookups.units, items.find((i) => i.id === contractItemId)?.unitId);
+  }
+
+  /**
    * Appends an empty recipient row.
    * @returns {void}
    */
@@ -449,7 +465,7 @@ export class SupplementaryPanel {
         memberOrchardId: new FormControl<string | null>(null, Validators.required),
         additionalQuantity: new FormControl('', {
           nonNullable: true,
-          validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+          validators: [Validators.required, quantityValidator(() => this.itemUnit(this.target()))],
         }),
       }),
     );
@@ -473,8 +489,8 @@ export class SupplementaryPanel {
     this.modalAttempt++;
     this.form.reset();
     this.form.controls.recipients.clear();
-    this.addRecipient();
     this.target.set(contractItemId);
+    this.addRecipient();
   }
 
   /**
