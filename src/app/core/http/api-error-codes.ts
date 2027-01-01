@@ -161,7 +161,7 @@ export const API_ERROR_CODES = {
   /**
    * The shipment or return lines are invalid.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most four decimals.
+   * Conditions: No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most three decimals.
    */
   BuyerShipment_LinesInvalid: 'BuyerShipment.LinesInvalid',
   /**
@@ -766,9 +766,9 @@ export const API_ERROR_CODES = {
    */
   CommitmentAdjustment_Input_InvalidValue: 'CommitmentAdjustment.Input.InvalidValue',
   /**
-   * The requested quantity must be lower than the committed quantity, not negative, with at most 4 decimal places.
+   * The requested quantity must be lower than the committed quantity, not negative, with at most 3 decimal places.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Requested quantity < 0, >= committed quantity or more than 4 decimal places.
+   * Conditions: Requested quantity < 0, >= committed quantity or more than 3 decimal places.
    */
   CommitmentAdjustment_InvalidQuantity: 'CommitmentAdjustment.InvalidQuantity',
   /**
@@ -978,7 +978,7 @@ export const API_ERROR_CODES = {
   /**
    * Allocation pair is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Duplicate pair, empty target or invalid decimal(18,4) quantity.
+   * Conditions: Duplicate pair, empty target, or a quantity out of range or with more than three decimals.
    */
   ContractAllocation_Pairs_InvalidValue: 'ContractAllocation.Pairs.InvalidValue',
   /**
@@ -1332,7 +1332,7 @@ export const API_ERROR_CODES = {
   /**
    * The expected yield is invalid.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Only part of quantity, start and end is given, the quantity is not positive with at most four decimals, the period ends before it starts, starts before the season or is longer than one year.
+   * Conditions: Only part of the outlook, the previous yield, start and end is given, the previous yield is not positive with at most two decimals, the period ends before it starts, starts before the season or is longer than one year.
    */
   CropSeason_ExpectedYieldInvalid: 'CropSeason.ExpectedYieldInvalid',
   /**
@@ -1876,7 +1876,7 @@ export const API_ERROR_CODES = {
   /**
    * QC mass conservation violation or scale limit exceeded.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places.
+   * Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 3 decimal places.
    */
   DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
   /**
@@ -1970,15 +1970,15 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_ReceiptTextTooLong: 'DeliveryLot.ReceiptTextTooLong',
   /**
-   * The weighed quantity must be greater than zero with at most 4 decimal places.
+   * The weighed quantity must be greater than zero with at most 3 decimal places.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: ReceivedQuantity <= 0 or has more than 4 decimal places.
+   * Conditions: ReceivedQuantity <= 0 or has more than 3 decimal places.
    */
   DeliveryLot_ReceivedQuantityInvalid: 'DeliveryLot.ReceivedQuantityInvalid',
   /**
    * The rejected quantity must be split into substandard purchase, return and destruction.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107).
+   * Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 3 decimal places (MSG-107).
    */
   DeliveryLot_RejectionDispositionRequired: 'DeliveryLot.RejectionDispositionRequired',
   /**
@@ -4867,9 +4867,9 @@ export const API_ERROR_CODES = {
    */
   OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
   /**
-   * Committed quantity exceeds decimal(18,4) precision or range.
+   * Committed quantity is out of range or has too many decimals.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Quantity exceeds 99999999999999.9999 or has more than four fractional digits.
+   * Conditions: Quantity exceeds 99999999999999.9999 or has more than three fractional digits.
    */
   OutputCommitment_QuantityPrecisionInvalid: 'OutputCommitment.QuantityPrecisionInvalid',
   /**
@@ -4990,7 +4990,7 @@ export const API_ERROR_CODES = {
   /**
    * The delivery schedule input is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most four decimals.
+   * Conditions: The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most three decimals.
    */
   OutputContract_DeliverySchedule_InvalidValue: 'OutputContract.DeliverySchedule.InvalidValue',
   /**
@@ -6633,7 +6633,7 @@ export const API_ERROR_CODES = {
   /**
    * The supply capacity filter is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The fruit type or period is missing, an identifier is empty, the period ends before it starts or covers more than 24 months.
+   * Conditions: The fruit type is missing, an identifier is empty, or the delivery day is in the past.
    */
   SupplyCapacity_Filter_InvalidValue: 'SupplyCapacity.Filter.InvalidValue',
   /**

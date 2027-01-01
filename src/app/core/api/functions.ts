@@ -147,6 +147,8 @@ export type { CropSeasonsUpdate$Params as CropSeasonsUpdate$Params } from './fn/
 export { cropSeasonsUpdate as cropSeasonsUpdate } from './fn/crop-seasons/crop-seasons-update';
 export type { CropSeasonsRename$Params as CropSeasonsRename$Params } from './fn/crop-seasons/crop-seasons-rename';
 export { cropSeasonsRename as cropSeasonsRename } from './fn/crop-seasons/crop-seasons-rename';
+export type { CropSeasonsGetYieldHistory$Params as CropSeasonsGetYieldHistory$Params } from './fn/crop-seasons/crop-seasons-get-yield-history';
+export { cropSeasonsGetYieldHistory as cropSeasonsGetYieldHistory } from './fn/crop-seasons/crop-seasons-get-yield-history';
 export type { CropSeasonsSetExpectedYield$Params as CropSeasonsSetExpectedYield$Params } from './fn/crop-seasons/crop-seasons-set-expected-yield';
 export { cropSeasonsSetExpectedYield as cropSeasonsSetExpectedYield } from './fn/crop-seasons/crop-seasons-set-expected-yield';
 export type { CropSeasonsClose$Params as CropSeasonsClose$Params } from './fn/crop-seasons/crop-seasons-close';

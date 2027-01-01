@@ -12,8 +12,7 @@ import { SupplyCapacityResponse } from '../../models/supply-capacity-response';
 export interface SupplyCapacityGet$Params {
   fruitTypeId?: string;
   varietyId?: string;
-  from?: string;
-  to?: string;
+  deliverBy?: string;
 }
 
 export function supplyCapacityGet(http: HttpClient, rootUrl: string, params?: SupplyCapacityGet$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyCapacityResponse>> {
@@ -21,8 +20,7 @@ export function supplyCapacityGet(http: HttpClient, rootUrl: string, params?: Su
   if (params) {
     rb.query('fruitTypeId', params.fruitTypeId, {});
     rb.query('varietyId', params.varietyId, {});
-    rb.query('from', params.from, {});
-    rb.query('to', params.to, {});
+    rb.query('deliverBy', params.deliverBy, {});
   }
 
   return http.request(
