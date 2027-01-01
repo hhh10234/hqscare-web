@@ -118,6 +118,22 @@ describe('SupplyRequestPanel', () => {
     return panel;
   }
 
+  /**
+   * Copies the published request with other deadlines on its item.
+   * @param responseDeadline - Last day to answer.
+   * @param deliveryDeadline - Last day to deliver.
+   * @returns {SupplyRequestDetailDto} Published request.
+   */
+  function withDeadlines(
+    responseDeadline: string,
+    deliveryDeadline: string,
+  ): SupplyRequestDetailDto {
+    return {
+      ...published,
+      items: published.items.map((item) => ({ ...item, responseDeadline, deliveryDeadline })),
+    };
+  }
+
   it('requires the member purchase price on a new draft and sends it', async () => {
     const panel = await create();
     panel.create();
@@ -171,6 +187,7 @@ describe('SupplyRequestPanel', () => {
             serviceFeePerUnit: null,
             qualityCriteria: null,
             responseDeadline: null,
+            deliveryDeadline: null,
           },
         ],
       },
@@ -200,11 +217,13 @@ describe('SupplyRequestPanel', () => {
   it('only accepts a response deadline between the current one and the delivery deadline', async () => {
     const panel = await create();
     panel.openChange(published);
-    const deadline = panel.changeForm.controls.items.at(0).controls.responseDeadline;
+    const row = panel.changeForm.controls.items.at(0);
+    const deadline = row.controls.responseDeadline;
     panel.changeForm.controls.reason.setValue('Extend');
 
     deadline.setValue(new Date(2100, 0, 1));
-    expect(deadline.hasError('deadlineOutOfRange')).toBe(true);
+    expect(row.hasError('responseAfterDelivery')).toBe(true);
+    await panel.saveChange();
     deadline.setValue(new Date(2099, 10, 30));
     expect(deadline.hasError('deadlineOutOfRange')).toBe(true);
     await panel.saveChange();
@@ -217,6 +236,60 @@ describe('SupplyRequestPanel', () => {
       expect.objectContaining({
         body: expect.objectContaining({
           items: [expect.objectContaining({ responseDeadline: '2099-12-31' })],
+        }),
+      }),
+    );
+  });
+
+  it('moves the delivery deadline either way between the response deadline and the contract deadline', async () => {
+    const panel = await create();
+    panel.openChange(withDeadlines('2099-12-01', '2099-12-20'));
+    const row = panel.changeForm.controls.items.at(0);
+    const delivery = row.controls.deliveryDeadline;
+    panel.changeForm.controls.reason.setValue('Agreed on another day');
+
+    delivery.setValue(new Date(2100, 0, 1));
+    expect(delivery.hasError('deadlineOutOfRange')).toBe(true);
+    delivery.setValue(new Date(2099, 10, 30));
+    expect(row.hasError('responseAfterDelivery')).toBe(true);
+    await panel.saveChange();
+    expect(service['changeSupplyRequest']).not.toHaveBeenCalled();
+
+    for (const [day, sent] of [
+      [new Date(2099, 11, 10), '2099-12-10'],
+      [new Date(2099, 11, 31), '2099-12-31'],
+    ] as const) {
+      panel.openChange(withDeadlines('2099-12-01', '2099-12-20'));
+      panel.changeForm.controls.reason.setValue('Agreed on another day');
+      panel.changeForm.controls.items.at(0).controls.deliveryDeadline.setValue(day);
+      expect(panel.bumpsTerms(0)).toBe(false);
+      await panel.saveChange();
+      expect(service['changeSupplyRequest']).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            items: [expect.objectContaining({ deliveryDeadline: sent, responseDeadline: null })],
+          }),
+        }),
+      );
+    }
+  });
+
+  it('keeps deadlines that already passed, so another value can still change', async () => {
+    const panel = await create();
+    panel.openChange(withDeadlines('2020-01-05', '2020-01-10'));
+    const row = panel.changeForm.controls.items.at(0);
+    panel.changeForm.controls.reason.setValue('Agreed on another day');
+    expect(row.valid).toBe(true);
+    row.controls.deliveryDeadline.setValue(new Date(2020, 0, 11));
+    expect(row.controls.deliveryDeadline.hasError('deadlineOutOfRange')).toBe(true);
+    row.controls.deliveryDeadline.setValue(new Date(2099, 11, 15));
+    await panel.saveChange();
+    expect(service['changeSupplyRequest']).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          items: [
+            expect.objectContaining({ deliveryDeadline: '2099-12-15', responseDeadline: null }),
+          ],
         }),
       }),
     );
