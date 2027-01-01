@@ -12,6 +12,7 @@ import { cropSeasonsAdjustCarePlan } from '@api/fn/crop-seasons/crop-seasons-adj
 import { cropSeasonsApplyCarePlan } from '@api/fn/crop-seasons/crop-seasons-apply-care-plan';
 import { cropSeasonsCreate } from '@api/fn/crop-seasons/crop-seasons-create';
 import { cropSeasonsGetById } from '@api/fn/crop-seasons/crop-seasons-get-by-id';
+import { cropSeasonsGetYieldHistory } from '@api/fn/crop-seasons/crop-seasons-get-yield-history';
 import { cropSeasonsGetCarePlanAdjustments } from '@api/fn/crop-seasons/crop-seasons-get-care-plan-adjustments';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
 import { cropSeasonsGetPublishedSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-get-published-season-production-summary';
@@ -20,6 +21,7 @@ import { cropSeasonsGetSeasonalCarePlan } from '@api/fn/crop-seasons/crop-season
 import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
 import { cropSeasonsSetExpectedYield } from '@api/fn/crop-seasons/crop-seasons-set-expected-yield';
 import { SetExpectedYieldRequest } from '@api/models/set-expected-yield-request';
+import { YieldHistoryResponse } from '@api/models/yield-history-response';
 import { cropSeasonsRename } from '@api/fn/crop-seasons/crop-seasons-rename';
 import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review-stage';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
@@ -732,9 +734,36 @@ export class CropSeasonService {
   }
 
   /**
-   * Sets or removes the expected yield of an active season (UC-100).
+   * Reads what earlier seasons of the same zone and variety gave, which the yield estimate starts from (UC-100).
    * @param id - Season identifier.
-   * @param body - Yield in kilograms, harvest period and row version.
+   * @param owns - Whether the editor is still current.
+   * @returns {Promise<CropSeasonResult<YieldHistoryResponse>>} Earlier seasons or classified failure.
+   */
+  async getYieldHistory(
+    id: string,
+    owns: () => boolean,
+  ): Promise<CropSeasonResult<YieldHistoryResponse>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    try {
+      const value = await this.api.invoke(
+        cropSeasonsGetYieldHistory,
+        { id },
+        buildFeatureHttpContext(owns),
+      );
+      return this.isOperationCurrent(epoch, orchardId, owns)
+        ? { ok: true, value }
+        : discardedResult();
+    } catch (err: unknown) {
+      return this.isOperationCurrent(epoch, orchardId, owns)
+        ? { ok: false, error: parseCropSeasonError(err) }
+        : discardedResult();
+    }
+  }
+
+  /**
+   * Sets or removes the yield estimate of an active season (UC-100).
+   * @param id - Season identifier.
+   * @param body - Comparison with earlier seasons, harvest period and row version.
    * @param owns - Whether the editor is still current.
    * @returns {Promise<CropSeasonResult<void>>} Classified mutation outcome.
    */

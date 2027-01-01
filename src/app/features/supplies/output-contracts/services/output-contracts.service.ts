@@ -490,9 +490,9 @@ export class OutputContractsService {
   }
 
   /**
-   * Reads expected yield, commitments and deliveries per month (UC-100).
-   * @param params - Fruit type, optional variety and period.
-   * @returns {Promise<SupplyCapacityDto>} Capacity per month in kilograms.
+   * Reads what the orchards can still give and what is promised to buyers (UC-100).
+   * @param params - Fruit type, optional variety and optional delivery day of an order.
+   * @returns {Promise<SupplyCapacityDto>} Estimated ranges in kilograms.
    */
   supplyCapacity(params: SupplyCapacityGet$Params): Promise<SupplyCapacityDto> {
     return this.api.invoke(supplyCapacityGet, params, this.context());
