@@ -20,6 +20,7 @@ import {
   PaginatedListOfUnitResponse,
 } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
+import { UnreadNotificationsService } from '@core/notifications/unread-notifications.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { LanguageService } from '@core/i18n/language.service';
 import { authGuard } from '@core/routing/auth.guard';
@@ -578,6 +579,7 @@ describe('AppRoutes', () => {
         LanguageService,
         ThemeService,
         { provide: AuthService, useValue: authServiceMock },
+        { provide: UnreadNotificationsService, useValue: { count: signal(0) } },
         provideTranslateService({
           fallbackLang: 'vi',
           loader: provideTranslateHttpLoader({
