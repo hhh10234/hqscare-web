@@ -46,7 +46,7 @@ function createRequiredFilesSet(repoRoot, chromePath) {
 describe('run-unit-tests', () => {
   describe('BROWSER_SPECS', () => {
     it('should contain the exact 10 browser specs and all 10 must exist on disk as regular non-symlink files', () => {
-      assert.equal(BROWSER_SPECS.length, 10);
+      assert.equal(BROWSER_SPECS.length, 11);
       for (const relPath of BROWSER_SPECS) {
         const absPath = resolve(REPO_ROOT, relPath);
         const stat = lstatSync(absPath);

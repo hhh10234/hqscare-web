@@ -1,9 +1,4 @@
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
-import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
-import {
-  FilterChangePayload,
-  FilterField,
-} from '@shared/components/app-filter/models/filter.model';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -26,8 +21,14 @@ import {
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { TranslatePipe } from '@ngx-translate/core';
+import {
+  FormControl,
+  FormGroup,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { DeliveryLotDetailResponse as DeliveryLotDetailDto, DeliveryLotStatus } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
@@ -36,6 +37,7 @@ import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
+import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { Tooltip } from 'primeng/tooltip';
@@ -68,13 +70,13 @@ export interface LotRow extends DeliveryLotDetailDto {
   selector: 'app-delivery-lot-panel',
   imports: [
     Tooltip,
-    AppFilterComponent,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
     TranslatePipe,
     PhiAssessment,
     RouterLink,
+    FormsModule,
     ReactiveFormsModule,
     DatePipe,
     DecimalPipe,
@@ -83,6 +85,7 @@ export interface LotRow extends DeliveryLotDetailDto {
     ModalFocus,
     InputText,
     Message,
+    Select,
     Tag,
     Textarea,
   ],
@@ -93,6 +96,7 @@ export class DeliveryLotPanel {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
   private readonly modalToast = inject(ModalActionToastService);
+  private readonly translate = inject(TranslateService);
   private modalAttempt = 0;
   private sequence = 0;
   private inspectionSequence = 0;
@@ -135,37 +139,19 @@ export class DeliveryLotPanel {
   protected readonly evidenceRoute = ROUTE_LINKS.cropSeasonPhiEvidence.router;
   protected readonly statusLabel = lotStatusLabel;
   protected readonly statusSeverity = lotStatusSeverity;
-  protected readonly filterFields: readonly FilterField[] = [
-    {
-      key: 'status',
-      inputId: 'lot-status',
-      type: 'select',
-      labelKey: 'Status',
-      allLabelKey: 'All statuses',
-      options: [
-        { value: 'Delivered', labelKey: 'Awaiting receipt' },
-        { value: 'Received', labelKey: 'Awaiting inspection' },
-        { value: 'Inspected', labelKey: 'Inspected' },
-        { value: 'Cancelled', labelKey: 'Lot cancelled' },
-      ],
-    },
-  ];
-
-  /**
-   * Applies a delivery status filter immediately.
-   * @param change - Current filter values.
-   */
-  protected onStatusFilterChange({ values }: FilterChangePayload): void {
-    const status = values['status'];
-    this.status.set(
-      status === 'Delivered' ||
-        status === 'Received' ||
-        status === 'Inspected' ||
-        status === 'Cancelled'
-        ? status
-        : null,
-    );
-  }
+  /** Emits once translations are loaded and on language changes, so translated labels recompute. */
+  private readonly translations = toSignal(this.translate.stream('All statuses'));
+  /** Statuses the list can be narrowed to; null lists every lot. */
+  protected readonly statusOptions = computed(() => {
+    this.translations();
+    return [
+      { value: null, key: 'All statuses' },
+      ...(['Delivered', 'Received', 'Inspected', 'Cancelled'] as const).map((value) => ({
+        value,
+        key: lotStatusLabel(value),
+      })),
+    ].map(({ value, key }) => ({ value, label: String(this.translate.instant(key)) }));
+  });
 
   protected readonly form = new FormGroup({
     acceptedQuantity: new FormControl('', {
@@ -259,6 +245,12 @@ export class DeliveryLotPanel {
       parseDecimal(value.returnedQuantity),
       parseDecimal(value.destroyedQuantity),
     );
+  });
+
+  /** Why the entered quantities cannot be recorded yet, shown next to the button; null once they match. */
+  protected readonly quantityHint = computed(() => {
+    if (!this.balanced()) return 'Accepted plus rejected must equal the {{qty}} weighed.';
+    return this.dispositionOk() ? null : 'The three parts must add up to the rejected quantity.';
   });
 
   /** Whether part of the rejected quantity is destroyed, so a destruction reason is required. */

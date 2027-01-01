@@ -1,20 +1,28 @@
 <div class="flex flex-col gap-4 p-1 sm:p-2">
-  <div class="flex flex-wrap items-end justify-between gap-3">
-    <p class="m-0 max-w-2xl text-sm text-muted-color">
-      {{
-        'How much each orchard committed, was allocated, delivered and had accepted, per contract item.'
-          | translate
-      }}
-    </p>
-    <app-filter
-      [fields]="filterFields()"
-      [initialValues]="{ itemId: itemId() }"
-      [syncInitialValues]="true"
-      [showSort]="false"
-      [showApply]="false"
-      [showReset]="false"
-      (valuesChange)="onItemFilterChange($event)"
-    />
+  <p class="m-0 max-w-2xl text-sm text-muted-color">
+    {{
+      'How much each orchard committed, was allocated, delivered and had accepted, per contract item.'
+        | translate
+    }}
+  </p>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex max-w-full items-center gap-3">
+      <label for="contrib-item" class="text-sm font-medium">{{ 'Product' | translate }}</label>
+      <p-select
+        inputId="contrib-item"
+        class="w-80 max-w-full min-w-0"
+        [options]="itemOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [placeholder]="'All items' | translate"
+        appendTo="body"
+        [ngModel]="itemId()"
+        (ngModelChange)="itemId.set($event ?? null)"
+      />
+    </div>
+    <span class="text-sm text-muted-color"
+      ><span [textContent]="'Records: {{count}}' | translate: { count: rows().length }"></span
+    ></span>
   </div>
 
   @if (error(); as failure) {

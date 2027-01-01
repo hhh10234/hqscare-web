@@ -241,6 +241,13 @@ export class MyDeliveryLots {
     return quantity * factor > available;
   });
 
+  /** Whether saving is known to fail: more than the harvest has left, or a harvest not cleared for delivery. */
+  protected readonly saveBlocked = computed(
+    () =>
+      this.quantityExceedsHarvest() ||
+      (!this.editing() && this.selectedHarvest()?.phiAssessment?.permitsDelivery !== true),
+  );
+
   /** Emits once translations are loaded and on language changes, so translated labels recompute. */
   private readonly translations = toSignal(this.translate.stream('Supplementary request'));
 

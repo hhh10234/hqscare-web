@@ -1,25 +1,33 @@
 <div class="flex flex-col gap-4 p-1 sm:p-2">
-  <div class="flex flex-wrap items-end justify-between gap-3">
-    <p class="m-0 max-w-2xl text-sm text-muted-color">
-      {{
-        (queue()
-          ? 'Step 1: weigh each delivered lot. Step 2: inspect the weighed quantity. Only accepted quantity counts toward the contract.'
-          : 'Every delivery lot of the contract with its inspection result. Lots awaiting receipt or inspection are handled in the Inspection tab.'
-        ) | translate
-      }}
-    </p>
-    @if (!queue()) {
-      <app-filter
-        [fields]="filterFields"
-        [initialValues]="{ status: status() }"
-        [syncInitialValues]="true"
-        [showSort]="false"
-        [showApply]="false"
-        [showReset]="false"
-        (valuesChange)="onStatusFilterChange($event)"
-      />
-    }
-  </div>
+  <p class="m-0 max-w-2xl text-sm text-muted-color">
+    {{
+      (queue()
+        ? 'Step 1: weigh each delivered lot. Step 2: inspect the weighed quantity. Only accepted quantity counts toward the contract.'
+        : 'Every delivery lot of the contract with its inspection result. Lots awaiting receipt or inspection are handled in the Inspection tab.'
+      ) | translate
+    }}
+  </p>
+  @if (!queue()) {
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex max-w-full items-center gap-3">
+        <label for="lot-status" class="text-sm font-medium">{{ 'Status' | translate }}</label>
+        <p-select
+          inputId="lot-status"
+          class="w-80 max-w-full min-w-0"
+          [options]="statusOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'All statuses' | translate"
+          appendTo="body"
+          [ngModel]="status()"
+          (ngModelChange)="status.set($event ?? null)"
+        />
+      </div>
+      <span class="text-sm text-muted-color"
+        ><span [textContent]="'Records: {{count}}' | translate: { count: lots().length }"></span
+      ></span>
+    </div>
+  }
 
   @if (error(); as failure) {
     <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
@@ -662,7 +670,20 @@
           <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
       </div>
-      <div class="app-dialog-footer flex justify-end gap-2">
+      <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-2">
+        @if (quantityHint(); as hint) {
+          <p-message
+            role="status"
+            class="mr-auto"
+            severity="warn"
+            icon="pi pi-exclamation-circle"
+            variant="simple"
+            size="small"
+            ><span
+              [textContent]="hint | translate: { qty: (inspectionBase() | number: '1.0-4') }"
+            ></span
+          ></p-message>
+        }
         <p-button
           severity="secondary"
           [outlined]="true"
@@ -675,7 +696,7 @@
           icon="pi pi-check"
           [label]="(correcting() ? 'Save correction' : 'Record inspection') | translate"
           [loading]="saving()"
-          [disabled]="!inspectionPermitted()"
+          [disabled]="!inspectionPermitted() || !!quantityHint()"
         />
       </div>
     </form>

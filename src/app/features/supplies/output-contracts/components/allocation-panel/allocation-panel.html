@@ -23,7 +23,27 @@
     }
   }
 
-  @if (section() === 'commitments') {
+  @if (notAskedYet()) {
+    <div
+      class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-surface p-8 text-center"
+    >
+      <p class="m-0 font-medium">
+        {{ 'No supply request has been sent to the orchards yet.' | translate }}
+      </p>
+      <p class="m-0 max-w-xl text-sm text-muted-color">
+        {{
+          'Orchards learn about this contract only once you publish a supply request. They can then commit, and you can allocate.'
+            | translate
+        }}
+      </p>
+      <p-button
+        icon="pi pi-arrow-right"
+        iconPos="right"
+        [label]="'Open supply requests' | translate"
+        (onClick)="supplyRequestsOpened.emit()"
+      />
+    </div>
+  } @else if (section() === 'commitments') {
     <ul class="m-0 flex list-none flex-col gap-3 p-0">
       @for (card of commitmentCards(); track card.row.contractItemId) {
         <li class="rounded-lg border border-surface p-4">

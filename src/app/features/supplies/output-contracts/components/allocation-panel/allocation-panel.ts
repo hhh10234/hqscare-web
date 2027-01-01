@@ -125,6 +125,8 @@ export class AllocationPanel {
   readonly section = input<AllocationSection>('plan');
   /** Emits after an allocation plan has been applied. */
   readonly changed = output<void>();
+  /** Asks the workspace to open the supply requests, the step this panel depends on. */
+  readonly supplyRequestsOpened = output<void>();
   protected readonly summary = signal<ContractCommitmentItemSummaryDto[]>([]);
   protected readonly commitments = signal<OrchardCommitmentDetailDto[]>([]);
   /** Quotas of the contract keyed by supply request item and orchard. */
@@ -142,6 +144,8 @@ export class AllocationPanel {
   protected readonly rows = signal<AllocationRow[]>([]);
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
+  /** True once the supply requests of this contract have been read. */
+  protected readonly loaded = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   /** Failure of the close-registration or decision dialog, shown inside it. */
   protected readonly dialogError = signal<FeatureError | null>(null);
@@ -174,6 +178,14 @@ export class AllocationPanel {
   /** Published supply requests of this contract, to close their registration before allocating. */
   protected readonly openRequests = computed(() =>
     this.supplyRequests().filter((r) => r.status === 'Published'),
+  );
+  /** Whether the orchards were never asked: nothing can be committed or allocated before that. */
+  protected readonly notAskedYet = computed(
+    () =>
+      this.loaded() &&
+      this.context().open &&
+      !this.rows().length &&
+      this.supplyRequests().every((r) => r.status === 'Draft'),
   );
   /** Whether some published supply request still takes commitments. */
   protected readonly registrationOpen = computed(() =>
@@ -364,6 +376,7 @@ export class AllocationPanel {
       this.commitments.set(commitments);
       this.allocations.set(new Map(allocations.map((a) => [allocationKey(a), a])));
       this.supplyRequests.set(requests.filter((r) => r.outputContractId === id));
+      this.loaded.set(true);
       this.adjustments.set(adjustments);
       const committed = new Set(commitments.map(allocationKey));
       this.rows.set([

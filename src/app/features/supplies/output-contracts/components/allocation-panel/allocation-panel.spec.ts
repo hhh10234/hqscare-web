@@ -94,6 +94,17 @@ function quota(orchard: string, patch: Partial<ContractAllocationDto> = {}): Con
   };
 }
 
+const request: SupplyRequestDetailDto = {
+  id: 'request',
+  outputContractId: contractId,
+  requestCode: 'SR-01',
+  status: 'Published',
+  publishedDate: '2026-11-20',
+  notes: null,
+  rowVersion: 'AAAAAAAAB9E=',
+  items: [],
+};
+
 const page = <T>(items: T[]) => ({ items, metadata: { hasNextPage: false } });
 
 describe('AllocationPanel', () => {
@@ -147,6 +158,47 @@ describe('AllocationPanel', () => {
     rowA.control.setValue('40');
     expect(panel.belowDelivered().size).toBe(0);
   });
+  it.each(['commitments', 'plan'] as const)(
+    'sends the cooperative to the supply requests while none has been published (%s)',
+    async (section) => {
+      service['listCommitments']?.mockResolvedValue(page([]));
+      service['contractAllocations']?.mockResolvedValue([]);
+      service['listSupplyRequests']?.mockResolvedValue(
+        page([{ ...request, status: 'Draft', publishedDate: null }]),
+      );
+      const fixture = TestBed.createComponent(AllocationPanel);
+      fixture.componentRef.setInput('context', context);
+      fixture.componentRef.setInput('section', section);
+      const opened = vi.fn();
+      fixture.componentInstance.supplyRequestsOpened.subscribe(opened);
+      await fixture.whenStable();
+      const root: HTMLElement = fixture.nativeElement;
+      await vi.waitFor(() =>
+        expect(root.textContent).toContain('No supply request has been sent to the orchards yet.'),
+      );
+      expect(root.querySelector('#alloc-new-item')).toBeNull();
+      expect(root.textContent).not.toContain('Preview allocation');
+      expect(root.textContent).not.toContain('No orchard has committed yet.');
+      [...root.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Open supply requests')
+        ?.click();
+      expect(opened).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('offers a direct allocation once a published request has no commitment', async () => {
+    service['listCommitments']?.mockResolvedValue(page([]));
+    service['contractAllocations']?.mockResolvedValue([]);
+    service['listSupplyRequests']?.mockResolvedValue(page([request]));
+    const fixture = TestBed.createComponent(AllocationPanel);
+    fixture.componentRef.setInput('context', context);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    await vi.waitFor(() => expect(root.textContent).toContain('No orchard has committed yet.'));
+    expect(root.textContent).not.toContain('No supply request has been sent');
+    expect(root.querySelector('#alloc-new-item')).not.toBeNull();
+  });
+
   it('keeps a declined orchard at its current allocation instead of its commitment', async () => {
     service['contractAllocations']?.mockResolvedValue([
       quota(orchardA),
