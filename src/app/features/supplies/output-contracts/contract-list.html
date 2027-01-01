@@ -27,6 +27,16 @@
     />
   </header>
 
+  <app-filter
+    [fields]="filterFields"
+    [initialValues]="filterValues()"
+    [syncInitialValues]="true"
+    [showSort]="false"
+    applyLabelKey="Search"
+    (filterApply)="filter($event)"
+    (filterReset)="resetFilters()"
+  />
+
   <section
     class="app-paginated-region min-w-0 flex flex-col gap-4"
     aria-labelledby="contract-directory-heading"
@@ -73,7 +83,7 @@
           { kind: 'custom', key: 'contract', name: ('Contract' | translate) },
           {
             kind: 'data',
-            field: 'date',
+            field: 'signingDate',
             type: 'date',
             dateFormat: 'dd/MM/yyyy',
             name: ('Signing date' | translate),
@@ -86,7 +96,9 @@
         [loading]="loading()"
         [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
         [ariaLabel]="'Output contracts' | translate"
-        [emptyMessage]="'No output contracts yet.' | translate"
+        [emptyMessage]="
+          (filtered() ? 'No matching records.' : 'No output contracts yet.') | translate
+        "
       >
         <ng-template appTableCell="contract" [appTableCellType]="rows()" let-row
           ><div class="flex min-w-56 items-center gap-3 py-2">
@@ -97,10 +109,10 @@
             ></span>
             <div class="min-w-0">
               <p class="m-0 font-mono font-semibold">
-                <app-table-text size="code" [value]="row.title" />
+                <app-table-text size="code" [value]="row.contractCode" />
               </p>
               <p class="m-0 text-sm text-muted-color">
-                <app-table-text size="name" [value]="row.subtitle ?? '—'" />
+                <app-table-text size="name" [value]="row.buyerName" />
               </p>
             </div></div
         ></ng-template>
@@ -162,7 +174,7 @@
     @if (createModalOpen()) {
       <app-contract-create
         [embeddedModal]="true"
-        (created)="onContractCreated()"
+        (created)="onContractCreated($event)"
         (cancelled)="requestCloseCreateModal()"
       />
     }

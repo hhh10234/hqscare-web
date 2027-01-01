@@ -29,9 +29,9 @@ import {
   PaginatedListOfAttachmentMetadataResponse as PaginatedListOfAttachmentMetadataDto,
   PaginatedListOfContractAmendmentResponse as PaginatedListOfContractAmendmentDto,
   PaginatedListOfContractFulfillmentContributionResponse as PaginatedListOfContractFulfillmentContributionDto,
-  PaginatedListOfCooperativeIndicatorItemResponse as PaginatedListOfCooperativeIndicatorItemDto,
   PaginatedListOfDeliveryLotDetailResponse as PaginatedListOfDeliveryLotDetailDto,
   PaginatedListOfOrchardCommitmentDetailResponse as PaginatedListOfOrchardCommitmentDetailDto,
+  PaginatedListOfOutputContractSummaryResponse,
   PaginatedListOfSupplementaryRequestDetailResponse as PaginatedListOfSupplementaryRequestDetailDto,
   PaginatedListOfSupplyRequestDetailResponse as PaginatedListOfSupplyRequestDetailDto,
   SettlementMutationResponse as SettlementMutationDto,
@@ -49,9 +49,9 @@ import { offerResponsesGetAdjustments } from '@api/fn/offer-responses/offer-resp
 import { offerResponsesGetContractAllocations } from '@api/fn/offer-responses/offer-responses-get-contract-allocations';
 import { offerResponsesDecideAdjustment } from '@api/fn/offer-responses/offer-responses-decide-adjustment';
 import {
-  dashboardsGetCooperativeCoordinationIndicator,
-  DashboardsGetCooperativeCoordinationIndicator$Params,
-} from '@api/fn/dashboards/dashboards-get-cooperative-coordination-indicator';
+  outputContractsGetList,
+  OutputContractsGetList$Params,
+} from '@api/fn/output-contracts/output-contracts-get-list';
 import {
   outputContractsCreate,
   OutputContractsCreate$Params,
@@ -256,18 +256,14 @@ export class OutputContractsService {
   }
 
   /**
-   * Reads one page of output contracts through the cooperative dashboard indicator.
-   * @param params - Page number and size; the indicator is fixed by this method.
-   * @returns {Promise<PaginatedListOfCooperativeIndicatorItemDto>} Contract rows and pagination metadata.
+   * Reads one page of the contracts that match the filters, the latest signed first.
+   * @param params - Page and filters.
+   * @returns {Promise<PaginatedListOfOutputContractSummaryResponse>} Contract rows and pagination metadata.
    */
   listContracts(
-    params: Omit<DashboardsGetCooperativeCoordinationIndicator$Params, 'indicator'>,
-  ): Promise<PaginatedListOfCooperativeIndicatorItemDto> {
-    return this.api.invoke(
-      dashboardsGetCooperativeCoordinationIndicator,
-      { ...params, indicator: OUTPUT_CONTRACTS_INDICATOR },
-      this.context(),
-    );
+    params: OutputContractsGetList$Params,
+  ): Promise<PaginatedListOfOutputContractSummaryResponse> {
+    return this.api.invoke(outputContractsGetList, params, this.context());
   }
 
   /**
