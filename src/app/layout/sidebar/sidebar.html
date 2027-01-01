@@ -21,6 +21,15 @@
       class="p-panelmenu-item-label flex-1 min-w-0 truncate whitespace-nowrap leading-normal"
       >{{ item.label }}</span
     >
+    @if (item.id === 'notifications' && unread(); as count) {
+      <p-badge
+        class="ms-auto shrink-0"
+        severity="danger"
+        [value]="count > 99 ? '99+' : count"
+        aria-hidden="true"
+      />
+      <span class="sr-only">{{ unreadLabel(count) }}</span>
+    }
     @if (item.items?.length) {
       <span
         class="p-panelmenu-submenu-icon pi pi-chevron-right order-last ms-auto text-xs shrink-0 rotate-0 rtl:transform-none rtl:rotate-180 transition-transform duration-200 ease-out motion-reduce:transition-none [[aria-expanded=true]>*>a>&]:rotate-90"
