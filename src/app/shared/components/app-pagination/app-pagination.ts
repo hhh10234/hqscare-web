@@ -104,7 +104,12 @@ export class AppPaginationComponent {
   /**
    * Translation key template for localized pagination statistics text.
    */
-  protected readonly showingKey = 'Showing from {{from}} to {{to}} of {{total}} {{listName}}';
+  protected readonly showingKey = '{{from}}–{{to}} of {{total}} {{listName}}';
+
+  /**
+   * Up to this many pages every page has its own button, so jumping to the first or last one adds nothing.
+   */
+  protected readonly pageLinksWithoutJumps = DEFAULT_PAGE_LINK_SIZE;
 
   /**
    * Static select options for page size dropdown [12, 25, 50].
@@ -172,6 +177,21 @@ export class AppPaginationComponent {
     this.validateInputs();
     return this.totalRecords() === 0;
   });
+
+  /**
+   * List name as it reads inside a sentence: list titles start with a capital, the text after a number does not.
+   */
+  protected readonly sentenceName = computed<string>(() => {
+    const name = this.listName();
+    return name.charAt(0).toLocaleLowerCase() + name.slice(1);
+  });
+
+  /**
+   * Number of pages for the current page size.
+   */
+  protected readonly totalPages = computed<number>(() =>
+    calculateTotalPages(this.totalRecords(), this.pageSize()),
+  );
 
   /**
    * Safely clamped zero-based page index guaranteed within valid bounds.
