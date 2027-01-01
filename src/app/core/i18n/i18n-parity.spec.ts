@@ -195,7 +195,7 @@ describe('i18n Parity (vi.json vs en.json)', () => {
       'Date must be on or before {{max}}.',
       'Please select both start date and end date.',
       'End date must be on or after start date.',
-      'Showing from {{from}} to {{to}} of {{total}} {{listName}}',
+      '{{from}}–{{to}} of {{total}} {{listName}}',
       'Rows per page',
       'No matching records found.',
     ];
