@@ -1,8 +1,39 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideTranslateService } from '@ngx-translate/core';
+import { SupplyCapacityResponse } from '@api/models';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { EMPTY_LOOKUPS } from '../output-contracts/models/contract-lookups.model';
 import { OutputContractsService } from '../output-contracts/services/output-contracts.service';
 import { SupplyCapacity } from './supply-capacity';
+
+const outlook: SupplyCapacityResponse = {
+  overdueKg: 1500,
+  hasUnconvertible: false,
+  months: [
+    {
+      month: '2027-01-01',
+      supplyLowKg: 34000,
+      supplyHighKg: 57000,
+      promisedKg: 31000,
+      availableLowKg: 3000,
+      availableHighKg: 26000,
+    },
+  ],
+  byDeadline: null,
+  orchards: [
+    {
+      memberOrchardId: 'a',
+      orchardName: 'Orchard A',
+      harvestFrom: '2026-12-10',
+      harvestTo: '2027-01-20',
+      supplyLowKg: 2400,
+      supplyHighKg: 4000,
+      acceptedKg: 3000,
+      freeLowKg: -600,
+      freeHighKg: 1000,
+    },
+  ],
+  orchardsWithoutEstimate: [{ memberOrchardId: 'b', orchardName: 'Orchard B' }],
+};
 
 describe('SupplyCapacity', () => {
   const service = {
@@ -23,35 +54,25 @@ describe('SupplyCapacity', () => {
         { id: 'other', label: 'Other', active: true, parentId: 'pomelo' },
       ],
     });
-    service.supplyCapacity.mockResolvedValue({
-      hasExpectedYield: true,
-      hasUnconvertible: false,
-      months: [
-        {
-          month: '2027-01-01',
-          expectedKg: 1000,
-          committedKg: 900,
-          deliveredKg: 300,
-          availableKg: -200,
-          orchards: [
-            {
-              memberOrchardId: 'orchard',
-              orchardName: 'Orchard A',
-              expectedKg: 1000,
-              committedKg: 900,
-              deliveredKg: 300,
-              availableKg: -200,
-            },
-          ],
-        },
-      ],
-    });
+    service.supplyCapacity.mockResolvedValue(outlook);
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService({ lang: 'en' }),
         { provide: OutputContractsService, useValue: service },
       ],
     });
+    const keys = [
+      'about {{low}} – {{high}} tonnes',
+      '{{qty}} tonnes of the promised goods are already past their delivery deadline.',
+      'Not estimated yet, so not counted: {{names}}.',
+      'Not estimated yet, so not counted: {{names}} and {{others}} other orchards.',
+      'A poor season would leave you about {{qty}} tonnes short. Ask the orchards again before signing.',
+      'Even a good season would leave you about {{qty}} tonnes short.',
+    ];
+    TestBed.inject(TranslateService).setTranslation(
+      'en',
+      Object.fromEntries(keys.map((key) => [key, key])),
+    );
   });
 
   /**
@@ -64,18 +85,73 @@ describe('SupplyCapacity', () => {
     return fixture;
   }
 
-  it('loads six months of the first active fruit type and flags months promised too much', async () => {
+  it('shows ranges for the first active fruit and names the orchards without an estimate', async () => {
     const fixture = await render();
-    const now = new Date();
-    const query = service.supplyCapacity.mock.lastCall?.[0];
-    expect(query?.fruitTypeId).toBe('mango');
-    expect(query?.from).toMatch(/^\d{4}-\d{2}-01$/);
-    expect(new Date(query?.to ?? '').getMonth()).toBe((now.getMonth() + 5) % 12);
-    expect(fixture.nativeElement.textContent).toContain('Promised too much');
-    expect(fixture.nativeElement.textContent).not.toContain('Orchard A');
-    fixture.componentInstance['toggle']('2027-01-01');
+    expect(service.supplyCapacity).toHaveBeenCalledWith({
+      fruitTypeId: 'mango',
+      varietyId: undefined,
+      deliverBy: undefined,
+    });
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('about 3 – 26 tonnes');
+    expect(text).toContain('1.5 tonnes of the promised goods');
+    expect(text).toContain('Not estimated yet, so not counted: Orchard B.');
+    // An orchard that agreed to more than its poor season has nothing sure left, not a negative quantity.
+    expect(text.replace(/\s+/g, ' ')).toContain('0 – 1,000');
+    expect(fixture.nativeElement.querySelector('app-supply-order-advice')).toBeNull();
+  });
+
+  it('says that nothing is left instead of a range of zeros', async () => {
+    const done = { supplyLowKg: 0, supplyHighKg: 0, freeLowKg: -350, freeHighKg: -350 };
+    service.supplyCapacity.mockResolvedValue({
+      ...outlook,
+      orchards: [{ ...outlook.orchards[0], ...done }],
+    });
+    const fixture = await render();
+    const row: HTMLElement = fixture.nativeElement.querySelector('tbody tr');
+    expect(row.textContent).not.toContain('0 –');
+    expect(row.textContent?.match(/Nothing left/g)).toHaveLength(2);
+  });
+
+  it('names five orchards without an estimate and counts the rest', async () => {
+    service.supplyCapacity.mockResolvedValue({
+      ...outlook,
+      orchardsWithoutEstimate: Array.from({ length: 12 }, (_, index) => ({
+        memberOrchardId: `${index}`,
+        orchardName: `V${index}`,
+      })),
+    });
+    expect((await render()).nativeElement.textContent).toContain(
+      'not counted: V0, V1, V2, V3, V4 and 7 other orchards.',
+    );
+  });
+
+  it.each([
+    ['3', 'You can take it', 'covers this order'],
+    ['10', 'Think it over', 'about 7 tonnes short'],
+    ['30', 'Better not', 'about 4 tonnes short'],
+  ])('answers an order of %s tonnes with "%s"', async (tonnes, title, text) => {
+    const fixture = await render();
+    service.supplyCapacity.mockResolvedValue({
+      ...outlook,
+      byDeadline: { deliverBy: '2099-02-28', availableLowKg: 3000, availableHighKg: 26000 },
+    });
+    fixture.componentInstance['form'].patchValue({ tonnes, month: new Date(2099, 1, 1) });
+    await fixture.componentInstance['load']();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Orchard A');
+    // The order may be delivered until the last day of the month.
+    expect(service.supplyCapacity.mock.lastCall?.[0]?.deliverBy).toBe('2099-02-28');
+    const advice = fixture.nativeElement.querySelector('app-supply-order-advice').textContent;
+    expect(advice).toContain(title);
+    expect(advice).toContain(text);
+  });
+
+  it('waits for both the quantity and the month of an order', async () => {
+    const page = (await render()).componentInstance;
+    page['form'].controls.tonnes.setValue('10');
+    await page['load']();
+    expect(page['orderIncomplete']()).toBe(true);
+    expect(service.supplyCapacity).toHaveBeenCalledTimes(1);
   });
 
   it('offers varieties of the chosen fruit only and clears the variety when the fruit changes', async () => {
@@ -86,25 +162,16 @@ describe('SupplyCapacity', () => {
     expect(page['form'].controls.varietyId.value).toBeNull();
   });
 
-  it.each([
-    [new Date(2027, 5, 1), new Date(2027, 4, 1)],
-    [new Date(2027, 0, 1), new Date(2029, 0, 1)],
-  ])('does not ask the server for a period it refuses (%s to %s)', async (from, to) => {
-    const page = (await render()).componentInstance;
-    page['form'].patchValue({ from, to });
-    await page['load']();
-    expect(page['periodInvalid']()).toBe(true);
-    expect(service.supplyCapacity).toHaveBeenCalledTimes(1);
-  });
-
-  it('explains an empty plan when no orchard entered an expected yield', async () => {
+  it('explains an empty outlook when no orchard has estimated the fruit', async () => {
     service.supplyCapacity.mockResolvedValue({
-      hasExpectedYield: false,
+      ...outlook,
+      overdueKg: 0,
       hasUnconvertible: true,
       months: [],
+      orchards: [],
     });
-    const fixture = await render();
-    expect(fixture.nativeElement.textContent).toContain('No orchard has entered an expected yield');
-    expect(fixture.nativeElement.textContent).toContain('cannot be converted to kilograms');
+    const text = (await render()).nativeElement.textContent;
+    expect(text).toContain('No orchard has estimated this fruit yet');
+    expect(text).toContain('cannot be converted to kilograms');
   });
 });
