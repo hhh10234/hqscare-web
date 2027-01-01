@@ -24,6 +24,10 @@ class HarvestLimitHarness extends MyDeliveryLots {
     harvestUnitMismatch: this.harvestUnitMismatch,
     quantityExceedsHarvest: this.quantityExceedsHarvest,
     saveBlocked: this.saveBlocked,
+    seasonOptions: this.seasonOptions,
+    supplementary: this.supplementary,
+    deliveryDeadline: this.deliveryDeadline,
+    afterDeadline: this.afterDeadline,
     create: this.create.bind(this),
     edit: this.edit.bind(this),
     save: this.save.bind(this),
@@ -210,6 +214,67 @@ describe('MyDeliveryLots harvest limit', () => {
     expect(page.harvestOptions().every((o) => o.disabled)).toBe(true);
     await page.save();
     expect(service['createDeliveryLot']).not.toHaveBeenCalled();
+  });
+
+  it('shows the deadline set by the cooperative and still records a later delivery', async () => {
+    const dated = request('KG');
+    service['visibleRequests']?.mockResolvedValue([
+      { ...dated, items: dated.items.map((i) => ({ ...i, deliveryDeadline: '2026-11-26' })) },
+    ]);
+    const page = await draft('1');
+    page.form.controls.deliveryDate.setValue(new Date(2026, 10, 26));
+    expect(page.deliveryDeadline()).toBe('2026-11-26');
+    expect(page.afterDeadline()).toBe(false);
+    page.form.controls.deliveryDate.setValue(new Date(2026, 10, 30));
+    expect(page.afterDeadline()).toBe(true);
+    expect(page.saveBlocked()).toBe(false);
+    await page.save();
+    expect(service['createDeliveryLot']).toHaveBeenCalledWith(
+      'orchard',
+      expect.objectContaining({ deliveryDate: '2026-11-30' }),
+    );
+  });
+
+  it('uses the deadline of the supplementary request the lot is delivered for', async () => {
+    const page = await draft('1');
+    page.supplementary.set([
+      {
+        id: 'supp',
+        contractItemId: 'ci',
+        memberOrchardId: 'orchard',
+        additionalQuantity: 5,
+        deliveryDeadline: '2099-12-25',
+        notes: null,
+        requestDate: '2026-12-12',
+        responseInformation: 'Accepted',
+        status: 'Open',
+        responseStatus: 'Accepted',
+      },
+    ]);
+    page.form.controls.supplementaryRequestId.setValue('supp');
+    expect(page.deliveryDeadline()).toBe('2099-12-25');
+  });
+
+  it('lists active crop seasons first, marks closed ones and leaves out cancelled ones', async () => {
+    const named = (id: string, status: string): CropSeasonSummaryDto => ({
+      id,
+      zoneId: 'zone-1',
+      seasonName: id,
+      zoneName: 'A',
+      status,
+    });
+    service['cropSeasons']?.mockResolvedValue([
+      named('2025', 'Closed'),
+      named('dropped', 'Cancelled'),
+      named('2026', 'Active'),
+    ]);
+    const fixture = TestBed.createComponent(HarvestLimitHarness);
+    const page = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(page.items()).toHaveLength(1));
+    expect(page.seasonOptions().map((s) => s.label)).toEqual([
+      '2026 · A',
+      '2025 · A · Season closed',
+    ]);
   });
 
   it('adds back the lot own quantity when editing it', async () => {
