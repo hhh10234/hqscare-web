@@ -5127,6 +5127,18 @@ export const API_ERROR_CODES = {
    */
   OutputContract_RowVersion_Required: 'OutputContract.RowVersion.Required',
   /**
+   * The search term must not exceed 200 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The trimmed search term is longer than a buyer name can be.
+   */
+  OutputContract_SearchTerm_TooLong: 'OutputContract.SearchTerm.TooLong',
+  /**
+   * The signing period ends before it starts.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: signedTo is earlier than signedFrom.
+   */
+  OutputContract_SignedTo_BeforeSignedFrom: 'OutputContract.SignedTo.BeforeSignedFrom',
+  /**
    * Signing date must not be in the future.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Signing date is after the current Vietnam business date.
@@ -5138,6 +5150,12 @@ export const API_ERROR_CODES = {
    * Conditions: Signing date is omitted or null.
    */
   OutputContract_SigningDate_Required: 'OutputContract.SigningDate.Required',
+  /**
+   * The status filter is not a contract status.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A number outside the enumeration is sent.
+   */
+  OutputContract_Status_InvalidValue: 'OutputContract.Status.InvalidValue',
   /**
    * Upload row versions must match the upload identifier set.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -9485,8 +9503,11 @@ export const VALIDATION_ERROR_CODES = {
   OutputContract_Reason_Required: 'OutputContract.Reason.Required',
   OutputContract_Reason_TooLong: 'OutputContract.Reason.TooLong',
   OutputContract_RowVersion_Required: 'OutputContract.RowVersion.Required',
+  OutputContract_SearchTerm_TooLong: 'OutputContract.SearchTerm.TooLong',
+  OutputContract_SignedTo_BeforeSignedFrom: 'OutputContract.SignedTo.BeforeSignedFrom',
   OutputContract_SigningDate_InFuture: 'OutputContract.SigningDate.InFuture',
   OutputContract_SigningDate_Required: 'OutputContract.SigningDate.Required',
+  OutputContract_Status_InvalidValue: 'OutputContract.Status.InvalidValue',
   OutputContract_UploadRowVersions_InvalidValue: 'OutputContract.UploadRowVersions.InvalidValue',
   PhiEvidence_Content_Invalid: 'PhiEvidence.Content.Invalid',
   PhiEvidence_Id_Required: 'PhiEvidence.Id.Required',
