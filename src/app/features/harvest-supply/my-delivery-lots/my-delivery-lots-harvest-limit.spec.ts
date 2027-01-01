@@ -172,7 +172,7 @@ describe('MyDeliveryLots harvest limit', () => {
   });
 
   it('blocks a quantity above the remaining harvest at the field without sending', async () => {
-    const page = await draft('4.0001');
+    const page = await draft('4.01');
     expect(page.quantityExceedsHarvest()).toBe(true);
     await page.save();
     expect(service['createDeliveryLot']).not.toHaveBeenCalled();
@@ -186,7 +186,7 @@ describe('MyDeliveryLots harvest limit', () => {
   });
 
   it('keeps recording off while the quantity is above the remaining harvest', async () => {
-    const page = await draft('4.0001');
+    const page = await draft('4.01');
     expect(page.saveBlocked()).toBe(true);
     page.form.controls.deliveredQuantity.setValue('4');
     expect(page.saveBlocked()).toBe(false);
@@ -199,7 +199,7 @@ describe('MyDeliveryLots harvest limit', () => {
     ]);
     const page = await draft('4');
     expect(page.quantityExceedsHarvest()).toBe(false);
-    page.form.controls.deliveredQuantity.setValue('4.0001');
+    page.form.controls.deliveredQuantity.setValue('4.01');
     expect(page.quantityExceedsHarvest()).toBe(true);
   });
 

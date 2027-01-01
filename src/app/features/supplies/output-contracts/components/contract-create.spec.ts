@@ -52,7 +52,10 @@ class ContractCreateHarness extends ContractCreate {
 }
 
 const catalogs: ContractLookups = {
-  units: [{ id: 'unit', label: 'kg', active: true }],
+  units: [
+    { id: 'unit', label: 'kg', active: true },
+    { id: 'tonne', label: 'Tonne', shortLabel: 'TAN', active: true },
+  ],
   fruitTypes: [
     { id: 'fruit-a', label: 'Mango', active: true },
     { id: 'fruit-b', label: 'Orange', active: true },
@@ -341,6 +344,20 @@ describe('ContractCreate dependent varieties', () => {
     second.controls.deliveryDeadline.setValue(new Date(2099, 0, 1));
     await page.save();
     expect(service.createContract).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes three decimals for a tonne and two for other units, whichever is filled in first', async () => {
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    const { second } = prepareDraft(page);
+    const { requiredQuantity, unitId } = second.controls;
+    requiredQuantity.setValue('1.234');
+    expect(requiredQuantity.invalid).toBe(true);
+    unitId.setValue('tonne');
+    expect(requiredQuantity.valid).toBe(true);
+    unitId.setValue('unit');
+    expect(requiredQuantity.invalid).toBe(true);
   });
 
   it('keeps the attached files fixed while the contract is being saved', async () => {

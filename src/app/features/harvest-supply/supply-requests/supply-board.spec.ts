@@ -233,7 +233,7 @@ describe('SupplyBoard', () => {
     const option = board.option(request, 0);
     if (!option) throw new Error('missing option');
     board.open({ kind: 'submit', item: option });
-    board.form.controls.quantity.setValue('1.23456');
+    board.form.controls.quantity.setValue('1.234');
     await board.save();
     expect(service['submitCommitments']).not.toHaveBeenCalled();
   });
