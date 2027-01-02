@@ -78,6 +78,14 @@
               (onClick)="edit(request)"
             />
             <p-button
+              icon="pi pi-trash"
+              severity="danger"
+              [text]="true"
+              size="small"
+              [label]="'Delete draft' | translate"
+              (onClick)="openDelete(request)"
+            />
+            <p-button
               icon="pi pi-send"
               size="small"
               [label]="'Publish' | translate"
@@ -845,5 +853,48 @@
         />
       </div>
     </form>
+  }
+</p-dialog>
+
+<p-dialog
+  [header]="'Delete draft' | translate"
+  [visible]="!!deleting()"
+  [appModalFocus]="!!deleting()"
+  [focusOnShow]="false"
+  (visibleChange)="!$event && !saving() ? deleting.set(null) : null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (deleting(); as target) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0">
+          <span
+            [textContent]="
+              'Delete draft {{code}}? Orchards never saw it. This cannot be undone.'
+                | translate: { code: target.requestCode }
+            "
+          ></span>
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="deleting.set(null)"
+        />
+        <p-button
+          icon="pi pi-trash"
+          severity="danger"
+          [label]="'Delete draft' | translate"
+          [loading]="saving()"
+          (onClick)="deleteDraft()"
+        />
+      </div>
+    </div>
   }
 </p-dialog>

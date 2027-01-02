@@ -158,6 +158,7 @@ import {
   supplyRequestsClose,
   SupplyRequestsClose$Params,
 } from '@api/fn/supply-requests/supply-requests-close';
+import { supplyRequestsDelete } from '@api/fn/supply-requests/supply-requests-delete';
 import {
   deliveryLotsCorrectInspection,
   DeliveryLotsCorrectInspection$Params,
@@ -600,6 +601,16 @@ export class OutputContractsService {
    */
   closeSupplyRequest(params: SupplyRequestsClose$Params): Promise<SupplyRequestMutationDto> {
     return this.api.invoke(supplyRequestsClose, params, this.context());
+  }
+
+  /**
+   * Deletes a draft that orchards never saw (UC-024 Step 4.2).
+   * @param id - Supply request ID.
+   * @param rowVersion - Version of the draft being deleted.
+   * @returns {Promise<void>} Completion of the delete request.
+   */
+  deleteSupplyRequest(id: string, rowVersion: string): Promise<void> {
+    return this.api.invoke(supplyRequestsDelete, { id, rowVersion }, this.context());
   }
 
   /**
