@@ -11,10 +11,12 @@ import {
   contractItemLabel,
   contractStatusLabel,
   contractStatusSeverity,
+  isAfterExpiry,
   labelOf,
   lotStatusLabel,
   lotStatusSeverity,
   progressPercent,
+  massUnits,
   shortLabelOf,
   supplementaryStatusLabel,
   supplementaryStatusSeverity,
@@ -73,6 +75,23 @@ describe('contract-format.util', () => {
     expect(shortLabelOf(options, 'box')).toBe('Thùng');
     expect(shortLabelOf(options, 'missing')).toBe('');
     expect(shortLabelOf(options, undefined)).toBe('');
+  });
+
+  it('offers only active units of mass, and keeps the unit an item already uses', () => {
+    const units = [
+      { id: 'kg', label: 'Kilogram', active: true, shortLabel: 'KG' },
+      { id: 'ta', label: 'Quintal', active: false, shortLabel: 'TA' },
+      { id: 'box', label: 'Box', active: true, shortLabel: 'THUNG' },
+    ];
+    expect(massUnits(units).map((u) => u.id)).toEqual(['kg']);
+    expect(massUnits(units, 'box').map((u) => u.id)).toEqual(['kg', 'box']);
+  });
+
+  it('compares a deadline with the expiry date by calendar day', () => {
+    const expiry = new Date(2026, 11, 31);
+    expect(isAfterExpiry(new Date(2026, 11, 31, 23), expiry)).toBe(false);
+    expect(isAfterExpiry(new Date(2027, 0, 1), expiry)).toBe(true);
+    expect(isAfterExpiry(null, expiry)).toBe(false);
   });
 
   it('labels contract items from catalogs and grade', () => {

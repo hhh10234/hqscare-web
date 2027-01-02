@@ -361,6 +361,7 @@
             formControlName="deliveryDeadline"
             dateFormat="dd/mm/yy"
             [minDate]="today"
+            [maxDate]="contractExpiry()"
             [placeholder]="'Select delivery deadline' | translate"
             [showClear]="true"
             [showIcon]="true"

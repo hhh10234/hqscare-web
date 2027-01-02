@@ -21,7 +21,7 @@ import {
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -76,6 +76,8 @@ export class CompleteContractDialog {
   private saveAttempt = 0;
   readonly contractId = input.required<string>();
   readonly rowVersion = input.required<string>();
+  /** Day the contract was signed; the handover cannot be earlier. */
+  readonly signingDate = input<string | null>(null);
   readonly lines = input.required<readonly CompletionLine[]>();
   readonly visible = model(false);
   readonly completed = output<OutputContractDetailDto>();
@@ -90,6 +92,7 @@ export class CompleteContractDialog {
   protected readonly uploadError = signal<string | null>(null);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly size = formatFileSize;
+  protected readonly minHandoverDate = computed(() => parseLocalDate(this.signingDate()));
   protected readonly handoverDate = new FormControl<Date | null>(this.today, {
     validators: [Validators.required],
   });

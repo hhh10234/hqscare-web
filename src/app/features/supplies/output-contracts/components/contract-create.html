@@ -129,6 +129,7 @@
               formControlName="signingDate"
               dateFormat="dd/mm/yy"
               [appendTo]="embeddedModal() ? 'body' : null"
+              [maxDate]="today"
               [placeholder]="'Select signing date' | translate"
               [showClear]="true"
               [showIcon]="true"
@@ -152,7 +153,10 @@
             />
             @if (form.controls.signingDate.touched && form.controls.signingDate.invalid) {
               <p-message severity="error" variant="simple" size="small">{{
-                'Choose the signing date.' | translate
+                (form.controls.signingDate.hasError('future')
+                  ? 'The signing date cannot be after today.'
+                  : 'Choose the signing date.'
+                ) | translate
               }}</p-message>
             }
             @if (serverError(form.controls.signingDate); as key) {
@@ -598,6 +602,7 @@
                       dateFormat="dd/mm/yy"
                       [appendTo]="embeddedModal() ? 'body' : null"
                       [minDate]="today"
+                      [maxDate]="form.controls.expiryDate.value"
                       [placeholder]="'Select delivery deadline' | translate"
                       [showClear]="true"
                       [showIcon]="true"
@@ -627,6 +632,10 @@
                     ) {
                       <p-message severity="error" variant="simple" size="small">{{
                         'Choose a delivery deadline from today onward.' | translate
+                      }}</p-message>
+                    } @else if (dueAfterExpiry(item)) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        'The delivery deadline cannot be after the contract expires.' | translate
                       }}</p-message>
                     }
                     @if (serverError(item.controls.deliveryDeadline); as key) {

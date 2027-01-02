@@ -131,6 +131,24 @@ describe('SupplyRequestPanel', () => {
     expect(body.items[0].memberPurchasePrice).toBe(42000.5);
   });
 
+  it('blocks a delivery deadline after the one of the contract item and a price of zero', async () => {
+    const panel = await create();
+    panel.create();
+    panel.form.controls.requestCode.setValue('SR-02');
+    const row = panel.form.controls.items.at(0);
+    row.controls.responseDeadline.setValue(new Date(2099, 10, 30));
+    row.controls.memberPurchasePrice.setValue('0');
+    row.controls.deliveryDeadline.setValue(new Date(2100, 0, 1));
+    expect(row.controls.memberPurchasePrice.invalid).toBe(true);
+    row.controls.memberPurchasePrice.setValue('42000');
+    expect(row.hasError('deliveryAfterContract')).toBe(true);
+    await panel.save();
+    expect(service['createSupplyRequest']).not.toHaveBeenCalled();
+    row.controls.deliveryDeadline.setValue(new Date(2099, 11, 31));
+    await panel.save();
+    expect(service['createSupplyRequest']).toHaveBeenCalledTimes(1);
+  });
+
   it('sends only the changed values of a published request with the reason', async () => {
     const panel = await create();
     panel.openChange(published);

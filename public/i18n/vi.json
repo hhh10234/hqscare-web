@@ -4546,7 +4546,6 @@
   "This supply request has already been closed.": "Thông báo nhu cầu này đã đóng.",
   "Nothing was changed. Edit at least one value before saving.": "Chưa có thay đổi nào. Hãy sửa ít nhất một giá trị trước khi lưu.",
   "Orchards have already committed to this item. You can only extend the response deadline or raise the quantity.": "Đã có vườn cam kết mặt hàng này. Chỉ có thể gia hạn phản hồi hoặc tăng số lượng.",
-  "Enter a member purchase price that is not negative, with at most two decimals.": "Nhập giá thu mua thành viên không âm, tối đa 2 chữ số thập phân.",
   "Enter the member purchase price for every item before publishing.": "Nhập giá thu mua thành viên cho mọi mặt hàng trước khi phát hành.",
   "The new response deadline cannot be in the past.": "Hạn phản hồi mới không được ở quá khứ.",
   "The response deadline can only be extended.": "Chỉ có thể gia hạn, không thể rút ngắn hạn phản hồi.",
@@ -5719,5 +5718,9 @@
   "Movement refused. Check source PHI, holds and remaining weight.": "Không thể chuyển lô. Hãy kiểm tra PHI của từng nguồn, lệnh giữ và khối lượng còn lại.",
   "Check for duplicate or restricted certificate evidence and overlapping dates.": "Hãy kiểm tra hồ sơ chứng nhận trùng mã, thời hạn chồng lấn hoặc phạm vi bị đình chỉ.",
   "Access is no longer available.": "Bạn không còn quyền truy cập dữ liệu này.",
-  "Cannot load current records. Reload before continuing.": "Không tải được trạng thái mới nhất. Hãy tải lại trước khi tiếp tục."
+  "Cannot load current records. Reload before continuing.": "Không tải được trạng thái mới nhất. Hãy tải lại trước khi tiếp tục.",
+  "The signing date cannot be after today.": "Ngày ký không được sau hôm nay.",
+  "The delivery deadline cannot be after the contract expires.": "Hạn giao không được sau ngày hợp đồng hết hạn.",
+  "The delivery deadline cannot be after {{date}}, the deadline of this item in the contract.": "Hạn giao không được sau {{date}}, là hạn giao của mặt hàng này trong hợp đồng.",
+  "Enter a member purchase price greater than 0, with at most two decimals.": "Nhập giá mua của vườn lớn hơn 0, tối đa 2 chữ số thập phân."
 }

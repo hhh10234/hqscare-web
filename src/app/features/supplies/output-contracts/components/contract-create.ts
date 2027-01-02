@@ -11,10 +11,12 @@ import {
   viewChildren,
 } from '@angular/core';
 import {
+  AbstractControl,
   FormArray,
   FormControl,
   FormGroup,
   ReactiveFormsModule,
+  ValidationErrors,
   ValidatorFn,
   Validators,
 } from '@angular/forms';
@@ -42,7 +44,7 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
 import { ContractLookups, EMPTY_LOOKUPS, LookupOption } from '../models/contract-lookups.model';
-import { TOLERANCE_VALIDATORS } from '../utils/contract-format.util';
+import { isAfterExpiry, massUnits, TOLERANCE_VALIDATORS } from '../utils/contract-format.util';
 import { OutputContractsService } from '../services/output-contracts.service';
 import { gradeSuggestions } from '@app/features/supplies/output-contracts/utils/grade-suggestions.util';
 
@@ -77,6 +79,31 @@ function expiryAfterSigning(): ValidatorFn {
     const b = formatLocalDate(expiry);
     return a && b && b < a ? { expiryBeforeSigning: true } : null;
   };
+}
+
+/**
+ * Rejects an item whose delivery deadline falls after the contract expires.
+ * @returns {ValidatorFn} Group validator reporting `deadlineAfterExpiry`.
+ */
+function deadlinesWithinContract(): ValidatorFn {
+  return (group) => {
+    const items = group.get('items');
+    const rows: AbstractControl[] = items instanceof FormArray ? items.controls : [];
+    const expiry: unknown = group.get('expiryDate')?.value;
+    return rows.some((row) => isAfterExpiry(row.get('deliveryDeadline')?.value, expiry))
+      ? { deadlineAfterExpiry: true }
+      : null;
+  };
+}
+
+/**
+ * Rejects a signing date after today.
+ * @param control - Signing date control.
+ * @returns {ValidationErrors | null} `future` when the date has not come yet.
+ */
+function notAfterToday(control: AbstractControl): ValidationErrors | null {
+  const day = control.value instanceof Date ? formatLocalDate(control.value) : null;
+  return day && day > (formatLocalDate(new Date()) ?? '') ? { future: true } : null;
 }
 
 @Component({
@@ -136,7 +163,7 @@ export class ContractCreate implements HasUnsavedChanges {
   readonly created = output<string>();
   /** Emitted when Cancel is confirmed inside an embedded modal dialog. */
   readonly cancelled = output<void>();
-  protected readonly activeUnits = computed(() => this.lookups().units.filter((u) => u.active));
+  protected readonly activeUnits = computed(() => massUnits(this.lookups().units));
   protected readonly activeFruitTypes = computed(() =>
     this.lookups().fruitTypes.filter((f) => f.active),
   );
@@ -153,7 +180,7 @@ export class ContractCreate implements HasUnsavedChanges {
         nonNullable: true,
         validators: [Validators.required, Validators.maxLength(200)],
       }),
-      signingDate: new FormControl<Date | null>(null, Validators.required),
+      signingDate: new FormControl<Date | null>(null, [Validators.required, notAfterToday]),
       expiryDate: new FormControl<Date | null>(null, Validators.required),
       notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
       penaltyTerms: new FormControl('', {
@@ -162,7 +189,7 @@ export class ContractCreate implements HasUnsavedChanges {
       }),
       items: new FormArray<ItemForm>([]),
     },
-    { validators: expiryAfterSigning() },
+    { validators: [expiryAfterSigning(), deadlinesWithinContract()] },
   );
 
   constructor() {
@@ -266,6 +293,16 @@ export class ContractCreate implements HasUnsavedChanges {
       if (error instanceof IncompleteListError) this.lookupsIncomplete.set(true);
       else this.lookupsFailed.set(true);
     }
+  }
+
+  /**
+   * Whether an item is due after the contract expires.
+   * @param item - Item row form.
+   * @returns {boolean} True when both dates are known and the deadline is later.
+   */
+  protected dueAfterExpiry(item: ItemForm): boolean {
+    this.formTick();
+    return isAfterExpiry(item.controls.deliveryDeadline.value, this.form.controls.expiryDate.value);
   }
 
   /**

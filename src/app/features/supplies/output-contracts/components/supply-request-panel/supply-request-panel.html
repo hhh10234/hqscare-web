@@ -304,7 +304,7 @@
                 row.controls.memberPurchasePrice.touched && row.controls.memberPurchasePrice.invalid
               ) {
                 <p-message severity="error" variant="simple" size="small" role="alert">{{
-                  'Enter a member purchase price that is not negative, with at most two decimals.'
+                  'Enter a member purchase price greater than 0, with at most two decimals.'
                     | translate
                 }}</p-message>
               }
@@ -405,12 +405,14 @@
                 formControlName="deliveryDeadline"
                 dateFormat="dd/mm/yy"
                 [minDate]="today"
+                [maxDate]="contractDeadline(row.controls.contractItemId.value)"
                 [placeholder]="'Select delivery deadline' | translate"
                 [showClear]="true"
                 [showIcon]="true"
                 [invalid]="
                   (row.controls.deliveryDeadline.touched &&
                     row.controls.deliveryDeadline.invalid) ||
+                  row.hasError('deliveryAfterContract') ||
                   ((row.controls.responseDeadline.touched ||
                     row.controls.deliveryDeadline.touched) &&
                     row.hasError('responseAfterDelivery'))
@@ -422,6 +424,20 @@
                 <p-message severity="error" variant="simple" size="small" role="alert">{{
                   'Choose a delivery deadline from today onward.' | translate
                 }}</p-message>
+              } @else if (row.hasError('deliveryAfterContract')) {
+                <p-message severity="error" variant="simple" size="small" role="alert"
+                  ><span
+                    [textContent]="
+                      'The delivery deadline cannot be after {{date}}, the deadline of this item in the contract.'
+                        | translate
+                          : {
+                              date:
+                                (contractDeadline(row.controls.contractItemId.value)
+                                | date: 'dd/MM/yyyy'),
+                            }
+                    "
+                  ></span
+                ></p-message>
               }
             </div>
             <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-3">
@@ -607,7 +623,7 @@
                     row.controls.memberPurchasePrice.invalid
                   ) {
                     <p-message severity="error" variant="simple" size="small" role="alert">{{
-                      'Enter a member purchase price that is not negative, with at most two decimals.'
+                      'Enter a member purchase price greater than 0, with at most two decimals.'
                         | translate
                     }}</p-message>
                   }
