@@ -437,6 +437,8 @@ export type { BuyerShipmentsRecord$Params as BuyerShipmentsRecord$Params } from 
 export { buyerShipmentsRecord as buyerShipmentsRecord } from './fn/buyer-shipments/buyer-shipments-record';
 export type { BuyerShipmentsRecordReturn$Params as BuyerShipmentsRecordReturn$Params } from './fn/buyer-shipments/buyer-shipments-record-return';
 export { buyerShipmentsRecordReturn as buyerShipmentsRecordReturn } from './fn/buyer-shipments/buyer-shipments-record-return';
+export type { OutputContractsGetList$Params as OutputContractsGetList$Params } from './fn/output-contracts/output-contracts-get-list';
+export { outputContractsGetList as outputContractsGetList } from './fn/output-contracts/output-contracts-get-list';
 export type { OutputContractsCreate$Params as OutputContractsCreate$Params } from './fn/output-contracts/output-contracts-create';
 export { outputContractsCreate as outputContractsCreate } from './fn/output-contracts/output-contracts-create';
 export type { OutputContractsGetById$Params as OutputContractsGetById$Params } from './fn/output-contracts/output-contracts-get-by-id';

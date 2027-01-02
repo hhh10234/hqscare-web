@@ -3,9 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { PaginatedListOfCooperativeIndicatorItemResponse } from '@api/models/paginated-list-of-cooperative-indicator-item-response';
+import { PaginatedListOfOutputContractSummaryResponse } from '@api/models/paginated-list-of-output-contract-summary-response';
 import { provideTranslateService } from '@ngx-translate/core';
 import { AuthService } from '@core/auth/auth.service';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { routePrefix } from '@core/routing/route-prefix';
 import { Dialog } from 'primeng/dialog';
@@ -98,7 +99,7 @@ it('retains a typed contract draft when navigation is declined and discards it o
   if (!root) throw new Error('Missing contracts directory');
   expect(
     root.querySelector(
-      'button .pi-refresh, button.pi-refresh, [aria-label*="Refresh" i], [title*="Refresh" i], [aria-label="Reload record"], [title="Reload record"]',
+      ':is(button .pi-refresh, button.pi-refresh):not(app-filter *), [aria-label*="Refresh" i], [title*="Refresh" i], [aria-label="Reload record"], [title="Reload record"]',
     ),
   ).toBeNull();
   expect(
@@ -140,12 +141,11 @@ it('renders one tabbable output contract detail link for a contract row', async 
     items: [
       {
         id: contractId,
-        indicator: 'OutputContracts',
-        title: 'Contract 1',
-        subtitle: 'Buyer 1',
-        date: '2026-12-19',
-        status: 'Draft',
-        additionalInfo: null,
+        contractCode: 'Contract 1',
+        buyerName: 'Buyer 1',
+        signingDate: '2026-12-19',
+        expiryDate: '2027-02-19',
+        status: 'Open',
       },
     ],
     metadata: {
@@ -156,7 +156,7 @@ it('renders one tabbable output contract detail link for a contract row', async 
       hasNextPage: false,
       hasPreviousPage: false,
     },
-  } satisfies PaginatedListOfCooperativeIndicatorItemResponse;
+  } satisfies PaginatedListOfOutputContractSummaryResponse;
   TestBed.configureTestingModule({
     providers: [
       provideRouter([routePrefix(ROUTES_REGISTRY.supplies, OUTPUT_CONTRACTS_ROUTES)]),
@@ -188,4 +188,91 @@ it('renders one tabbable output contract detail link for a contract row', async 
       (control) => control.tabIndex >= 0,
     ),
   ).toEqual([link]);
+});
+
+describe('finding a contract', () => {
+  const listContracts = vi.fn<OutputContractsService['listContracts']>();
+  const toast = vi.fn();
+  const empty = {
+    items: [],
+    metadata: {
+      pageNumber: 1,
+      pageSize: 25,
+      totalCount: 0,
+      totalPages: 0,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    },
+  } satisfies PaginatedListOfOutputContractSummaryResponse;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    listContracts.mockResolvedValue(empty);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'supplies/output-contracts/:id', component: OtherPage },
+          routePrefix(ROUTES_REGISTRY.supplies, [
+            { path: 'output-contracts', component: ContractList },
+          ]),
+        ]),
+        provideTranslateService({ lang: 'en' }),
+        { provide: ModalActionToastService, useValue: { show: toast } },
+        { provide: OutputContractsService, useValue: { listContracts } },
+      ],
+    });
+  });
+
+  it('keeps the filters in the address and sends them from the first page', async () => {
+    const harness = await RouterTestingHarness.create();
+    const list = await harness.navigateByUrl(
+      '/supplies/output-contracts?PageNumber=3&PageSize=50',
+      ContractList,
+    );
+    expect(listContracts).toHaveBeenLastCalledWith({ pageNumber: 3, pageSize: 50 });
+    await list['filter']({
+      values: { searchTerm: '  HD-01 ', status: 'Open', signed: ['2026-12-01', null] },
+      sort: null,
+    });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(
+      '/supplies/output-contracts?PageSize=50&SearchTerm=HD-01&Status=Open&SignedFrom=2026-12-01',
+    );
+    expect(listContracts).toHaveBeenLastCalledWith({
+      pageNumber: 1,
+      pageSize: 50,
+      searchTerm: 'HD-01',
+      status: 'Open',
+      signedFrom: '2026-12-01',
+    });
+    const root = harness.routeNativeElement;
+    expect(root?.textContent).toContain('No matching records.');
+    expect(root?.querySelector<HTMLInputElement>('#contract-search')?.value).toBe('HD-01');
+    await list['resetFilters']();
+    await harness.fixture.whenStable();
+    expect(listContracts).toHaveBeenLastCalledWith({ pageNumber: 1, pageSize: 50 });
+    expect(root?.textContent).toContain('No output contracts yet.');
+  });
+
+  it.each(['Status=Draft', 'SignedFrom=2026-13-01', 'SignedFrom=2026-12-02&SignedTo=2026-12-01'])(
+    'asks to reset a hand-written address with %s',
+    async (query) => {
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/supplies/output-contracts?' + query, ContractList);
+      await harness.fixture.whenStable();
+      expect(listContracts).not.toHaveBeenCalled();
+      expect(harness.routeNativeElement?.textContent).toContain('Invalid list filters.');
+    },
+  );
+
+  it('confirms a new contract and opens it, where its next step is', async () => {
+    const harness = await RouterTestingHarness.create();
+    const list = await harness.navigateByUrl('/supplies/output-contracts', ContractList);
+    const id = '11111111-1111-4111-8111-111111111111';
+    await list['onContractCreated'](id);
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'Contract created.', severity: 'success' }),
+    );
+    expect(TestBed.inject(Router).url).toBe('/supplies/output-contracts/' + id);
+  });
 });

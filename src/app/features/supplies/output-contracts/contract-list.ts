@@ -1,23 +1,27 @@
-import { readSingleListParam } from '@core/routing/utils/list-route-query';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import {
-  CooperativeIndicatorItemResponse as CooperativeIndicatorItemDto,
-  PaginationMetadata,
-} from '@api/models';
+import { OutputContractSummaryResponse, PaginationMetadata } from '@api/models';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { outputContractUrl } from '@core/routing/utils/route-url.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
+import {
+  FilterApplyPayload,
+  FilterField,
+  FilterValues,
+} from '@shared/components/app-filter/models/filter.model';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -36,6 +40,13 @@ import { Tooltip } from 'primeng/tooltip';
 import { ContractCreate } from './components/contract-create';
 import { OutputContractsService } from './services/output-contracts.service';
 import { contractStatusLabel, contractStatusSeverity } from './utils/contract-format.util';
+import {
+  CONTRACT_STATUSES,
+  ContractListQuery,
+  contractListFilters,
+  contractStatus,
+  readContractListQuery,
+} from './utils/contract-list-query.util';
 
 @Component({
   selector: 'app-contract-list',
@@ -44,6 +55,7 @@ import { contractStatusLabel, contractStatusSeverity } from './utils/contract-fo
     Tooltip,
     TranslatePipe,
     RouterLink,
+    AppFilterComponent,
     AppTableComponent,
     AppTableTextComponent,
     AppTableCellDirective,
@@ -64,12 +76,50 @@ export class ContractList implements HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly toast = inject(ModalActionToastService);
   private sequence = 0;
-  private page = 1;
-  private invalidQuery = false;
   protected readonly registry = ROUTE_LINKS;
-  protected readonly pageSize = signal<PageSize>(25);
-  protected readonly rows = signal<CooperativeIndicatorItemDto[]>([]);
+  /** Page and filters from the address; null while the address is written wrongly. */
+  protected readonly query = signal<ContractListQuery | null>(null);
+  protected readonly pageSize = computed<PageSize>(() => this.query()?.pageSize ?? 25);
+  protected readonly filtered = computed(() => {
+    const query = this.query();
+    return !!query && Object.keys(contractListFilters(query)).length > 0;
+  });
+  protected readonly filterValues = computed<FilterValues>(() => {
+    const query = this.query();
+    return {
+      searchTerm: query?.searchTerm ?? '',
+      status: query?.status ?? null,
+      signed: [query?.signedFrom ?? null, query?.signedTo ?? null],
+    };
+  });
+  protected readonly filterFields: readonly FilterField[] = [
+    {
+      key: 'searchTerm',
+      type: 'text',
+      inputId: 'contract-search',
+      labelKey: 'Contract code or buyer',
+      placeholderKey: 'Search contract code or buyer',
+      maxLength: 200,
+    },
+    {
+      key: 'status',
+      type: 'select',
+      inputId: 'contract-status',
+      labelKey: 'Status',
+      allLabelKey: 'All statuses',
+      options: CONTRACT_STATUSES.map((value) => ({ value, labelKey: contractStatusLabel(value) })),
+    },
+    {
+      key: 'signed',
+      type: 'date-range',
+      inputId: 'contract-signed',
+      labelKey: 'Signing date',
+      allowPartial: true,
+    },
+  ];
+  protected readonly rows = signal<OutputContractSummaryResponse[]>([]);
   protected readonly metadata = signal<PaginationMetadata | null>(null);
   protected readonly loading = signal(false);
   protected readonly loadFailed = signal(false);
@@ -99,42 +149,35 @@ export class ContractList implements HasUnsavedChanges {
     this.createModalOpen.set(false);
   }
 
-  /** Closes the Create Contract modal and reloads the contracts directory. */
-  protected onContractCreated(): void {
+  /**
+   * Confirms the new contract and opens it, because its supply request comes next.
+   * @param id - Created contract UUID.
+   * @returns {Promise<void>} Completion of navigation.
+   */
+  protected async onContractCreated(id: string): Promise<void> {
     this.createModalOpen.set(false);
-    void this.load();
+    this.toast.show({ key: 'Contract created.', severity: 'success', owns: () => true });
+    await this.router.navigateByUrl(outputContractUrl(id));
   }
 
   constructor() {
-    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((query) => {
-      const rawPage = readSingleListParam(query, 'PageNumber') ?? '1';
-      const rawSize = readSingleListParam(query, 'PageSize') ?? '25';
-      const page = /^[1-9]\d*$/.test(rawPage) ? Number(rawPage) : NaN;
-      const size = /^(12|25|50)$/.test(rawSize) ? Number(rawSize) : NaN;
-      if (
-        ['PageNumber', 'PageSize'].some((key) => query.getAll(key).length > 1) ||
-        !Number.isSafeInteger(page) ||
-        page < 1 ||
-        !isValidPageSize(size) ||
-        (page - 1) * size > 2147483647
-      ) {
-        this.invalidQuery = true;
-        this.sequence++;
-        this.rows.set([]);
-        this.metadata.set(null);
-        this.loading.set(false);
-        this.loadFailed.set(true);
-        this.error.set({
-          key: 'Invalid list filters. Reset the filters and try again.',
-          fields: {},
-          conflict: false,
-        });
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const query = readContractListQuery(params);
+      this.query.set(query);
+      if (query) {
+        void this.load();
         return;
       }
-      this.invalidQuery = false;
-      this.page = page;
-      this.pageSize.set(size);
-      void this.load();
+      this.sequence++;
+      this.rows.set([]);
+      this.metadata.set(null);
+      this.loading.set(false);
+      this.loadFailed.set(true);
+      this.error.set({
+        key: 'Invalid list filters. Reset the filters and try again.',
+        fields: {},
+        conflict: false,
+      });
     });
   }
 
@@ -143,14 +186,17 @@ export class ContractList implements HasUnsavedChanges {
    * @returns {Promise<void>} Completion of the list request.
    */
   protected async load(): Promise<void> {
+    const query = this.query();
+    if (!query) return;
     const ticket = ++this.sequence;
     this.loading.set(true);
     this.loadFailed.set(false);
     this.error.set(null);
     try {
       const result = await this.service.listContracts({
-        pageNumber: this.page,
-        pageSize: this.pageSize(),
+        pageNumber: query.page,
+        pageSize: query.pageSize,
+        ...contractListFilters(query),
       });
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.rows.set(result.items);
@@ -188,19 +234,76 @@ export class ContractList implements HasUnsavedChanges {
   }
 
   /**
-   * Retries a failed load, or resets an invalid page query to the defaults.
+   * Applies the filters from the first page; the address keeps them, so going back finds the same list.
+   * @param payload - Validated filter values.
+   * @returns {Promise<void>} Completion of navigation or reload.
+   */
+  protected async filter({ values }: FilterApplyPayload): Promise<void> {
+    const { searchTerm, signed } = values;
+    /**
+     * Reads one end of the signing period.
+     * @param index - 0 for the start, 1 for the end.
+     * @returns {string | null} Calendar date, or null when left open.
+     */
+    const bound = (index: 0 | 1): string | null => {
+      const day = Array.isArray(signed) ? signed[index] : null;
+      return typeof day === 'string' ? day : null;
+    };
+    const filters = contractListFilters({
+      page: 1,
+      pageSize: this.pageSize(),
+      searchTerm: typeof searchTerm === 'string' ? searchTerm.trim() : '',
+      status: contractStatus(values['status']),
+      signedFrom: bound(0),
+      signedTo: bound(1),
+    });
+    const current = this.query();
+    if (
+      current?.page === 1 &&
+      JSON.stringify(filters) === JSON.stringify(contractListFilters(current))
+    )
+      return this.load();
+    await this.showFilters(filters);
+  }
+
+  /**
+   * Clears every filter.
+   * @returns {Promise<void>} Completion of navigation.
+   */
+  protected resetFilters(): Promise<void> {
+    return this.showFilters({});
+  }
+
+  /**
+   * Retries a failed load, or resets a wrongly written address to the defaults.
    * @returns {Promise<void>} Completion of the reload or navigation.
    */
-  protected async retry(): Promise<void> {
-    if (this.invalidQuery) {
-      await this.router.navigate([], {
-        relativeTo: this.route,
-        queryParamsHandling: 'merge',
-        preserveFragment: true,
-        queryParams: { PageNumber: null, PageSize: null },
-      });
-      return;
-    }
-    await this.load();
+  protected retry(): Promise<void> {
+    return this.query() ? this.load() : this.showFilters({}, { PageSize: null });
+  }
+
+  /**
+   * Puts the filters in the address and returns to the first page.
+   * @param filters - Filters that are set.
+   * @param extra - Other parameters to change.
+   * @returns {Promise<void>} Completion of navigation.
+   */
+  private async showFilters(
+    filters: ReturnType<typeof contractListFilters>,
+    extra: Params = {},
+  ): Promise<void> {
+    await this.router.navigate([], {
+      relativeTo: this.route,
+      queryParamsHandling: 'merge',
+      preserveFragment: true,
+      queryParams: {
+        PageNumber: null,
+        SearchTerm: filters.searchTerm ?? null,
+        Status: filters.status ?? null,
+        SignedFrom: filters.signedFrom ?? null,
+        SignedTo: filters.signedTo ?? null,
+        ...extra,
+      },
+    });
   }
 }

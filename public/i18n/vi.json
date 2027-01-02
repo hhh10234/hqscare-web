@@ -5645,5 +5645,8 @@
   "Enter the quantity and deadline of every delivery.": "Nhập đủ số lượng và hạn giao của từng đợt.",
   "Accepted plus rejected must equal the {{qty}} weighed.": "Đạt chuẩn cộng bị loại phải bằng lượng đã cân là {{qty}}.",
   "No supply request has been sent to the orchards yet.": "Chưa gửi thông báo nhu cầu cho các vườn.",
-  "Orchards learn about this contract only once you publish a supply request. They can then commit, and you can allocate.": "Các vườn chỉ biết đến hợp đồng này khi bạn phát hành thông báo nhu cầu. Sau đó vườn cam kết, rồi bạn mới phân bổ được."
+  "Orchards learn about this contract only once you publish a supply request. They can then commit, and you can allocate.": "Các vườn chỉ biết đến hợp đồng này khi bạn phát hành thông báo nhu cầu. Sau đó vườn cam kết, rồi bạn mới phân bổ được.",
+  "Contract code or buyer": "Mã hợp đồng hoặc người mua",
+  "Search contract code or buyer": "Tìm mã hợp đồng hoặc người mua",
+  "Contract created.": "Đã tạo hợp đồng."
 }
