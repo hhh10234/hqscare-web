@@ -334,6 +334,8 @@ describe('VarietyLifecycleTreeEditor', () => {
     await fixture.whenStable();
     const filter = root.querySelector<HTMLInputElement>('[role="searchbox"]');
     if (!filter) throw new Error('The material search box is missing');
+    // PrimeNG ignores a close that comes before the panel has finished opening, and the panel then stays.
+    await vi.waitFor(() => expect(filter.closest<HTMLElement>('p-motion')?.style.display).toBe(''));
     expect(filter.getAttribute('aria-label')).toBe('Search by name');
     expect(root.querySelector('[role="option"][aria-label^="Historical material"]')).toBeNull();
     for (const term of ['REG-01', 'Restricted use', 'Catalog']) {
