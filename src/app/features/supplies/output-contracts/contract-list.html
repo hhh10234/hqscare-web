@@ -46,13 +46,6 @@
         <h2 id="contract-directory-heading" class="font-semibold">
           {{ 'Contract directory' | translate }}
         </h2>
-        @if (metadata(); as page) {
-          <span class="rounded-full bg-emphasis px-3 py-1 text-xs font-medium text-muted-color"
-            ><span
-              [textContent]="'Records: {{count}}' | translate: { count: page.totalCount }"
-            ></span
-          ></span>
-        }
       </div>
     </header>
 
@@ -135,7 +128,7 @@
         ></ng-template>
       </app-table>
     }
-    <footer class="app-pagination-footer border-t border-surface px-4 py-2 sm:px-6">
+    <footer class="app-pagination-footer">
       <app-pagination
         [pageIndex]="(metadata()?.pageNumber ?? 1) - 1"
         [pageSize]="pageSize()"

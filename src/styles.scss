@@ -58,7 +58,8 @@ app-table {
     grid-area: 2 / 1;
   }
 
-  &[data-loading-mode] .app-table-viewport {
+  // Only the placeholder needs a size of its own; a table that reloads keeps the height of its rows.
+  &[data-loading-mode='skeleton'] .app-table-viewport {
     block-size: var(--app-table-viewport-limit);
   }
 
@@ -207,9 +208,9 @@ app-table[data-cards-below] {
   }
 }
 
-// Grow within the page's flex region, where the footer and gap already reserve their own space.
+// The placeholder grows within the page's flex region, where the footer and gap already reserve their own space.
 :where(.app-paginated-page, .app-paginated-page .app-paginated-region)
-  > app-table[data-loading-mode] {
+  > app-table[data-loading-mode='skeleton'] {
   position: relative;
   flex: 1 1 8rem;
   min-block-size: min(8rem, var(--app-table-viewport-limit));
@@ -224,17 +225,60 @@ app-table[data-cards-below] {
   }
 }
 
+// A list that turns into cards never scrolls sideways, so it needs no scroll box of its own: the page shows every row and the
+// column names follow the window.
+:where(.app-paginated-page, .app-paginated-page > .app-paginated-region)
+  > app-table[data-cards-below]:not([data-loading-mode='skeleton']) {
+  .app-table-viewport,
+  .app-table-loading-mask {
+    max-block-size: none;
+  }
+
+  .app-table-viewport {
+    overflow: clip !important; // PrimeNG sets overflow on the element itself
+  }
+
+  // PrimeNG already makes the head sticky, which is why the offset and the layer belong to it and not to its cells.
+  thead {
+    inset-block-start: 5rem; // below the top bar
+    z-index: 1;
+  }
+}
+
+// The page controls are the last row of the table they belong to.
+.app-paginated-region:has(> app-table + .app-pagination-footer) {
+  row-gap: 0;
+
+  > * + :not(.app-pagination-footer, p-dialog) {
+    margin-block-start: 1rem;
+  }
+
+  > app-table:has(+ .app-pagination-footer) .app-table-viewport {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  > app-table + .app-pagination-footer {
+    margin-block-start: 0;
+    border: 1px solid var(--p-content-border-color);
+    border-block-start: 0;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    padding: 0.5rem 1rem;
+    background: var(--p-content-background);
+  }
+}
+
 .panel-body:has(> [editor-body].app-paginated-region) {
   display: flex;
   flex-direction: column;
 }
 
-// The layout main grows with the page. Let the protocol editor's toolbar stick to the page scroll.
-.layout-content:has(.protocol-edit-actions) {
+// The layout main grows with the page. Let the protocol editor's toolbar and the column names of a list stick to the page scroll.
+.layout-content:has(.protocol-edit-actions, .app-paginated-page app-table[data-cards-below]) {
   overflow: visible;
 }
 
-:root:has(.protocol-edit-actions) {
+:root:has(.protocol-edit-actions, .app-paginated-page app-table[data-cards-below]) {
   scroll-padding-block-start: 10rem;
 }
 

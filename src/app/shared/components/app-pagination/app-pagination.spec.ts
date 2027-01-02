@@ -156,8 +156,7 @@ describe('AppPaginationComponent', () => {
     primeNg.setTranslation(primeEn);
     translate.setTranslation('en', {});
     translate.setTranslation('vi', {
-      'Showing from {{from}} to {{to}} of {{total}} {{listName}}':
-        'Hiển thị từ {{from}} đến {{to}} trong số {{total}} {{listName}}',
+      '{{from}}–{{to}} of {{total}} {{listName}}': '{{from}}–{{to}} trong {{total}} {{listName}}',
       'Rows per page': 'Số hàng mỗi trang',
     });
     translate.use('en');
@@ -213,7 +212,7 @@ describe('AppPaginationComponent', () => {
       expect(paginator).not.toBeNull();
       expect(select).not.toBeNull();
       expect(stats).not.toBeNull();
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 12 of 120 products');
+      expect(stats?.textContent?.trim()).toBe('1–12 of 120 products');
       expect(host.emittedEvents.length).toBe(0);
     });
 
@@ -225,7 +224,7 @@ describe('AppPaginationComponent', () => {
 
       expect(host.emittedEvents.length).toBe(0);
       const stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 13 to 24 of 120 items');
+      expect(stats?.textContent?.trim()).toBe('13–24 of 120 items');
     });
   });
 
@@ -285,6 +284,35 @@ describe('AppPaginationComponent', () => {
         pageSize: 12,
         first: 24,
       });
+    });
+
+    it('should offer the first and last page buttons only when there are more than five pages', async () => {
+      const jumps = (): number =>
+        element.querySelectorAll('.p-paginator-first, .p-paginator-last').length;
+      expect(jumps()).toBe(2);
+      host.totalRecords.set(60);
+      fixture.changeDetectorRef.markForCheck();
+      await fixture.whenStable();
+      expect(jumps()).toBe(0);
+      expect(element.querySelectorAll('.p-paginator-prev, .p-paginator-next').length).toBe(2);
+    });
+
+    it('should put the total first and name the page size before the page buttons', () => {
+      const select = element.querySelector<HTMLInputElement>('p-select [role="combobox"]');
+      const label = element.querySelector<HTMLLabelElement>('label');
+      expect(label?.htmlFor).toBe(select?.id);
+      expect(label?.textContent?.trim()).toBe('Rows per page');
+      const order = [
+        element.querySelector('.app-pagination-stats'),
+        label,
+        element.querySelector('p-select'),
+        element.querySelector('p-paginator'),
+      ];
+      for (const [index, part] of order.entries()) {
+        const next = order[index + 1];
+        if (next)
+          expect(part?.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      }
     });
 
     it('should have First and Prev natively disabled on the first page', () => {
@@ -382,7 +410,7 @@ describe('AppPaginationComponent', () => {
       expect(host.pageIndex()).toBe(0);
 
       const stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 25 of 120 products');
+      expect(stats?.textContent?.trim()).toBe('1–25 of 120 products');
       expect(element.querySelector('[role="combobox"]')?.textContent?.trim()).toBe('25');
     });
 
@@ -403,11 +431,11 @@ describe('AppPaginationComponent', () => {
       expect(host.pageIndex()).toBe(0);
       expect(element.querySelector('[role="combobox"]')?.textContent?.trim()).toBe('25');
       let stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 25 of 120 products');
-      let firstBtn = element.querySelector<HTMLButtonElement>(
-        '.p-paginator-first, button[aria-label="First Page"]',
+      expect(stats?.textContent?.trim()).toBe('1–25 of 120 products');
+      let prevBtn = element.querySelector<HTMLButtonElement>(
+        '.p-paginator-prev, button[aria-label="Previous Page"]',
       );
-      expect(firstBtn?.hasAttribute('disabled')).toBe(true);
+      expect(prevBtn?.hasAttribute('disabled')).toBe(true);
 
       // Step 2: 25 -> 50
       await chooseSizeViaDom(50);
@@ -417,11 +445,11 @@ describe('AppPaginationComponent', () => {
       expect(host.pageIndex()).toBe(0);
       expect(element.querySelector('[role="combobox"]')?.textContent?.trim()).toBe('50');
       stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 50 of 120 products');
-      firstBtn = element.querySelector<HTMLButtonElement>(
-        '.p-paginator-first, button[aria-label="First Page"]',
+      expect(stats?.textContent?.trim()).toBe('1–50 of 120 products');
+      prevBtn = element.querySelector<HTMLButtonElement>(
+        '.p-paginator-prev, button[aria-label="Previous Page"]',
       );
-      expect(firstBtn?.hasAttribute('disabled')).toBe(true);
+      expect(prevBtn?.hasAttribute('disabled')).toBe(true);
 
       // Step 3: 50 -> 12
       await chooseSizeViaDom(12);
@@ -431,11 +459,11 @@ describe('AppPaginationComponent', () => {
       expect(host.pageIndex()).toBe(0);
       expect(element.querySelector('[role="combobox"]')?.textContent?.trim()).toBe('12');
       stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 12 of 120 products');
-      firstBtn = element.querySelector<HTMLButtonElement>(
-        '.p-paginator-first, button[aria-label="First Page"]',
+      expect(stats?.textContent?.trim()).toBe('1–12 of 120 products');
+      prevBtn = element.querySelector<HTMLButtonElement>(
+        '.p-paginator-prev, button[aria-label="Previous Page"]',
       );
-      expect(firstBtn?.hasAttribute('disabled')).toBe(true);
+      expect(prevBtn?.hasAttribute('disabled')).toBe(true);
     });
 
     it('should reconcile Select value back to parent input when parent rejects consecutive updates', async () => {
@@ -446,7 +474,7 @@ describe('AppPaginationComponent', () => {
       expect(host.pageSize()).toBe(12);
 
       const stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 12 of 120 products');
+      expect(stats?.textContent?.trim()).toBe('1–12 of 120 products');
       expect(element.querySelector('[role="combobox"]')?.textContent?.trim()).toBe('12');
 
       // Consecutive rejected attempt: selecting 25 again without parent accepting
@@ -472,7 +500,7 @@ describe('AppPaginationComponent', () => {
       await fixture.whenStable();
 
       const stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 25 of 120 products');
+      expect(stats?.textContent?.trim()).toBe('1–25 of 120 products');
       expect(element.querySelector('[role="combobox"]')?.textContent?.trim()).toBe('25');
       expect(host.emittedEvents.length).toBe(1);
     });
@@ -491,7 +519,7 @@ describe('AppPaginationComponent', () => {
 
       expect(host.emittedEvents.length).toBe(0);
       const stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 25 to 25 of 25 products');
+      expect(stats?.textContent?.trim()).toBe('25–25 of 25 products');
     });
 
     it('should handle simultaneous parent updates to totalRecords, pageIndex, and pageSize', async () => {
@@ -503,13 +531,13 @@ describe('AppPaginationComponent', () => {
 
       expect(host.emittedEvents.length).toBe(0);
       const stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 151 to 200 of 200 products');
+      expect(stats?.textContent?.trim()).toBe('151–200 of 200 products');
     });
 
     it('should transition totalRecords cleanly through 120 -> 25 -> 0 -> 120', async () => {
       // 120 records
       expect(element.querySelector('.app-pagination-stats')?.textContent?.trim()).toBe(
-        'Showing from 1 to 12 of 120 products',
+        '1–12 of 120 products',
       );
 
       // Transition to 25
@@ -517,7 +545,7 @@ describe('AppPaginationComponent', () => {
       fixture.changeDetectorRef.markForCheck();
       await fixture.whenStable();
       expect(element.querySelector('.app-pagination-stats')?.textContent?.trim()).toBe(
-        'Showing from 1 to 12 of 25 products',
+        '1–12 of 25 products',
       );
 
       // Transition to 0
@@ -533,7 +561,7 @@ describe('AppPaginationComponent', () => {
       await fixture.whenStable();
       expect(hostEl?.hidden).toBe(false);
       expect(element.querySelector('.app-pagination-stats')?.textContent?.trim()).toBe(
-        'Showing from 1 to 12 of 120 products',
+        '1–12 of 120 products',
       );
       expect(host.emittedEvents.length).toBe(0);
     });
@@ -688,7 +716,7 @@ describe('AppPaginationComponent', () => {
   describe('7. i18n & text interpolation', () => {
     it('should display correct range on first page and last page', async () => {
       let stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 12 of 120 products');
+      expect(stats?.textContent?.trim()).toBe('1–12 of 120 products');
 
       host.pageSize.set(25);
       host.pageIndex.set(4);
@@ -696,23 +724,23 @@ describe('AppPaginationComponent', () => {
       await fixture.whenStable();
 
       stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 101 to 120 of 120 products');
+      expect(stats?.textContent?.trim()).toBe('101–120 of 120 products');
     });
 
     it('should update text when listName changes and when language changes to VI', async () => {
-      host.listName.set('sản phẩm');
+      host.listName.set('Sản phẩm');
       fixture.changeDetectorRef.markForCheck();
       await fixture.whenStable();
 
       let stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Showing from 1 to 12 of 120 sản phẩm');
+      expect(stats?.textContent?.trim()).toBe('1–12 of 120 sản phẩm');
 
       translate.use('vi');
       fixture.changeDetectorRef.markForCheck();
       await fixture.whenStable();
 
       stats = element.querySelector('.app-pagination-stats');
-      expect(stats?.textContent?.trim()).toBe('Hiển thị từ 1 đến 12 trong số 120 sản phẩm');
+      expect(stats?.textContent?.trim()).toBe('1–12 trong 120 sản phẩm');
 
       expect(host.emittedEvents.length).toBe(0);
     });
