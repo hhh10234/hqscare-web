@@ -117,8 +117,13 @@ describe('FE-02 Vietnamese resources', () => {
       'DeliveryLot.TermsReconfirmationRequired':
         'Cần xác nhận lại cam kết theo điều khoản mới trước khi giao.',
       'DeliveryLot.ExceedsHarvestRemaining':
-        'Vượt sản lượng thu hoạch còn lại của bản ghi đã chọn.',
-      'DeliveryLot.HarvestUnitMismatch': 'Đơn vị của bản ghi thu hoạch khác đơn vị mặt hàng.',
+        'Số này lớn hơn lượng còn lại của phiếu hái. Vườn cần sửa phiếu hái trước.',
+      'DeliveryLot.HarvestUnitMismatch':
+        'Mặt hàng này không tính bằng kg, tạ hoặc tấn nên không giao từ phiếu hái được. Hãy liên hệ HTX.',
+      'DeliveryLot.CodeAlreadyExists': 'Mã lô này đã được dùng. Hãy nhập mã khác.',
+      'OrchardSupplyRequest.CodeAlreadyExists': 'Mã thông báo nhu cầu này đã được dùng.',
+      'MemberOrchard.NotAvailableForSupply':
+        'Vườn hoặc tài khoản chủ vườn đã ngừng hoạt động nên không ai trả lời được. Hãy chọn vườn khác.',
       'HarvestRecord.BelowDeliveredQuantity': 'Không thể giảm dưới lượng đã giao từ bản ghi này.',
     };
     for (const [code, vi] of Object.entries(expected)) {

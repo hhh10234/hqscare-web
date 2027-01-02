@@ -579,6 +579,8 @@ export type { SupplyRequestsGetById$Params as SupplyRequestsGetById$Params } fro
 export { supplyRequestsGetById as supplyRequestsGetById } from './fn/supply-requests/supply-requests-get-by-id';
 export type { SupplyRequestsUpdate$Params as SupplyRequestsUpdate$Params } from './fn/supply-requests/supply-requests-update';
 export { supplyRequestsUpdate as supplyRequestsUpdate } from './fn/supply-requests/supply-requests-update';
+export type { SupplyRequestsDelete$Params as SupplyRequestsDelete$Params } from './fn/supply-requests/supply-requests-delete';
+export { supplyRequestsDelete as supplyRequestsDelete } from './fn/supply-requests/supply-requests-delete';
 export type { SupplyRequestsGetPaged$Params as SupplyRequestsGetPaged$Params } from './fn/supply-requests/supply-requests-get-paged';
 export { supplyRequestsGetPaged as supplyRequestsGetPaged } from './fn/supply-requests/supply-requests-get-paged';
 export type { UnitsUpdateStatus$Params as UnitsUpdateStatus$Params } from './fn/units/units-update-status';

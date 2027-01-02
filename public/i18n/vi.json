@@ -2058,8 +2058,6 @@
   "The terms have just changed. The page was reloaded; review them and submit again.": "Điều khoản vừa thay đổi. Đã tải lại, vui lòng xem và gửi lại.",
   "This commitment already follows the latest terms.": "Cam kết đã theo điều khoản mới nhất.",
   "Reconfirm the commitment under the new terms before delivering.": "Cần xác nhận lại cam kết theo điều khoản mới trước khi giao.",
-  "This exceeds the remaining harvest of the selected record.": "Vượt sản lượng thu hoạch còn lại của bản ghi đã chọn.",
-  "The harvest record unit differs from the item unit.": "Đơn vị của bản ghi thu hoạch khác đơn vị mặt hàng.",
   "The harvest cannot be reduced below what has already been delivered from it.": "Không thể giảm dưới lượng đã giao từ bản ghi này.",
   "Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.": "Các lô do vườn thành viên giao về chờ kiểm định tại đây. Chỉ sản lượng đạt chuẩn được tính vào hợp đồng.",
   "Inspected": "Đã kiểm định",
@@ -5720,7 +5718,16 @@
   "Access is no longer available.": "Bạn không còn quyền truy cập dữ liệu này.",
   "Cannot load current records. Reload before continuing.": "Không tải được trạng thái mới nhất. Hãy tải lại trước khi tiếp tục.",
   "The signing date cannot be after today.": "Ngày ký không được sau hôm nay.",
+  "The handover date cannot be before the signing date.": "Ngày bàn giao không được trước ngày ký.",
+  "A new delivery cannot be due before today.": "Đợt giao mới không được có hạn trước hôm nay.",
+  "The delivery deadline of an item cannot be after its deadline in the contract.": "Hạn giao của mặt hàng không được sau hạn giao trong hợp đồng.",
+  "The delivery date cannot be after today.": "Ngày giao không được sau hôm nay.",
   "The delivery deadline cannot be after the contract expires.": "Hạn giao không được sau ngày hợp đồng hết hạn.",
   "The delivery deadline cannot be after {{date}}, the deadline of this item in the contract.": "Hạn giao không được sau {{date}}, là hạn giao của mặt hàng này trong hợp đồng.",
-  "Enter a member purchase price greater than 0, with at most two decimals.": "Nhập giá mua của vườn lớn hơn 0, tối đa 2 chữ số thập phân."
+  "Enter a member purchase price greater than 0, with at most two decimals.": "Nhập giá mua của vườn lớn hơn 0, tối đa 2 chữ số thập phân.",
+  "The orchard or its owner account is inactive, so nobody can answer. Choose another orchard.": "Vườn hoặc tài khoản chủ vườn đã ngừng hoạt động nên không ai trả lời được. Hãy chọn vườn khác.",
+  "This request code is already in use.": "Mã thông báo nhu cầu này đã được dùng.",
+  "This lot code is already in use. Enter another code.": "Mã lô này đã được dùng. Hãy nhập mã khác.",
+  "This item is not measured in kg, quintal or tonne, so it cannot be delivered from a harvest record. Ask the cooperative.": "Mặt hàng này không tính bằng kg, tạ hoặc tấn nên không giao từ phiếu hái được. Hãy liên hệ HTX.",
+  "This is more than what is left of the harvest record. The orchard must correct the harvest record first.": "Số này lớn hơn lượng còn lại của phiếu hái. Vườn cần sửa phiếu hái trước."
 }
