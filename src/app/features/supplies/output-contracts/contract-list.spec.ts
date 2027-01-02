@@ -135,7 +135,7 @@ it('retains a typed contract draft when navigation is declined and discards it o
   expect(createContract).not.toHaveBeenCalled();
 });
 
-it('renders one tabbable output contract detail link for a contract row', async () => {
+it('opens a contract from its code or its row button, with one tab stop', async () => {
   const contractId = '11111111-1111-4111-8111-111111111111';
   const page = {
     items: [
@@ -176,18 +176,22 @@ it('renders one tabbable output contract detail link for a contract row', async 
   await harness.fixture.whenStable();
 
   const row = harness.routeNativeElement?.querySelector<HTMLTableRowElement>('app-table tbody tr');
-  const link = row?.querySelector('a');
-  if (!row || !link) throw new Error('Missing output contract row link');
+  const [link, button] = row?.querySelectorAll('a') ?? [];
+  if (!row || !link || !button) throw new Error('Missing output contract row links');
 
-  expect(link.getAttribute('href')).toBe(
-    ROUTE_LINKS.outputContractDetail.router.replace(':id', contractId),
-  );
+  expect(link.textContent?.trim()).toBe('Contract 1');
+  for (const target of [link, button])
+    expect(target.getAttribute('href')).toBe(
+      ROUTE_LINKS.outputContractDetail.router.replace(':id', contractId),
+    );
   expect(link.tabIndex).toBe(0);
   expect(
     [row, ...row.querySelectorAll<HTMLElement>('a, button, [tabindex]')].filter(
       (control) => control.tabIndex >= 0,
     ),
   ).toEqual([link]);
+  expect(row.textContent).toContain('19/12/2026');
+  expect(row.textContent).toContain('19/02/2027');
 });
 
 describe('finding a contract', () => {
@@ -246,12 +250,15 @@ describe('finding a contract', () => {
       signedFrom: '2026-12-01',
     });
     const root = harness.routeNativeElement;
-    expect(root?.textContent).toContain('No matching records.');
+    expect(root?.textContent).toContain('No matching contracts.');
+    expect(root?.textContent).toContain('Change the filters or press Reset to see every contract.');
+    expect(root?.querySelector('.app-pagination-footer')).toBeNull();
     expect(root?.querySelector<HTMLInputElement>('#contract-search')?.value).toBe('HD-01');
     await list['resetFilters']();
     await harness.fixture.whenStable();
     expect(listContracts).toHaveBeenLastCalledWith({ pageNumber: 1, pageSize: 50 });
     expect(root?.textContent).toContain('No output contracts yet.');
+    expect(root?.textContent).not.toContain('Change the filters');
   });
 
   it.each(['Status=Draft', 'SignedFrom=2026-13-01', 'SignedFrom=2026-12-02&SignedTo=2026-12-01'])(
