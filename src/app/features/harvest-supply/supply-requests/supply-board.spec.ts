@@ -207,7 +207,7 @@ describe('SupplyBoard', () => {
         serviceFeePerUnit: 1500,
         responseStatus: 'Pending',
         responseDeadline: '2026-12-24',
-        deliveryDeadline: '2026-12-30',
+        deliveryDeadline: '2099-12-30',
         pendingAdjustmentQuantity: null,
       },
     ]);
