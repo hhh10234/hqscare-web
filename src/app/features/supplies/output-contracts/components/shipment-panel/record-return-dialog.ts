@@ -31,7 +31,8 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -176,7 +177,10 @@ export class RecordReturnDialog {
       this.form.controls.quantities.push(
         new FormControl('', {
           nonNullable: true,
-          validators: [decimalValidator({ scale: 4, allowZero: true }), withinKept(line.kept)],
+          validators: [
+            quantityValidator(() => this.unitLabel(line.contractItemId), true),
+            withinKept(line.kept),
+          ],
         }),
       );
     }

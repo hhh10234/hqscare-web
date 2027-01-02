@@ -30,7 +30,8 @@ import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
 import { Dialog } from 'primeng/dialog';
@@ -416,9 +417,10 @@ export class AllocationPanel {
     const declined = allocation?.responseStatus === 'Declined';
     const start =
       current > 0 || declined || this.isInactive(memberOrchardId) ? current : (committed ?? 0);
+    const unitId = this.context().items.find((i) => i.id === contractItemId)?.unitId;
     const control = new FormControl(String(start), {
       nonNullable: true,
-      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
+      validators: [Validators.required, quantityValidator(() => this.unitLabel(unitId), true)],
     });
     const key = allocationKey(pair);
     control.valueChanges.subscribe(() => {

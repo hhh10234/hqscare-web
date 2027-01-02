@@ -40,6 +40,7 @@ import {
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -61,6 +62,7 @@ import {
   LOOKUP_PAGE_SIZE,
   massUnits,
   REASON_VALIDATORS,
+  shortLabelOf,
   TOLERANCE_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 import { formatFileSize } from '@app/features/supplies/output-contracts/utils/file-download.util';
@@ -312,7 +314,9 @@ export class AmendContractDialog {
         nonNullable: true,
         validators: [
           Validators.required,
-          decimalValidator({ scale: 4, allowZero: false }),
+          quantityValidator((control) =>
+            shortLabelOf(this.lookups().units, control.parent?.get('unitId')?.value),
+          ),
           notBelowAccepted(accepted),
         ],
       }),
@@ -330,6 +334,10 @@ export class AmendContractDialog {
       ),
     });
     item.controls.fruitTypeId.valueChanges.subscribe(() => item.controls.varietyId.setValue(null));
+    item.controls.unitId.valueChanges.subscribe(() =>
+      item.controls.requiredQuantity.updateValueAndValidity(),
+    );
+    item.controls.requiredQuantity.updateValueAndValidity();
     return item;
   }
 

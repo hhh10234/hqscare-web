@@ -572,8 +572,8 @@
             @if (form.controls.quantity.touched && form.controls.quantity.invalid) {
               <p-message severity="error" variant="simple" size="small" role="alert">{{
                 (current.kind === 'adjust'
-                  ? 'Enter a nonnegative quantity with at most four decimal places.'
-                  : 'Enter a positive quantity with at most four decimal places.'
+                  ? 'Enter a quantity of 0 or more with at most 2 decimals (3 for tonnes).'
+                  : 'Enter a quantity greater than 0 with at most 2 decimals (3 for tonnes).'
                 ) | translate
               }}</p-message>
             }

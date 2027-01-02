@@ -5026,7 +5026,6 @@
   "Inspection": "Kiểm định",
   "More actions": "Thao tác khác",
   "Contributions": "Đóng góp",
-  "Accepted plus rejected must equal the weighed quantity exactly (at most four decimal places).": "Đạt chuẩn cộng không đạt phải đúng bằng lượng cân thực tế (tối đa 4 chữ số thập phân).",
   "Agree with the weighed quantity": "Đồng ý với lượng cân",
   "Awaiting receipt": "Chờ tiếp nhận",
   "Bought at substandard price {{downgraded}} · returned {{returned}} · destroyed {{destroyed}}": "Mua giá dưới chuẩn {{downgraded}} · trả lại vườn {{returned}} · tiêu hủy {{destroyed}}",
@@ -5649,5 +5648,8 @@
   "Contract code or buyer": "Mã hợp đồng hoặc người mua",
   "Search contract code or buyer": "Tìm mã hợp đồng hoặc người mua",
   "Contract created.": "Đã tạo hợp đồng.",
-  "{{count}} unread notifications": "{{count}} thông báo chưa đọc"
+  "{{count}} unread notifications": "{{count}} thông báo chưa đọc",
+  "Enter a quantity greater than 0 with at most 2 decimals (3 for tonnes).": "Nhập số lượng lớn hơn 0, tối đa 2 số thập phân (tấn: 3).",
+  "Enter a quantity of 0 or more with at most 2 decimals (3 for tonnes).": "Nhập số lượng từ 0 trở lên, tối đa 2 số thập phân (tấn: 3).",
+  "Accepted plus rejected must equal the weighed quantity exactly.": "Đạt chuẩn cộng không đạt phải đúng bằng lượng cân thực tế."
 }

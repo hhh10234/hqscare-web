@@ -30,7 +30,8 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
-import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -138,7 +139,12 @@ export class MyDeliveryLots {
     deliveryDate: new FormControl<Date | null>(new Date(), Validators.required),
     deliveredQuantity: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+      validators: [
+        Validators.required,
+        quantityValidator((control) =>
+          this.unitOf(control.parent?.get('supplyRequestItemId')?.value),
+        ),
+      ],
     }),
     deliveryInformation: new FormControl('', {
       nonNullable: true,
@@ -312,6 +318,7 @@ export class MyDeliveryLots {
   constructor() {
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
     this.form.controls.supplyRequestItemId.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.form.controls.deliveredQuantity.updateValueAndValidity();
       const picker = this.supplementarySelect();
       const focused =
         picker?.overlayVisible || picker?.el.nativeElement.contains(document.activeElement);
@@ -341,6 +348,15 @@ export class MyDeliveryLots {
       request.responseStatus === 'Accepted' &&
       isOnOrBefore(request.deliveryDeadline, this.today)
     );
+  }
+
+  /**
+   * Reads the unit of a supply item.
+   * @param id - Supply request item UUID, or null while nothing is chosen.
+   * @returns {string | undefined} Unit code, or undefined while nothing is chosen.
+   */
+  private unitOf(id: string | null | undefined): string | undefined {
+    return id ? this.items().find((item) => item.id === id)?.unitCode : undefined;
   }
 
   /**

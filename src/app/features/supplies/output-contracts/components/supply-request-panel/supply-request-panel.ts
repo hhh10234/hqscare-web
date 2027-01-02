@@ -32,6 +32,7 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -295,7 +296,12 @@ export class SupplyRequestPanel {
         ),
         quantityNeeded: new FormControl(numberText(seed.quantityNeeded), {
           nonNullable: true,
-          validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+          validators: [
+            Validators.required,
+            quantityValidator((control) =>
+              this.unitLabel(control.parent?.get('contractItemId')?.value ?? ''),
+            ),
+          ],
         }),
         memberPurchasePrice: new FormControl(numberText(seed.memberPurchasePrice), {
           nonNullable: true,
@@ -332,6 +338,7 @@ export class SupplyRequestPanel {
       },
     );
     row.controls.contractItemId.valueChanges.subscribe((id) => {
+      row.controls.quantityNeeded.updateValueAndValidity();
       const item = this.context().items.find((i) => i.id === id);
       if (!item) return;
       if (!row.controls.qualityCriteria.value)
@@ -339,6 +346,7 @@ export class SupplyRequestPanel {
       if (!row.controls.deliveryDeadline.value)
         row.controls.deliveryDeadline.setValue(parseLocalDate(item.deliveryDeadline));
     });
+    row.controls.quantityNeeded.updateValueAndValidity();
     return row;
   }
 
@@ -578,7 +586,10 @@ export class SupplyRequestPanel {
           {
             quantityNeeded: new FormControl(numberText(item.quantityNeeded), {
               nonNullable: true,
-              validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+              validators: [
+                Validators.required,
+                quantityValidator(() => this.unitLabel(item.contractItemId)),
+              ],
             }),
             memberPurchasePrice: new FormControl(numberText(item.memberPurchasePrice), {
               nonNullable: true,

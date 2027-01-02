@@ -36,6 +36,7 @@ import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { quantityValidator } from '@shared/utils/supply-quantity.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
@@ -44,7 +45,12 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
 import { ContractLookups, EMPTY_LOOKUPS, LookupOption } from '../models/contract-lookups.model';
-import { isAfterExpiry, massUnits, TOLERANCE_VALIDATORS } from '../utils/contract-format.util';
+import {
+  isAfterExpiry,
+  massUnits,
+  shortLabelOf,
+  TOLERANCE_VALIDATORS,
+} from '../utils/contract-format.util';
 import { OutputContractsService } from '../services/output-contracts.service';
 
 /** File extensions accepted by the commercial document staging endpoint. */
@@ -324,7 +330,12 @@ export class ContractCreate implements HasUnsavedChanges {
       }),
       requiredQuantity: new FormControl('', {
         nonNullable: true,
-        validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+        validators: [
+          Validators.required,
+          quantityValidator((control) =>
+            shortLabelOf(this.lookups().units, control.parent?.get('unitId')?.value),
+          ),
+        ],
       }),
       agreedUnitPrice: new FormControl('', {
         nonNullable: true,
@@ -336,6 +347,9 @@ export class ContractCreate implements HasUnsavedChanges {
         validators: TOLERANCE_VALIDATORS,
       }),
     });
+    item.controls.unitId.valueChanges.subscribe(() =>
+      item.controls.requiredQuantity.updateValueAndValidity(),
+    );
     this.itemKeys.set(item, this.nextItemKey++);
     item.controls.fruitTypeId.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroy))

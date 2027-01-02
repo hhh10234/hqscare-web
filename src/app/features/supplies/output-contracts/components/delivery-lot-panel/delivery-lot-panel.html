@@ -483,7 +483,7 @@
             />
             @if (form.controls.acceptedQuantity.touched && form.controls.acceptedQuantity.invalid) {
               <p-message severity="error" variant="simple" size="small" role="alert">{{
-                'Enter a nonnegative quantity with at most four decimal places.' | translate
+                'Enter a quantity of 0 or more with at most 2 decimals (3 for tonnes).' | translate
               }}</p-message>
             }
           </div>
@@ -505,7 +505,7 @@
             />
             @if (form.controls.rejectedQuantity.touched && form.controls.rejectedQuantity.invalid) {
               <p-message severity="error" variant="simple" size="small" role="alert">{{
-                'Enter a nonnegative quantity with at most four decimal places.' | translate
+                'Enter a quantity of 0 or more with at most 2 decimals (3 for tonnes).' | translate
               }}</p-message>
             }
           </div>
@@ -517,8 +517,7 @@
           !balanced()
         ) {
           <p-message severity="error" variant="simple" size="small" role="alert">{{
-            'Accepted plus rejected must equal the weighed quantity exactly (at most four decimal places).'
-              | translate
+            'Accepted plus rejected must equal the weighed quantity exactly.' | translate
           }}</p-message>
         }
         <div class="flex flex-col gap-2">
@@ -759,7 +758,7 @@
             receiptForm.controls.receivedQuantity.invalid
           ) {
             <p-message severity="error" variant="simple" size="small">{{
-              'Enter a quantity greater than zero with at most four decimal places.' | translate
+              'Enter a quantity greater than 0 with at most 2 decimals (3 for tonnes).' | translate
             }}</p-message>
           }
           @if (draftShrinkage(); as shrinkage) {
