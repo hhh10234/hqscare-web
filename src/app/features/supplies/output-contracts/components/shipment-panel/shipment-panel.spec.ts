@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Type } from '@angular/core';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import {
   BuyerShipmentResponse as BuyerShipmentDto,
   OutputContractItemResponse as OutputContractItemDto,
@@ -316,6 +316,40 @@ describe('Shipments to the buyer', () => {
         ],
       },
     });
+  });
+
+  it('keeps Save off and says why until the deliveries match the contract quantity', async () => {
+    TestBed.inject(TranslateService).setTranslation('en', {
+      'Short by {{qty}} {{unit}}': 'Short by {{qty}} {{unit}}',
+      'Over by {{qty}} {{unit}}': 'Over by {{qty}} {{unit}}',
+      'All {{qty}} {{unit}} are scheduled': 'All {{qty}} {{unit}} are scheduled',
+    });
+    const fixture = await render(DeliveryScheduleDialog, { context, rowVersion: 'RV', item });
+    const [first, second] = fixture.componentInstance['rows'].controls;
+    if (!first || !second) throw new Error('Missing rows');
+    const save = (): HTMLButtonElement | undefined =>
+      [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save');
+    const status = (): string | undefined =>
+      document.body.querySelector('[role="status"]')?.textContent?.trim();
+    expect(save()?.disabled).toBe(true);
+    expect(status()).toBe('Short by 1,000 KG');
+    first.setValue({ quantity: '400', deadline: new Date(2027, 0, 15) });
+    second.setValue({ quantity: '650', deadline: new Date(2027, 1, 28) });
+    await fixture.whenStable();
+    expect(save()?.disabled).toBe(true);
+    expect(status()).toBe('Over by 50 KG');
+    second.setValue({ quantity: '600', deadline: null });
+    await fixture.whenStable();
+    expect(save()?.disabled).toBe(true);
+    expect(status()).toBe('Enter the quantity and deadline of every delivery.');
+    second.setValue({ quantity: '600', deadline: new Date(2027, 0, 10) });
+    await fixture.whenStable();
+    expect(save()?.disabled).toBe(true);
+    expect(status()).toBe('Each delivery deadline must be later than the one before it.');
+    second.setValue({ quantity: '600', deadline: new Date(2027, 1, 28) });
+    await fixture.whenStable();
+    expect(save()?.disabled).toBe(false);
+    expect(status()).toBe('All 1,000 KG are scheduled');
   });
 
   it('keeps a delivery shipped in full locked and sends it unchanged', async () => {

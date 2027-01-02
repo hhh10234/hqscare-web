@@ -65,13 +65,13 @@
                 }
               </div>
               @if (i < locked()) {
-                <span class="self-center text-xs text-muted-color"
+                <span class="text-xs text-muted-color sm:mt-10"
                   ><i class="pi pi-lock mr-1" aria-hidden="true"></i
                   >{{ 'Shipped in full' | translate }}</span
                 >
               } @else {
                 <p-button
-                  class="self-center"
+                  class="justify-self-end sm:mt-8"
                   icon="pi pi-trash"
                   severity="danger"
                   [text]="true"
@@ -96,33 +96,21 @@
             (onClick)="add()"
           />
         </div>
-        @if (rows.length && difference() !== 0) {
-          <p-message severity="warn" size="small">
-            <span
-              [textContent]="
-                (difference() > 0
-                  ? 'The deliveries are {{qty}} {{unit}} short of the contract quantity.'
-                  : 'The deliveries are {{qty}} {{unit}} above the contract quantity.'
-                )
-                  | translate
-                    : {
-                        qty: ((difference() > 0 ? difference() : -difference()) | number: '1.0-4'),
-                        unit: unit(),
-                      }
-              "
-            ></span>
-          </p-message>
-        }
-        @if (!ordered()) {
-          <p-message severity="error" size="small">{{
-            'Each delivery deadline must be later than the one before it.' | translate
-          }}</p-message>
-        }
         @if (error(); as failure) {
           <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
         }
       </div>
-      <div class="app-dialog-footer flex justify-end gap-2">
+      <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-2">
+        @let hint = saveHint();
+        <p-message
+          role="status"
+          class="mr-auto"
+          [severity]="hint.ready ? 'success' : 'warn'"
+          [icon]="hint.ready ? 'pi pi-check-circle' : 'pi pi-exclamation-circle'"
+          variant="simple"
+          size="small"
+          ><span [textContent]="hint.key | translate: hint.params"></span
+        ></p-message>
         <p-button
           [label]="'Cancel' | translate"
           severity="secondary"
@@ -135,6 +123,7 @@
           icon="pi pi-check"
           [label]="'Save' | translate"
           [loading]="saving()"
+          [disabled]="!saveHint().ready"
         />
       </div>
     </form>

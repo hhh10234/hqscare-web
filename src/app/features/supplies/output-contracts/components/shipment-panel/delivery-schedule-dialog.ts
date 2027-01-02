@@ -1,4 +1,4 @@
-import { DecimalPipe, DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe, formatNumber } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  LOCALE_ID,
   model,
   output,
   signal,
@@ -41,6 +42,13 @@ type TrancheForm = FormGroup<{
   deadline: FormControl<Date | null>;
 }>;
 
+/** Why the schedule can or cannot be saved yet. */
+interface ScheduleHint {
+  readonly ready: boolean;
+  readonly key: string;
+  readonly params: { readonly qty: string; readonly unit: string };
+}
+
 /** Splits the quantity of one contract item into deliveries with their own deadline (UC-101). */
 @Component({
   selector: 'app-delivery-schedule-dialog',
@@ -63,6 +71,7 @@ export class DeliveryScheduleDialog {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
   private readonly modalToast = inject(ModalActionToastService);
+  private readonly locale = inject(LOCALE_ID);
   private saveAttempt = 0;
   readonly context = input.required<ContractContext>();
   readonly rowVersion = input.required<string>();
@@ -106,6 +115,28 @@ export class DeliveryScheduleDialog {
       const previous = index > 0 ? days[index - 1] : null;
       return !day || !previous || day > previous;
     });
+  });
+  /** What still keeps the schedule from being saved, shown next to the button; ready once nothing does. */
+  protected readonly saveHint = computed<ScheduleHint>(() => {
+    this.value();
+    const difference = this.rows.length ? this.difference() : 0;
+    const qty = formatNumber(
+      difference ? Math.abs(difference) : (this.item()?.requiredQuantity ?? 0),
+      this.locale,
+      '1.0-4',
+    );
+    const params = { qty, unit: this.unit() };
+    if (difference > 0) return { ready: false, key: 'Short by {{qty}} {{unit}}', params };
+    if (difference < 0) return { ready: false, key: 'Over by {{qty}} {{unit}}', params };
+    if (this.rows.invalid)
+      return { ready: false, key: 'Enter the quantity and deadline of every delivery.', params };
+    if (!this.ordered())
+      return {
+        ready: false,
+        key: 'Each delivery deadline must be later than the one before it.',
+        params,
+      };
+    return { ready: true, key: 'All {{qty}} {{unit}} are scheduled', params };
   });
 
   constructor() {
@@ -186,9 +217,7 @@ export class DeliveryScheduleDialog {
   protected async save(): Promise<void> {
     const item = this.item();
     if (!item || this.saving()) return;
-    this.rows.markAllAsTouched();
-    if (this.rows.invalid) return;
-    if (this.rows.length > 0 && (this.difference() !== 0 || !this.ordered())) return;
+    if (!this.saveHint().ready) return;
     const contractId = this.context().contractId;
     const attempt = ++this.saveAttempt;
     const ownsSession = this.service.captureMutationScope?.();

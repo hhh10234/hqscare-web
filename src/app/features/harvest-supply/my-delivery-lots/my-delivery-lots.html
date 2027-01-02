@@ -717,7 +717,7 @@
           ) | translate
         "
         [loading]="saving()"
-        [disabled]="!editing() && selectedHarvest()?.phiAssessment?.permitsDelivery !== true"
+        [disabled]="saveBlocked()"
       />
     </div>
   </form>

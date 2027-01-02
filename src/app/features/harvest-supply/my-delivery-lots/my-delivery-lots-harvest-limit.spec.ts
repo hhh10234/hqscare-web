@@ -23,6 +23,7 @@ class HarvestLimitHarness extends MyDeliveryLots {
     harvestOptions: this.harvestOptions,
     harvestUnitMismatch: this.harvestUnitMismatch,
     quantityExceedsHarvest: this.quantityExceedsHarvest,
+    saveBlocked: this.saveBlocked,
     create: this.create.bind(this),
     edit: this.edit.bind(this),
     save: this.save.bind(this),
@@ -182,6 +183,13 @@ describe('MyDeliveryLots harvest limit', () => {
       'orchard',
       expect.objectContaining({ harvestRecordId: harvest.id, deliveredQuantity: 4 }),
     );
+  });
+
+  it('keeps recording off while the quantity is above the remaining harvest', async () => {
+    const page = await draft('4.0001');
+    expect(page.saveBlocked()).toBe(true);
+    page.form.controls.deliveredQuantity.setValue('4');
+    expect(page.saveBlocked()).toBe(false);
   });
 
   it('converts the item unit to kilograms before comparing', async () => {

@@ -251,10 +251,25 @@
       <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
         @for (row of form.controls.items.controls; track row; let i = $index) {
           <li
-            class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 lg:grid-cols-4"
+            class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 lg:grid-cols-6"
             [formGroupName]="i"
           >
-            <div class="flex flex-col gap-2 md:col-span-2">
+            <div class="flex items-center justify-between gap-3 md:col-span-2 lg:col-span-6">
+              <span
+                class="text-sm font-semibold text-muted-color"
+                [textContent]="'Item {{index}}' | translate: { index: i + 1 }"
+              ></span>
+              <p-button
+                icon="pi pi-trash"
+                severity="danger"
+                [text]="true"
+                size="small"
+                [ariaLabel]="'Remove item' | translate"
+                [disabled]="form.controls.items.length === 1"
+                (onClick)="removeItem(i)"
+              />
+            </div>
+            <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-4">
               <label [for]="'sr-item-' + i">{{ 'Contract item' | translate }} *</label>
               <p-select
                 [inputId]="'sr-item-' + i"
@@ -275,7 +290,7 @@
                 }}</p-message>
               }
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2 lg:col-span-2">
               <label [for]="'sr-qty-' + i">{{ 'Quantity needed' | translate }} *</label>
               <input
                 pInputText
@@ -293,7 +308,7 @@
                 }}</p-message>
               }
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2 lg:col-span-2">
               <label [for]="'sr-price-' + i"
                 >{{ 'Member purchase price (VND)' | translate }} *</label
               >
@@ -317,7 +332,7 @@
                 }}</p-message>
               }
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2 lg:col-span-2">
               <label [for]="'sr-downgraded-' + i">{{
                 'Substandard purchase price (VND)' | translate
               }}</label>
@@ -346,7 +361,7 @@
                 }}</p-message>
               }
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2 lg:col-span-2">
               <label [for]="'sr-fee-' + i">{{ 'Service fee per unit (VND)' | translate }}</label>
               <input
                 pInputText
@@ -373,7 +388,7 @@
                 }}</p-message>
               }
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2 lg:col-span-3">
               <label [for]="'sr-resp-' + i">{{ 'Respond by' | translate }} *</label>
               <p-datepicker
                 [inputId]="'sr-resp-' + i"
@@ -406,7 +421,7 @@
                 }}</p-message>
               }
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex flex-col gap-2 lg:col-span-3">
               <label [for]="'sr-deliv-' + i">{{ 'Deliver by' | translate }} *</label>
               <p-datepicker
                 [inputId]="'sr-deliv-' + i"
@@ -448,7 +463,7 @@
                 ></p-message>
               }
             </div>
-            <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-3">
+            <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-6">
               <label [for]="'sr-criteria-' + i">{{ 'Quality criteria' | translate }} *</label>
               <textarea
                 pTextarea
@@ -466,16 +481,6 @@
                   'Describe the quality criteria (at most 1000 characters).' | translate
                 }}</p-message>
               }
-            </div>
-            <div class="flex items-end justify-end md:col-span-2 lg:col-span-1">
-              <p-button
-                icon="pi pi-trash"
-                severity="danger"
-                [text]="true"
-                [ariaLabel]="'Remove item' | translate"
-                [disabled]="form.controls.items.length === 1"
-                (onClick)="removeItem(i)"
-              />
             </div>
           </li>
         }
@@ -583,13 +588,13 @@
           @for (row of changeForm.controls.items.controls; track row; let i = $index) {
             @if (target.items[i]; as item) {
               <li
-                class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 lg:grid-cols-4"
+                class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 lg:grid-cols-6"
                 [formGroupName]="i"
               >
-                <p class="m-0 font-medium md:col-span-2 lg:col-span-4">
+                <p class="m-0 font-medium md:col-span-2 lg:col-span-6">
                   {{ itemLabel(item.contractItemId) }}
                 </p>
-                <div class="flex flex-col gap-2">
+                <div class="flex flex-col gap-2 lg:col-span-3">
                   <label [for]="'sc-qty-' + i"
                     >{{ 'Quantity needed' | translate }} ({{
                       unitLabel(item.contractItemId)
@@ -611,92 +616,7 @@
                     }}</p-message>
                   }
                 </div>
-                <div class="flex flex-col gap-2">
-                  <label [for]="'sc-price-' + i">{{
-                    'Member purchase price (VND)' | translate
-                  }}</label>
-                  <input
-                    pInputText
-                    [id]="'sc-price-' + i"
-                    formControlName="memberPurchasePrice"
-                    inputmode="decimal"
-                    [placeholder]="'0'"
-                    [invalid]="
-                      row.controls.memberPurchasePrice.touched &&
-                      row.controls.memberPurchasePrice.invalid
-                    "
-                  />
-                  @if (
-                    row.controls.memberPurchasePrice.touched &&
-                    row.controls.memberPurchasePrice.invalid
-                  ) {
-                    <p-message severity="error" variant="simple" size="small" role="alert">{{
-                      'Enter a member purchase price greater than 0, with at most two decimals.'
-                        | translate
-                    }}</p-message>
-                  }
-                </div>
-                <div class="flex flex-col gap-2">
-                  <label [for]="'sc-downgraded-' + i">{{
-                    'Substandard purchase price (VND)' | translate
-                  }}</label>
-                  <input
-                    pInputText
-                    [id]="'sc-downgraded-' + i"
-                    formControlName="downgradedMemberPrice"
-                    inputmode="decimal"
-                    [placeholder]="'0'"
-                    [invalid]="
-                      row.controls.downgradedMemberPrice.touched &&
-                      (row.controls.downgradedMemberPrice.invalid ||
-                        row.hasError('downgradedNotBelow'))
-                    "
-                  />
-                  <small class="text-muted-color">{{
-                    'Optional. Price paid for fruit below the standard that the cooperative still buys.'
-                      | translate
-                  }}</small>
-                  @if (
-                    row.controls.downgradedMemberPrice.touched &&
-                    (row.controls.downgradedMemberPrice.invalid ||
-                      row.hasError('downgradedNotBelow'))
-                  ) {
-                    <p-message severity="error" variant="simple" size="small" role="alert">{{
-                      'Enter a positive price lower than the member purchase price, with at most two decimals.'
-                        | translate
-                    }}</p-message>
-                  }
-                </div>
-                <div class="flex flex-col gap-2">
-                  <label [for]="'sc-fee-' + i">{{
-                    'Service fee per unit (VND)' | translate
-                  }}</label>
-                  <input
-                    pInputText
-                    [id]="'sc-fee-' + i"
-                    formControlName="serviceFeePerUnit"
-                    inputmode="decimal"
-                    [placeholder]="'0'"
-                    [invalid]="
-                      row.controls.serviceFeePerUnit.touched &&
-                      (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
-                    "
-                  />
-                  <small class="text-muted-color">{{
-                    'Deducted per sold unit when the cooperative pays the orchard. Enter 0 for no fee.'
-                      | translate
-                  }}</small>
-                  @if (
-                    row.controls.serviceFeePerUnit.touched &&
-                    (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
-                  ) {
-                    <p-message severity="error" variant="simple" size="small" role="alert">{{
-                      'Enter a fee from 0 up to the member purchase price, with at most two decimals.'
-                        | translate
-                    }}</p-message>
-                  }
-                </div>
-                <div class="flex flex-col gap-2 md:col-span-2">
+                <div class="flex flex-col gap-2 lg:col-span-3">
                   <label [for]="'sc-resp-' + i">{{ 'Respond by' | translate }}</label>
                   <p-datepicker
                     [inputId]="'sc-resp-' + i"
@@ -727,7 +647,92 @@
                     ></p-message>
                   }
                 </div>
-                <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-4">
+                <div class="flex flex-col gap-2 lg:col-span-2">
+                  <label [for]="'sc-price-' + i">{{
+                    'Member purchase price (VND)' | translate
+                  }}</label>
+                  <input
+                    pInputText
+                    [id]="'sc-price-' + i"
+                    formControlName="memberPurchasePrice"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="
+                      row.controls.memberPurchasePrice.touched &&
+                      row.controls.memberPurchasePrice.invalid
+                    "
+                  />
+                  @if (
+                    row.controls.memberPurchasePrice.touched &&
+                    row.controls.memberPurchasePrice.invalid
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      'Enter a member purchase price greater than 0, with at most two decimals.'
+                        | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2 lg:col-span-2">
+                  <label [for]="'sc-downgraded-' + i">{{
+                    'Substandard purchase price (VND)' | translate
+                  }}</label>
+                  <input
+                    pInputText
+                    [id]="'sc-downgraded-' + i"
+                    formControlName="downgradedMemberPrice"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="
+                      row.controls.downgradedMemberPrice.touched &&
+                      (row.controls.downgradedMemberPrice.invalid ||
+                        row.hasError('downgradedNotBelow'))
+                    "
+                  />
+                  <small class="text-muted-color">{{
+                    'Optional. Price paid for fruit below the standard that the cooperative still buys.'
+                      | translate
+                  }}</small>
+                  @if (
+                    row.controls.downgradedMemberPrice.touched &&
+                    (row.controls.downgradedMemberPrice.invalid ||
+                      row.hasError('downgradedNotBelow'))
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      'Enter a positive price lower than the member purchase price, with at most two decimals.'
+                        | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2 lg:col-span-2">
+                  <label [for]="'sc-fee-' + i">{{
+                    'Service fee per unit (VND)' | translate
+                  }}</label>
+                  <input
+                    pInputText
+                    [id]="'sc-fee-' + i"
+                    formControlName="serviceFeePerUnit"
+                    inputmode="decimal"
+                    [placeholder]="'0'"
+                    [invalid]="
+                      row.controls.serviceFeePerUnit.touched &&
+                      (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
+                    "
+                  />
+                  <small class="text-muted-color">{{
+                    'Deducted per sold unit when the cooperative pays the orchard. Enter 0 for no fee.'
+                      | translate
+                  }}</small>
+                  @if (
+                    row.controls.serviceFeePerUnit.touched &&
+                    (row.controls.serviceFeePerUnit.invalid || row.hasError('feeAbovePrice'))
+                  ) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      'Enter a fee from 0 up to the member purchase price, with at most two decimals.'
+                        | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-6">
                   <label [for]="'sc-criteria-' + i">{{ 'Quality criteria' | translate }}</label>
                   <textarea
                     pTextarea
@@ -739,7 +744,7 @@
                   ></textarea>
                 </div>
                 @if (bumpsTerms(i)) {
-                  <p-message class="md:col-span-2 lg:col-span-4" severity="warn" size="small">{{
+                  <p-message class="md:col-span-2 lg:col-span-6" severity="warn" size="small">{{
                     'Orchards that committed to this item will have to reconfirm the new terms.'
                       | translate
                   }}</p-message>

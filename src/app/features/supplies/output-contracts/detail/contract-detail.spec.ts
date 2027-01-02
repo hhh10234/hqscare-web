@@ -341,6 +341,12 @@ describe('Contract workspace reads', () => {
         await vi.waitFor(() =>
           expect(root.textContent).toContain('No supply requests for this contract yet.'),
         );
+      } else if (tab === 'allocation') {
+        await vi.waitFor(() =>
+          expect(root.textContent).toContain(
+            'No supply request has been sent to the orchards yet.',
+          ),
+        );
       } else {
         await vi.waitFor(() => expect(root.querySelector('app-table')).not.toBeNull());
       }

@@ -235,10 +235,16 @@
             [context]="ctx"
             section="commitments"
             (changed)="refreshSummary()"
+            (supplyRequestsOpened)="openSupplyRequests()"
           />
         }
         @case ('allocation') {
-          <app-allocation-panel [context]="ctx" section="plan" (changed)="refreshSummary()" />
+          <app-allocation-panel
+            [context]="ctx"
+            section="plan"
+            (changed)="refreshSummary()"
+            (supplyRequestsOpened)="openSupplyRequests()"
+          />
         }
         @case ('lots') {
           <app-delivery-lot-panel [context]="ctx" (changed)="refreshSummary()" />

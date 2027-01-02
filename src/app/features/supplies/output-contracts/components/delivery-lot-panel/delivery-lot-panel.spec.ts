@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { Select } from 'primeng/select';
 import { DeliveryLotDetailResponse as DeliveryLotDetailDto } from '@api/models';
 import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
@@ -278,7 +278,7 @@ describe('DeliveryLotPanel', () => {
     fixture.componentRef.setInput('context', context);
     fixture.detectChanges();
     await fixture.whenStable();
-    const filter = fixture.debugElement.query(By.css('app-filter p-select')).injector.get(Select);
+    const filter = fixture.debugElement.query(By.css('p-select')).injector.get(Select);
     filter.show();
     fixture.detectChanges();
     await fixture.whenStable();
@@ -458,6 +458,37 @@ describe('DeliveryLotPanel', () => {
     expect(panel.balanced()).toBe(false);
     await panel.inspect();
     expect(service.inspectDeliveryLot).not.toHaveBeenCalled();
+  });
+
+  it('keeps recording off and says why until the quantities match the weighing', async () => {
+    const key = 'Accepted plus rejected must equal the {{qty}} weighed.';
+    const translate = TestBed.inject(TranslateService);
+    translate.use('en');
+    translate.setTranslation('en', { [key]: key });
+    const fixture = TestBed.createComponent(DeliveryLotPanel);
+    fixture.componentRef.setInput('context', context);
+    fixture.componentRef.setInput('queue', true);
+    await fixture.whenStable();
+    const panel = fixture.componentInstance;
+    await panel['startInspection'](lot);
+    const record = (): HTMLButtonElement | undefined =>
+      [...document.body.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Record inspection',
+      );
+    const status = (): string | undefined =>
+      document.body.querySelector('[role="status"]')?.textContent?.trim();
+    panel['form'].patchValue({ acceptedQuantity: '7', rejectedQuantity: '2' });
+    await fixture.whenStable();
+    expect(record()?.disabled).toBe(true);
+    expect(status()).toBe('Accepted plus rejected must equal the 10 weighed.');
+    panel['form'].patchValue({ rejectedQuantity: '3', returnedQuantity: '1' });
+    await fixture.whenStable();
+    expect(record()?.disabled).toBe(true);
+    expect(status()).toBe('The three parts must add up to the rejected quantity.');
+    panel['form'].patchValue({ returnedQuantity: '3' });
+    await fixture.whenStable();
+    expect(record()?.disabled).toBe(false);
+    expect(status()).toBeUndefined();
   });
 
   it('requires a rejection reason when part of the lot is rejected', async () => {
