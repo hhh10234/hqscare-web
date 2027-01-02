@@ -141,6 +141,8 @@ export class AppFilterComponent implements OnInit {
    * Treated as static configuration: changing it at runtime does not re-validate the current sort.
    */
   readonly sortFields = input<readonly FilterSortField[] | null>(null);
+  /** Puts the buttons beside the fields on wide screens; suits a list with at most three fields. */
+  readonly singleRow = input(false);
   readonly showSort = input(true);
   readonly showReset = input(true);
   readonly showApply = input(true);

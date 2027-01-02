@@ -1,6 +1,8 @@
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { OutputContractSummaryResponse } from '@api/models';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { providePrimeNG } from 'primeng/config';
 import { page } from 'vitest/browser';
@@ -8,6 +10,7 @@ import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { ContributionPanel } from './components/contribution-panel/contribution-panel';
 import { DeliveryLotPanel } from './components/delivery-lot-panel/delivery-lot-panel';
 import { SupplyRequestPanel } from './components/supply-request-panel/supply-request-panel';
+import { ContractList } from './contract-list';
 import { ContractContext } from './models/contract-context.model';
 import { OutputContractsService } from './services/output-contracts.service';
 
@@ -122,4 +125,114 @@ describe('Contract workspace layout', () => {
       }
     },
   );
+});
+
+describe('Contract list layout', () => {
+  const listContracts = vi.fn();
+  const contracts: OutputContractSummaryResponse[] = [
+    {
+      id: '11111111-1111-4111-8111-111111111111',
+      contractCode: 'HD-2026-0001',
+      buyerName: 'Công ty TNHH Xuất nhập khẩu Nông sản Sạch Đồng bằng sông Cửu Long',
+      signingDate: '2026-12-28',
+      expiryDate: '2027-02-28',
+      status: 'Open',
+    },
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      contractCode: 'HD-2',
+      buyerName: 'Vựa 2',
+      signingDate: '2026-11-11',
+      expiryDate: '2026-11-11',
+      status: 'Cancelled',
+    },
+  ];
+
+  /**
+   * Opens the list in a region as wide as the page leaves beside the menu.
+   * @param viewport - Window width.
+   * @param items - Contracts on the page.
+   * @param address - Address with the filters.
+   * @returns {Promise<HTMLElement>} Rendered page.
+   */
+  async function open(
+    viewport: number,
+    items: OutputContractSummaryResponse[],
+    address = '/',
+  ): Promise<HTMLElement> {
+    await page.viewport(viewport, 900);
+    listContracts.mockResolvedValue({
+      items,
+      metadata: { pageNumber: 1, pageSize: 25, totalCount: items.length, totalPages: 1 },
+    });
+    TestBed.resetTestingModule().configureTestingModule({
+      providers: [
+        provideRouter([{ path: '', component: ContractList }]),
+        provideTranslateService({ lang: 'vi' }),
+        providePrimeNG({ theme: { preset: AppPreset } }),
+        { provide: OutputContractsService, useValue: { listContracts } },
+      ],
+    });
+    TestBed.inject(TranslateService).setTranslation('vi', {
+      'No.': 'STT',
+      Contract: 'Hợp đồng',
+      'Signing date': 'Ngày ký',
+      'Expiry date': 'Ngày hết hạn',
+      Status: 'Trạng thái',
+      Actions: 'Thao tác',
+      'Contract open': 'Đang thực hiện',
+      'Contract cancelled': 'Đã hủy',
+      'Select date range': 'Chọn khoảng ngày',
+      Reset: 'Đặt lại',
+      Search: 'Tìm kiếm',
+    });
+    const harness = await RouterTestingHarness.create();
+    harness.fixture.nativeElement.style.cssText = `display:block;width:${viewport - 294}px`;
+    await harness.navigateByUrl(address, ContractList);
+    await harness.fixture.whenStable();
+    if (!harness.routeNativeElement) throw new Error('Missing contract list');
+    return harness.routeNativeElement;
+  }
+
+  it.each([1000, 1280, 1440])(
+    'keeps the columns in place at %i px whatever the filters find',
+    async (viewport) => {
+      const found: string[] = [];
+      for (const items of [contracts, contracts.slice(0, 1), contracts.slice(1), []]) {
+        const root = await open(viewport, items);
+        const table = root.querySelector('app-table')?.getBoundingClientRect();
+        const heads = [...root.querySelectorAll('thead th')].map((cell) =>
+          cell.getBoundingClientRect(),
+        );
+        expect(heads).toHaveLength(6);
+        expect(heads[0]?.width).toBeGreaterThan(0);
+        expect(heads[5]?.right).toBeLessThanOrEqual((table?.right ?? 0) + 1);
+        found.push(heads.map((cell) => Math.round(cell.left)).join());
+      }
+      expect([...new Set(found)]).toEqual([found[0]]);
+    },
+  );
+
+  it.each([
+    { viewport: 1280, oneRow: true },
+    { viewport: 1440, oneRow: true },
+    { viewport: 1100, oneRow: false },
+  ])('puts the search buttons beside the filters at $viewport px: $oneRow', async (scene) => {
+    const root = await open(scene.viewport, contracts);
+    const search = root.querySelector('#contract-search')?.getBoundingClientRect();
+    const buttons = [...root.querySelectorAll('.app-filter-action-row button')].map((button) =>
+      button.getBoundingClientRect(),
+    );
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons)
+      expect(Math.abs(button.top - (search?.top ?? 0)) <= 1).toBe(scene.oneRow);
+  });
+
+  it('shows a whole signing period at 1280 px', async () => {
+    const root = await open(1280, contracts, '/?SignedFrom=2026-12-28&SignedTo=2026-12-28');
+    const input = root.querySelector<HTMLInputElement>('#contract-signed');
+    if (!input) throw new Error('Missing signing period');
+    expect(input.value).toBe('28/12/2026 - 28/12/2026');
+    expect(input.scrollWidth).toBeLessThanOrEqual(input.clientWidth);
+  });
 });
