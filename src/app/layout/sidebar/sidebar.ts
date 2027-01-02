@@ -20,12 +20,14 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
+import { UnreadNotificationsService } from '@core/notifications/unread-notifications.service';
 import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
 import { observeSidebarScrollbar } from '@core/theme/native-scrollbar-fade';
 import { TranslateService } from '@ngx-translate/core';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Avatar } from 'primeng/avatar';
+import { Badge } from 'primeng/badge';
 import { ButtonDirective, ButtonProps } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
 import { PanelMenu } from 'primeng/panelmenu';
@@ -196,6 +198,7 @@ const ITEM_LINK_BASE =
     ModalFocus,
     ButtonDirective,
     Avatar,
+    Badge,
     Tooltip,
     RouterLink,
     NgTemplateOutlet,
@@ -211,6 +214,7 @@ export class Sidebar {
   private readonly destroyRef = inject(DestroyRef);
   private readonly elRef: ElementRef<HTMLElement> = inject(ElementRef);
   protected readonly profileService = inject(ProfileService);
+  protected readonly unread = inject(UnreadNotificationsService).count;
 
   public readonly isMobileViewport = input<boolean>(false);
   public readonly isMobileDrawerOpen = input<boolean>(false);
@@ -311,11 +315,12 @@ export class Sidebar {
    * Resolves a localized string key using TranslateService and tracks language change events.
    *
    * @param {string} key - Translation key to resolve.
+   * @param params - Values of the placeholders in the text.
    * @returns {string} The translated string.
    */
-  private instant(key: string): string {
+  private instant(key: string, params?: Record<string, unknown>): string {
     this.langChangeTrigger();
-    return this.translateService.instant(key);
+    return this.translateService.instant(key, params);
   }
 
   protected mobileDrawerAriaLabel(): string {
@@ -326,6 +331,14 @@ export class Sidebar {
   }
   public drawerCloseAriaLabel(): string {
     return this.instant('Close navigation drawer');
+  }
+  /**
+   * Reads the unread count out to screen readers, which would otherwise hear a bare number.
+   * @param count - Unread notifications.
+   * @returns {string} Localized text.
+   */
+  protected unreadLabel(count: number): string {
+    return this.instant('{{count}} unread notifications', { count });
   }
   public logoutLabel(): string {
     return this.instant('Log out');

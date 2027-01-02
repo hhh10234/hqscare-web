@@ -14,6 +14,7 @@ import { LEGACY_SIDEBAR_ROUTES } from '@core/routing/legacy-sidebar.routes';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { ThemeService } from '@core/theme/theme.service';
+import { UnreadNotificationsService } from '@core/notifications/unread-notifications.service';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { providePrimeNG } from 'primeng/config';
@@ -201,6 +202,7 @@ function getSidebar(fixture: ComponentFixture<SidebarTestHost>): Sidebar {
 }
 
 describe('Sidebar', () => {
+  const unread = signal(0);
   let fixture: ComponentFixture<SidebarTestHost>;
   let host: SidebarTestHost;
   let httpTesting: HttpTestingController;
@@ -262,6 +264,7 @@ describe('Sidebar', () => {
 
   beforeEach(async () => {
     TestBed.resetTestingModule();
+    unread.set(0);
     authServiceMock = {
       sessionState: signal<SessionState>('anonymous'),
       sessionEpoch: signal<number>(1),
@@ -293,6 +296,7 @@ describe('Sidebar', () => {
           { path: '**', component: StubPageComponent },
         ]),
         { provide: AuthService, useValue: authServiceMock },
+        { provide: UnreadNotificationsService, useValue: { count: unread } },
         providePrimeNG({
           theme: {
             preset: AppPreset,
@@ -1310,6 +1314,17 @@ describe('Sidebar', () => {
         expect(links.map((link) => link.tabIndex)).toEqual([0, 0]);
         expect(links[1].getAttribute('aria-label')).toBe('Hồ sơ của tôi');
         expect(links[1].querySelector('p-avatar')).toBeTruthy();
+
+        expect(links[0].querySelector('p-badge')).toBeNull();
+        unread.set(4);
+        await fixture.whenStable();
+        expect(links[0].querySelector('p-badge')?.textContent?.trim()).toBe('4');
+        expect(links[0].textContent).toContain('4 thông báo chưa đọc');
+        unread.set(120);
+        await fixture.whenStable();
+        expect(links[0].querySelector('p-badge')?.textContent?.trim()).toBe('99+');
+        unread.set(0);
+        await fixture.whenStable();
         expect(footer?.querySelectorAll('button')).toHaveLength(1);
       }
     });

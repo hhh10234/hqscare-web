@@ -10,6 +10,7 @@ import { LanguageService } from '@core/i18n/language.service';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { ThemeService } from '@core/theme/theme.service';
+import { UnreadNotificationsService } from '@core/notifications/unread-notifications.service';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
@@ -138,6 +139,7 @@ describe('AppLayout', () => {
           { path: '**', component: StubPageComponent },
         ]),
         { provide: AuthService, useValue: authServiceMock },
+        { provide: UnreadNotificationsService, useValue: { count: signal(0) } },
         providePrimeNG({
           theme: {
             preset: AppPreset,
@@ -656,6 +658,7 @@ describe('AppLayout', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: AuthService, useValue: authServiceMock },
+        { provide: UnreadNotificationsService, useValue: { count: signal(0) } },
         providePrimeNG(),
         MessageService,
         LanguageService,
@@ -701,6 +704,7 @@ describe('AppLayout', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: AuthService, useValue: authServiceMock },
+        { provide: UnreadNotificationsService, useValue: { count: signal(0) } },
         providePrimeNG(),
         MessageService,
         LanguageService,
@@ -1358,6 +1362,7 @@ describe('AppLayout', () => {
             { path: '**', component: StubPageComponent },
           ]),
           { provide: AuthService, useValue: authServiceMock },
+          { provide: UnreadNotificationsService, useValue: { count: signal(0) } },
           { provide: APP_ROUTES_REGISTRY, useValue: testNestedRegistry },
           providePrimeNG({
             theme: {

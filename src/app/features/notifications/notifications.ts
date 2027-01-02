@@ -20,6 +20,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Dialog } from 'primeng/dialog';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { UnreadNotificationsService } from '@core/notifications/unread-notifications.service';
 import { NotificationDeleteService } from './services/notification-delete.service';
 import { normalizeNotificationError } from './utils/notification-error.util';
 import { Button, ButtonDirective } from 'primeng/button';
@@ -144,6 +145,7 @@ export class Notifications implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly languageService = inject(LanguageService);
   private readonly deletion = inject(NotificationDeleteService);
+  private readonly unread = inject(UnreadNotificationsService);
   private readonly messages = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly inbox = computed(() => ({
@@ -350,6 +352,7 @@ export class Notifications implements OnInit, OnDestroy {
       if (!page || this.inbox().sample) return;
       if (this.activeFilter() === 'unread') {
         this.unreadTotal.set(page.metadata.totalCount);
+        this.unread.show(page.metadata.totalCount);
         return;
       }
       let active = true;
@@ -358,7 +361,9 @@ export class Notifications implements OnInit, OnDestroy {
       });
       void this.deletion.unreadTotal().then(
         (total) => {
-          if (active && page === this.notificationsPage()) this.unreadTotal.set(total);
+          if (!active || page !== this.notificationsPage()) return;
+          this.unreadTotal.set(total);
+          this.unread.show(total);
         },
         () => {
           // Leave the optional count hidden when the query fails.
