@@ -1324,8 +1324,7 @@ export function registerOpenStoreLifecycleTests(getContext: () => OpenStoreTestC
             contractCode: 'CTR-123',
             deliveryDeadline: '2026-12-01T00:00:00Z',
             status: 'Signed',
-            acceptedQuantity: 4000,
-            totalQuantity: 5000,
+            progress: { totalItemsCount: 2, fulfilledItemsCount: 1, items: [] },
           },
         },
       });
@@ -1338,11 +1337,12 @@ export function registerOpenStoreLifecycleTests(getContext: () => OpenStoreTestC
       if (safeDetail?.recordType === 'OutputContract') {
         const payload = safeDetail.payload;
         expect(payload).toBeDefined();
-        // EXACT four-field payload (stripped of composite quantity metrics)
+        // Exact safe metadata and server-provided item progress; no composite quantity.
         expect(Object.keys(payload).sort()).toEqual([
           'contractCode',
           'deliveryDeadline',
           'id',
+          'progress',
           'status',
         ]);
         expect(payload.id).toBe('ctr-123');
@@ -1384,8 +1384,7 @@ export function registerOpenStoreLifecycleTests(getContext: () => OpenStoreTestC
               contractCode: 'CTR-999',
               deliveryDeadline: '2026-12-01T00:00:00Z',
               status: 'Draft',
-              acceptedQuantity: 0,
-              totalQuantity: 1000,
+              progress: { totalItemsCount: 1, fulfilledItemsCount: 0, items: [] },
             },
           },
           {
@@ -1407,6 +1406,57 @@ export function registerOpenStoreLifecycleTests(getContext: () => OpenStoreTestC
       // Owner denial witnesses NO branch access on the parent target envelope:
       expect(parentBranchAccessed.length).toBe(0);
     });
+
+    it.each(['CooperativeRepresentative', 'OrchardOwner'])(
+      'keeps commitment withdrawal read acknowledgement independent of role projection: %s',
+      async (role) => {
+        const { store, roleSignal } = getContext();
+        roleSignal.set(role);
+        const response: OpenNotificationResultDto = {
+          id: 'commitment-notification',
+          isRead: true,
+          targetAvailability: 'Available',
+          target: {
+            recordId: 'commitment-1',
+            recordType: 'OutputCommitment',
+            title: 'Output commitment',
+            status: 'Withdrawn',
+            outputCommitment: {
+              id: 'commitment-1',
+              memberOrchardId: 'orchard-1',
+              supplyRequestItemId: 'request-1',
+              contractItemId: 'item-1',
+              unitId: 'unit-1',
+              committedQuantity: 15,
+              commitmentDate: '2026-12-20',
+              deletedAt: '2026-12-22T08:00:00Z',
+            },
+          },
+        };
+        const onRead = vi.fn();
+        await store.open(
+          {
+            id: response.id,
+            isRead: false,
+            referenceRecordType: 'OutputCommitment',
+            referenceRecordId: 'commitment-1',
+          },
+          1,
+          () => Promise.resolve(response),
+          onRead,
+          vi.fn(),
+        );
+        expect(onRead).toHaveBeenCalledOnce();
+        if (role === 'CooperativeRepresentative') {
+          expect(store.detailState()).toBe('available');
+          expect(store.safeDetail()?.recordType).toBe('OutputCommitment');
+          expect(store.safeDetail()?.status).toBe('Withdrawn');
+        } else {
+          expect(store.detailState()).toBe('unavailable');
+          expect(store.safeDetail()).toBeNull();
+        }
+      },
+    );
 
     it('R2-D: null original reference metadata produces unavailable detail while preserving server isRead=false acknowledgement', async () => {
       const { store } = getContext();

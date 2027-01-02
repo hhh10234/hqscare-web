@@ -1,9 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { LanguageService } from '@core/i18n/language.service';
@@ -46,7 +47,43 @@ function getNativeToggleButton(fixture: ComponentFixture<AppLayout>): HTMLButton
 @Component({
   template: '<div class="test-stub">Stub Page</div>',
 })
-class StubPageComponent {}
+class StubPageComponent {
+  static created = 0;
+  static destroyed = 0;
+  static decision = true;
+  static confirm = vi.fn(() => Promise.resolve(StubPageComponent.decision));
+  readonly instance = ++StubPageComponent.created;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      StubPageComponent.destroyed++;
+    });
+  }
+
+  /**
+   * Models an active workspace's asynchronous discard decision.
+   * @returns {Promise<boolean>} Whether the workspace allows replacement.
+   */
+  canTransition(): Promise<boolean> {
+    return StubPageComponent.confirm();
+  }
+}
+
+@Component({ template: '<router-outlet />', imports: [RouterOutlet] })
+class NestedWorkspaceComponent {}
+
+@Component({ template: '<input [value]="draft" />' })
+class DirtyFormComponent {
+  readonly draft = 'Unsaved orchard A draft';
+
+  /**
+   * Models a dirty form without a custom confirmation dialog.
+   * @returns {boolean} Whether the form contains unsaved changes.
+   */
+  hasUnsavedChanges(): boolean {
+    return true;
+  }
+}
 
 describe('AppLayout', () => {
   let httpTesting: HttpTestingController;
@@ -79,6 +116,8 @@ describe('AppLayout', () => {
     Account: 'Tài khoản',
     'Cooperative Representative': 'Đại diện hợp tác xã',
     'Orchard Owner': 'Chủ vườn',
+    'You have unsaved changes. Discard them and switch orchards?':
+      'Bạn có thay đổi chưa lưu. Bạn có muốn hủy các thay đổi đó và chuyển sang vườn khác không?',
     '403 - Forbidden': '403 - Bị từ chối truy cập',
     '404 - Not Found': '404 - Không tìm thấy trang',
   };
@@ -126,6 +165,11 @@ describe('AppLayout', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: 'overview', title: 'Overview', component: StubPageComponent },
+          {
+            path: 'monitoring/dirty-workspace',
+            component: NestedWorkspaceComponent,
+            children: [{ path: '', component: DirtyFormComponent }],
+          },
           {
             path: 'services',
             children: [
@@ -190,8 +234,11 @@ describe('AppLayout', () => {
     for (const r of meReqs) {
       r.flush({ username: 'testuser', role: 'OrchardOwner' });
     }
-    httpTesting.verify();
-    TestBed.resetTestingModule();
+    try {
+      httpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
   });
 
   it('should render desktop sidebar, topbar header with brand, theme controls, and outlet without toast', async () => {
@@ -473,11 +520,161 @@ describe('AppLayout', () => {
     expect(menuItems.some((item) => item.id === 'login')).toBe(false);
   });
 
+  it('does not initialize the picker or remount a legacy route when selection changes', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.currentRole.set('OrchardOwner');
+    await TestBed.inject(Router).navigateByUrl('/services/mgmt/users');
+    const fixture = TestBed.createComponent(AppLayout);
+    await fixture.whenStable();
+    const page = fixture.debugElement.query(By.directive(StubPageComponent)).componentInstance;
+    expect(fixture.nativeElement.querySelector('app-orchard-picker')).toBeNull();
+    httpTesting.expectNone((request) => request.url.endsWith('/api/member-orchards/mine'));
+    const pending = TestBed.inject(OrchardContextService).selectOrchard(
+      '22222222-2222-2222-2222-222222222222',
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    await fixture.whenStable();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/orchardmap'))
+      .flush({
+        orchardId: '22222222-2222-2222-2222-222222222222',
+        orchardName: 'B',
+        hasBoundary: true,
+      });
+    expect(await pending).toBe(true);
+    await fixture.whenStable();
+    expect(fixture.debugElement.query(By.directive(StubPageComponent)).componentInstance).toBe(
+      page,
+    );
+    expect(fixture.nativeElement.querySelector('app-orchard-picker')).toBeNull();
+  });
+
+  it('keeps a rejected workspace mounted and recreates the active route only after accepting an orchard switch', async () => {
+    const firstId = '11111111-1111-1111-1111-111111111111';
+    const secondId = '22222222-2222-2222-2222-222222222222';
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.currentRole.set('OrchardOwner');
+    StubPageComponent.created = 0;
+    StubPageComponent.destroyed = 0;
+    StubPageComponent.decision = false;
+    StubPageComponent.confirm.mockClear();
+    await TestBed.inject(Router).navigateByUrl('/overview');
+    const fixture = TestBed.createComponent(AppLayout);
+    await fixture.whenStable();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/member-orchards/mine'))
+      .flush({
+        items: [{ id: firstId }],
+        metadata: { totalCount: 2 },
+      });
+    await Promise.resolve();
+    await Promise.resolve();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/orchardmap'))
+      .flush({
+        orchardId: firstId,
+        orchardName: 'A',
+        hasBoundary: false,
+      });
+    await fixture.whenStable();
+    await TestBed.inject(Router).navigateByUrl('/overview');
+    await fixture.whenStable();
+    expect(fixture.debugElement.query(By.directive(StubPageComponent))).toBeTruthy();
+    const context = TestBed.inject(OrchardContextService);
+    expect(await context.selectOrchard(secondId)).toBe(false);
+    expect(StubPageComponent.confirm).toHaveBeenCalledTimes(1);
+    expect(StubPageComponent.created).toBe(1);
+    expect(StubPageComponent.destroyed).toBe(0);
+    expect(context.orchardId()).toBe(firstId);
+    StubPageComponent.decision = true;
+    const pending = context.selectOrchard(secondId);
+    await fixture.whenStable();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/orchardmap'))
+      .flush({
+        orchardId: secondId,
+        orchardName: 'B',
+        hasBoundary: false,
+      });
+    expect(await pending).toBe(true);
+    await fixture.whenStable();
+    expect(StubPageComponent.destroyed).toBe(1);
+    expect(StubPageComponent.created).toBe(2);
+    expect(fixture.debugElement.query(By.directive(StubPageComponent))).toBeTruthy();
+    expect(context.orchardId()).toBe(secondId);
+  });
+
+  it('confirms nested dirty forms in Vietnamese and preserves the draft when switching is rejected', async () => {
+    const firstId = '11111111-1111-4111-8111-111111111111';
+    const secondId = '22222222-2222-4222-8222-222222222222';
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.currentRole.set('OrchardOwner');
+    await TestBed.inject(Router).navigateByUrl('/overview');
+    const fixture = TestBed.createComponent(AppLayout);
+    await fixture.whenStable();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/member-orchards/mine'))
+      .flush({
+        items: [{ id: firstId }],
+        metadata: { totalCount: 2 },
+      });
+    await Promise.resolve();
+    await Promise.resolve();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/orchardmap'))
+      .flush({
+        orchardId: firstId,
+        orchardName: 'A',
+        hasBoundary: false,
+      });
+    await fixture.whenStable();
+    await TestBed.inject(Router).navigateByUrl('/monitoring/dirty-workspace');
+    await fixture.whenStable();
+    const original = fixture.debugElement.query(By.directive(DirtyFormComponent));
+    expect(original).toBeTruthy();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      const context = TestBed.inject(OrchardContextService);
+      expect(await context.selectOrchard(secondId)).toBe(false);
+      expect(confirm).toHaveBeenCalledWith(
+        mockTranslations['You have unsaved changes. Discard them and switch orchards?'],
+      );
+      expect(context.orchardId()).toBe(firstId);
+      expect(fixture.debugElement.query(By.directive(DirtyFormComponent)).componentInstance).toBe(
+        original.componentInstance,
+      );
+      expect(original.nativeElement.querySelector('input').value).toBe('Unsaved orchard A draft');
+      httpTesting.expectNone((request) => request.url.endsWith('/api/orchardmap'));
+      confirm.mockReturnValue(true);
+      const switched = context.selectOrchard(secondId);
+      await fixture.whenStable();
+      const map = httpTesting.expectOne((request) => request.url.endsWith('/api/orchardmap'));
+      expect(map.request.params.get('OrchardId')).toBe(secondId);
+      map.flush({ orchardId: secondId, orchardName: 'B', hasBoundary: false });
+      expect(await switched).toBe(true);
+      await fixture.whenStable();
+      expect(context.orchardId()).toBe(secondId);
+      expect(
+        fixture.debugElement.query(By.directive(DirtyFormComponent)).componentInstance,
+      ).not.toBe(original.componentInstance);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('renders direct owner destinations and the account links through the application layout', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.currentRole.set('OrchardOwner');
+    await TestBed.inject(Router).navigateByUrl('/overview');
     const fixture = TestBed.createComponent(AppLayout);
     await fixture.whenStable();
+    httpTesting
+      .expectOne((request) => request.url.endsWith('/api/member-orchards/mine'))
+      .flush({
+        items: [],
+        metadata: { totalCount: 0 },
+      });
 
     const root: HTMLElement = fixture.nativeElement;
     const nav = root.querySelector('nav[data-layout-nav="desktop"]');

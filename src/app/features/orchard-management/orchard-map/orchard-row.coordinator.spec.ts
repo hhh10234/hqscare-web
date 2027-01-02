@@ -18,7 +18,7 @@ import {
   LineStringCoordinates,
   PolygonCoordinates,
 } from './models/orchard-geo.model';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { OrchardRowService } from './services/orchard-row.service';
 import { OrchardZoneService } from './services/orchard-zone.service';
 import { calculateLineStringLengthMeters } from './utils/orchard-geo.util';

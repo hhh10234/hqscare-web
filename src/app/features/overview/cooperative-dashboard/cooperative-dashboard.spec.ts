@@ -9,7 +9,10 @@ import {
   MissingTranslationHandlerParams,
   provideTranslateService,
   TranslateParser,
+  TranslateService,
 } from '@ngx-translate/core';
+import { LanguageService } from '@core/i18n/language.service';
+import { firstValueFrom } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { OverviewChart } from '../components/overview-chart/overview-chart';
 import {
@@ -20,6 +23,23 @@ import {
 } from '@core/monitoring/models/cooperative-dashboard.model';
 import { CooperativeDashboardService } from '../services/cooperative-dashboard.service';
 import { CooperativeDashboard } from './cooperative-dashboard';
+
+declare const require: (id: 'fs') => { readFileSync(path: string, encoding: string): string };
+
+/**
+ * Reads shipped Vietnamese labels without accepting non-string entries.
+ * @returns {Record<string, string>} Validated translation dictionary.
+ */
+function shippedDictionary(): Record<string, string> {
+  const raw: unknown = JSON.parse(require('fs').readFileSync('public/i18n/vi.json', 'utf8'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid catalog');
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== 'string') throw new Error('Invalid translation');
+    result[key] = value;
+  }
+  return result;
+}
 
 class TestMissingTranslationHandler implements MissingTranslationHandler {
   private readonly parser = inject(TranslateParser);
@@ -80,8 +100,7 @@ function makeMockCoopDashboard(): CooperativeCoordinationDashboardDto {
           contractDate: '2026-10-01',
           deliveryDeadline: '2026-12-31',
           status: 'InProgress',
-          totalContractedQuantity: 100000,
-          totalAcceptedQuantity: 60000,
+          progress: { totalItemsCount: 2, fulfilledItemsCount: 1, items: [] },
         },
       ],
     },
@@ -138,6 +157,10 @@ class MockCooperativeDashboardService {
   readonly recordDetail = signal<ValidatedCooperativeRecordDetail | null>(null);
   readonly loadingDetail = signal<boolean>(false);
   readonly detailError = signal<CooperativeError | null>(null);
+  readonly contractProgress = signal(null);
+  readonly loadingContractProgress = signal(false);
+  readonly contractProgressError = signal(null);
+  readonly loadContractProgress = vi.fn().mockResolvedValue(undefined);
 
   loadDashboardCalls = 0;
   loadIndicatorCalls: {
@@ -210,6 +233,68 @@ describe('CooperativeDashboard', () => {
     fixture = TestBed.createComponent(CooperativeDashboard);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('opens paged material demand details using the parent campaign ID', async () => {
+    mockService.selectedIndicator.set('ItemDemands');
+    const metrics = makeMockCoopDashboard().inputDemandSummary.itemDemands[0];
+    const item = {
+      id: 'campaign-item-not-campaign',
+      indicator: 'ItemDemands',
+      title: 'NPK',
+      subtitle: null,
+      date: null,
+      status: 'Active',
+      additionalInfo: null,
+      itemMetrics: metrics,
+    };
+    component.onSelectIndicatorItem(item);
+    await fixture.whenStable();
+    expect(mockService.loadRecordCalls).toEqual([
+      { recordType: 'InputCampaign', recordId: 'camp-1' },
+    ]);
+    component.onCloseDrawer();
+    mockService.loadRecordCalls = [];
+    component.onSelectIndicatorItem({ ...item, itemMetrics: null });
+    component.onSelectIndicatorItem({ ...item, itemMetrics: { ...metrics, campaignId: ' ' } });
+    await fixture.whenStable();
+    expect(mockService.loadRecordCalls).toEqual([]);
+    expect(component.isDrawerOpen()).toBe(false);
+  });
+
+  it('does not substitute a material item ID for an absent campaign ID in the overview', async () => {
+    const metrics = makeMockCoopDashboard().inputDemandSummary.itemDemands[0];
+    component.onSelectLogisticsItem({ ...metrics, campaignId: null });
+    component.onSelectLogisticsItem({ ...metrics, campaignId: '' });
+    await fixture.whenStable();
+    expect(mockService.loadRecordCalls).toEqual([]);
+    expect(component.isDrawerOpen()).toBe(false);
+    component.onSelectLogisticsItem(metrics);
+    expect(mockService.loadRecordCalls).toEqual([
+      { recordType: 'InputCampaign', recordId: 'camp-1' },
+    ]);
+  });
+
+  it('routes the actual detail drawer retry event back to the progress service', async () => {
+    component.isDrawerOpen.set(true);
+    mockService.recordDetail.set({
+      recordType: 'OutputContract',
+      recordId: 'c1',
+      title: 'C1',
+      status: 'Open',
+      outputContract: {
+        id: 'c1',
+        contractCode: 'C1',
+        deliveryDeadline: '2026-12-30',
+        status: 'Open',
+        progress: { totalItemsCount: 2, fulfilledItemsCount: 1, items: [] },
+      },
+    });
+    await fixture.whenStable();
+    fixture.debugElement
+      .query(By.css('app-cooperative-record-detail-drawer'))
+      .triggerEventHandler('retryContractProgress');
+    expect(mockService.loadContractProgress).toHaveBeenCalledOnce();
   });
 
   it('ngOnInit triggers loadDashboard on cooperative service', () => {
@@ -550,6 +635,140 @@ describe('CooperativeDashboard', () => {
     expect(mockService.loadRecordCalls).toEqual([
       { recordType: 'SeasonProductionSummary', recordId: 'sum-1' },
     ]);
+  });
+
+  it('shows Vietnamese purchase facts with the selected unit before a closed optional chart', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedDictionary());
+    translate.setTranslation('en', {});
+    await firstValueFrom(translate.use('vi'));
+    TestBed.inject(LanguageService).currentLang.set('vi');
+    const data = makeMockCoopDashboard();
+    const first = data.inputDemandSummary.itemDemands[0];
+    data.inputDemandSummary.itemDemands = [
+      {
+        ...first,
+        totalRequestedQuantity: 0,
+        totalPurchasedQuantity: -12,
+        totalHandedOverQuantity: undefined,
+        unitName: 'bao 50 kg',
+      },
+      { ...first, campaignItemId: 'item-2', unitName: 'lít', totalRequestedQuantity: 999999 },
+    ];
+    mockService.data.set(data);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const facts = root.querySelector('[data-cooperative-purchase-facts]');
+    const plot = root.querySelector<HTMLDetailsElement>('[data-cooperative-purchase-plot]');
+    expect(plot?.open).toBe(false);
+    expect(plot?.querySelector('summary')?.textContent).toContain(
+      'Xem biểu đồ mua và bàn giao vật tư',
+    );
+    expect(facts?.closest('details')).toBeNull();
+    expect(
+      facts && plot && facts.compareDocumentPosition(plot) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(Array.from(facts?.querySelectorAll('dt') ?? [], (e) => e.textContent?.trim())).toEqual([
+      'Đã yêu cầu',
+      'Đã mua',
+      'Đã bàn giao',
+    ]);
+    expect(
+      Array.from(facts?.querySelectorAll('dd') ?? [], (e) =>
+        e.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['0 bao 50 kg', '-12 bao 50 kg', 'Chưa xác định']);
+    expect(facts?.textContent).not.toContain('999.999');
+    expect(root.querySelector('[data-cooperative-unit-note]')?.closest('details')).toBeNull();
+    expect(root.querySelector('[data-cooperative-unit-note]')?.textContent).toContain(
+      'Không cộng gộp các đơn vị khác nhau.',
+    );
+    expect(root.querySelector('[data-cooperative-reading-help]')?.textContent).toContain(
+      'không cộng các số này với nhau',
+    );
+    expect(root.querySelectorAll('button[data-indicator]')).toHaveLength(6);
+    await firstValueFrom(translate.use('en'));
+    TestBed.inject(LanguageService).currentLang.set('en');
+    await fixture.whenStable();
+    expect(plot?.querySelector('summary')?.textContent).toContain('View the purchasing chart');
+    expect(facts?.textContent).toContain('Undetermined');
+    expect(facts?.textContent).toContain('bao 50 kg');
+  });
+
+  it('keeps full ordered published facts and bounded scope outside a closed chart and opens the summary ID', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedDictionary());
+    await firstValueFrom(translate.use('vi'));
+    TestBed.inject(LanguageService).currentLang.set('vi');
+    const data = makeMockCoopDashboard();
+    const original = data.publishedSummaries.items[0];
+    const name = 'Mùa vụ sầu riêng của vườn thành viên có tên rất dài cần đọc đầy đủ';
+    const orchard = 'Vườn gia đình có tên dài không được tự dịch hoặc cắt ngắn';
+    data.publishedSummaries.items = [
+      { ...original, seasonName: name, orchardName: orchard, totalYieldKg: 0 },
+      {
+        ...original,
+        summaryId: 'sum-2',
+        cropSeasonId: 'season-2',
+        seasonName: 'Summer user name',
+        totalYieldKg: 500,
+      },
+      { ...original, summaryId: 'sum-3', cropSeasonId: 'season-3', totalYieldKg: 1234567 },
+    ];
+    mockService.data.set(data);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const facts = root.querySelector('[data-cooperative-published-facts]');
+    const plot = root.querySelector<HTMLDetailsElement>('[data-cooperative-published-plot]');
+    expect(plot?.open).toBe(false);
+    expect(facts?.closest('details')).toBeNull();
+    expect(
+      facts && plot && facts.compareDocumentPosition(plot) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      Array.from(facts?.querySelectorAll('[data-cooperative-season-name]') ?? [], (e) =>
+        e.textContent?.trim(),
+      ),
+    ).toEqual([name, 'Summer user name', original.seasonName]);
+    expect(facts?.querySelector('[data-cooperative-orchard-name]')?.textContent?.trim()).toBe(
+      orchard,
+    );
+    expect(
+      facts?.querySelector('[data-cooperative-season-name]')?.classList.contains('wrap-anywhere'),
+    ).toBe(true);
+    expect(
+      Array.from(facts?.querySelectorAll('[data-cooperative-published-value]') ?? [], (e) =>
+        e.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['0 kg', '500 kg', '1.234.567 kg']);
+    expect(root.querySelector('.data-published-scope')?.textContent?.trim()).toBe(
+      'Đang hiển thị 3 trên 5',
+    );
+    expect(root.querySelector('.data-published-scope')?.closest('details')).toBeNull();
+    const buttons = facts?.querySelectorAll<HTMLButtonElement>('button');
+    expect(buttons).toHaveLength(3);
+    buttons?.[1].click();
+    expect(mockService.loadRecordCalls).toEqual([
+      { recordType: 'SeasonProductionSummary', recordId: 'sum-2' },
+    ]);
+    expect(component.isDrawerOpen()).toBe(true);
+  });
+
+  it('keeps empty purchase and published facts informative without inventing values', async () => {
+    const data = makeMockCoopDashboard();
+    data.inputDemandSummary.itemDemands = [];
+    data.publishedSummaries.items = [];
+    mockService.data.set(data);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[data-cooperative-purchase-facts]')?.textContent).toContain(
+      'No input demand items currently recorded.',
+    );
+    expect(root.querySelector('[data-cooperative-purchase-facts]')?.querySelector('dd')).toBeNull();
+    expect(root.querySelector('[data-cooperative-published-facts]')?.textContent).toContain(
+      'No published production summaries available.',
+    );
+    expect(root.querySelectorAll('[data-cooperative-published-fact]')).toHaveLength(0);
   });
 
   it('opens a bounded supplementary request through the authorized detail path', () => {

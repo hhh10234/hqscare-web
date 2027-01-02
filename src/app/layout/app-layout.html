@@ -21,7 +21,18 @@
     />
 
     <main class="layout-content flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto">
-      <router-outlet />
+      @if (
+        authService.sessionState() === 'authenticated' &&
+        authService.currentRole() === 'OrchardOwner' &&
+        usesSelectedOrchard()
+      ) {
+        <app-orchard-picker />
+        @for (revision of orchardWorkspaceKey(); track revision) {
+          <router-outlet />
+        }
+      } @else {
+        <router-outlet />
+      }
     </main>
   </div>
 </div>

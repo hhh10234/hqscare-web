@@ -452,6 +452,11 @@ describe('FE04-1 orchard variety lifecycles registry', () => {
       false,
     ],
     [ROUTE_LINKS.cooperativeProtocolExceptions, '/vietgap-governance/exceptions', true],
+    [
+      ROUTE_LINKS.protocolDeviationDetail,
+      '/vietgap-governance/protocol-compliance/deviations/:adjustmentId',
+      false,
+    ],
     [ROUTE_LINKS.cooperativeProtocolCompliance, '/vietgap-governance/protocol-compliance', true],
     [
       ROUTE_LINKS.orchardProtocolCompliance,

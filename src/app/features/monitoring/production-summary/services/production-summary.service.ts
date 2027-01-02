@@ -18,6 +18,7 @@ import { dashboardsGetOrchardOperationalDashboard } from '@api/fn/dashboards/das
 import { SeasonProductionSummaryResponse as SeasonProductionSummaryDto } from '@api/models/season-production-summary-response';
 import { SeasonProductionSummaryPreviewResponse as SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
@@ -45,7 +46,7 @@ type ProductionSummaryState = ProductionSummarySnapshot & {
   readonly error: (ProductionSummaryError & { readonly traceId?: string }) | null;
 };
 
-type AuthTuple = readonly [SessionState, string | null, number];
+type AuthTuple = readonly [SessionState, string | null, number, string | null, number];
 
 /**
  * Normalizes HTTP status code from any error object type.
@@ -147,6 +148,7 @@ function normalizePreviewDto(dto: SeasonProductionSummaryPreviewDto): Normalized
 export class ProductionSummaryService implements OnDestroy {
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
+  private readonly orchardContext = inject(OrchardContextService);
   private readonly translate = inject(TranslateService);
 
   private _isDestroyed = false;
@@ -164,6 +166,8 @@ export class ProductionSummaryService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => createIdleSnapshot(),
   });
@@ -177,6 +181,8 @@ export class ProductionSummaryService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => [],
   });
@@ -190,6 +196,8 @@ export class ProductionSummaryService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => false,
   });
@@ -203,6 +211,8 @@ export class ProductionSummaryService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => null,
   });
@@ -298,13 +308,17 @@ export class ProductionSummaryService implements OnDestroy {
       const state = this.authService.sessionState();
       const role = this.authService.role();
       const epoch = this.authService.sessionEpoch();
-      const tuple: AuthTuple = [state, role, epoch];
+      const orchardId = this.orchardContext.orchardId();
+      const revision = this.orchardContext.selectionRevision();
+      const tuple: AuthTuple = [state, role, epoch, orchardId, revision];
 
       if (this._lastAuthTuple !== null) {
         if (
           state !== this._lastAuthTuple[0] ||
           role !== this._lastAuthTuple[1] ||
-          epoch !== this._lastAuthTuple[2]
+          epoch !== this._lastAuthTuple[2] ||
+          orchardId !== this._lastAuthTuple[3] ||
+          revision !== this._lastAuthTuple[4]
         ) {
           this._seasonsGeneration++;
           this._loadGeneration++;
@@ -378,6 +392,21 @@ export class ProductionSummaryService implements OnDestroy {
       return;
     }
 
+    const epoch = this.authService.sessionEpoch();
+    const revision = this.orchardContext.selectionRevision();
+    const selected = this.orchardContext.orchardId()
+      ? this.orchardContext.data()
+      : await this.orchardContext.ensureInitialized();
+    if (
+      !selected ||
+      this._isDestroyed ||
+      !this.isOwner() ||
+      this.authService.sessionEpoch() !== epoch ||
+      this.orchardContext.selectionRevision() !== revision ||
+      this.orchardContext.orchardId() !== selected.orchardId
+    )
+      return;
+
     const currentToken = this._snapshot().contextToken;
     const requestGen = ++this._seasonsGeneration;
 
@@ -387,6 +416,7 @@ export class ProductionSummaryService implements OnDestroy {
     try {
       const dash = await this.api.invoke(dashboardsGetOrchardOperationalDashboard, {
         boundedLimit: 5,
+        orchardId: selected.orchardId,
       });
 
       if (
@@ -399,6 +429,9 @@ export class ProductionSummaryService implements OnDestroy {
         return;
       }
 
+      if (dash.orchardId && dash.orchardId !== selected.orchardId) {
+        throw new Error('Dashboard orchard does not match the selected orchard.');
+      }
       const capturedOrchardId = dash.orchardId;
       if (!capturedOrchardId) {
         this.availableSeasons.set([]);

@@ -1,5 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
@@ -16,7 +20,30 @@ import { environment } from '@env/environment';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { of, Subject } from 'rxjs';
-import { OrchardContextService } from './orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from './selected-orchard-context.service';
+
+/**
+ * Resolves a real owned-list bootstrap before matching an explicitly scoped map request.
+ * @param http - The active HTTP testing controller.
+ * @param orchardId - The first server-sorted orchard for this session.
+ * @returns {Promise<TestRequest>} The selected orchard's pending map request.
+ */
+async function expectSelectedMap(
+  http: HttpTestingController,
+  orchardId = '11111111-1111-1111-1111-111111111111',
+): Promise<TestRequest> {
+  const lists = http.match((request) => request.url.endsWith('/api/member-orchards/mine'));
+  expect(lists.length).toBeLessThanOrEqual(1);
+  for (const list of lists) {
+    expect(list.request.params.get('PageSize')).toBe('20');
+    list.flush({ items: [{ id: orchardId }], metadata: { totalCount: 1 } });
+  }
+  await Promise.resolve();
+  await Promise.resolve();
+  const map = http.expectOne((request) => request.url.endsWith('/api/orchardmap'));
+  expect(map.request.params.get('OrchardId')).toBe(orchardId);
+  return map;
+}
 
 describe('OrchardContextService', () => {
   let service: OrchardContextService;
@@ -66,8 +93,22 @@ describe('OrchardContextService', () => {
   });
 
   afterEach(() => {
-    httpTesting.verify();
+    try {
+      httpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
   });
+
+  /**
+   * Bootstraps the selected orchard before testing a separate summary request.
+   * @returns {Promise<void>} Resolves after the boundary context is ready.
+   */
+  async function initializeSelectedContext(): Promise<void> {
+    const pending = service.ensureInitialized();
+    (await expectSelectedMap(httpTesting)).flush(mockMapDto);
+    await pending;
+  }
 
   it('should initialize in IDLE state with null data', () => {
     expect(service.state()).toBe('IDLE');
@@ -103,7 +144,7 @@ describe('OrchardContextService', () => {
     expect(service.state()).toBe('LOADING');
     expect(service.isLoading()).toBe(true);
 
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     expect(req.request.method).toBe('GET');
     expect(req.request.params.get('Layers')).toBe('Boundary');
 
@@ -126,7 +167,7 @@ describe('OrchardContextService', () => {
     const promise2 = service.ensureInitialized();
 
     // Exactly one HTTP request is sent
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     req.flush(mockMapDto);
 
     const [res1, res2] = await Promise.all([promise1, promise2]);
@@ -136,7 +177,7 @@ describe('OrchardContextService', () => {
 
   it('should reuse cached READY data without sending another HTTP request', async () => {
     const promise1 = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     req.flush(mockMapDto);
     await promise1;
 
@@ -155,16 +196,16 @@ describe('OrchardContextService', () => {
     const retryPromise = service.retry();
     expect(retryPromise).toBe(promise1);
 
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     req.flush(mockMapDto);
 
     const [res1, resRetry] = await Promise.all([promise1, retryPromise]);
     expect(res1).toEqual(resRetry);
   });
 
-  it('should discriminate 404 MemberOrchard.NotFoundForOwner into NO_ORCHARD state', async () => {
+  it('should classify a missing explicit orchard as ERROR rather than an empty owned list', async () => {
     const promise = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
 
     req.flush(
       {
@@ -184,15 +225,16 @@ describe('OrchardContextService', () => {
 
     const result = await promise;
     expect(result).toBeNull();
-    expect(service.state()).toBe('NO_ORCHARD');
-    expect(service.isNoOrchard()).toBe(true);
+    expect(service.state()).toBe('ERROR');
+    expect(service.isNoOrchard()).toBe(false);
+    expect(service.errorMessage()).toBeTruthy();
     expect(service.errorCode()).toBe('MemberOrchard.NotFoundForOwner');
     expect(service.data()).toBeNull();
   });
 
   it('should classify generic 404 without MemberOrchard.NotFoundForOwner as ERROR state', async () => {
     const promise = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
 
     req.flush(
       {
@@ -221,7 +263,7 @@ describe('OrchardContextService', () => {
 
   it('should classify 500 server error as ERROR state, preserve traceId, and map to safe translated key without exposing raw backend detail', async () => {
     const promise = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
 
     req.flush(
       {
@@ -252,7 +294,7 @@ describe('OrchardContextService', () => {
   it('should safely fall back to HTTP status message when errorCode is an inherited property name like constructor or toString', async () => {
     // 1. Inherited errorCode: 'constructor' on HTTP 500
     const promise1 = service.ensureInitialized();
-    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req1 = await expectSelectedMap(httpTesting);
 
     req1.flush(
       {
@@ -280,7 +322,7 @@ describe('OrchardContextService', () => {
     // 2. Inherited errorCode: 'toString' on unmapped status 418
     service.reset();
     const promise2 = service.ensureInitialized();
-    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req2 = await expectSelectedMap(httpTesting);
 
     req2.flush(
       {
@@ -308,7 +350,7 @@ describe('OrchardContextService', () => {
 
   it('should classify status 0 network error as ERROR state with network message key', async () => {
     const promise = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
 
     req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
 
@@ -323,7 +365,7 @@ describe('OrchardContextService', () => {
 
   it('should classify malformed or invalid UUID in response as ERROR state with safe fallback key', async () => {
     const promise = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
 
     req.flush({
       ...mockMapDto,
@@ -342,7 +384,7 @@ describe('OrchardContextService', () => {
   it('should immediately and synchronously mask public signals to IDLE/null upon session identity changes before effects fire', async () => {
     // 1. Successfully load initial orchard in session 1
     const promise1 = service.ensureInitialized();
-    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    (await expectSelectedMap(httpTesting)).flush(mockMapDto);
     await promise1;
     expect(service.isReady()).toBe(true);
     expect(service.data()?.orchardId).toBe(validOrchardId);
@@ -362,7 +404,7 @@ describe('OrchardContextService', () => {
     mockSessionEpoch.set(1);
     service.reset();
     const promise1b = service.ensureInitialized();
-    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    (await expectSelectedMap(httpTesting)).flush(mockMapDto);
     await promise1b;
     expect(service.isReady()).toBe(true);
 
@@ -377,7 +419,7 @@ describe('OrchardContextService', () => {
     mockCurrentRole.set('OrchardOwner');
     service.reset();
     const promise1c = service.ensureInitialized();
-    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    (await expectSelectedMap(httpTesting)).flush(mockMapDto);
     await promise1c;
     expect(service.isReady()).toBe(true);
 
@@ -392,7 +434,7 @@ describe('OrchardContextService', () => {
   it('should synchronously synchronize session identity on epoch change before read/dispatch and fetch new orchard', async () => {
     // Successfully load initial orchard
     const promise1 = service.ensureInitialized();
-    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    (await expectSelectedMap(httpTesting)).flush(mockMapDto);
     await promise1;
     expect(service.isReady()).toBe(true);
 
@@ -403,7 +445,7 @@ describe('OrchardContextService', () => {
     const promise2 = service.ensureInitialized();
     expect(service.state()).toBe('LOADING');
 
-    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req2 = await expectSelectedMap(httpTesting, '22222222-2222-2222-2222-222222222222');
     req2.flush({
       ...mockMapDto,
       orchardId: '22222222-2222-2222-2222-222222222222',
@@ -417,7 +459,7 @@ describe('OrchardContextService', () => {
 
   it('should discard in-flight response when session epoch changes before response arrives', async () => {
     const promise = service.ensureInitialized();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
 
     // Epoch changes while request is in flight
     mockSessionEpoch.set(2);
@@ -433,12 +475,12 @@ describe('OrchardContextService', () => {
   it('should ensure older generation finally does not clear newer generation pending promise across epoch transition', async () => {
     // Request generation 1 starts for Epoch 1
     const promise1 = service.ensureInitialized();
-    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req1 = await expectSelectedMap(httpTesting);
 
     // Epoch changes to 2 while request 1 is in-flight, starting generation 2
     mockSessionEpoch.set(2);
     const promise2 = service.ensureInitialized();
-    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req2 = await expectSelectedMap(httpTesting, '33333333-3333-3333-3333-333333333333');
 
     // Request 1 completes first (older generation)
     req1.flush(mockMapDto);
@@ -511,10 +553,12 @@ describe('OrchardContextService', () => {
       ],
     };
 
+    await initializeSelectedContext();
     const summaryPromise = service.refreshMapSummary();
+    await Promise.resolve();
     expect(service.isMapSummaryLoading()).toBe(true);
 
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     const layerParams = req.request.params.getAll('Layers');
     expect(layerParams).toEqual(['Boundary', 'Zones', 'Rows', 'Positions']);
 
@@ -541,8 +585,9 @@ describe('OrchardContextService', () => {
       positions: [],
     };
 
+    await initializeSelectedContext();
     const summaryPromise = service.refreshMapSummary();
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     req.flush(emptyDto);
     await summaryPromise;
 
@@ -555,8 +600,9 @@ describe('OrchardContextService', () => {
   });
 
   it('should distinguish failed summary fetch from settled-empty state and reset summary on epoch change', async () => {
+    await initializeSelectedContext();
     const failedPromise = service.refreshMapSummary();
-    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req1 = await expectSelectedMap(httpTesting);
     req1.flush(
       {
         title: 'Internal Server Error',
@@ -571,7 +617,7 @@ describe('OrchardContextService', () => {
     expect(service.mapSummaryError()).toBeTruthy();
 
     const okPromise = service.refreshMapSummary();
-    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req2 = await expectSelectedMap(httpTesting);
     req2.flush({
       ...mockMapDto,
       positions: [
@@ -631,10 +677,12 @@ describe('OrchardContextService', () => {
       positions: [],
     };
 
+    await initializeSelectedContext();
     const basePromise = service.refreshMapBaseSummary();
+    await Promise.resolve();
     expect(service.isMapSummaryLoading()).toBe(true);
 
-    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const req = await expectSelectedMap(httpTesting);
     expect(req.request.params.getAll('Layers')).toEqual(['Boundary', 'Zones', 'Rows']);
     req.flush(baseDtoEmptyRows);
 
@@ -693,8 +741,9 @@ describe('OrchardContextService', () => {
       truncatedLayers: ['Rows'],
     };
 
+    await initializeSelectedContext();
     const basePromise = service.refreshMapBaseSummary();
-    const baseReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const baseReq = await expectSelectedMap(httpTesting);
     expect(baseReq.request.params.getAll('Layers')).toEqual(['Boundary', 'Zones', 'Rows']);
     baseReq.flush(baseWithRows);
     await basePromise;
@@ -703,9 +752,10 @@ describe('OrchardContextService', () => {
     expect(service.summaryRows()).toHaveLength(1);
 
     const posPromise = service.refreshMapPositionsSummary();
+    await Promise.resolve();
     expect(service.isMapPositionsLoading()).toBe(true);
 
-    const posReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const posReq = await expectSelectedMap(httpTesting);
     expect(posReq.request.params.getAll('Layers')).toEqual(['Positions']);
     posReq.flush({
       ...mockMapDto,
@@ -758,12 +808,13 @@ describe('OrchardContextService', () => {
       positions: [],
     };
 
+    await initializeSelectedContext();
     const basePromise = service.refreshMapBaseSummary();
-    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(baseWithRows);
+    (await expectSelectedMap(httpTesting)).flush(baseWithRows);
     await basePromise;
 
     const posPromise = service.refreshMapPositionsSummary();
-    const posReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const posReq = await expectSelectedMap(httpTesting);
     posReq.flush(
       { title: 'Gateway Timeout', status: 504 },
       { status: 504, statusText: 'Gateway Timeout' },
@@ -813,12 +864,13 @@ describe('OrchardContextService', () => {
       truncatedLayers: ['Positions'],
     };
 
+    await initializeSelectedContext();
     const fullPromise = service.refreshMapSummary();
-    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(initialFull);
+    (await expectSelectedMap(httpTesting)).flush(initialFull);
     await fullPromise;
 
     const warmBasePromise = service.refreshMapBaseSummary();
-    const warmBaseReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const warmBaseReq = await expectSelectedMap(httpTesting);
     expect(warmBaseReq.request.params.getAll('Layers')).toEqual(['Boundary', 'Zones', 'Rows']);
     warmBaseReq.flush({
       ...initialFull,
@@ -833,7 +885,7 @@ describe('OrchardContextService', () => {
     expect(service.isMapPositionsSettled()).toBe(true);
 
     const bgPosPromise = service.refreshMapPositionsSummary();
-    const bgPosReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const bgPosReq = await expectSelectedMap(httpTesting);
     expect(bgPosReq.request.params.getAll('Layers')).toEqual(['Positions']);
     bgPosReq.flush({
       ...mockMapDto,
@@ -921,14 +973,18 @@ describe('Real errorInterceptor integration with OrchardContextService (Issue #5
   });
 
   afterEach(() => {
-    integrationHttpTesting.verify();
+    try {
+      integrationHttpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
   });
 
-  it('should transition to NO_ORCHARD without error toast on real interceptor when API returns 404 MemberOrchard.NotFoundForOwner', async () => {
+  it('should expose a missing selected orchard as ERROR while preserving real interceptor toast ownership', async () => {
     const promise = integrationService.ensureInitialized();
     expect(integrationService.state()).toBe('LOADING');
 
-    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+    const req = await expectSelectedMap(integrationHttpTesting);
     expect(req.request.method).toBe('GET');
     expect(req.request.params.get('Layers')).toBe('Boundary');
 
@@ -950,11 +1006,11 @@ describe('Real errorInterceptor integration with OrchardContextService (Issue #5
 
     const result = await promise;
     expect(result).toBeNull();
-    expect(integrationService.state()).toBe('NO_ORCHARD');
-    expect(integrationService.isNoOrchard()).toBe(true);
+    expect(integrationService.state()).toBe('ERROR');
+    expect(integrationService.isNoOrchard()).toBe(false);
     expect(integrationService.errorCode()).toBe(API_ERROR_CODES.MemberOrchard_NotFoundForOwner);
     expect(integrationService.data()).toBeNull();
-    expect(integrationService.errorMessage()).toBeNull();
+    expect(integrationService.errorMessage()).toBeTruthy();
     expect(integrationService.traceId()).toBe('trc-no-orchard-int');
 
     // Crucial: Global toast was NOT emitted
@@ -973,7 +1029,7 @@ describe('Real errorInterceptor integration with OrchardContextService (Issue #5
     );
 
     const promise = integrationService.ensureInitialized();
-    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+    const req = await expectSelectedMap(integrationHttpTesting);
 
     req.flush(
       {
@@ -1012,7 +1068,7 @@ describe('Real errorInterceptor integration with OrchardContextService (Issue #5
     );
 
     const promise = integrationService.ensureInitialized();
-    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+    const req = await expectSelectedMap(integrationHttpTesting);
 
     req.flush(
       {
@@ -1051,7 +1107,7 @@ describe('Real errorInterceptor integration with OrchardContextService (Issue #5
     );
 
     const promise = integrationService.ensureInitialized();
-    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+    const req = await expectSelectedMap(integrationHttpTesting);
 
     req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
 

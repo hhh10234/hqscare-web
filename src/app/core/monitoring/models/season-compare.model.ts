@@ -37,6 +37,7 @@ export interface SeasonCompareError {
   readonly message?: string;
   readonly messageKey?: string;
   readonly traceId?: string;
+  readonly invalidSeasonIndexes?: readonly number[];
 }
 
 /**

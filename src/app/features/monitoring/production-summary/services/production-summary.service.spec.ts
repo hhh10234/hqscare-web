@@ -8,6 +8,7 @@ import { dashboardsGetOrchardOperationalDashboard } from '@api/fn/dashboards/das
 import { SeasonProductionSummaryResponse as SeasonProductionSummaryDto } from '@api/models/season-production-summary-response';
 import { SeasonProductionSummaryPreviewResponse as SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
@@ -17,11 +18,45 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductionSummaryService } from './production-summary.service';
 
 describe('ProductionSummaryService', () => {
+  it('scopes season discovery to the selected orchard and ignores an old failure', async () => {
+    let rejectOld: (reason: Error) => void = () => undefined;
+    mockApi.invoke.mockReturnValueOnce(
+      new Promise<never>((_resolve, reject) => {
+        rejectOld = reject;
+      }),
+    );
+    const previous = service.loadAvailableSeasons();
+    expect(mockApi.invoke).toHaveBeenLastCalledWith(dashboardsGetOrchardOperationalDashboard, {
+      boundedLimit: 5,
+      orchardId: 'orchard-2',
+    });
+    selectedId.set('orchard-3');
+    revision.update((value) => value + 1);
+    expect(service.availableSeasons()).toEqual([]);
+    mockApi.invoke.mockResolvedValueOnce({ orchardId: 'orchard-3' });
+    mockApi.invoke.mockResolvedValueOnce({ items: [], metadata: { hasNextPage: false } });
+    await service.loadAvailableSeasons();
+    expect(mockApi.invoke).toHaveBeenCalledWith(dashboardsGetOrchardOperationalDashboard, {
+      boundedLimit: 5,
+      orchardId: 'orchard-3',
+    });
+    expect(mockApi.invoke).toHaveBeenCalledWith(cropSeasonsGetPaged, {
+      memberOrchardId: 'orchard-3',
+      pageNumber: 1,
+      pageSize: 50,
+    });
+    rejectOld(new Error('Old orchard failed.'));
+    await previous;
+    expect(service.seasonsError()).toBeNull();
+    expect(service.seasonsLoading()).toBe(false);
+  });
   let service: ProductionSummaryService;
 
   const sessionStateSignal = signal<SessionState>('authenticated');
   const roleSignal = signal<string | null>(SYSTEM_ROLES[1]); // OrchardOwner
   const sessionEpochSignal = signal<number>(1);
+  const selectedId = signal('orchard-2');
+  const revision = signal(0);
 
   const mockAuthService = {
     sessionState: sessionStateSignal,
@@ -72,18 +107,38 @@ describe('ProductionSummaryService', () => {
     sessionStateSignal.set('authenticated');
     roleSignal.set(SYSTEM_ROLES[1]); // OrchardOwner default
     sessionEpochSignal.set(1);
+    selectedId.set('orchard-2');
+    revision.set(0);
     vi.clearAllMocks();
 
     TestBed.configureTestingModule({
       providers: [
         ProductionSummaryService,
         { provide: AuthService, useValue: mockAuthService },
+        {
+          provide: OrchardContextService,
+          useValue: {
+            orchardId: selectedId,
+            selectionRevision: revision,
+            data: () => ({ orchardId: selectedId() }),
+          },
+        },
         { provide: Api, useValue: mockApi },
         { provide: TranslateService, useValue: mockTranslateService },
       ],
     });
 
     service = TestBed.inject(ProductionSummaryService);
+  });
+
+  it('rejects a dashboard for another orchard before discovering its seasons', async () => {
+    mockApi.invoke.mockReset().mockResolvedValueOnce({ orchardId: 'other' });
+    mockApi.invoke.mockResolvedValue({ items: [], metadata: { hasNextPage: false } });
+    await service.loadAvailableSeasons();
+    expect(mockApi.invoke).toHaveBeenCalledTimes(1);
+    expect(service.availableSeasons()).toEqual([]);
+    expect(service.seasonsLoading()).toBe(false);
+    expect(service.seasonsError()).not.toBeNull();
   });
 
   it('determines role authorization flags accurately', () => {
@@ -196,7 +251,7 @@ describe('ProductionSummaryService', () => {
   it('resets season discovery state immediately upon session epoch change (R2)', async () => {
     mockApi.invoke.mockImplementation((fn: unknown) => {
       if (fn === dashboardsGetOrchardOperationalDashboard) {
-        return Promise.resolve({ orchardId: 'orchard-authoritative-99' });
+        return Promise.resolve({ orchardId: 'orchard-2' });
       }
       if (fn === cropSeasonsGetPaged) {
         return Promise.resolve({
@@ -233,7 +288,7 @@ describe('ProductionSummaryService', () => {
     let pagedCallCount = 0;
     mockApi.invoke.mockImplementation((fn: unknown) => {
       if (fn === dashboardsGetOrchardOperationalDashboard) {
-        return Promise.resolve({ orchardId: 'orchard-authoritative-99' });
+        return Promise.resolve({ orchardId: 'orchard-2' });
       }
       if (fn === cropSeasonsGetPaged) {
         pagedCallCount++;
@@ -470,7 +525,7 @@ describe('ProductionSummaryService', () => {
     mockApi.invoke.mockImplementation((fn: unknown, params: unknown) => {
       passedCalls.push({ fn, params });
       if (fn === dashboardsGetOrchardOperationalDashboard) {
-        return Promise.resolve({ orchardId: 'orchard-authoritative-99' });
+        return Promise.resolve({ orchardId: 'orchard-2' });
       }
       if (fn === cropSeasonsGetPaged) {
         const pageNumber =
@@ -499,12 +554,12 @@ describe('ProductionSummaryService', () => {
     const pagedCalls = passedCalls.filter((c) => c.fn === cropSeasonsGetPaged);
     expect(pagedCalls.length).toBe(2);
     expect(pagedCalls[0].params).toEqual({
-      memberOrchardId: 'orchard-authoritative-99',
+      memberOrchardId: 'orchard-2',
       pageNumber: 1,
       pageSize: 50,
     });
     expect(pagedCalls[1].params).toEqual({
-      memberOrchardId: 'orchard-authoritative-99',
+      memberOrchardId: 'orchard-2',
       pageNumber: 2,
       pageSize: 50,
     });

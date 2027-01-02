@@ -81,7 +81,7 @@ export class OwnerSeasonTable {
     {
       kind: 'custom',
       key: 'margin',
-      name: 'Estimated Margin (Provisional) (VND)',
+      name: 'Estimated income less costs (VND)',
       translateName: true,
       align: 'end',
       bodyClass: 'font-semibold data-margin-cell',

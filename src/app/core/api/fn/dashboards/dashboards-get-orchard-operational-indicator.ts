@@ -13,6 +13,7 @@ export interface DashboardsGetOrchardOperationalIndicator$Params {
   indicator: string;
   pageNumber?: number;
   pageSize?: number;
+  orchardId?: string;
 }
 
 export function dashboardsGetOrchardOperationalIndicator(http: HttpClient, rootUrl: string, params: DashboardsGetOrchardOperationalIndicator$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardIndicatorItemResponse>> {
@@ -21,6 +22,7 @@ export function dashboardsGetOrchardOperationalIndicator(http: HttpClient, rootU
     rb.path('indicator', params.indicator, {});
     rb.query('pageNumber', params.pageNumber, {});
     rb.query('pageSize', params.pageSize, {});
+    rb.query('orchardId', params.orchardId, {});
   }
 
   return http.request(

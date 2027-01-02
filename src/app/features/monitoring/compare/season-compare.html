@@ -11,7 +11,7 @@
         {{ 'Season Compare' | translate }}
       </h1>
       <p class="text-sm text-surface-500 mt-1 mb-0">
-        {{ 'Compare historical and active seasons within an orchard zone' | translate }}
+        {{ 'Compare harvest and financial results between seasons in the same zone.' | translate }}
       </p>
     </div>
   </div>
@@ -46,6 +46,16 @@
                 err.message || ('An unexpected error occurred while comparing seasons.' | translate)
               }}
             </p>
+            @if (err.invalidSeasonIndexes?.length) {
+              <ul data-season-validation-errors aria-live="polite">
+                @for (index of err.invalidSeasonIndexes; track index) {
+                  <li>
+                    {{ 'Season selection needs attention' | translate }}: {{ index + 1 }} —
+                    {{ 'Reselect this season.' | translate }}
+                  </li>
+                }
+              </ul>
+            }
           </div>
         </div>
         @if (failedRead() === 'zones' || failedRead() === 'seasons') {
@@ -83,13 +93,19 @@
       >
         <i class="pi pi-spin pi-spinner text-3xl text-primary"></i>
         <p class="text-sm text-surface-500 m-0">
-          {{ 'Aggregating season metrics...' | translate }}
+          {{ 'Loading season comparison...' | translate }}
         </p>
       </div>
     } @else if (effectiveComparedSeasons().length > 0) {
       <div class="space-y-6 data-results-section">
-        <!-- SVG Charts Grid: Yield & Financials -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <p class="m-0 text-lg text-muted-color max-w-prose" data-compare-reading-help>
+          {{
+            'Read each season’s figures below. Open a chart if you want to compare the bars.'
+              | translate
+          }}
+        </p>
+        <!-- Readable season figures with optional charts. -->
+        <div class="grid grid-cols-1 gap-6" data-compare-facts>
           <app-season-compare-yield-chart
             [seasons]="effectiveComparedSeasons()"
             [badgeRegistry]="badgeRegistry()"

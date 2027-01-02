@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
+import { LanguageService } from '@core/i18n/language.service';
 import type { ResolvedSafeBranch } from '@app/features/notifications/models/notification-safe-branch.model';
-import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
+import {
+  formatDrawerDateOnly,
+  formatDrawerNumber,
+} from '@core/monitoring/utils/notification-drawer-formatting.util';
 
 /**
  * OnPush standalone view rendering confirmed OutputContract detail payload.
@@ -14,6 +18,15 @@ import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer
 })
 export class OutputContractBranchView {
   readonly branch = input.required<Extract<ResolvedSafeBranch, { recordType: 'OutputContract' }>>();
+  private readonly language = inject(LanguageService);
+
+  /** Formats a per-item quantity in the active language.
+   * @param value - Backend quantity for this item only.
+   * @returns Localized quantity without aggregating units.
+   */
+  protected number(value: number): string {
+    return formatDrawerNumber(value, this.language.currentLang());
+  }
 
   /**
    * Formats wire YYYY-MM-DD or date-only string.

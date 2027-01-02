@@ -4,6 +4,7 @@ import { dashboardsGetOrchardOperationalIndicator } from '@api/fn/dashboards/das
 import { dashboardsGetRecordDetail } from '@api/fn/dashboards/dashboards-get-record-detail';
 import { PaginatedListOfOrchardIndicatorItemResponse as PaginatedListOfOrchardIndicatorItemDto } from '@api/models/paginated-list-of-orchard-indicator-item-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
@@ -28,7 +29,7 @@ import {
   validateSafeRecordDetail,
 } from '../utils/owner-record-detail.util';
 
-type AuthTuple = readonly [SessionState, string | null, number];
+type AuthTuple = readonly [SessionState, string | null, number, string | null, number];
 
 /**
  * Creates an idle indicator and detail snapshot with a pristine contextToken reference.
@@ -57,6 +58,7 @@ function createIdleIndicatorSnapshot(): IndicatorSnapshot {
 export class OwnerIndicatorDataService implements OnDestroy {
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
+  private readonly orchardContext = inject(OrchardContextService);
 
   private _isDestroyed = false;
   private _indicatorGeneration = 0;
@@ -72,6 +74,8 @@ export class OwnerIndicatorDataService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => createIdleIndicatorSnapshot(),
   });
@@ -252,6 +256,21 @@ export class OwnerIndicatorDataService implements OnDestroy {
       return;
     }
 
+    const originEpoch = this.authService.sessionEpoch();
+    const originRevision = this.orchardContext.selectionRevision();
+    const selected = this.orchardContext.orchardId()
+      ? this.orchardContext.data()
+      : await this.orchardContext.ensureInitialized();
+    if (
+      !selected ||
+      this._isDestroyed ||
+      !this._isAuthorized() ||
+      this.authService.sessionEpoch() !== originEpoch ||
+      this.orchardContext.selectionRevision() !== originRevision ||
+      this.orchardContext.orchardId() !== selected.orchardId
+    ) {
+      return;
+    }
     const snap = this._snapshot();
     const requestGeneration = ++this._indicatorGeneration;
     const requestContextToken = snap.contextToken;
@@ -269,6 +288,7 @@ export class OwnerIndicatorDataService implements OnDestroy {
         indicator,
         pageNumber,
         pageSize,
+        orchardId: selected.orchardId,
       });
 
       const currentSnap = this._snapshot();

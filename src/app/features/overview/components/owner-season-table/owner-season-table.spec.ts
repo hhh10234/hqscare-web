@@ -97,7 +97,7 @@ describe('OwnerSeasonTable', () => {
       Undetermined: 'Undetermined',
       'Recorded Revenue (VND)': 'Recorded Revenue (VND)',
       'Estimated Cost (Provisional) (VND)': 'Estimated Cost (Provisional) (VND)',
-      'Estimated Margin (Provisional) (VND)': 'Estimated Margin (Provisional) (VND)',
+      'Estimated income less costs (VND)': 'Estimated income less costs (VND)',
     });
     translate.setTranslation('vi', {
       Negative: 'Âm',
@@ -105,7 +105,7 @@ describe('OwnerSeasonTable', () => {
       Undetermined: 'Chưa xác định',
       'Recorded Revenue (VND)': 'Doanh thu ghi nhận (VND)',
       'Estimated Cost (Provisional) (VND)': 'Chi phí ước tính (Tạm tính) (VND)',
-      'Estimated Margin (Provisional) (VND)': 'Lợi nhuận ước tính (Tạm tính) (VND)',
+      'Estimated income less costs (VND)': 'Chênh lệch thu – chi ước tính (đồng)',
     });
     translate.use('en');
 
@@ -187,7 +187,7 @@ describe('OwnerSeasonTable', () => {
     );
     expect(headersEn).toContain('Recorded Revenue (VND)');
     expect(headersEn).toContain('Estimated Cost (Provisional) (VND)');
-    expect(headersEn).toContain('Estimated Margin (Provisional) (VND)');
+    expect(headersEn).toContain('Estimated income less costs (VND)');
 
     translate.use('vi');
     langService.currentLang.set('vi');
@@ -199,7 +199,7 @@ describe('OwnerSeasonTable', () => {
     );
     expect(headersVi).toContain('Doanh thu ghi nhận (VND)');
     expect(headersVi).toContain('Chi phí ước tính (Tạm tính) (VND)');
-    expect(headersVi).toContain('Lợi nhuận ước tính (Tạm tính) (VND)');
+    expect(headersVi).toContain('Chênh lệch thu – chi ước tính (đồng)');
   });
 
   it('renders valid known 0 cost and known 0 margin as formatted 0 rather than Undetermined in both vi and en', () => {

@@ -18,6 +18,8 @@ import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation
 import { AppTitleStrategy } from '@core/i18n/app-title-strategy';
 import { LanguageService } from '@core/i18n/language.service';
 import { ZoneMapSnapshotLoaderService } from '@core/orchard-map/zone-map-snapshot-loader.service';
+import { orchardWriteInterceptor } from '@core/orchard-context/orchard-write.interceptor';
+import { SELECTABLE_ORCHARD_MAP } from '@core/orchard-context/orchard-map-mode';
 import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { environment } from '@env/environment';
@@ -35,8 +37,16 @@ registerLocaleData(localeVi, 'vi');
 export const appConfig: ApplicationConfig = {
   providers: [
     ...SEASON_FEATURE_PROVIDERS,
+    { provide: SELECTABLE_ORCHARD_MAP, useValue: true },
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([errorInterceptor, refreshInterceptor, bearerInterceptor])),
+    provideHttpClient(
+      withInterceptors([
+        orchardWriteInterceptor,
+        errorInterceptor,
+        refreshInterceptor,
+        bearerInterceptor,
+      ]),
+    ),
     provideRouter(routes, withRouterConfig({ canceledNavigationResolution: 'computed' })),
     { provide: TitleStrategy, useClass: AppTitleStrategy },
     provideApiConfiguration(environment.apiBaseUrl),

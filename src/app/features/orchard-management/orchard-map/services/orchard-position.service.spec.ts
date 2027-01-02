@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@core/auth/auth.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { OrchardPositionService } from './orchard-position.service';
 
 describe('OrchardPositionService', () => {

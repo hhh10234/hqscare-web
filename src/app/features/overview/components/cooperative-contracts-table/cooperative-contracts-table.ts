@@ -8,6 +8,7 @@ import { AppTableCellDirective } from '@shared/components/app-table/directives/t
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
+import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
 
 /**
  * Presentational component rendering the output contracts overview for cooperatives.
@@ -32,30 +33,49 @@ import { Tooltip } from 'primeng/tooltip';
 export class CooperativeContractsTable {
   protected readonly columns: readonly AppTableColumn<CooperativeContractSummaryDto>[] = [
     {
-      kind: 'data',
-      field: 'contractNumber',
-      textSize: 'code',
+      kind: 'custom',
+      key: 'contractNumber',
+      width: '16rem',
+      headerClass: 'text-lg',
       name: 'Contract Number',
       translateName: true,
-      bodyClass: 'font-mono font-medium',
+      bodyClass: 'text-lg font-medium',
     },
-    { kind: 'data', field: 'buyerName', textSize: 'name', name: 'Buyer Name', translateName: true },
     {
-      kind: 'data',
-      field: 'contractDate',
+      kind: 'custom',
+      key: 'buyerName',
+      name: 'Buyer Name',
+      translateName: true,
+      width: '22rem',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg',
+    },
+    {
+      kind: 'custom',
+      key: 'contractDate',
       name: 'Contract Date',
       translateName: true,
-      bodyClass: 'text-surface-600 dark:text-surface-400',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg text-muted-color',
     },
     {
       kind: 'custom',
       key: 'deliveryDeadline',
       name: 'Delivery Deadline',
       translateName: true,
-      bodyClass: 'text-surface-600 dark:text-surface-400 font-mono',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg text-muted-color tabular-nums',
     },
-    { kind: 'custom', key: 'status', name: 'Status', translateName: true },
-    { kind: 'custom', key: 'actions', name: 'Action', translateName: true, align: 'center' },
+    { kind: 'custom', key: 'status', name: 'Status', translateName: true, headerClass: 'text-lg' },
+    { kind: 'custom', key: 'progress', name: 'Fulfillment by contract item', translateName: true },
+    {
+      kind: 'custom',
+      key: 'actions',
+      name: 'Action',
+      translateName: true,
+      align: 'center',
+      headerClass: 'text-lg',
+    },
   ];
 
   /**
@@ -78,6 +98,33 @@ export class CooperativeContractsTable {
    */
   readonly viewAll = output<void>();
 
+  /** Formats an API calendar date without applying a timezone conversion.
+   * @param value - Contract calendar date supplied by the API.
+   * @returns Calendar date in dd/MM/yyyy format or the existing missing-value placeholder.
+   */
+  protected formatDate(value: string | null | undefined): string {
+    return formatDrawerDateOnly(value);
+  }
+
+  /** Maps published output-contract states without exposing an unknown wire enum.
+   * @param status - Status supplied by the cooperative contract summary.
+   * @returns English translation key describing the known state or a neutral fallback.
+   */
+  protected statusLabel(status: string): string {
+    switch (status) {
+      case 'Open':
+        return 'Contract open for deliveries';
+      case 'Completed':
+        return 'Completed';
+      case 'ClosedShort':
+        return 'Contract closed with a shortfall';
+      case 'Cancelled':
+        return 'Cancelled';
+      default:
+        return 'Technical status unavailable';
+    }
+  }
+
   /**
    * Resolves PrimeNG tag severity for contract status.
    *
@@ -89,9 +136,11 @@ export class CooperativeContractsTable {
       case 'completed':
       case 'fulfilled':
         return 'success';
+      case 'open':
       case 'active':
       case 'inprogress':
         return 'info';
+      case 'closedshort':
       case 'pending':
         return 'warn';
       case 'cancelled':

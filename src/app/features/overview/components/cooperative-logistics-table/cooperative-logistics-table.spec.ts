@@ -4,8 +4,35 @@ import {
   MissingTranslationHandler,
   MissingTranslationHandlerParams,
   provideTranslateService,
+  TranslateService,
 } from '@ngx-translate/core';
 import { describe, expect, it } from 'vitest';
+import { LanguageService } from '@core/i18n/language.service';
+import { firstValueFrom } from 'rxjs';
+
+declare const require: (id: 'fs') => { readFileSync(path: string, encoding: string): string };
+
+/** Reads the shipped labels without accepting invalid catalog values.
+ * @returns {Record<string, string>} Validated dictionary.
+ */
+function shippedDictionary(): Record<string, string> {
+  const raw: unknown = JSON.parse(require('fs').readFileSync('public/i18n/vi.json', 'utf8'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid catalog');
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== 'string') throw new Error('Invalid translation');
+    result[key] = value;
+  }
+  return result;
+}
+
+/** Normalizes visible whitespace while preserving number and unit text.
+ * @param node - Rendered element.
+ * @returns {string} Visible content.
+ */
+function text(node: Element | null): string {
+  return node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
 import { CooperativeLogisticsTable } from './cooperative-logistics-table';
 
 class TestMissingTranslationHandler implements MissingTranslationHandler {
@@ -102,5 +129,124 @@ describe('CooperativeLogisticsTable', () => {
     expect(root.querySelector('app-table')).toBe(table);
     expect(table?.parentElement?.classList.contains('hidden')).toBe(true);
     expect(root.querySelector('.md\\:hidden')?.textContent).toContain(mockItem.productName);
+  });
+
+  it('shows six distinct localized quantities and original units in both layouts without turning missing into zero', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedDictionary());
+    translate.setTranslation('en', {});
+    await firstValueFrom(translate.use('vi'));
+    const language = TestBed.inject(LanguageService);
+    language.currentLang.set('vi');
+    const item: CooperativeCampaignItemDemandSummaryDto = {
+      ...mockItem,
+      productName: 'Vật tư của gia đình có tên rất dài cần đọc đầy đủ không bị cắt',
+      campaignName: 'User entered campaign name with a long identifier',
+      unitName: 'bao 50 kg',
+      totalRequestedQuantity: 0,
+      totalAllocatedQuantity: -12.5,
+      totalPurchasedQuantity: 1234567,
+      totalReceivedQuantity: 56,
+      totalHandedOverQuantity: undefined,
+      totalConfirmedReceivedQuantity: undefined,
+    };
+    fixture.componentRef.setInput('items', [item]);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const table = root.querySelector('app-table');
+    const card = root.querySelector('.data-logistics-card');
+    expect(text(root.querySelector('h3'))).toBe('Tiến độ mua và giao vật tư');
+    expect(text(root)).toContain('Mỗi loại vật tư được hiển thị theo đúng đơn vị tính');
+    expect(text(root)).toContain('Kéo bảng sang ngang');
+    expect(text(table?.querySelector('thead') ?? null)).toContain('Đợt mua chung');
+    expect(text(table?.querySelector('thead') ?? null)).toContain('Đã nhận từ nhà cung cấp');
+    expect(text(table?.querySelector('thead') ?? null)).toContain('Thành viên xác nhận đã nhận');
+    for (const layout of [table, card]) {
+      expect(text(layout?.querySelector('[data-logistics-product]') ?? null)).toBe(
+        item.productName,
+      );
+      expect(text(layout?.querySelector('[data-logistics-campaign]') ?? null)).toBe(
+        item.campaignName,
+      );
+      expect(
+        layout?.querySelector('[data-logistics-product]')?.classList.contains('wrap-anywhere'),
+      ).toBe(true);
+      expect(layout?.querySelector('app-table-text, .truncate')).toBeNull();
+    }
+    const expectedVi = [
+      '0 bao 50 kg',
+      '-12,5 bao 50 kg',
+      '1.234.567 bao 50 kg',
+      '56 bao 50 kg',
+      'Chưa xác định',
+      'Chưa xác định',
+    ];
+    const selectors = [
+      '.data-req-qty',
+      '.data-alloc-qty',
+      '.data-purch-qty',
+      '.data-recv-qty',
+      '.data-hand-qty',
+      '.data-conf-qty',
+    ];
+    expect(selectors.map((selector) => text(table?.querySelector(selector) ?? null))).toEqual(
+      expectedVi,
+    );
+    expect(Array.from(card?.querySelectorAll('dd') ?? [], (node) => text(node))).toEqual(
+      expectedVi,
+    );
+    expect(card?.querySelector('dl')?.classList.contains('grid-cols-1')).toBe(true);
+    expect(text(card?.querySelector('button') ?? null)).toBe('Xem chi tiết');
+    expect(root.querySelector('.p-button-sm')).toBeNull();
+    expect(component.formatQty(null)).toBeNull();
+    await firstValueFrom(translate.use('en'));
+    language.currentLang.set('en');
+    await fixture.whenStable();
+    const expectedEn = [
+      '0 bao 50 kg',
+      '-12.5 bao 50 kg',
+      '1,234,567 bao 50 kg',
+      '56 bao 50 kg',
+      'Undetermined',
+      'Undetermined',
+    ];
+    expect(selectors.map((selector) => text(table?.querySelector(selector) ?? null))).toEqual(
+      expectedEn,
+    );
+    expect(Array.from(card?.querySelectorAll('dd') ?? [], (node) => text(node))).toEqual(
+      expectedEn,
+    );
+    expect(text(root.querySelector('h3'))).toBe('Input supply progress');
+  });
+
+  it('keeps ordered rows and emits the exact selected object from desktop and mobile', async () => {
+    const second: CooperativeCampaignItemDemandSummaryDto = {
+      ...mockItem,
+      campaignItemId: 'item-2',
+      campaignName: undefined,
+      unitName: 'lít',
+    };
+    fixture.componentRef.setInput('items', [mockItem, second]);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const selected: CooperativeCampaignItemDemandSummaryDto[] = [];
+    component.selectItem.subscribe((item) => selected.push(item));
+    expect(root.querySelectorAll('.data-logistics-row')).toHaveLength(2);
+    expect(root.querySelectorAll('.data-logistics-card')).toHaveLength(2);
+    expect(
+      text(
+        root
+          .querySelectorAll('.data-logistics-card')[1]
+          ?.querySelector('[data-logistics-campaign]') ?? null,
+      ),
+    ).toBe('Undetermined');
+    root.querySelectorAll<HTMLButtonElement>('.data-view-item-btn')[1]?.click();
+    root
+      .querySelectorAll('.data-logistics-card')[1]
+      ?.querySelector<HTMLButtonElement>('button')
+      ?.click();
+    expect(selected).toHaveLength(2);
+    expect(selected[0]).toBe(second);
+    expect(selected[1]).toBe(second);
   });
 });

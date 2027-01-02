@@ -7,7 +7,8 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { of } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
+import { OrchardContextService as LegacyOrchardContextService } from '@core/orchard-context/services/orchard-context.service';
 import { OrchardPositionService } from './services/orchard-position.service';
 import { PlantService } from '../plants/services/plant.service';
 import { OrchardPositionCoordinator } from './orchard-position.coordinator';
@@ -37,6 +38,7 @@ describe('OrchardPositionCoordinator', () => {
         OrchardPositionService,
         PlantService,
         OrchardPositionCoordinator,
+        { provide: LegacyOrchardContextService, useExisting: OrchardContextService },
         {
           provide: AuthService,
           useValue: {
@@ -47,6 +49,7 @@ describe('OrchardPositionCoordinator', () => {
           provide: OrchardContextService,
           useValue: {
             orchardId: orchardId.asReadonly(),
+            selectionRevision: signal(0),
             data: () => ({ orchardId: 'orchard-1', orchardName: 'Main Orchard' }),
           },
         },

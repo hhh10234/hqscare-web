@@ -1,4 +1,4 @@
-<div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+<div class="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 text-lg leading-relaxed">
   <!-- DEV-ONLY Sample Mode Banner -->
   <app-dev-sample-banner />
 
@@ -8,7 +8,7 @@
       <h1 class="text-2xl font-bold tracking-tight text-surface-900 dark:text-surface-0 m-0">
         {{ 'Production Summary' | translate }}
       </h1>
-      <p class="text-sm text-surface-500 mt-1 mb-0">
+      <p class="text-lg text-surface-500 dark:text-surface-300 mt-1 mb-0">
         @if (isOwner()) {
           {{
             'Review the season harvest and publish the final summary to the cooperative.'
@@ -25,66 +25,103 @@
   </header>
 
   <app-filter [fields]="[]" [showSort]="false" [showApply]="false" [showReset]="false">
-    <div appFilterFields class="col-span-full flex min-w-0 flex-wrap items-center gap-2">
-      @if (seasonsLoading()) {
-        <div class="flex items-center gap-2 text-xs text-surface-500 py-2">
-          <i class="pi pi-spin pi-spinner text-primary"></i>
-          <span>{{ 'Loading available seasons...' | translate }}</span>
-        </div>
-      } @else if (seasonsError(); as sErr) {
-        <div class="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 py-1">
-          <i class="pi pi-exclamation-circle"></i>
-          <span>{{ getSeasonsErrorMessage(sErr) | translate }}</span>
-          <button
-            pButton
-            type="button"
-            class="p-button-text p-button-sm p-0 text-xs ml-1 data-retry-seasons-btn"
-            (click)="onRetrySeasons()"
-          >
-            {{ 'Retry' | translate }}
-          </button>
-        </div>
-      } @else if (selectOptions().length > 0) {
-        <p-select
-          [options]="selectOptions()"
-          optionLabel="name"
-          optionValue="id"
-          [ariaLabel]="'Crop season' | translate"
-          [ngModel]="inputSeasonId()"
-          (ngModelChange)="onSeasonSelect($event)"
-          [ngModelOptions]="{ standalone: true }"
-          [placeholder]="'Select Crop Season...' | translate"
-          class="w-full sm:w-72 sm:max-w-full text-xs data-season-select"
-        />
-      } @else {
-        <span class="text-xs text-surface-400 italic py-2">
-          {{ 'No crop seasons discovered' | translate }}
-        </span>
-      }
-      <div class="relative w-full sm:w-64">
-        <input
-          pInputText
-          type="text"
-          class="w-full text-xs data-season-input"
-          [placeholder]="'Enter Crop Season ID...' | translate"
-          [attr.aria-label]="'Enter Crop Season ID...' | translate"
-          [ngModel]="inputSeasonId()"
-          (ngModelChange)="inputSeasonId.set($event)"
-          [ngModelOptions]="{ standalone: true }"
-          (keydown.enter)="$event.preventDefault()"
-          (keyup.enter)="onSearch()"
-        />
+    <!-- Primary season selection and secondary code lookup retain their existing handlers. -->
+    <div
+      appFilterFields
+      class="col-span-full grid gap-5 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 p-4 sm:p-5"
+    >
+      <div class="min-w-0 space-y-2">
+        <label
+          for="summary-season"
+          class="block font-semibold text-surface-900 dark:text-surface-0"
+        >
+          {{ 'Report crop season' | translate }}
+        </label>
+        <p class="m-0 text-lg text-surface-500 dark:text-surface-300">
+          {{ 'Select a season to open its report.' | translate }}
+        </p>
+        @if (seasonsLoading()) {
+          <div class="flex items-center gap-2 text-lg text-surface-500 dark:text-surface-300 py-2">
+            <i class="pi pi-spin pi-spinner text-primary"></i>
+            <span>{{ 'Loading available seasons...' | translate }}</span>
+          </div>
+        } @else if (seasonsError(); as sErr) {
+          <div class="flex items-center gap-2 text-lg text-red-600 dark:text-red-400 py-1">
+            <i class="pi pi-exclamation-circle"></i>
+            <span>{{ getSeasonsErrorMessage(sErr) | translate }}</span>
+            <button
+              pButton
+              type="button"
+              class="p-button-text p-button-sm p-0 text-lg ml-1 data-retry-seasons-btn"
+              (click)="onRetrySeasons()"
+            >
+              {{ 'Retry' | translate }}
+            </button>
+          </div>
+        } @else if (selectOptions().length > 0) {
+          <p-select
+            inputId="summary-season"
+            [options]="selectOptions()"
+            optionLabel="name"
+            optionValue="id"
+            [ngModel]="inputSeasonId()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="onSeasonSelect($event)"
+            [placeholder]="'Select Crop Season...' | translate"
+            class="w-full data-season-select"
+          />
+        } @else {
+          <span class="text-lg text-surface-400 italic py-2">
+            {{ 'No crop seasons discovered' | translate }}
+          </span>
+        }
       </div>
-      <button
-        pButton
-        type="button"
-        class="p-button-primary p-button-sm data-load-btn flex-shrink-0"
-        [disabled]="loading() || !inputSeasonId().trim()"
-        (click)="onSearch()"
-      >
-        <i class="pi pi-search mr-1.5" aria-hidden="true"></i>
-        {{ 'Load' | translate }}
-      </button>
+      <details class="min-w-0 border-t border-surface pt-3" data-season-code-lookup>
+        <summary
+          class="min-h-13 cursor-pointer content-center rounded-md font-medium text-color focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          {{ 'Find by season code' | translate }}
+        </summary>
+        <div class="space-y-2 pt-3">
+          <label
+            for="summary-season-code"
+            class="block font-semibold text-surface-900 dark:text-surface-0"
+          >
+            {{ 'Find a report by season code' | translate }}
+          </label>
+          <p
+            id="summary-season-code-help"
+            class="m-0 text-lg text-surface-500 dark:text-surface-300"
+          >
+            {{ 'If you already have a season code, enter it here instead.' | translate }}
+          </p>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <input
+              pInputText
+              id="summary-season-code"
+              aria-describedby="summary-season-code-help"
+              type="text"
+              class="w-full min-w-0 data-season-input"
+              [placeholder]="'Enter Crop Season ID...' | translate"
+              [ngModel]="inputSeasonId()"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="inputSeasonId.set($event)"
+              (keydown.enter)="$event.preventDefault()"
+              (keyup.enter)="onSearch()"
+            />
+            <button
+              pButton
+              type="button"
+              class="p-button-primary data-load-btn flex-shrink-0"
+              [disabled]="loading() || !inputSeasonId().trim()"
+              (click)="onSearch()"
+            >
+              <i class="pi pi-search mr-1.5"></i>
+              {{ 'View production report' | translate }}
+            </button>
+          </div>
+        </div>
+      </details>
     </div>
   </app-filter>
 
@@ -114,23 +151,44 @@
 
   <!-- Error Banner -->
   @if (error(); as err) {
-    <div
-      class="p-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-red-800 dark:text-red-300 data-error-banner"
-    >
-      <div class="flex items-center gap-2.5 text-sm">
-        <i class="pi pi-exclamation-triangle text-red-600 dark:text-red-400 text-lg"></i>
-        <span>{{ err.message }}</span>
-      </div>
-      <button
-        pButton
-        type="button"
-        class="p-button-outlined p-button-danger p-button-sm self-start sm:self-auto data-retry-btn"
-        (click)="onRetry()"
-      >
-        <i class="pi pi-refresh mr-1.5"></i>
-        {{ 'Retry' | translate }}
-      </button>
-    </div>
+    @if (hasNoHarvestData()) {
+      <p-message severity="info" size="small" class="block data-no-harvest">
+        <div class="space-y-2 min-w-0">
+          <p class="m-0 font-semibold">{{ 'This season has no harvest data yet' | translate }}</p>
+          <p class="m-0">{{ 'Choose another season to view its report.' | translate }}</p>
+          <button
+            pButton
+            type="button"
+            class="p-button-outlined p-button-sm min-h-[44px] data-refresh-summary"
+            (click)="onRetry()"
+          >
+            <i class="pi pi-refresh mr-1.5" aria-hidden="true"></i>
+            {{ 'Refresh production report' | translate }}
+          </button>
+          @if (err.message) {
+            <details class="text-lg break-words">
+              <summary class="cursor-pointer">{{ 'Report support details' | translate }}</summary>
+              <p class="mt-2 mb-0">{{ err.message }}</p>
+            </details>
+          }
+        </div>
+      </p-message>
+    } @else {
+      <p-message severity="error" size="small" class="block data-error-banner">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+          <span class="break-words">{{ err.message }}</span>
+          <button
+            pButton
+            type="button"
+            class="p-button-outlined p-button-danger p-button-sm self-start sm:self-auto data-retry-btn"
+            (click)="onRetry()"
+          >
+            <i class="pi pi-refresh mr-1.5"></i>
+            {{ 'Retry' | translate }}
+          </button>
+        </div>
+      </p-message>
+    }
   }
 
   <!-- Empty Initial Prompt -->
@@ -140,13 +198,10 @@
     >
       <i class="pi pi-file-edit text-4xl text-surface-400 mb-3 block"></i>
       <h3 class="text-base font-semibold text-surface-800 dark:text-surface-200 m-0">
-        {{ 'No Season Summary Loaded' | translate }}
+        {{ 'Choose a season to view its production report' | translate }}
       </h3>
-      <p class="text-xs text-surface-500 max-w-md mx-auto mt-2 mb-0">
-        {{
-          'Please provide a valid Crop Season ID above or navigate here from the dashboard to review and publish production summaries.'
-            | translate
-        }}
+      <p class="text-lg text-surface-500 dark:text-surface-300 max-w-md mx-auto mt-2 mb-0">
+        {{ 'Use the season list above, or enter a season code if you have one.' | translate }}
       </p>
     </div>
   }

@@ -45,6 +45,12 @@
     @if (dashboard() || loadingDashboard()) {
       <section class="overview-panel" aria-labelledby="cooperative-priorities-heading">
         <h2 id="cooperative-priorities-heading">{{ 'Cooperative priorities' | translate }}</h2>
+        <p class="m-0 mb-4 text-muted-color" data-cooperative-reading-help>
+          {{
+            'Choose a work group to see its list. The same record may appear in more than one group; do not add these counts together.'
+              | translate
+          }}
+        </p>
 
         @if (dashboard()?.protocolGovernance) {
           <div class="priority-list mb-3">
@@ -71,10 +77,10 @@
             }
           </div>
         } @else if (!loadingDashboard()) {
-          <p class="text-sm text-muted-color">
+          <p class="text-lg text-muted-color">
             {{ 'VietGAP indicators are unavailable.' | translate }}
           </p>
-          <a class="overview-link" [routerLink]="complianceRoute.router">{{
+          <a class="text-primary underline" [routerLink]="complianceRoute.router">{{
             complianceRoute.title | translate
           }}</a>
         }
@@ -129,7 +135,9 @@
                 <strong>{{ request.reason || ('Supplementary Request' | translate) }}</strong>
                 <small>{{ formatDate(request.createdAt) }}</small>
               </span>
-              <span class="text-muted-color">{{ request.status | translate }}</span>
+              <span class="text-muted-color">{{
+                statusKey(request.status, 'SupplementaryRequest') | translate
+              }}</span>
               <i class="pi pi-angle-right" aria-hidden="true"></i>
             </button>
           } @empty {
@@ -164,7 +172,7 @@
               {{ getIndicatorTitleKey(currentInd) | translate }}
             </h2>
             @if (!loadingIndicator() && !indicatorError() && indicatorPage()?.metadata; as meta) {
-              <span class="text-xs text-surface-500 data-indicator-total">
+              <span class="text-lg text-surface-500 data-indicator-total">
                 {{ 'Total' | translate }}: {{ formatAmount(meta.totalCount) }}
               </span>
             }
@@ -203,19 +211,38 @@
                 <div class="overview-record">
                   <div>
                     <span class="font-medium text-surface-900 dark:text-surface-0 block">
-                      {{ item.title }}
+                      @if (currentInd === 'OpenSupplementaryRequests') {
+                        {{ 'Supplementary Request' | translate }}
+                      } @else {
+                        {{ item.title }}
+                      }
                     </span>
-                    @if (item.subtitle) {
-                      <span class="text-xs text-muted-color">{{ item.subtitle }}</span>
+                    @if (hasNameSubtitle(currentInd) && item.subtitle) {
+                      <span class="text-lg text-muted-color">{{ item.subtitle }}</span>
                     }
-                    @if (item.additionalInfo) {
-                      <span class="block text-xs text-muted-color">{{ item.additionalInfo }}</span>
+                    @if (currentInd === 'OutputContracts') {
+                      @if (item.contractProgress; as progress) {
+                        <span class="block text-lg text-muted-color" data-contract-item-count>
+                          {{ 'Items with sufficient quantity' | translate }}
+                          {{ progress.fulfilledItemsCount }}/{{ progress.totalItemsCount }}
+                          {{ 'contract items' | translate }}
+                        </span>
+                      }
+                    } @else if (currentInd === 'OpenSupplementaryRequests' && item.additionalInfo) {
+                      <span class="block text-lg text-muted-color">{{ item.additionalInfo }}</span>
+                    } @else if (currentInd === 'UnpublishedOrchards') {
+                      <span class="block text-lg text-muted-color">{{
+                        'No published summaries' | translate
+                      }}</span>
                     }
                   </div>
 
                   <div class="flex flex-wrap items-center gap-2">
                     @if (item.status) {
-                      <p-tag [value]="item.status | translate" severity="secondary" />
+                      <p-tag
+                        [value]="statusKey(item.status, currentInd) | translate"
+                        severity="secondary"
+                      />
                     }
                     @if (mapIndicatorToRecordType(currentInd)) {
                       <button
@@ -260,9 +287,12 @@
       <section class="overview-panel">
         @if (demandItems().length) {
           <div class="overview-field">
-            <label id="overview-campaign-item-label" for="overview-campaign-item">{{
-              'Campaign item' | translate
-            }}</label>
+            <label
+              class="font-semibold"
+              id="overview-campaign-item-label"
+              for="overview-campaign-item"
+              >{{ 'Campaign item' | translate }}</label
+            >
             <p-select
               inputId="overview-campaign-item"
               ariaLabelledBy="overview-campaign-item-label"
@@ -282,7 +312,44 @@
           </div>
         }
 
-        <app-overview-chart [model]="purchaseChart()" />
+        @let purchase = purchaseChart();
+        <h2>{{ 'Purchasing progress' | translate }}</h2>
+        <p class="text-muted-color" data-cooperative-unit-note>
+          {{
+            'Quantities are grouped by item and unit. Different units are not added together.'
+              | translate
+          }}
+        </p>
+        <dl class="grid gap-4 m-0" data-cooperative-purchase-facts>
+          @for (point of purchase.points; track point.label) {
+            <div class="grid gap-2 min-w-0 p-4 border border-surface rounded-lg">
+              <dt class="wrap-anywhere">{{ point.label }}</dt>
+              <dd
+                class="m-0 text-2xl font-semibold tabular-nums text-color wrap-anywhere"
+                data-cooperative-purchase-value
+              >
+                @if (point.value !== null) {
+                  {{ formatAmount(point.value) }}
+                  <span class="text-lg font-normal">{{ purchase.unit }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
+            </div>
+          } @empty {
+            <div class="text-muted-color">
+              {{ 'No input demand items currently recorded.' | translate }}
+            </div>
+          }
+        </dl>
+        <details class="mt-4 border-t border-surface" data-cooperative-purchase-plot>
+          <summary
+            class="min-h-14 py-3 text-lg text-color cursor-pointer wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            {{ 'View the purchasing chart' | translate }}
+          </summary>
+          <app-overview-chart [model]="purchaseChart()" />
+        </details>
 
         @if (data.inputDemandSummary.totalItemsCount > demandItems().length) {
           <p class="overview-scope">
@@ -314,10 +381,55 @@
       </section>
 
       <section class="overview-panel">
-        <app-overview-chart
-          [model]="publishedChart()"
-          (pointSelected)="onSelectPublishedPoint($event)"
-        />
+        <h2>{{ 'Published production by season' | translate }}</h2>
+        <div class="grid gap-4" data-cooperative-published-facts>
+          @for (summary of data.publishedSummaries.items; track summary.summaryId) {
+            <button
+              type="button"
+              class="record-row border border-surface rounded-lg"
+              aria-haspopup="dialog"
+              (click)="onSelectPublishedSummary(summary)"
+              data-cooperative-published-fact
+            >
+              <span class="grid gap-2 min-w-0">
+                <strong class="text-xl wrap-anywhere" data-cooperative-season-name>{{
+                  summary.seasonName
+                }}</strong>
+                <span class="wrap-anywhere" data-cooperative-orchard-name>{{
+                  summary.orchardName
+                }}</span>
+                <span
+                  class="text-2xl font-semibold tabular-nums text-color wrap-anywhere"
+                  data-cooperative-published-value
+                >
+                  @if (summary.totalYieldKg !== null && summary.totalYieldKg !== undefined) {
+                    {{ formatAmount(summary.totalYieldKg) }}
+                    <span class="text-lg font-normal">kg</span>
+                  } @else {
+                    {{ 'Undetermined' | translate }}
+                  }
+                </span>
+                <span class="text-primary underline">{{ 'View Details' | translate }}</span>
+              </span>
+              <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </button>
+          } @empty {
+            <p class="m-0 text-muted-color">
+              {{ 'No published production summaries available.' | translate }}
+            </p>
+          }
+        </div>
+        <details class="mt-4 border-t border-surface" data-cooperative-published-plot>
+          <summary
+            class="min-h-14 py-3 text-lg text-color cursor-pointer wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+          >
+            {{ 'View the harvest chart' | translate }}
+          </summary>
+          <app-overview-chart
+            [model]="publishedChart()"
+            (pointSelected)="onSelectPublishedPoint($event)"
+          />
+        </details>
         @if (data.publishedSummaries.totalCount > data.publishedSummaries.items.length) {
           <p class="overview-scope data-published-scope">
             {{
@@ -376,6 +488,10 @@
     [loading]="loadingDetail()"
     [visible]="isDrawerOpen()"
     [error]="detailError()"
+    [contractProgress]="contractProgress()"
+    [loadingContractProgress]="loadingContractProgress()"
+    [contractProgressError]="contractProgressError()"
+    (retryContractProgress)="onRetryContractProgress()"
     (drawerClose)="onCloseDrawer()"
   />
 </div>

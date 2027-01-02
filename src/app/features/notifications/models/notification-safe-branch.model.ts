@@ -6,19 +6,21 @@ import type {
   SafeInputCampaignDetailResponse as SafeInputCampaignDetailDto,
   SafeInventoryItemDetailResponse as SafeInventoryItemDetailDto,
   SafeOutputContractDetailResponse as SafeOutputContractDetailDto,
+  SafeOutputCommitmentDetailResponse,
+  SafeProtocolDetailResponse,
+  SafeProtocolExceptionDetailResponse,
+  SafeProtocolCareObligationDetailResponse,
   SafeSeasonProductionSummaryDetailResponse as SafeSeasonProductionSummaryDetailDto,
   SafeSupplementaryRequestDetailResponse as SafeSupplementaryRequestDetailDto,
 } from '@api/models';
 
 /**
- * Projected safe output contract payload stripped of composite quantity metrics.
- *
- * Implements FE07-032 / Constraint B2, removing totalQuantity and acceptedQuantity
- * to eliminate composite volume disclosure across role boundaries.
+ * Projects only authorized contract metadata and typed per-item fulfillment progress.
+ * Physical quantities remain attached to their contract item and unit; no aggregate is inferred.
  */
 export type SafeOutputContractProjection = Pick<
   SafeOutputContractDetailDto,
-  'contractCode' | 'deliveryDeadline' | 'id' | 'status'
+  'contractCode' | 'deliveryDeadline' | 'id' | 'status' | 'progress'
 >;
 
 /**
@@ -26,6 +28,34 @@ export type SafeOutputContractProjection = Pick<
  * projection corresponding to an authorized notification record.
  */
 export type ResolvedSafeBranch =
+  | {
+      readonly payload: SafeOutputCommitmentDetailResponse;
+      readonly recordId: string;
+      readonly recordType: 'OutputCommitment';
+      readonly status: string;
+      readonly title: string;
+    }
+  | {
+      readonly payload: SafeProtocolDetailResponse;
+      readonly recordId: string;
+      readonly recordType: 'VarietyLifecycle';
+      readonly status: string;
+      readonly title: string;
+    }
+  | {
+      readonly payload: SafeProtocolExceptionDetailResponse;
+      readonly recordId: string;
+      readonly recordType: 'ProtocolException';
+      readonly status: string;
+      readonly title: string;
+    }
+  | {
+      readonly payload: SafeProtocolCareObligationDetailResponse;
+      readonly recordId: string;
+      readonly recordType: 'ProtocolCareObligation';
+      readonly status: string;
+      readonly title: string;
+    }
   | {
       readonly payload: SafeCareTaskDetailDto;
       readonly recordId: string;

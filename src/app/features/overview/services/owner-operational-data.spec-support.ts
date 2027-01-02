@@ -7,6 +7,7 @@ import { Api } from '@api/api';
 import { provideApiConfiguration } from '@api/api-configuration';
 import { OrchardOperationalDashboardResponse as OrchardOperationalDashboardDto } from '@api/models/orchard-operational-dashboard-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { bearerInterceptor } from '@core/http/bearer.interceptor';
@@ -22,7 +23,7 @@ import { MessageService } from 'primeng/api';
 export const OVERVIEW_ENDPOINT = `${environment.apiBaseUrl}/api/dashboards/orchard-operational`;
 
 /** Complete overview URL with default query parameter boundedLimit=5. */
-export const OVERVIEW_URL = `${OVERVIEW_ENDPOINT}?boundedLimit=5`;
+export const OVERVIEW_URL = `${OVERVIEW_ENDPOINT}?boundedLimit=5&orchardId=11111111-1111-1111-1111-111111111111`;
 
 /** Standard DTO fixture populated with active stages, seasons, and 8 bounded indicator sections. */
 export const mockDashboardDto: OrchardOperationalDashboardDto = {
@@ -160,6 +161,17 @@ export function setupOwnerOperationalTestBed() {
   const sessionRoleSignal = signal<string | null>(SYSTEM_ROLES[1]); // 'OrchardOwner'
   const sessionEpochSignal = signal<number>(1);
   const tokenSignal = signal<string | null>('valid-owner-token');
+  const orchardIdSignal = signal<string | null>('11111111-1111-1111-1111-111111111111');
+  const orchardRevisionSignal = signal(0);
+  const mockOrchardContext = {
+    orchardId: orchardIdSignal,
+    selectionRevision: orchardRevisionSignal,
+    data: () => {
+      const orchardId = orchardIdSignal();
+      return orchardId ? { orchardId, orchardName: 'Selected orchard', hasBoundary: true } : null;
+    },
+    ensureInitialized: vi.fn(async () => mockOrchardContext.data()),
+  };
 
   const mockAuthService = {
     sessionState: sessionStateSignal.asReadonly(),
@@ -204,6 +216,7 @@ export function setupOwnerOperationalTestBed() {
       provideApiConfiguration(environment.apiBaseUrl),
       Api,
       { provide: AuthService, useValue: mockAuthService },
+      { provide: OrchardContextService, useValue: mockOrchardContext },
       { provide: TokenStorageService, useValue: mockTokenStorageService },
       { provide: LanguageService, useValue: null },
       { provide: TranslateService, useValue: mockTranslateService },
@@ -216,6 +229,9 @@ export function setupOwnerOperationalTestBed() {
     sessionRoleSignal,
     sessionEpochSignal,
     tokenSignal,
+    orchardIdSignal,
+    orchardRevisionSignal,
+    mockOrchardContext,
     mockAuthService,
     mockTokenStorageService,
     mockTranslateService,

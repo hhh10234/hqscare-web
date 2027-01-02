@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@core/auth/auth.service';
 import { OrchardBulkCleanupService } from './orchard-bulk-cleanup.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 
 describe('OrchardBulkCleanupService', () => {
   let service: OrchardBulkCleanupService;
@@ -48,6 +48,47 @@ describe('OrchardBulkCleanupService', () => {
     } finally {
       TestBed.resetTestingModule();
     }
+  });
+
+  it.each(['orchard', 'session', 'caller'])(
+    'does not start deleting rows after losing %s ownership during discovery',
+    async (scope) => {
+      let owns = true;
+      const pending = service.deleteAllRowsInZone('orchard-1', 'zone-1', () => owns);
+      const request = httpMock.expectOne(
+        (r) => r.url === '/api/orchards/orchard-1/zones/zone-1/rows',
+      );
+      if (scope === 'orchard') orchardIdSignal.set('orchard-2');
+      else if (scope === 'session') sessionEpochSignal.set(2);
+      else owns = false;
+      request.flush({ items: [{ id: 'row-1', rowVersion: 'rv-1' }], metadata: { totalPages: 1 } });
+
+      expect(await pending).toMatchObject({ ok: false, discarded: true, partialDeleted: false });
+      httpMock.expectNone((r) => r.method === 'DELETE');
+    },
+  );
+
+  it('keeps the original clear target and discards its result when its caller is destroyed', async () => {
+    let owns = true;
+    const pending = service.clearAllPositionsInRow(
+      'orchard-1',
+      'zone-1',
+      'row-1',
+      'rv-1',
+      () => owns,
+    );
+    const clear = httpMock.expectOne(
+      (r) =>
+        r.method === 'DELETE' &&
+        r.url === '/api/orchards/orchard-1/zones/zone-1/rows/row-1/positions',
+    );
+    owns = false;
+    orchardIdSignal.set('orchard-2');
+    clear.flush({ deletedCount: 2, rowVersion: 'rv-2' });
+
+    expect(await pending).toMatchObject({ ok: false, discarded: true, partialDeleted: true });
+    httpMock.expectNone((r) => r.method === 'DELETE');
+    httpMock.expectNone((r) => r.url.includes('/orchard-2/'));
   });
 
   it('clears all positions in a row using known rowVersion without extra fetch', async () => {

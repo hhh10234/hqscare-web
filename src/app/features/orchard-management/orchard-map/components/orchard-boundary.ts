@@ -29,7 +29,7 @@ import {
   PolygonCoordinates,
 } from '../models/orchard-geo.model';
 import { OrchardBoundaryService } from '../services/orchard-boundary.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { formatOrchardToastError } from '@core/orchard-context/utils/orchard-error.util';
 import { areCoordinatesEqual, deepCloneCoordinates } from '../utils/orchard-geo.util';
 

@@ -35,7 +35,7 @@ import {
   toFruitTypeLookupOptions,
   toVarietyLookupOptions,
 } from '@core/variety-lifecycles/utils/variety-lifecycle.util';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 
 const EMPTY_FRUIT_TYPE_LOOKUP: LookupCollectionState<FruitTypeLookupOption> = {
   options: [],
@@ -404,7 +404,7 @@ export class OrchardSpatialExplorerService {
     try {
       const value = await this.api.invoke(
         orchardMapSearch,
-        buildOrchardMapObjectSearchParams(filter),
+        { ...buildOrchardMapObjectSearchParams(filter), OrchardId: orchardId },
         buildFeatureHttpContext(owns),
       );
       if (token !== this.searchToken || !this.isOperationCurrent(epoch, orchardId, owns)) {

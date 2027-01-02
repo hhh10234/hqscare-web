@@ -20,6 +20,7 @@ export interface OrchardMapSearch$Params {
   ObjectTypes?: Array<OrchardObjectType>;
   IsEmptyPosition?: boolean;
   FruitTypeId?: string;
+  OrchardId?: string;
 }
 
 export function orchardMapSearch(http: HttpClient, rootUrl: string, params?: OrchardMapSearch$Params, context?: HttpContext): Observable<StrictHttpResponse<MapSearchResultResponse>> {
@@ -33,6 +34,7 @@ export function orchardMapSearch(http: HttpClient, rootUrl: string, params?: Orc
     rb.query('ObjectTypes', params.ObjectTypes, {});
     rb.query('IsEmptyPosition', params.IsEmptyPosition, {});
     rb.query('FruitTypeId', params.FruitTypeId, {});
+    rb.query('OrchardId', params.OrchardId, {});
   }
 
   return http.request(

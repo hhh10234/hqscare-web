@@ -24,6 +24,7 @@ describe('notification-safe-branch.util (Facade Dispatch)', () => {
         deliveryDeadline: '2026-12-31T00:00:00Z',
         id: 'contract-1',
         status: 'Active',
+        progress: createOutputContractBranch('contract-1').progress,
       };
       expect(projection.contractCode).toBe('CTR-2026-001');
       expect(projection.id).toBe('contract-1');
@@ -36,6 +37,7 @@ describe('notification-safe-branch.util (Facade Dispatch)', () => {
           deliveryDeadline: '2026-11-30T00:00:00Z',
           id: 'contract-2',
           status: 'Pending',
+          progress: createOutputContractBranch('contract-2').progress,
         },
         recordId: 'contract-2',
         recordType: 'OutputContract',

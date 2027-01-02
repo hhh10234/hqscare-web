@@ -11,7 +11,7 @@ import {
   SafeSaveState,
 } from './models/orchard-geo.model';
 import { OrchardBoundaryService } from './services/orchard-boundary.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import {
   formatOrchardToastError,
   ParsedOrchardError,

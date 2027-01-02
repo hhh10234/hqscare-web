@@ -114,7 +114,9 @@
         ></ng-template>
         <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row
           ><div class="min-w-40">
-            @if (row.orchardId) {
+            @if ((row.orchardCount ?? 0) > 1) {
+              <p class="m-0">{{ '{{count}} orchards' | translate: { count: row.orchardCount } }}</p>
+            } @else if (row.orchardId) {
               @let orchardName = row.orchardName || ('Orchard details' | translate);
               <a
                 class="inline-block max-w-[min(24rem,60vw)] truncate align-bottom font-medium text-primary hover:underline"

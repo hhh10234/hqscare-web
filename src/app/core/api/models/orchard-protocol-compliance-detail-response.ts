@@ -22,4 +22,6 @@ export interface OrchardProtocolComplianceDetailResponse {
   periodStart: string;
   phiWarnings: Array<PhiWarningReportItemResponse>;
   summary: OrchardProtocolComplianceSummaryResponse;
+  varietyId?: (string | null);
+  varietyLifecycleId?: (string | null);
 }

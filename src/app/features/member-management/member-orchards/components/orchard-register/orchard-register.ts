@@ -128,7 +128,7 @@ export class OrchardRegister implements OnInit, HasUnsavedChanges {
       this.owners.set(result.items);
       this.ownerPage.set(result.metadata);
       const availableId = preferredOwnerIds.find((id) =>
-        result.items.some((owner) => owner.id === id && owner.isActive && owner.orchardId === null),
+        result.items.some((owner) => owner.id === id && owner.isActive),
       );
       if (availableId) this.form.controls.targetOwnerId.setValue(availableId);
     } catch (error: unknown) {
@@ -299,7 +299,6 @@ export class OrchardRegister implements OnInit, HasUnsavedChanges {
           [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'orchardName',
           [API_ERROR_CODES.MemberOrchard_TargetOwnerId_Required]: 'targetOwnerId',
           [API_ERROR_CODES.MemberOrchard_OwnerInactive]: 'targetOwnerId',
-          [API_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned]: 'targetOwnerId',
         });
         this.error.set(failure);
 
@@ -323,7 +322,6 @@ export class OrchardRegister implements OnInit, HasUnsavedChanges {
         [
           API_ERROR_CODES.User_NotFound,
           API_ERROR_CODES.MemberOrchard_OwnerInactive,
-          API_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned,
           API_ERROR_CODES.Common_UniqueConstraintViolation,
         ].some((value) => value === code)
       ) {

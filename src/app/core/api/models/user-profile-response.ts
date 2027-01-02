@@ -20,6 +20,7 @@ export interface UserProfileResponse {
    * Read-only physical address of the associated member orchard, if any.
    */
   orchardAddress?: (string | null);
+  orchardCount?: number;
   orchardId?: (string | null);
   orchardName?: (string | null);
   phoneNumber: (string | null);

@@ -31,7 +31,7 @@
   @if (periodError(); as message) {
     <p-message id="compliance-period-error" severity="error">{{ message | translate }}</p-message>
   }
-  @if (!orchardId() && filterError()) {
+  @if (filterError()) {
     <p-message severity="warn">{{ "Couldn't load filters." | translate }}</p-message>
     <p-button
       type="button"
@@ -594,6 +594,15 @@
           <div class="flex flex-col items-start gap-1">
             <app-table-text size="name" [value]="careActionName(item.careType)" />
             <app-table-text size="name" [value]="item.seasonName" />
+            @if (deviationLink(item); as link) {
+              <a
+                class="inline-flex min-h-13 items-center text-primary underline"
+                [routerLink]="link"
+                [queryParams]="deviationQuery(item)"
+              >
+                {{ 'View adjustment details' | translate }}
+              </a>
+            }
           </div>
         </ng-template>
         <ng-template appTableCell="classification" [appTableCellType]="deviations()" let-item>
@@ -633,7 +642,7 @@
         [columns]="phiColumns()"
         rowKey="harvestRecordId"
         [ariaLabel]="'Active PHI warnings' | translate"
-        [emptyMessage]="'No matching records.' | translate"
+        [emptyMessage]="'No warnings in the selected scope.' | translate"
         [locale]="tableLocale()"
       >
         <ng-template appTableCell="season" [appTableCellType]="phiWarnings()" let-item>
@@ -647,7 +656,31 @@
         </ng-template>
         <ng-template appTableCell="warning" [appTableCellType]="phiWarnings()" let-item>
           <div class="max-w-[min(36rem,75vw)] whitespace-pre-line wrap-anywhere">
-            {{ localizePhiWarning(item.phiWarningDetails) }}
+            <p class="m-0 font-semibold">{{ phiStatusLabel(item.phiStatus) | translate }}</p>
+            <ul class="my-2 ps-5">
+              @for (reason of item.reasonCodes; track $index) {
+                <li>{{ phiReasonLabel(reason) | translate }}</li>
+              } @empty {
+                <li>{{ 'Further evidence review is required' | translate }}</li>
+              }
+            </ul>
+            <p class="m-0">
+              {{ 'Earliest safe harvest date from assessment' | translate }}:
+              {{
+                item.earliestSafeHarvestDate
+                  ? displayDate(item.earliestSafeHarvestDate)
+                  : ('Not yet determined' | translate)
+              }}
+            </p>
+            <p class="m-0 mt-2 text-sm text-muted-color">
+              {{ 'This assessment does not authorize harvesting or dispatch.' | translate }}
+            </p>
+            @if (item.phiWarningDetails) {
+              <details class="mt-2">
+                <summary>{{ 'Assessment details' | translate }}</summary>
+                <p class="m-0 mt-2">{{ item.phiWarningDetails }}</p>
+              </details>
+            }
           </div>
         </ng-template>
       </app-table>

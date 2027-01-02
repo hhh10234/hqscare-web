@@ -1,21 +1,21 @@
 <div
-  class="rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 overflow-hidden shadow-sm"
+  class="min-w-0 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 overflow-hidden shadow-sm"
 >
   <div
     class="p-4 border-b border-surface-200 dark:border-surface-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
   >
-    <div>
-      <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
-        {{ 'Output Contracts' | translate }}
+    <div class="min-w-0 grid gap-3">
+      <h3 class="text-2xl font-semibold text-color m-0 wrap-anywhere">
+        {{ 'Produce sales contracts' | translate }}
       </h3>
-      <p class="text-xs text-surface-500 m-0 mt-0.5">
-        {{ 'Commercial sales agreements and buyer fulfillment tracking.' | translate }}
+      <p class="text-lg text-muted-color m-0 leading-relaxed">
+        {{ 'View each buyer, delivery deadline and contract status.' | translate }}
       </p>
     </div>
     <button
       pButton
       type="button"
-      class="p-button-outlined p-button-sm data-view-all-contracts-btn"
+      class="p-button-outlined shrink-0 self-start data-view-all-contracts-btn"
       (click)="onViewAll()"
     >
       {{ 'View All Contracts' | translate }}
@@ -26,10 +26,10 @@
   <div
     class="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900/50 flex items-start gap-2.5 data-b2-notice"
   >
-    <i class="pi pi-info-circle text-amber-600 dark:text-amber-400 mt-0.5 text-sm"></i>
-    <p class="text-xs text-amber-800 dark:text-amber-300 m-0 leading-relaxed">
+    <i class="pi pi-info-circle text-amber-600 dark:text-amber-400 mt-0.5 text-lg"></i>
+    <p class="text-lg text-amber-800 dark:text-amber-300 m-0 leading-relaxed wrap-anywhere">
       {{
-        'Contract fulfillment aggregates and completion rates are unavailable due to unnormalized units.'
+        'Contract quantities use different units, so totals and completion percentages are not shown.'
           | translate
       }}
     </p>
@@ -43,23 +43,43 @@
     [emptyMessage]="'No output contracts recorded.' | translate"
     [cellPlaceholder]="''"
     rowKey="id"
-    [ariaLabel]="'Output Contracts' | translate"
+    [ariaLabel]="'Produce sales contracts' | translate"
     rowClass="hover:bg-surface-50 dark:hover:bg-surface-800/50 transition-colors data-contract-row"
   >
+    <ng-template appTableCell="contractNumber" [appTableCellType]="contracts()" let-contract>
+      <span class="block min-w-32 max-w-64 wrap-anywhere" data-contract-number>{{
+        contract.contractNumber
+      }}</span>
+    </ng-template>
+    <ng-template appTableCell="buyerName" [appTableCellType]="contracts()" let-contract>
+      <span class="block min-w-40 max-w-88 wrap-anywhere" data-contract-buyer>{{
+        contract.buyerName
+      }}</span>
+    </ng-template>
+    <ng-template appTableCell="contractDate" [appTableCellType]="contracts()" let-contract>
+      {{ formatDate(contract.contractDate) }}
+    </ng-template>
     <ng-template appTableCell="deliveryDeadline" [appTableCellType]="contracts()" let-contract>
-      {{ contract.deliveryDeadline || '—' }}
+      {{ formatDate(contract.deliveryDeadline) }}
     </ng-template>
     <ng-template appTableCell="status" [appTableCellType]="contracts()" let-contract>
       <p-tag [severity]="getStatusSeverity(contract.status)"
-        ><app-table-text size="tag" value="{{ contract.status }}"
+        ><app-table-text size="tag" [value]="statusLabel(contract.status) | translate"
       /></p-tag>
+    </ng-template>
+    <ng-template appTableCell="progress" [appTableCellType]="contracts()" let-contract>
+      <span data-contract-item-count>
+        {{ 'Items with sufficient quantity' | translate }}
+        {{ contract.progress.fulfilledItemsCount }}/{{ contract.progress.totalItemsCount }}
+        {{ 'contract items' | translate }}
+      </span>
     </ng-template>
     <ng-template appTableCell="actions" [appTableCellType]="contracts()" let-contract>
       <button
         pButton
         outlined
         type="button"
-        class="p-button-sm p-button-secondary data-view-contract-btn"
+        class="p-button-secondary data-view-contract-btn"
         [attr.aria-label]="'View Details' | translate"
         (click)="onSelect(contract)"
         [pTooltip]="'View Details' | translate"

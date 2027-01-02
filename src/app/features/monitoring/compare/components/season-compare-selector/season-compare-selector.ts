@@ -10,6 +10,7 @@ import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { SeasonOption, ZoneOption } from '@core/monitoring/models/season-compare.model';
 import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
+import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
 
 /**
  * Presentational selector component for Zone selection and multi-season selection (2-20).
@@ -77,6 +78,15 @@ export class SeasonCompareSelector {
    * Emitted when user clicks Compare.
    */
   readonly compare = output<void>();
+
+  /**
+   * Format a wire calendar date without shifting it across timezones.
+   * @param value - Calendar date received from the API.
+   * @returns {string} Day/month/year text or a dash for missing dates.
+   */
+  formatDate(value: string | null | undefined): string {
+    return formatDrawerDateOnly(value);
+  }
 
   /**
    * Checks if a season is currently selected.

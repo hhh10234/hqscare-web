@@ -8,21 +8,25 @@
         class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-200 dark:border-surface-700"
       >
         <div class="space-y-1">
-          <div class="flex items-center gap-2">
-            <h3 class="text-lg font-bold text-surface-900 dark:text-surface-0 m-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-xl font-bold text-surface-900 dark:text-surface-0 m-0 wrap-anywhere">
               {{ s.seasonName }}
             </h3>
             @if (s.isPublished) {
               <p-tag
-                [value]="'Published' | translate"
+                [value]="'Published production report' | translate"
                 severity="success"
                 class="data-published-tag"
               />
             } @else {
-              <p-tag [value]="'Draft' | translate" severity="warn" class="data-draft-tag" />
+              <p-tag
+                [value]="'Production report preview' | translate"
+                severity="warn"
+                class="data-draft-tag"
+              />
             }
           </div>
-          <span class="text-xs text-surface-500">
+          <span class="block text-lg text-surface-500 dark:text-surface-300 wrap-anywhere">
             {{ s.orchardName }} &bull; {{ s.zoneName }}
           </span>
         </div>
@@ -33,12 +37,15 @@
             <button
               pButton
               type="button"
-              class="p-button-success p-button-sm data-publish-button"
+              class="p-button-success min-h-14 text-lg whitespace-normal data-publish-button"
               [disabled]="publishing() || !canPublish()"
               (click)="openPublishDialog()"
             >
               <i class="pi pi-send mr-1.5"></i>
-              {{ (publishing() ? 'Publishing...' : 'Publish Summary') | translate }}
+              {{
+                (publishing() ? 'Publishing production report...' : 'Publish production report')
+                  | translate
+              }}
             </button>
           </div>
         }
@@ -48,32 +55,37 @@
       <div class="pt-4">
         @if (publishSuccess()) {
           <div
-            class="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 rounded-lg flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 data-publish-success-banner"
+            class="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/50 rounded-lg flex items-center gap-2.5 text-lg text-emerald-800 dark:text-emerald-300 data-publish-success-banner"
           >
             <i class="pi pi-check-circle text-emerald-600 dark:text-emerald-400 text-sm"></i>
             <span>{{ 'Production summary published successfully.' | translate }}</span>
           </div>
         } @else if (s.isPublished) {
           <div
-            class="p-3 bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-700 rounded-lg flex items-center gap-2.5 text-xs text-surface-700 dark:text-surface-300"
+            class="p-3 bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-700 rounded-lg flex items-center gap-2.5 text-lg text-surface-700 dark:text-surface-300"
           >
             <i class="pi pi-verified text-primary text-sm"></i>
             <span>
-              {{ 'Published to Cooperative' | translate }} &bull;
-              {{ 'Publication Date' | translate }}: {{ s.publicationDate || s.publishedAt || '—' }}
+              {{ 'Production report shared with your cooperative' | translate }} &bull;
+              {{ 'Publication Date' | translate }}:
+              @if (s.publicationDate) {
+                {{ formatDate(s.publicationDate) }}
+              } @else {
+                {{ (s.publishedAt | date: 'dd/MM/yyyy' : '+0700') || '—' }}
+              }
             </span>
           </div>
         } @else {
           <div
-            class="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-300 data-draft-notice"
+            class="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-2.5 text-lg text-amber-800 dark:text-amber-300 data-draft-notice"
           >
             <i class="pi pi-info-circle text-amber-600 dark:text-amber-400 text-sm mt-0.5"></i>
             <div>
               <span class="font-semibold block mb-0.5">{{
-                'Preview Mode (Draft)' | translate
+                'Production report preview' | translate
               }}</span>
               <span>{{
-                'This summary is in draft preview mode. Cooperative representatives cannot see this data until published.'
+                'Your cooperative cannot view this report yet. Check the figures before publishing.'
                   | translate
               }}</span>
             </div>
@@ -83,47 +95,58 @@
 
       <!-- Metadata Key Metrics Grid -->
       <div
-        class="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-5 mt-4 border-t border-surface-100 dark:divide-surface-800"
+        class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pt-5 mt-4 border-t border-surface-100 dark:divide-surface-800"
+        data-summary-facts
       >
-        <div class="p-3 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
-          <span class="text-[11px] font-medium text-surface-500 uppercase tracking-wider block">
-            {{ 'Total Actual Harvest' | translate }}
+        <div class="min-w-0 p-4 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
+          <span
+            class="text-lg font-medium text-surface-500 dark:text-surface-300 block wrap-anywhere"
+          >
+            {{ 'Total harvested production' | translate }}
           </span>
           <span
-            class="text-base sm:text-lg font-bold text-surface-900 dark:text-surface-0 mt-1 block"
+            class="text-2xl font-bold tabular-nums text-surface-900 dark:text-surface-0 mt-2 block wrap-anywhere"
           >
             {{ formatKg(s.totalYield) }}
           </span>
         </div>
 
-        <div class="p-3 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
-          <span class="text-[11px] font-medium text-surface-500 uppercase tracking-wider block">
+        <div class="min-w-0 p-4 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
+          <span
+            class="text-lg font-medium text-surface-500 dark:text-surface-300 block wrap-anywhere"
+          >
             {{ 'Orchard' | translate }}
           </span>
           <span
-            class="text-sm font-semibold text-surface-900 dark:text-surface-0 mt-1 block truncate"
+            class="text-xl font-semibold text-surface-900 dark:text-surface-0 mt-2 block wrap-anywhere"
           >
             {{ s.orchardName }}
           </span>
         </div>
 
-        <div class="p-3 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
-          <span class="text-[11px] font-medium text-surface-500 uppercase tracking-wider block">
+        <div class="min-w-0 p-4 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
+          <span
+            class="text-lg font-medium text-surface-500 dark:text-surface-300 block wrap-anywhere"
+          >
             {{ 'Zone' | translate }}
           </span>
           <span
-            class="text-sm font-semibold text-surface-900 dark:text-surface-0 mt-1 block truncate"
+            class="text-xl font-semibold text-surface-900 dark:text-surface-0 mt-2 block wrap-anywhere"
           >
             {{ s.zoneName }}
           </span>
         </div>
 
-        <div class="p-3 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
-          <span class="text-[11px] font-medium text-surface-500 uppercase tracking-wider block">
+        <div class="min-w-0 p-4 bg-surface-50 dark:bg-surface-800/40 rounded-lg">
+          <span
+            class="text-lg font-medium text-surface-500 dark:text-surface-300 block wrap-anywhere"
+          >
             {{ 'Harvest Records Count' | translate }}
           </span>
-          <span class="text-sm font-semibold text-surface-900 dark:text-surface-0 mt-1 block">
-            {{ s.harvestRecordsCount ?? '—' }}
+          <span
+            class="text-2xl font-semibold tabular-nums text-surface-900 dark:text-surface-0 mt-2 block wrap-anywhere"
+          >
+            {{ s.harvestRecordsCount ?? ('Harvest count not provided' | translate) }}
           </span>
         </div>
       </div>
@@ -137,23 +160,23 @@
       [modal]="true"
       [closable]="false"
       [style]="{ width: '420px', maxWidth: '90vw' }"
-      [header]="'Publish Production Summary' | translate"
+      [header]="'Publish production report to your cooperative?' | translate"
     >
-      <div class="space-y-3 py-2 text-xs text-surface-600 dark:text-surface-400 leading-relaxed">
+      <div class="space-y-3 py-2 text-lg text-surface-600 dark:text-surface-400 leading-relaxed">
         <p class="m-0">
           {{
-            'Publishing this summary makes it officially visible to cooperative representatives. This action cannot be undone.'
+            'After publication, your cooperative can view this report. This action cannot be undone.'
               | translate
           }}
         </p>
       </div>
 
       <ng-template #footer>
-        <div class="flex items-center justify-end gap-2 pt-3">
+        <div class="flex flex-wrap items-center justify-end gap-3 pt-3">
           <button
             pButton
             type="button"
-            class="p-button-outlined p-button-secondary p-button-sm data-cancel-publish-btn"
+            class="p-button-outlined p-button-secondary min-h-14 text-lg whitespace-normal data-cancel-publish-btn"
             (click)="closePublishDialog()"
           >
             {{ 'Cancel' | translate }}
@@ -161,11 +184,11 @@
           <button
             pButton
             type="button"
-            class="p-button-success p-button-sm data-confirm-publish-btn"
+            class="p-button-success min-h-14 text-lg whitespace-normal data-confirm-publish-btn"
             [disabled]="!canPublish()"
             (click)="confirmPublish()"
           >
-            {{ 'Confirm Publication' | translate }}
+            {{ 'Confirm production report publication' | translate }}
           </button>
         </div>
       </ng-template>

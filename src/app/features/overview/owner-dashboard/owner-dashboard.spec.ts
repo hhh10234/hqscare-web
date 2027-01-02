@@ -8,6 +8,7 @@ import {
   MissingTranslationHandler,
   MissingTranslationHandlerParams,
   provideTranslateService,
+  TranslateService,
 } from '@ngx-translate/core';
 import { describe, expect, it } from 'vitest';
 import { OverviewChart } from '../components/overview-chart/overview-chart';
@@ -23,6 +24,12 @@ import { OwnerIndicatorDataService } from '../services/owner-indicator-data.serv
 import { OwnerOperationalDataService } from '../services/owner-operational-data.service';
 import { LanguageService } from '@core/i18n/language.service';
 import { OwnerDashboard } from './owner-dashboard';
+
+declare const require: (id: 'fs') => { readFileSync(path: string, encoding: string): string };
+declare const process: { cwd(): string };
+const shippedVi: Record<string, string> = JSON.parse(
+  require('fs').readFileSync(`${process.cwd()}/public/i18n/vi.json`, 'utf8'),
+);
 
 class TestMissingTranslationHandler implements MissingTranslationHandler {
   handle(params: MissingTranslationHandlerParams): string {
@@ -107,7 +114,8 @@ class MockOperationalService {
   loadCalled = 0;
   clearCalled = 0;
 
-  loadDashboard(): Promise<void> {
+  /** Track dashboard fetch requests using the current service contract. */
+  getDashboard(): Promise<void> {
     this.loadCalled++;
     return Promise.resolve();
   }
@@ -192,6 +200,253 @@ describe('OwnerDashboard', () => {
     fixture = TestBed.createComponent(OwnerDashboard);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('renders page-two season metrics beyond the five-row preview and opens the correct season', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedVi);
+    translate.use('vi');
+    const base = makeMockDashboard().currentSeasons.items[0];
+    const seasons = Array.from({ length: 6 }, (_, index) => ({
+      ...base,
+      cropSeasonId: `season-${index + 1}`,
+      seasonName: `English season ${index + 1}`,
+    }));
+    mockOpService.data.set({
+      ...makeMockDashboard(),
+      currentSeasons: { totalCount: 6, items: seasons.slice(0, 5) },
+    });
+    mockIndService.selectedIndicator.set('ActiveSeasons');
+    mockIndService.indicatorPage.set({
+      items: [
+        {
+          id: 'season-6',
+          title: 'English season 6',
+          indicator: 'ActiveSeasons',
+          status: 'Active',
+          subtitle: null,
+          additionalInfo: null,
+          date: null,
+          seasonMetrics: {
+            ...seasons[5],
+            totalActualYieldKg: 6789,
+            totalRecordedRevenue: 0,
+            estimatedOperationalCost: 900,
+            estimatedMargin: -900,
+          },
+        },
+      ],
+      metadata: {
+        pageNumber: 2,
+        pageSize: 5,
+        totalCount: 6,
+        totalPages: 2,
+        hasNextPage: false,
+        hasPreviousPage: true,
+      },
+    });
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const table = root.querySelector('.data-paged-season-metrics');
+    expect(table?.textContent).toContain('English season 6');
+    expect(table?.textContent).toContain('6.789');
+    expect(table?.textContent).toContain('-900');
+    expect(table?.textContent).not.toContain('English season 1');
+    const view = table?.querySelector<HTMLButtonElement>('.data-season-view-btn');
+    view?.click();
+    expect(mockIndService.loadRecordCalls).toContainEqual({
+      recordType: 'CropSeason',
+      recordId: 'season-6',
+    });
+    expect(root.querySelector('p-paginator')).toBeTruthy();
+
+    mockIndService.indicatorPage.update((page) =>
+      page
+        ? {
+            ...page,
+            items: page.items.map((item) => ({
+              ...item,
+              seasonMetrics: item.seasonMetrics
+                ? {
+                    ...item.seasonMetrics,
+                    hasUnknownCost: true,
+                    estimatedOperationalCost: null,
+                    estimatedMargin: null,
+                  }
+                : null,
+            })),
+          }
+        : page,
+    );
+    await fixture.whenStable();
+    expect(table?.textContent).toContain('Chưa xác định');
+    expect(table?.textContent).not.toContain('-900');
+  });
+
+  it('retains seasons with missing or mismatched metrics without displaying another season data', async () => {
+    mockIndService.selectedIndicator.set('ActiveSeasons');
+    mockIndService.indicatorPage.set({
+      items: [
+        {
+          id: 'missing',
+          title: 'Missing metrics season',
+          indicator: 'ActiveSeasons',
+          status: 'Active',
+          subtitle: null,
+          additionalInfo: null,
+          date: null,
+        },
+        {
+          id: 'mismatch',
+          title: 'Mismatched metrics season',
+          indicator: 'ActiveSeasons',
+          status: 'Active',
+          subtitle: null,
+          additionalInfo: null,
+          date: null,
+          seasonMetrics: makeMockDashboard().currentSeasons.items[0],
+        },
+      ],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 2,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    });
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.data-paged-season-metrics')).toBeNull();
+    const rows = root.querySelectorAll('.data-season-metrics-unavailable');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Missing metrics season');
+    rows[1].querySelector<HTMLButtonElement>('button')?.click();
+    expect(mockIndService.loadRecordCalls).toContainEqual({
+      recordType: 'CropSeason',
+      recordId: 'mismatch',
+    });
+  });
+
+  it('renders Vietnamese task and shortage labels while preserving user-entered English names', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedVi);
+    translate.use('vi');
+    mockIndService.selectedIndicator.set('TodayWork');
+    const metadata = {
+      pageNumber: 1,
+      pageSize: 20,
+      totalCount: 1,
+      totalPages: 1,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    };
+    const item = {
+      id: 'task',
+      title: 'RoutineCare',
+      indicator: 'TodayWork',
+      status: 'InProgress',
+      subtitle: 'English season name',
+      additionalInfo: 'English zone name',
+      date: null,
+    };
+    mockIndService.indicatorPage.set({ items: [item], metadata });
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('.overview-record')?.textContent).toContain(
+      'Công việc chăm sóc định kỳ',
+    );
+    expect(root.querySelector('.overview-record')?.textContent).not.toContain('InProgress');
+    expect(root.querySelector('.overview-record')?.textContent).toContain('English season name');
+    mockIndService.selectedIndicator.set('InventoryShortages');
+    mockIndService.indicatorPage.set({
+      items: [
+        {
+          ...item,
+          title: 'High',
+          status: 'ReusableTool',
+          subtitle: 'OnHand: 0, Reserved: 2.50',
+          additionalInfo: 'Available: -2.50',
+        },
+      ],
+      metadata,
+    });
+    await fixture.whenStable();
+    const text = root.querySelector('.overview-record')?.textContent;
+    expect(text).toContain('High');
+    expect(text).toContain('Dụng cụ dùng nhiều lần');
+    expect(text).toContain('Đang có: 0; đã giữ cho công việc: 2.50; còn có thể dùng: -2.50');
+    expect(text).not.toMatch(/OnHand|Reserved|Available|kg/);
+    mockIndService.indicatorPage.set({
+      items: [
+        {
+          ...item,
+          title: 'English stock',
+          status: 'UnknownWire',
+          subtitle: 'unexpected English metadata',
+        },
+      ],
+      metadata,
+    });
+    await fixture.whenStable();
+    expect(root.querySelector('.overview-record')?.textContent).toContain(
+      'Mở chi tiết để xem số lượng vật tư.',
+    );
+    expect(root.querySelector('.overview-record')?.textContent).not.toMatch(
+      /UnknownWire|unexpected English metadata/,
+    );
+  });
+
+  it('shows server obligation bounds and occurrence without duplicating linked work', () => {
+    mockIndService.selectedIndicator.set('DueCare');
+    mockIndService.indicatorPage.set({
+      items: [
+        {
+          id: 'care-window',
+          indicator: 'DueCare',
+          title: 'Fertilization',
+          subtitle: null,
+          additionalInfo: null,
+          date: '2026-12-21',
+          status: 'UnknownWireStatus',
+          expectedCare: {
+            id: 'care-window',
+            careType: 'Fertilization',
+            cropSeasonId: 'private-season-id',
+            seasonName: 'Durian season',
+            stageName: 'Flowering',
+            expectedDate: '2026-12-21',
+            dueWindowStart: '2026-12-20',
+            dueWindowEnd: '2026-12-22',
+            occurrenceNumber: 3,
+            complianceStatus: 'ExceptionApproved',
+            enforcementLevel: 'Mandatory',
+            linkedCareTaskId: '11111111-1111-4111-8111-111111111111',
+            linkedCareTaskStatus: 'PendingScheduling',
+          },
+        },
+      ],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 1,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const row = root.querySelector('.overview-record');
+    expect(row?.textContent).toContain('20/12/2026 – 22/12/2026');
+    expect(row?.textContent).toContain('Occurrence number: 3');
+    expect(row?.textContent).toContain('Durian season · Flowering');
+    expect(row?.textContent).toContain('Care exception approved, not verified');
+    expect(row?.textContent).not.toContain('UnknownWireStatus');
+    expect(row?.textContent).not.toContain('private-season-id');
+    expect(root.querySelectorAll('.overview-record')).toHaveLength(1);
+    expect(root.querySelector('.data-indicator-total')?.textContent).toContain('1');
   });
 
   it('ngOnInit triggers loadDashboard on operational service', () => {
@@ -471,6 +726,54 @@ describe('OwnerDashboard', () => {
     expect(component.mapIndicatorToRecordType('ActiveSeasons')).toBe('CropSeason');
   });
 
+  it('preserves backend shortage membership and reusable availability even when consumable subtraction would disagree', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedVi);
+    await translate.use('vi');
+    mockIndService.selectedIndicator.set('InventoryShortages');
+    mockIndService.indicatorPage.set({
+      items: [
+        {
+          id: 'tool-pool',
+          indicator: 'InventoryShortages',
+          title: 'Reusable sprayer',
+          status: 'ReusableTool',
+          subtitle: 'OnHand: 10, Reserved: 2',
+          additionalInfo: 'Available: 0',
+          date: null,
+        },
+        {
+          id: 'material',
+          indicator: 'InventoryShortages',
+          title: 'Fertilizer',
+          status: 'Consumable',
+          subtitle: 'OnHand: 5, Reserved: 7',
+          additionalInfo: 'Available: -2',
+          date: null,
+        },
+      ],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 17,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    });
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const rows = root.querySelectorAll('.overview-record');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('Reusable sprayer');
+    expect(rows[0]?.textContent).toContain('còn có thể dùng: 0');
+    expect(rows[0]?.textContent).not.toContain('còn có thể dùng: 8');
+    expect(rows[1]?.textContent).toContain('Fertilizer');
+    expect(rows[1]?.textContent).toContain('còn có thể dùng: -2');
+    expect(component.getIndicatorCount('InventoryShortages')).toBe(1);
+    expect(mockIndService.indicatorPage()?.metadata?.totalCount).toBe(17);
+  });
+
   it('getIndicatorCount extracts counts from dashboard or returns null', () => {
     expect(component.getIndicatorCount('TodayWork')).toBe(15);
     expect(component.getIndicatorCount('UpcomingWork')).toBe(4);
@@ -537,7 +840,11 @@ describe('OwnerDashboard', () => {
       .filter((model) => model.kind !== 'priorityBar');
     expect(models.find((model) => model.kind === 'bar')).toMatchObject({
       unit: 'VND',
-      points: [{ value: 0 }, { value: null }, { value: -42 }],
+      points: [
+        { value: 0 },
+        { value: null },
+        { label: 'Comparison estimated income less costs', value: -42 },
+      ],
     });
     expect(
       models.find((model) => model.kind === 'donut')?.points.map((point) => point.value),
@@ -560,6 +867,61 @@ describe('OwnerDashboard', () => {
     expect(figureModels[0]?.points.map((point) => point.value)).toEqual([100000000, null, null]);
     expect(root.querySelector('.data-alert-inconsistent-attribution')).toBeTruthy();
     expect(root.querySelector('.data-tool-spending')?.textContent).toContain('VND');
+  });
+
+  it('puts readable Vietnamese money facts before optional closed charts without changing zeros, losses or unknown costs', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', shippedVi);
+    translate.setTranslation('en', {});
+    TestBed.inject(LanguageService).currentLang.set('vi');
+    await translate.use('vi');
+    const data = makeMockDashboard();
+    data.financialKpis.totalRecordedRevenue = 0;
+    data.financialKpis.estimatedOperationalCost = null;
+    data.financialKpis.estimatedMargin = -42000;
+    mockOpService.data.set(data);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const summary = root.querySelector('[data-owner-financial-summary]');
+    expect(summary?.querySelectorAll('dd')).toHaveLength(3);
+    expect(
+      Array.from(summary?.querySelectorAll('dd') ?? [], (element) => element.textContent?.trim()),
+    ).toEqual(['0 đồng', 'Chưa xác định', '-42.000 đồng']);
+    expect(root.querySelector('[data-owner-priority-help]')?.textContent).toContain(
+      'không cộng các số này',
+    );
+    expect(root.querySelector('[data-owner-estimate-help]')?.textContent).toContain(
+      'chưa phải lợi nhuận cuối cùng',
+    );
+    const details = root.querySelector<HTMLDetailsElement>('[data-owner-financial-chart]');
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('summary')?.textContent).toContain('Xem biểu đồ thu và chi');
+    expect(summary?.nextElementSibling).toBe(details);
+    expect(root.querySelector<HTMLDetailsElement>('[data-owner-cost-chart]')?.open).toBe(false);
+    expect(root.querySelector('[data-owner-cost-summary]')?.textContent).toContain(
+      '40.000.000 đồng',
+    );
+    expect(root.querySelector('.data-tool-spending')?.textContent).toContain('5.000.000 đồng');
+    expect(root.querySelectorAll('button[data-indicator]')).toHaveLength(8);
+    root.querySelector<HTMLButtonElement>('button[data-indicator="TodayWork"]')?.click();
+    await fixture.whenStable();
+    expect(mockIndService.loadIndicatorCalls.at(-1)?.indicator).toBe('TodayWork');
+    data.financialKpis.costAttributionStatus = 'InconsistentAttribution';
+    mockOpService.data.set({ ...data, financialKpis: { ...data.financialKpis } });
+    await fixture.whenStable();
+    expect(root.querySelector('[data-owner-cost-summary]')).toBeNull();
+    expect(
+      Array.from(root.querySelectorAll('[data-owner-financial-summary] dd'), (element) =>
+        element.textContent?.trim(),
+      ),
+    ).toEqual(['0 đồng', 'Chưa xác định', 'Chưa xác định']);
+    expect(root.querySelector('.data-alert-inconsistent-attribution')).not.toBeNull();
+    await translate.use('en');
+    await fixture.whenStable();
+    expect(root.querySelector('[data-owner-financial-summary]')?.textContent).toContain('0 VND');
+    expect(root.querySelector('[data-owner-financial-chart] summary')?.textContent).toContain(
+      'View the money chart',
+    );
   });
 
   it('opens today’s preview item through the authorized CareTask detail path', () => {

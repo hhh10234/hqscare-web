@@ -7,12 +7,19 @@
   margin-block-end: 0.8rem;
 }
 
-.overview-field label {
-  font-size: 0.875rem;
-  font-weight: 600;
+.overview-page {
+  font-size: 1.143rem;
+  line-height: 1.6;
+  gap: 1.5rem;
 }
 
-.overview-link {
-  color: var(--p-primary-color);
-  text-decoration: underline;
+.overview-panel h2 {
+  font-size: 1.286rem;
+  line-height: 1.4;
+}
+
+.overview-date,
+.overview-scope,
+.record-row small {
+  font-size: 1.143rem;
 }

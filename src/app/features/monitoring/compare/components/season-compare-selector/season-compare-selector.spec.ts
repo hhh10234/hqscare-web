@@ -9,6 +9,7 @@ import { SeasonOption, ZoneOption } from '@core/monitoring/models/season-compare
 import { SeasonCompareSelector } from './season-compare-selector';
 
 class TestMissingTranslationHandler implements MissingTranslationHandler {
+  /** Keep missing English text keys visible in template regression tests. */
   handle(params: MissingTranslationHandlerParams): string {
     return params.key;
   }
@@ -67,6 +68,67 @@ describe('SeasonCompareSelector', () => {
     component = fixture.componentInstance;
   });
 
+  it('labels the actual combobox and each native season checkbox', () => {
+    fixture.componentRef.setInput('seasons', mockSeasons);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const combo = root.querySelector('[role="combobox"]');
+    expect(combo?.id).toBe('zone-select');
+    expect(root.querySelector('label[for="zone-select"]')?.textContent).toContain(
+      'Comparison orchard zone',
+    );
+    expect(root.querySelector('#season-s-1')?.getAttribute('aria-label')).toBe('Season 2024');
+  });
+
+  it.each([0, 1, 20, 21])('preserves the comparison selection boundary at %i seasons', (count) => {
+    fixture.componentRef.setInput('selectedZoneId', 'zone-1');
+    fixture.componentRef.setInput(
+      'selectedSeasonIds',
+      Array.from({ length: count }, (_, i) => `s-${i}`),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.data-compare-button').disabled).toBe(
+      count < 2 || count > 20,
+    );
+  });
+
+  it('disables comparison while loading and distinguishes loading from empty and unselected zones', () => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Choose a zone to see its seasons.');
+    fixture.componentRef.setInput('selectedZoneId', 'zone-1');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No seasons in this zone yet. Choose another zone if available.',
+    );
+    fixture.componentRef.setInput('loading', true);
+    fixture.componentRef.setInput('selectedSeasonIds', ['s-1', 's-2']);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.data-empty-seasons')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.data-loading-seasons')?.textContent).toContain(
+      'Loading seasons for comparison...',
+    );
+    expect(fixture.nativeElement.querySelector('.data-compare-button').disabled).toBe(true);
+  });
+
+  it('uses contextual status keys without displaying unknown wire values', () => {
+    fixture.componentRef.setInput('seasons', [
+      ...mockSeasons,
+      { ...mockSeasons[0], id: 'closed', status: 'Closed' },
+      { ...mockSeasons[0], id: 'unknown', status: 'FutureStatus' },
+    ]);
+    fixture.detectChanges();
+    const tags = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('p-tag')).map(
+      (tag) => tag.textContent,
+    );
+    expect(tags).toEqual([
+      'Comparison season closed',
+      'Comparison season closed',
+      'Comparison season active',
+      'Comparison season closed',
+      'Comparison season status unknown',
+    ]);
+  });
+
   it('renders available zones and selected zone', () => {
     fixture.componentRef.setInput('zones', mockZones);
     fixture.componentRef.setInput('selectedZoneId', 'zone-1');
@@ -95,7 +157,7 @@ describe('SeasonCompareSelector', () => {
     expect(compiled.textContent).toContain('Season 2026');
 
     const countEl = compiled.querySelector('.data-selection-count');
-    expect(countEl?.textContent).toContain('2 / 20');
+    expect(countEl?.textContent).toContain('Selected {{count}} of 20 comparison seasons');
   });
 
   it('disables compare button when fewer than 2 seasons are selected', () => {
@@ -123,7 +185,8 @@ describe('SeasonCompareSelector', () => {
 
     fixture.componentRef.setInput('selectedZoneId', 'zone-1');
     fixture.componentRef.setInput('selectedSeasonIds', ['s-1', 's-2']);
-    component.onCompare();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('.data-compare-button').click();
     expect(clicked).toBe(true);
   });
 
@@ -143,7 +206,7 @@ describe('SeasonCompareSelector', () => {
     const warn = fixture.nativeElement.querySelector('.data-b1-warning');
     expect(warn).toBeTruthy();
     expect(warn.textContent).toContain(
-      'Fewer than 2 seasons available in this zone for comparison (Dependency B1).',
+      'This zone needs at least 2 seasons for comparison. Choose another zone if available.',
     );
   });
 

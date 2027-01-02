@@ -373,6 +373,8 @@ export type { MemberOrchardsUpdateStatus$Params as MemberOrchardsUpdateStatus$Pa
 export { memberOrchardsUpdateStatus as memberOrchardsUpdateStatus } from './fn/member-orchards/member-orchards-update-status';
 export type { MemberOrchardsRegisterMemberOrchard$Params as MemberOrchardsRegisterMemberOrchard$Params } from './fn/member-orchards/member-orchards-register-member-orchard';
 export { memberOrchardsRegisterMemberOrchard as memberOrchardsRegisterMemberOrchard } from './fn/member-orchards/member-orchards-register-member-orchard';
+export type { OwnedOrchardsGetPaged$Params as OwnedOrchardsGetPaged$Params } from './fn/owned-orchards/owned-orchards-get-paged';
+export { ownedOrchardsGetPaged as ownedOrchardsGetPaged } from './fn/owned-orchards/owned-orchards-get-paged';
 export type { NotificationsGetNotifications$Params as NotificationsGetNotifications$Params } from './fn/notifications/notifications-get-notifications';
 export { notificationsGetNotifications as notificationsGetNotifications } from './fn/notifications/notifications-get-notifications';
 export type { NotificationsOpenNotification$Params as NotificationsOpenNotification$Params } from './fn/notifications/notifications-open-notification';
@@ -535,6 +537,8 @@ export type { PlantsChangeStatus$Params as PlantsChangeStatus$Params } from './f
 export { plantsChangeStatus as plantsChangeStatus } from './fn/plants/plants-change-status';
 export type { PlantsReplace$Params as PlantsReplace$Params } from './fn/plants/plants-replace';
 export { plantsReplace as plantsReplace } from './fn/plants/plants-replace';
+export type { ReportsGetProtocolDeviationDetail$Params as ReportsGetProtocolDeviationDetail$Params } from './fn/reports/reports-get-protocol-deviation-detail';
+export { reportsGetProtocolDeviationDetail as reportsGetProtocolDeviationDetail } from './fn/reports/reports-get-protocol-deviation-detail';
 export type { ReportsGetProtocolCompliance$Params as ReportsGetProtocolCompliance$Params } from './fn/reports/reports-get-protocol-compliance';
 export { reportsGetProtocolCompliance as reportsGetProtocolCompliance } from './fn/reports/reports-get-protocol-compliance';
 export type { ReportsGetOrchardProtocolComplianceDetail$Params as ReportsGetOrchardProtocolComplianceDetail$Params } from './fn/reports/reports-get-orchard-protocol-compliance-detail';

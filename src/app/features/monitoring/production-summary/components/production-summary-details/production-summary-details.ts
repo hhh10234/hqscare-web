@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonDirective } from 'primeng/button';
@@ -14,7 +16,7 @@ import { formatMonitoringKg } from '@core/monitoring/utils/monitoring-locale.uti
  */
 @Component({
   selector: 'app-production-summary-details',
-  imports: [ButtonDirective, Dialog, ModalFocus, Tag, TranslatePipe],
+  imports: [ButtonDirective, Dialog, ModalFocus, Tag, TranslatePipe, DatePipe],
   templateUrl: './production-summary-details.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -79,6 +81,15 @@ export class ProductionSummaryDetails {
       this.isConfirmDialogOpen.set(false);
       this.publishTriggered.emit(seasonId);
     }
+  }
+
+  /**
+   * Format the publication calendar date without timezone conversion.
+   * @param value - Date-only publication value.
+   * @returns {string} Day/month/year text or a dash.
+   */
+  protected formatDate(value: string | null | undefined): string {
+    return formatDrawerDateOnly(value);
   }
 
   private readonly languageService = inject(LanguageService);

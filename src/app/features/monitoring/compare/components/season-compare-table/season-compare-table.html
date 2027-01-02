@@ -6,17 +6,17 @@
   >
     <div>
       <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
-        {{ 'Detailed Comparison Matrix' | translate }}
+        {{ 'Season comparison details' | translate }}
       </h3>
-      <span class="text-xs text-surface-500">
-        {{ 'Comprehensive side-by-side operational, yield, and financial indicators' | translate }}
+      <span class="text-xs text-surface-500 dark:text-surface-300">
+        {{ 'Compare harvest, recorded income and costs for each season.' | translate }}
       </span>
     </div>
   </div>
 
   @if (seasons().length === 0) {
-    <div class="py-12 text-center text-sm text-surface-500">
-      {{ 'Select seasons to inspect detailed comparative metrics.' | translate }}
+    <div class="py-12 text-center text-sm text-surface-500 dark:text-surface-300">
+      {{ 'Choose seasons above to see the comparison details.' | translate }}
     </div>
   } @else {
     <app-table
@@ -27,7 +27,7 @@
       [rowClass]="metricRowClass"
       [sectionLabel]="sectionLabel"
       [headerTemplate]="matrixHeader"
-      [ariaLabel]="'Detailed Comparison Matrix' | translate"
+      [ariaLabel]="'Season comparison details' | translate"
     >
       <ng-template #matrixHeader let-key>
         @if (seasonsById().get(key); as season) {
@@ -41,12 +41,12 @@
             <span class="font-bold text-sm whitespace-nowrap">{{ season.seasonName }}</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <span class="text-[11px] text-surface-500 font-normal">
+            <span class="text-[11px] text-surface-500 dark:text-surface-300 font-normal">
               {{ season.variety || ('Unknown Variety' | translate) }}
             </span>
             @if (season.status === 'Active' || season.status === 'active') {
               <p-tag
-                [value]="'Provisional' | translate"
+                [value]="'Comparison figures may change' | translate"
                 severity="warn"
                 [style]="{ fontSize: '9px', padding: '1px 4px', lineHeight: '1' }"
                 class="data-provisional-tag"
@@ -54,7 +54,7 @@
             }
           </div>
         } @else {
-          {{ 'Metric / Season' | translate }}
+          {{ 'Comparison item / season' | translate }}
         }
       </ng-template>
       <ng-template appTableCell="metric" [appTableCellType]="metricRows" let-row>
@@ -67,19 +67,24 @@
               @case ('status') {
                 <span class="font-medium text-surface-900 dark:text-surface-0"
                   ><span class="inline-flex items-center gap-1.5">
-                    {{ season.status }}
-                    @if (season.status === 'Active' || season.status === 'active') {
-                      <span class="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
-                        ({{ 'In Progress' | translate }})
-                      </span>
-                    }
+                    {{
+                      (season.status === 'Active' || season.status === 'active'
+                        ? 'Comparison season active'
+                        : season.status === 'Closed' ||
+                            season.status === 'closed' ||
+                            season.status === 'Completed' ||
+                            season.status === 'completed'
+                          ? 'Comparison season closed'
+                          : 'Comparison season status unknown'
+                      ) | translate
+                    }}
                   </span></span
                 >
               }
               @case ('timeline') {
                 <span class="font-mono text-surface-800 dark:text-surface-200"
-                  >{{ season.startDate || '—' }} &rarr;
-                  {{ season.endDate || ('Present' | translate) }}</span
+                  >{{ formatDate(season.startDate) }} &rarr;
+                  {{ season.endDate ? formatDate(season.endDate) : ('Present' | translate) }}</span
                 >
               }
               @case ('yield') {
@@ -131,11 +136,15 @@
                   season.financialMetrics.costAttributionStatus === 'Inconsistent'
                 ) {
                   <p-tag severity="danger" [style]="{ fontSize: '10px' }"
-                    ><app-table-text size="tag" value="{{ 'Inconsistent' | translate }}"
+                    ><app-table-text
+                      size="tag"
+                      [value]="'Comparison cost allocation needs review' | translate"
                   /></p-tag>
                 } @else {
                   <p-tag severity="success" [style]="{ fontSize: '10px' }"
-                    ><app-table-text size="tag" value="{{ 'Consistent' | translate }}"
+                    ><app-table-text
+                      size="tag"
+                      [value]="'Comparison cost allocation has no detected mismatch' | translate"
                   /></p-tag>
                 }
               }
@@ -144,10 +153,10 @@
                   @if (season.financialMetrics.unrecordedLaborTasksCount) {
                     <span class="text-amber-600 font-medium">
                       {{ season.financialMetrics.unrecordedLaborTasksCount }}
-                      {{ 'tasks missing cost' | translate }}
+                      {{ 'comparison tasks without labor costs' | translate }}
                     </span>
                   } @else {
-                    <span class="text-surface-400">0</span>
+                    <span class="text-surface-500 dark:text-surface-300">0</span>
                   }
                 </span>
               }
@@ -156,5 +165,21 @@
         }
       </ng-template>
     </app-table>
+    <div
+      class="p-4 space-y-2 border-t border-surface-200 dark:border-surface-700 text-sm text-surface-500 dark:text-surface-300"
+    >
+      <p class="m-0">
+        {{
+          'Comparison estimates use recorded income, recorded labor, verified consumables and direct expenses. Missing costs may change the result; this is not final accounting profit.'
+            | translate
+        }}
+      </p>
+      <p class="m-0">
+        {{
+          'Comparison allocation checks do not confirm that all costs have been recorded. A dash means the value is unavailable.'
+            | translate
+        }}
+      </p>
+    </div>
   }
 </div>

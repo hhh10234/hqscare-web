@@ -1,5 +1,11 @@
 import { computed, inject, Injectable, linkedSignal, OnDestroy, Signal } from '@angular/core';
 import { Api } from '@api/api';
+import { fulfillmentGetSummary } from '@api/fn/fulfillment/fulfillment-get-summary';
+import { outputContractsGetById } from '@api/fn/output-contracts/output-contracts-get-by-id';
+import { unitsGetById } from '@api/fn/units/units-get-by-id';
+import { fruitTypesGetById } from '@api/fn/fruit-types/fruit-types-get-by-id';
+import { varietiesGetById } from '@api/fn/varieties/varieties-get-by-id';
+import { buildCooperativeContractProgress } from '../utils/cooperative-contract-progress.util';
 import { dashboardsGetCooperativeCoordinationDashboard } from '@api/fn/dashboards/dashboards-get-cooperative-coordination-dashboard';
 import { dashboardsGetCooperativeCoordinationIndicator } from '@api/fn/dashboards/dashboards-get-cooperative-coordination-indicator';
 import { dashboardsGetRecordDetail } from '@api/fn/dashboards/dashboards-get-record-detail';
@@ -55,6 +61,9 @@ function createIdleIndicatorSnapshot(): CooperativeIndicatorSnapshot {
     recordDetail: null,
     loadingDetail: false,
     detailError: null,
+    contractProgress: null,
+    loadingContractProgress: false,
+    contractProgressError: null,
   };
 }
 
@@ -72,6 +81,20 @@ export class CooperativeDashboardService implements OnDestroy {
   private _dashboardGeneration = 0;
   private _indicatorGeneration = 0;
   private _detailGeneration = 0;
+  private _progressGeneration = 0;
+
+  /** Per-item fulfillment is scoped to the same authenticated detail context. */
+  readonly contractProgress = computed(() =>
+    this._isAuthorized() ? this._indicatorSnapshot().contractProgress : null,
+  );
+  /** True while the current contract progress request is pending. */
+  readonly loadingContractProgress = computed(
+    () => this._isAuthorized() && this._indicatorSnapshot().loadingContractProgress,
+  );
+  /** A progress failure does not hide the safe record header. */
+  readonly contractProgressError = computed(() =>
+    this._isAuthorized() ? this._indicatorSnapshot().contractProgressError : null,
+  );
 
   /**
    * Internal linkedSignal for dashboard overview snapshot bound to active auth session.
@@ -229,6 +252,9 @@ export class CooperativeDashboardService implements OnDestroy {
       recordDetail: null,
       loadingDetail: false,
       detailError: null,
+      contractProgress: null,
+      loadingContractProgress: false,
+      contractProgressError: null,
     });
   }
 
@@ -385,6 +411,100 @@ export class CooperativeDashboardService implements OnDestroy {
   }
 
   /**
+   * Loads or retries exact per-item progress for the currently open output contract.
+   * @returns {Promise<void>} Resolves after this request settles or loses its detail context.
+   */
+  async loadContractProgress(): Promise<void> {
+    const detail = this.recordDetail();
+    if (this._isDestroyed || !this._isAuthorized() || detail?.recordType !== 'OutputContract')
+      return;
+    const recordId = detail.recordId;
+    const token = this._indicatorSnapshot().contextToken;
+    const detailGeneration = this._detailGeneration;
+    const generation = ++this._progressGeneration;
+    this._indicatorSnapshot.update((snap) => ({
+      ...snap,
+      contractProgress: null,
+      loadingContractProgress: true,
+      contractProgressError: null,
+    }));
+    try {
+      const [summary, contract] = await Promise.all([
+        this.api.invoke(fulfillmentGetSummary, { id: recordId }),
+        this.api.invoke(outputContractsGetById, { id: recordId }),
+      ]);
+      if (!this.isProgressContextCurrent(token, detailGeneration, generation, recordId)) return;
+      if (
+        summary?.contractId !== recordId ||
+        contract?.id !== recordId ||
+        !Array.isArray(contract.items)
+      ) {
+        throw new Error('Invalid contract progress identity.');
+      }
+      const unitIds = [...new Set(contract.items.map((item) => item.unitId))];
+      const fruitIds = [...new Set(contract.items.map((item) => item.fruitTypeId))];
+      const varietyIds = [
+        ...new Set(contract.items.flatMap((item) => (item.varietyId ? [item.varietyId] : []))),
+      ];
+      const [units, fruits, varieties] = await Promise.all([
+        Promise.all(unitIds.map((id) => this.api.invoke(unitsGetById, { id }))),
+        Promise.all(fruitIds.map((id) => this.api.invoke(fruitTypesGetById, { id }))),
+        Promise.all(varietyIds.map((id) => this.api.invoke(varietiesGetById, { id }))),
+      ]);
+      if (!this.isProgressContextCurrent(token, detailGeneration, generation, recordId)) return;
+      const progress = buildCooperativeContractProgress(
+        recordId,
+        summary,
+        contract,
+        units,
+        fruits,
+        varieties,
+      );
+      this._indicatorSnapshot.update((snap) => ({
+        ...snap,
+        contractProgress: progress,
+        loadingContractProgress: false,
+        contractProgressError: progress
+          ? null
+          : { kind: 'client', message: 'Inconsistent contract progress.' },
+      }));
+    } catch (err: unknown) {
+      if (!this.isProgressContextCurrent(token, detailGeneration, generation, recordId)) return;
+      this._indicatorSnapshot.update((snap) => ({
+        ...snap,
+        contractProgress: null,
+        loadingContractProgress: false,
+        contractProgressError: { kind: err instanceof HandledHttpError ? 'http' : 'client' },
+      }));
+    }
+  }
+
+  /**
+   * Rejects results from closed, replaced, unauthorized or destroyed detail contexts.
+   * @param token - Captured authenticated snapshot identity.
+   * @param detailGeneration - Captured record request generation.
+   * @param generation - Captured progress request generation.
+   * @param recordId - Requested contract identity.
+   * @returns {boolean} Whether this request may still publish its result.
+   */
+  private isProgressContextCurrent(
+    token: object,
+    detailGeneration: number,
+    generation: number,
+    recordId: string,
+  ): boolean {
+    return (
+      !this._isDestroyed &&
+      this._isAuthorized() &&
+      this._indicatorSnapshot().contextToken === token &&
+      this._detailGeneration === detailGeneration &&
+      this._progressGeneration === generation &&
+      this.recordDetail()?.recordType === 'OutputContract' &&
+      this.recordDetail()?.recordId === recordId
+    );
+  }
+
+  /**
    * Resolves safe typed record detail for a specific entity.
    *
    * @param {CooperativeSafeRecordType} recordType - Supported record type.
@@ -408,6 +528,9 @@ export class CooperativeDashboardService implements OnDestroy {
       recordDetail: null,
       loadingDetail: true,
       detailError: null,
+      contractProgress: null,
+      loadingContractProgress: false,
+      contractProgressError: null,
     });
 
     try {
@@ -445,6 +568,9 @@ export class CooperativeDashboardService implements OnDestroy {
         loadingDetail: false,
         detailError: null,
       });
+      if (validated.recordType === 'OutputContract') {
+        await this.loadContractProgress();
+      }
     } catch (err: unknown) {
       if (
         this._isDestroyed ||

@@ -263,7 +263,26 @@ describe('SeasonCompare Page', () => {
 
     const spinner = fixture.nativeElement.querySelector('.data-loading-spinner');
     expect(spinner).toBeTruthy();
-    expect(spinner.textContent).toContain('Aggregating season metrics...');
+    expect(spinner.textContent).toContain('Loading season comparison...');
+  });
+
+  it('keeps season facts in one column with reading guidance before the unchanged detail table', async () => {
+    comparisonSignal.set(mockComparisonData);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const results = root.querySelector('.data-results-section');
+    const help = results?.querySelector('[data-compare-reading-help]');
+    const facts = results?.querySelector('[data-compare-facts]');
+    const table = results?.querySelector('app-season-compare-table');
+    expect(help?.textContent).toContain(
+      'Read each season’s figures below. Open a chart if you want to compare the bars.',
+    );
+    expect(help?.compareDocumentPosition(facts ?? root)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(facts?.classList.contains('grid-cols-1')).toBe(true);
+    expect(facts?.classList.contains('lg:grid-cols-2')).toBe(false);
+    expect(facts?.compareDocumentPosition(table ?? root)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(facts?.querySelectorAll('[data-yield-season]')).toHaveLength(2);
+    expect(facts?.querySelectorAll('[data-financial-season]')).toHaveLength(2);
   });
 
   it('renders charts and table when comparison data is available', () => {

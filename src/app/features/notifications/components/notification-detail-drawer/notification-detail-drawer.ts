@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   inject,
   input,
@@ -15,6 +16,10 @@ import { Drawer } from 'primeng/drawer';
 import { Message } from 'primeng/message';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { LanguageService } from '@core/i18n/language.service';
+import {
+  governanceDetailFields,
+  notificationDetailStatus,
+} from '@app/features/notifications/utils/notification-governance-presentation.util';
 import type { NotificationError } from '@core/monitoring/models/notification-error.model';
 import type { DetailState } from '@app/features/notifications/models/notification-open.model';
 import type { ResolvedSafeBranch } from '@app/features/notifications/models/notification-safe-branch.model';
@@ -32,6 +37,7 @@ import { FindingBranchView } from './branches/notification-finding-view';
 import { InputCampaignBranchView } from './branches/notification-input-campaign-view';
 import { InventoryItemBranchView } from './branches/notification-inventory-item-view';
 import { OutputContractBranchView } from './branches/notification-output-contract-view';
+import { OutputCommitmentBranchView } from './branches/notification-output-commitment-view';
 import { SeasonProductionSummaryBranchView } from './branches/notification-season-production-summary-view';
 import { SupplementaryRequestBranchView } from './branches/notification-supplementary-request-view';
 import { NotificationDrawerModalController } from './services/notification-drawer-modal.controller';
@@ -58,6 +64,7 @@ let nextDrawerInstanceId = 0;
     InputCampaignBranchView,
     InventoryItemBranchView,
     OutputContractBranchView,
+    OutputCommitmentBranchView,
     SeasonProductionSummaryBranchView,
     SupplementaryRequestBranchView,
   ],
@@ -65,6 +72,8 @@ let nextDrawerInstanceId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationDetailDrawer implements OnDestroy {
+  protected readonly detailStatus = notificationDetailStatus;
+  protected readonly governanceFields = computed(() => governanceDetailFields(this.safeDetail()));
   private readonly languageService = inject(LanguageService);
   private readonly _modalController = new NotificationDrawerModalController();
 

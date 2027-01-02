@@ -95,6 +95,7 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     const reqs = httpTesting.match('/i18n/vi.json');
     for (const r of reqs) {
@@ -113,6 +114,51 @@ describe('App', () => {
     expect(compiled.querySelector('router-outlet')).toBeTruthy();
     expect(compiled.querySelector('p-toast')).toBeTruthy();
     expect(compiled.querySelector('app-layout')).toBeNull();
+  });
+
+  it('connects the deferred scrollbar enhancement after render and disconnects on destruction', async () => {
+    const scrollingElement = Object.getOwnPropertyDescriptor(document, 'scrollingElement');
+    Object.defineProperty(document, 'scrollingElement', {
+      configurable: true,
+      value: document.documentElement,
+    });
+    const listener = vi.spyOn(window, 'addEventListener');
+    const fixture = TestBed.createComponent(App);
+    try {
+      fixture.detectChanges();
+      await expect.poll(() => listener.mock.calls.some(([type]) => type === 'wheel')).toBe(true);
+      document.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(document.documentElement.hasAttribute('data-app-scrollbar-visible')).toBe(true);
+      fixture.destroy();
+      expect(document.documentElement.hasAttribute('data-app-scrollbar-visible')).toBe(false);
+      document.dispatchEvent(new Event('scroll', { bubbles: true }));
+      expect(document.documentElement.hasAttribute('data-app-scrollbar-visible')).toBe(false);
+    } finally {
+      fixture.destroy();
+      if (scrollingElement) Object.defineProperty(document, 'scrollingElement', scrollingElement);
+      else Reflect.deleteProperty(document, 'scrollingElement');
+    }
+  });
+
+  it('does not connect the deferred scrollbar enhancement after the app is destroyed', async () => {
+    const scrollingElement = Object.getOwnPropertyDescriptor(document, 'scrollingElement');
+    Object.defineProperty(document, 'scrollingElement', {
+      configurable: true,
+      value: document.documentElement,
+    });
+    const listener = vi.spyOn(window, 'addEventListener');
+    const fixture = TestBed.createComponent(App);
+    try {
+      fixture.detectChanges();
+      fixture.destroy();
+      await fixture.whenStable();
+      await import('@core/theme/native-scrollbar-fade');
+      expect(listener.mock.calls.filter(([type]) => type === 'wheel')).toHaveLength(0);
+    } finally {
+      fixture.destroy();
+      if (scrollingElement) Object.defineProperty(document, 'scrollingElement', scrollingElement);
+      else Reflect.deleteProperty(document, 'scrollingElement');
+    }
   });
 
   it('should export APP_TOAST_PT with items-start on messageContent and shrink-0 overflow-visible mt-1 on messageIcon', () => {

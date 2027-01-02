@@ -5,6 +5,10 @@ import { guardOverviewAlias } from '@core/routing/overview-redirect';
 import { routeFor } from '@core/routing/route-for';
 import { routePrefix } from '@core/routing/route-prefix';
 import { ORCHARD_MONITORING_ROUTES } from './season-results/season-results.routes';
+import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
+import { ZoneMapSnapshotLoaderService } from '@core/orchard-map/zone-map-snapshot-loader.service';
+import { ZONE_MAP_SNAPSHOT_LOADER } from '@shared/components/app-zone-map-picker/models/zone-map-picker.model';
 
 /**
  * Creates the monitoring routes with the shared overview alias loader.
@@ -34,5 +38,12 @@ export function createMonitoringSectionRoutes(loadOverview: () => Promise<Type<u
  * @returns {Route} The monitoring route group.
  */
 export function monitoringRoute(sectionRoutes: Routes): Route {
-  return routePrefix(ROUTES_REGISTRY.monitoring, [...sectionRoutes, ...ORCHARD_MONITORING_ROUTES]);
+  return {
+    ...routePrefix(ROUTES_REGISTRY.monitoring, [...sectionRoutes, ...ORCHARD_MONITORING_ROUTES]),
+    providers: [
+      { provide: OrchardContextService, useExisting: SelectedOrchardContextService },
+      ZoneMapSnapshotLoaderService,
+      { provide: ZONE_MAP_SNAPSHOT_LOADER, useExisting: ZoneMapSnapshotLoaderService },
+    ],
+  };
 }

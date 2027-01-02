@@ -13,7 +13,11 @@ import {
   OwnerDetailError,
   ValidatedRecordDetail,
 } from '@core/monitoring/models/owner-indicator.model';
-import { createCareTaskBranch } from '@app/testing/notification-safe-fixtures.test-support';
+import {
+  createCareTaskBranch,
+  createExpectedCareBranch,
+} from '@app/testing/notification-safe-fixtures.test-support';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { LanguageService } from '@core/i18n/language.service';
 import { OwnerRecordDetailDrawer } from './owner-record-detail-drawer';
 
@@ -128,6 +132,114 @@ describe('OwnerRecordDetailDrawer', () => {
     extraElements.forEach((el) => el.remove());
   });
 
+  it('renders Vietnamese task metadata without translating user instructions or task names', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', loadActualViCatalog());
+    translate.use('vi');
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-vi',
+      title: 'RoutineCare',
+      status: 'InProgress',
+      careTask: createCareTaskBranch('task-vi', {
+        taskName: 'RoutineCare',
+        executionDate: '2026-12-22',
+        status: 'InProgress',
+        priority: 'High',
+        targetScope: 'SpecificPlants',
+        workInstructions: 'Keep English instructions',
+      }),
+    });
+    host.visible.set(true);
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('Công việc chăm sóc định kỳ');
+    expect(document.body.textContent).toContain('Các cây được chọn');
+    expect(document.body.textContent).toContain('Cao');
+    expect(document.body.textContent).toContain('22/12/2026');
+    expect(document.body.textContent).toContain('Keep English instructions');
+    expect(document.body.textContent).not.toMatch(/RoutineCare|InProgress|SpecificPlants/);
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-vi',
+      title: 'High',
+      status: 'UnknownWire',
+      careTask: createCareTaskBranch('task-vi', { taskName: 'High', targetScope: 'UnknownScope' }),
+    });
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('High');
+    expect(document.body.textContent).toContain('Chưa xác định');
+    expect(document.body.textContent).not.toMatch(/UnknownWire|UnknownScope/);
+  });
+
+  it('renders Vietnamese finding, inventory and season metadata while preserving user content and units', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', loadActualViCatalog());
+    translate.use('vi');
+    host.visible.set(true);
+    host.detail.set({
+      recordType: 'Finding',
+      recordId: 'finding-vi',
+      title: 'English observation',
+      status: 'UnderTreatment',
+      finding: {
+        id: 'finding-vi',
+        description: 'English observation',
+        notes: 'Keep English notes',
+        affectedScope: 'Row',
+        observationDate: '2026-12-22',
+        status: 'UnderTreatment',
+      },
+    });
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('Đang xử lý');
+    expect(document.body.textContent).toContain('Luống cây');
+    expect(document.body.textContent).toContain('22/12/2026');
+    expect(document.body.textContent).toContain('Keep English notes');
+    expect(document.body.textContent).not.toContain('UnderTreatment');
+    host.detail.set({
+      recordType: 'InventoryItem',
+      recordId: 'stock-vi',
+      title: 'High',
+      status: 'ReusableTool',
+      inventoryItem: {
+        id: 'stock-vi',
+        itemName: 'High',
+        itemType: 'ReusableTool',
+        unitName: 'English unit',
+        onHandQuantity: 0,
+        reservedQuantity: 2,
+        availableQuantity: -2,
+      },
+    });
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('High');
+    expect(document.body.textContent).toContain('Dụng cụ dùng nhiều lần');
+    expect(document.body.textContent).toContain('0 English unit');
+    expect(document.body.textContent).toContain('-2 English unit');
+    expect(document.body.textContent).not.toContain('ReusableTool');
+    host.detail.set({
+      recordType: 'CropSeason',
+      recordId: 'season-vi',
+      title: 'English season',
+      status: 'Active',
+      cropSeason: {
+        id: 'season-vi',
+        seasonName: 'English season',
+        zoneId: 'zone-vi',
+        zoneName: 'English zone',
+        startDate: '2026-12-22',
+        endDate: null,
+        status: 'Active',
+        costAttributionStatus: 'UnknownConsumableCost',
+      },
+    });
+    await fixture.whenStable();
+    expect(document.body.textContent).toContain('English season');
+    expect(document.body.textContent).toContain('zone-vi');
+    expect(document.body.textContent).toContain('Chưa xác định đủ chi phí vật tư');
+    expect(document.body.textContent).not.toContain('UnknownConsumableCost');
+  });
+
   it('renders noSelection state when detail is null and not loading and no error', () => {
     host.visible.set(true);
     fixture.detectChanges();
@@ -228,7 +340,7 @@ describe('OwnerRecordDetailDrawer', () => {
       title: 'Fertilizing Block A',
       careTask: createCareTaskBranch('task-2', {
         taskName: 'Fertilizing Block A',
-        targetScope: 'SpecificRow',
+        targetScope: 'Row',
         targetZoneId: 'zone-01',
         targetRowId: 'row-03',
         targetPlantId: null,
@@ -254,7 +366,7 @@ describe('OwnerRecordDetailDrawer', () => {
     host.visible.set(true);
     fixture.detectChanges();
 
-    expect(document.body.textContent).toContain('SpecificRow');
+    expect(document.body.textContent).toContain('Row');
     expect(document.body.textContent).toContain('zone-01');
     expect(document.body.textContent).toContain('row-03');
     expect(document.body.textContent).toContain('120');
@@ -294,6 +406,13 @@ describe('OwnerRecordDetailDrawer', () => {
       status: 'Due',
       title: 'Seasonal Fertilization',
       expectedCare: {
+        complianceStatus: 'Planned',
+        dueWindowStart: '2026-11-09',
+        dueWindowEnd: '2026-11-11',
+        enforcementLevel: 'Mandatory',
+        occurrenceNumber: 1,
+        linkedCareTaskId: null,
+        linkedCareTaskStatus: null,
         id: 'care-1',
         careType: 'Fertilization',
         stageName: 'Vegetative',
@@ -308,6 +427,46 @@ describe('OwnerRecordDetailDrawer', () => {
     expect(branch).toBeTruthy();
     expect(document.body.textContent).toContain('Fertilization');
     expect(document.body.textContent).toContain('Vegetative');
+  });
+
+  it('shows the complete obligation window and same-ID pending-task link without season UUID', () => {
+    const taskId = '22222222-2222-4222-8222-222222222222';
+    host.detail.set({
+      recordType: 'ExpectedCare',
+      recordId: 'care-window',
+      status: 'UnknownWireStatus',
+      title: 'Care',
+      expectedCare: createExpectedCareBranch('care-window', {
+        dueWindowStart: '2026-12-20',
+        dueWindowEnd: '2026-12-22',
+        occurrenceNumber: 3,
+        complianceStatus: 'ExceptionApproved',
+        linkedCareTaskId: taskId,
+        linkedCareTaskStatus: 'PendingScheduling',
+      }),
+    });
+    host.visible.set(true);
+    fixture.detectChanges();
+    const branch = document.querySelector('.data-detail-expected-care');
+    expect(branch?.textContent).toContain('20/12/2026 – 22/12/2026');
+    expect(branch?.textContent).toContain('3');
+    expect(branch?.textContent).not.toContain('season-101');
+    expect(document.body.textContent).toContain('Care exception approved, not verified');
+    expect(document.body.textContent).not.toContain('UnknownWireStatus');
+    expect(branch?.textContent).toContain(
+      'This task has no execution date. Arrange the existing task.',
+    );
+    const link = branch?.querySelector<HTMLAnchorElement>('a.data-obligation-task-link');
+    expect(link?.getAttribute('href')).toBe(
+      ROUTE_LINKS.orchardCareTaskDetail.router.replace(':id', taskId),
+    );
+    expect(link?.tabIndex).toBe(0);
+    expect(link?.textContent).toContain('Arrange existing care task');
+    expect(
+      [...(branch?.querySelectorAll<HTMLElement>('a, button, [tabindex]') ?? [])].filter(
+        (el) => el.tabIndex >= 0,
+      ),
+    ).toHaveLength(1);
   });
 
   it('renders Finding detail branch with English labels', () => {
@@ -384,7 +543,7 @@ describe('OwnerRecordDetailDrawer', () => {
       '/monitoring/production-summary?cropSeasonId=season-1',
     );
     expect(document.body.textContent).toContain('Durian Season 2026');
-    expect(document.body.textContent).toContain('Attributed');
+    expect(document.body.textContent).toContain('Season costs attributed');
   });
 
   it('does NOT emit drawerClose on initial false / never-opened state', () => {
@@ -827,7 +986,7 @@ describe('OwnerRecordDetailDrawer', () => {
     expect(headerContainer?.classList.contains('pr-6')).toBe(true);
   });
 
-  it('translates record type and status via real Vietnamese catalog and preserves raw fallback for unmapped statuses', () => {
+  it('translates record type and contextual status with a safe Vietnamese fallback for unknown values', () => {
     const translateService = TestBed.inject(TranslateService);
     const langService = TestBed.inject(LanguageService);
 
@@ -879,7 +1038,8 @@ describe('OwnerRecordDetailDrawer', () => {
     });
     fixture.detectChanges();
 
-    expect(document.body.textContent).toContain('In Progress');
+    expect(document.body.textContent).toContain('Chưa xác định');
+    expect(document.body.textContent).not.toContain('In Progress');
 
     // 4. Finding with unmapped status 'Open' -> preserves 'Open' as raw fallback
     host.detail.set({
@@ -899,7 +1059,8 @@ describe('OwnerRecordDetailDrawer', () => {
     fixture.detectChanges();
 
     expect(document.body.textContent).toContain('Ghi nhận');
-    expect(document.body.textContent).toContain('Open');
+    expect(document.body.textContent).toContain('Chưa xác định');
+    expect(document.body.textContent).not.toContain('Open');
 
     // 5. Finding with unmapped status 'Pending' (which exists in vi.json as 'Chờ nghiệm thu')
     // MUST NOT translate to 'Chờ nghiệm thu'
@@ -919,7 +1080,8 @@ describe('OwnerRecordDetailDrawer', () => {
     });
     fixture.detectChanges();
 
-    expect(document.body.textContent).toContain('Pending');
+    expect(document.body.textContent).toContain('Chưa xác định');
+    expect(document.body.textContent).not.toContain('Pending');
     expect(document.body.textContent).not.toContain('Chờ nghiệm thu');
 
     // 6. Finding with unmapped status 'Active' (exists in vi.json as 'Đang theo dõi')
@@ -940,7 +1102,8 @@ describe('OwnerRecordDetailDrawer', () => {
     });
     fixture.detectChanges();
 
-    expect(document.body.textContent).toContain('Active');
+    expect(document.body.textContent).toContain('Chưa xác định');
+    expect(document.body.textContent).not.toContain('Active');
     expect(document.body.textContent).not.toContain('Đang theo dõi');
 
     // 7. Switch to en and verify English labels and no Vietnamese

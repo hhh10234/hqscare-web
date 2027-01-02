@@ -9,7 +9,11 @@ import { SafeExpectedCareDetailResponse } from '../models/safe-expected-care-det
 import { SafeFindingDetailResponse } from '../models/safe-finding-detail-response';
 import { SafeInputCampaignDetailResponse } from '../models/safe-input-campaign-detail-response';
 import { SafeInventoryItemDetailResponse } from '../models/safe-inventory-item-detail-response';
+import { SafeOutputCommitmentDetailResponse } from '../models/safe-output-commitment-detail-response';
 import { SafeOutputContractDetailResponse } from '../models/safe-output-contract-detail-response';
+import { SafeProtocolCareObligationDetailResponse } from '../models/safe-protocol-care-obligation-detail-response';
+import { SafeProtocolDetailResponse } from '../models/safe-protocol-detail-response';
+import { SafeProtocolExceptionDetailResponse } from '../models/safe-protocol-exception-detail-response';
 import { SafeSeasonProductionSummaryDetailResponse } from '../models/safe-season-production-summary-detail-response';
 import { SafeSupplementaryRequestDetailResponse } from '../models/safe-supplementary-request-detail-response';
 import { SafeSupplyRequestDetailResponse } from '../models/safe-supply-request-detail-response';
@@ -23,11 +27,15 @@ export interface SafeRecordDetailResponse {
   inputCampaign?: (null | SafeInputCampaignDetailResponse);
   inventoryItem?: (null | SafeInventoryItemDetailResponse);
   orchardSupplyRequest?: (null | SafeSupplyRequestDetailResponse);
+  outputCommitment?: (null | SafeOutputCommitmentDetailResponse);
   outputContract?: (null | SafeOutputContractDetailResponse);
+  protocolCareObligation?: (null | SafeProtocolCareObligationDetailResponse);
+  protocolException?: (null | SafeProtocolExceptionDetailResponse);
   recordId: string;
   recordType: string;
   seasonProductionSummary?: (null | SafeSeasonProductionSummaryDetailResponse);
   status: string;
   supplementaryRequest?: (null | SafeSupplementaryRequestDetailResponse);
   title: string;
+  varietyLifecycle?: (null | SafeProtocolDetailResponse);
 }

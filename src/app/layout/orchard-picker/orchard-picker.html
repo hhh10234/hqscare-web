@@ -1,0 +1,89 @@
+<section
+  class="mb-4 flex flex-wrap items-center gap-3"
+  aria-label="{{ 'Working orchard' | translate }}"
+>
+  <div class="min-w-0 flex-1">
+    <span class="text-muted-color">{{ 'Working orchard' | translate }}</span>
+    <p class="font-semibold break-words">
+      {{ context.data()?.orchardName || ('Select an orchard' | translate) }}
+    </p>
+  </div>
+  <p-button
+    [label]="'Switch orchard' | translate"
+    icon="pi pi-map-marker"
+    [disabled]="locked()"
+    (onClick)="show()"
+  />
+  @if (context.hasPendingWrites()) {
+    <p-message severity="info" size="small">{{
+      'Please wait for the current save to finish before switching orchards.' | translate
+    }}</p-message>
+  }
+</section>
+<p-dialog
+  [visible]="open()"
+  (visibleChange)="onVisibilityChange($event)"
+  [header]="'Select an orchard' | translate"
+  [modal]="true"
+  [dismissableMask]="false"
+  [draggable]="false"
+  [resizable]="false"
+  class="w-full sm:max-w-xl"
+>
+  <form class="mb-4 flex flex-wrap gap-2" (ngSubmit)="load(1)">
+    <label for="owned-orchard-search" class="sr-only">{{
+      'Search orchards by name' | translate
+    }}</label>
+    <input
+      pInputText
+      id="owned-orchard-search"
+      name="orchardSearch"
+      [ngModel]="search()"
+      (ngModelChange)="search.set($event)"
+      [placeholder]="'Search orchards by name' | translate"
+      maxlength="100"
+      class="min-w-0 flex-1"
+    />
+    <p-button type="submit" [label]="'Search' | translate" [disabled]="loading() || locked()" />
+  </form>
+  @if (error(); as message) {
+    <p-message severity="error" size="small">{{ message | translate }}</p-message>
+  }
+  @if (loading()) {
+    <p aria-live="polite">{{ 'Loading orchards...' | translate }}</p>
+  } @else {
+    <ul class="flex flex-col gap-3">
+      @for (orchard of items(); track orchard.id) {
+        <li class="flex flex-wrap items-center gap-3 rounded-border border border-surface p-3">
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold break-words">{{ orchard.orchardName }}</p>
+            <p class="text-muted-color break-words">{{ orchard.address }}</p>
+            <p>{{ (orchard.status === 'Inactive' ? 'Inactive' : 'Active') | translate }}</p>
+          </div>
+          <p-button
+            [label]="(orchard.id === context.orchardId() ? 'Selected' : 'Select') | translate"
+            [disabled]="locked() || orchard.id === context.orchardId()"
+            (onClick)="choose(orchard)"
+          />
+        </li>
+      } @empty {
+        <li>{{ 'No orchards found.' | translate }}</li>
+      }
+    </ul>
+  }
+  <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+    <p-button
+      [label]="'Previous' | translate"
+      [disabled]="loading() || locked() || page() <= 1"
+      (onClick)="load(page() - 1)"
+    />
+    <span
+      >{{ 'Page {{page}} of {{ total }}' | translate: { page: page(), total: totalPages() } }}</span
+    >
+    <p-button
+      [label]="'Next' | translate"
+      [disabled]="loading() || locked() || page() >= totalPages()"
+      (onClick)="load(page() + 1)"
+    />
+  </div>
+</p-dialog>

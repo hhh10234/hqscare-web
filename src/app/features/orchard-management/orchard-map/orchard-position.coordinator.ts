@@ -45,7 +45,7 @@ import {
   PlantOpenTasksConfirmation,
   PlantReplaceBranch,
 } from '../plants/models/plant.model';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import {
   OrchardPositionFailure,
   OrchardPositionService,

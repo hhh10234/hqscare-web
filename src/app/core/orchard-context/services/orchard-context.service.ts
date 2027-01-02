@@ -3,6 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '@api/api';
 import { orchardMapGetMap } from '@api/fn/orchard-map/orchard-map-get-map';
+import { ownedOrchardsGetPaged } from '@api/fn/owned-orchards/owned-orchards-get-paged';
+import { PaginatedListOfOwnedOrchardResponse } from '@api/models/paginated-list-of-owned-orchard-response';
 import { MapPositionResponse as MapPositionDto } from '@api/models/map-position-response';
 import { MapRowResponse as MapRowDto } from '@api/models/map-row-response';
 import { MapZoneResponse as MapZoneDto } from '@api/models/map-zone-response';
@@ -18,7 +20,8 @@ import {
 } from '@core/http/constants/http-error.constants';
 import { isPasswordChangeRequiredProblem } from '@core/http/utils/http-error.util';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
-import { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } from '../utils/orchard-error.util';
+import { ORCHARD_WRITE_STATE } from '../orchard-write-state';
+import type { ParsedOrchardError } from '../utils/orchard-error.util';
 
 /**
  * Lifecycle state representation for the owner orchard context bootstrap.
@@ -39,8 +42,8 @@ export interface OrchardContextData {
 }
 
 /**
- * Feature-local, in-memory context service managing the single-orchard bootstrap for OrchardOwner users.
- * Performs a single-flight fetch of the orchard map using generated `orchardMapGetMap({ Layers: ['Boundary'] })`.
+ * Session-scoped context for the fixed legacy orchard resolved by the backend's first-boundary rule.
+ * The selected-context specialization resolves an owned-list entry and allows explicit switching.
  * Binds strictly to session epoch, synchronizes identity synchronously before reads, and guards
  * generation tokens across success, error, and finally blocks to prevent stale data application.
  */
@@ -48,12 +51,19 @@ export interface OrchardContextData {
   providedIn: 'root',
 })
 export class OrchardContextService {
+  protected readonly selectable: boolean = false;
   private readonly http = inject(HttpClient);
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 
   // Private writable signals
+  private readonly _selectedOrchardId = signal<string | null>(null);
+  private readonly _selectionRevision = signal(0);
+  private readonly _pendingWrites = signal(0);
+  private readonly writeState = inject(ORCHARD_WRITE_STATE);
+  private readonly _switching = this.writeState.switching;
+  private readonly switchGuards = new Set<() => boolean | Promise<boolean>>();
   private readonly _state = signal<OrchardContextState>('IDLE');
   private readonly _data = signal<OrchardContextData | null>(null);
   private readonly _errorMessage = signal<string | null>(null);
@@ -145,6 +155,17 @@ export class OrchardContextService {
     () => this.mapSummary()?.positions ?? [],
   );
 
+  /** Revision used by the owner layout to destroy the previous orchard workspace. */
+  readonly selectionRevision = this._selectionRevision.asReadonly();
+  /** Whether a confirmed orchard transition is in progress. */
+  readonly switching = this._switching.asReadonly();
+  /** Whether an orchard write is still awaiting completion. */
+  readonly hasPendingWrites = computed(
+    () =>
+      this.isSessionIdentityValid() &&
+      (this._pendingWrites() > 0 || (this.writeState.pending().get(this._activeEpoch()) ?? 0) > 0),
+  );
+
   /** Convenience signal returning the orchard UUID string or null. */
   readonly orchardId = computed<string | null>(() => this.data()?.orchardId ?? null);
   /** Convenience signal returning whether a boundary is already configured. */
@@ -154,12 +175,13 @@ export class OrchardContextService {
   readonly isLoading = computed<boolean>(() => this.state() === 'LOADING');
   /** Whether context bootstrap completed successfully with valid orchard metadata. */
   readonly isReady = computed<boolean>(() => this.state() === 'READY');
-  /** Whether the authenticated owner has no assigned orchard (MemberOrchard.NotFoundForOwner). */
+  /** Whether a successful owned-list response confirmed that the owner has no assigned orchard. */
   readonly isNoOrchard = computed<boolean>(() => this.state() === 'NO_ORCHARD');
   /** Whether context bootstrap encountered an error (network, 500, non-owner 404, or malformed ID). */
   readonly isError = computed<boolean>(() => this.state() === 'ERROR');
 
   // Internal concurrency and epoch synchronization state
+  private switchGeneration = 0;
   private requestGeneration = 0;
   private pendingPromise: Promise<OrchardContextData | null> | null = null;
   private summaryRequestGeneration = 0;
@@ -179,6 +201,8 @@ export class OrchardContextService {
         ) {
           this._activeEpoch.set(epoch);
           this._activeRole.set(role);
+          this._pendingWrites.set(0);
+          this._switching.set(false);
           this.reset();
         }
       });
@@ -205,6 +229,8 @@ export class OrchardContextService {
     ) {
       this._activeEpoch.set(epoch);
       this._activeRole.set(role);
+      this._pendingWrites.set(0);
+      this._switching.set(false);
       this.reset();
     }
   }
@@ -214,6 +240,7 @@ export class OrchardContextService {
    * and clears cached in-memory data back to IDLE state.
    */
   public reset(): void {
+    this._selectedOrchardId.set(null);
     ++this.requestGeneration;
     this.pendingPromise = null;
     ++this.summaryRequestGeneration;
@@ -271,8 +298,31 @@ export class OrchardContextService {
 
     const promise = (async (): Promise<OrchardContextData | null> => {
       try {
+        let selectedId = this._selectedOrchardId();
+        if (selectedId === null && this.selectable) {
+          const page = await this.getOwnedOrchardsPage();
+          if (this.requestGeneration !== currentGen || !this.isCurrentOwnerSession(currentEpoch)) {
+            return null;
+          }
+          const first = page.items?.[0];
+          if (!first && page.metadata?.totalCount === 0) {
+            this.transitionToNoOrchardState();
+            return null;
+          }
+          if (!first || !isValidUuid(first.id)) {
+            this._state.set('ERROR');
+            this._errorCode.set('MemberOrchard.InvalidId');
+            this._errorMessage.set('An error occurred while loading orchard details.');
+            return null;
+          }
+          selectedId = first.id;
+          this._selectedOrchardId.set(selectedId);
+        }
         const res = await firstValueFrom(
-          orchardMapGetMap(this.http, this.api.rootUrl, { Layers: ['Boundary'] }),
+          orchardMapGetMap(this.http, this.api.rootUrl, {
+            Layers: ['Boundary'],
+            ...(selectedId ? { OrchardId: selectedId } : {}),
+          }),
         );
 
         // Epoch and generation guards on success
@@ -286,7 +336,11 @@ export class OrchardContextService {
         }
 
         const mapDto = res.body;
-        if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+        if (
+          !mapDto ||
+          !isValidUuid(mapDto.orchardId) ||
+          (selectedId !== null && mapDto.orchardId !== selectedId)
+        ) {
           this._state.set('ERROR');
           this._data.set(null);
           this._errorCode.set('MemberOrchard.InvalidId');
@@ -315,22 +369,22 @@ export class OrchardContextService {
           return null;
         }
 
+        const { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } =
+          await import('../utils/orchard-error.util');
+        if (this.requestGeneration !== currentGen || !this.isCurrentOwnerSession(currentEpoch)) {
+          return null;
+        }
         const parsed = parseOrchardError(err);
+        if (!this.selectable && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
+          this.transitionToNoOrchardState();
+          return null;
+        }
         if (parsed.isSessionDiscarded) {
           return null;
         }
 
-        // Strict 404 discrimination: only MemberOrchard.NotFoundForOwner qualifies as NO_ORCHARD
-        if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
-          this._state.set('NO_ORCHARD');
-          this._data.set(null);
-          this._errorCode.set('MemberOrchard.NotFoundForOwner');
-          this._traceId.set(parsed.traceId ?? null);
-          this._errorMessage.set(null);
-          return null;
-        }
-
-        // All other errors (generic 404, 500, status 0 network error) map to ERROR
+        // An explicit target disappearing does not prove that the owner's orchard list is empty.
+        // Only a successful empty owned-list response may enter NO_ORCHARD.
         this._state.set('ERROR');
         this._data.set(null);
         this._errorCode.set(parsed.errorCode ?? 'HttpError');
@@ -388,8 +442,117 @@ export class OrchardContextService {
     if (this.pendingPromise) {
       return this.pendingPromise;
     }
+    const selectedId = this._selectedOrchardId();
     this.reset();
+    this._selectedOrchardId.set(selectedId);
     return this.ensureInitialized();
+  }
+
+  /**
+   * Registers a live workspace guard without depending on feature components from core.
+   * @param guard - Confirmation callback; false preserves the active orchard and draft.
+   * @returns {() => void} Unregisters the callback when its workspace is destroyed.
+   */
+  public registerSwitchGuard(guard: () => boolean | Promise<boolean>): () => void {
+    this.switchGuards.add(guard);
+    return () => this.switchGuards.delete(guard);
+  }
+
+  /**
+   * Holds orchard selection stable while a write is pending.
+   * @returns {() => void} An idempotent completion callback for the write's finally block.
+   */
+  public beginWrite(): () => void {
+    this.syncSessionIdentity();
+    if (this._switching()) {
+      throw new Error('An orchard switch is in progress.');
+    }
+    const epoch = this._activeEpoch();
+    this._pendingWrites.update((count) => count + 1);
+    let released = false;
+    return () => {
+      if (!released && this._activeEpoch() === epoch) {
+        this._pendingWrites.update((count) => Math.max(0, count - 1));
+      }
+      released = true;
+    };
+  }
+
+  /**
+   * Confirms the current workspace before invalidating every selected-orchard cache/request.
+   * The target remains subject to backend ownership validation during explicit map loading.
+   * @param orchardId - Target selected from the owner's paginated list.
+   * @returns {Promise<boolean>} True only when the selected orchard changed successfully.
+   */
+  public async selectOrchard(orchardId: string): Promise<boolean> {
+    this.syncSessionIdentity();
+    if (
+      !this.selectable ||
+      !isValidUuid(orchardId) ||
+      !this.isCurrentOwnerSession(this._activeEpoch()) ||
+      this._switching() ||
+      this.hasPendingWrites()
+    ) {
+      return false;
+    }
+    if (orchardId === this._selectedOrchardId()) {
+      return true;
+    }
+    const epoch = this._activeEpoch();
+    const generation = this.requestGeneration;
+    const switchGeneration = ++this.switchGeneration;
+    this._switching.set(true);
+    try {
+      for (const guard of this.switchGuards) {
+        if (!(await guard())) {
+          return false;
+        }
+      }
+      if (
+        !this.isCurrentOwnerSession(epoch) ||
+        this.requestGeneration !== generation ||
+        this.hasPendingWrites()
+      ) {
+        return false;
+      }
+      this.reset();
+      this._selectedOrchardId.set(orchardId);
+      this._selectionRevision.update((revision) => revision + 1);
+      const selected = await this.ensureInitialized();
+      return selected?.orchardId === orchardId;
+    } finally {
+      if (this.switchGeneration === switchGeneration && this.isCurrentOwnerSession(epoch)) {
+        this._switching.set(false);
+      }
+    }
+  }
+
+  /**
+   * Reads one server-filtered page without caching user-owned records across sessions.
+   * @param pageNumber - One-based page number.
+   * @param searchTerm - Optional orchard name filter.
+   * @returns {Promise<PaginatedListOfOwnedOrchardResponse>} The owned orchard page.
+   */
+  public async getOwnedOrchardsPage(
+    pageNumber = 1,
+    searchTerm?: string,
+  ): Promise<PaginatedListOfOwnedOrchardResponse> {
+    this.syncSessionIdentity();
+    if (!this.isCurrentOwnerSession(this._activeEpoch())) {
+      throw new Error('An authenticated orchard owner session is required.');
+    }
+    const epoch = this._activeEpoch();
+    const response = await firstValueFrom(
+      ownedOrchardsGetPaged(this.http, this.api.rootUrl, {
+        PageNumber: pageNumber,
+        PageSize: 20,
+        SearchTerm: searchTerm?.trim() || undefined,
+      }),
+    );
+    if (!this.isCurrentOwnerSession(epoch)) {
+      throw new Error('The orchard owner session changed while loading the list.');
+    }
+    return response.body;
   }
 
   /**
@@ -409,6 +572,11 @@ export class OrchardContextService {
       return null;
     }
 
+    const context = await this.ensureInitialized();
+    if (!context || context.orchardId !== this.orchardId()) {
+      return null;
+    }
+    const selectedId = context.orchardId;
     const currentGen = ++this.summaryRequestGeneration;
     const currentPosGen = ++this.positionsRequestGeneration;
     const currentEpoch = this._activeEpoch();
@@ -421,6 +589,7 @@ export class OrchardContextService {
       const res = await firstValueFrom(
         orchardMapGetMap(this.http, this.api.rootUrl, {
           Layers: ['Boundary', 'Zones', 'Rows', 'Positions'],
+          OrchardId: selectedId,
         }),
       );
 
@@ -432,7 +601,7 @@ export class OrchardContextService {
       }
 
       const mapDto = res.body;
-      if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+      if (!mapDto || !isValidUuid(mapDto.orchardId) || mapDto.orchardId !== selectedId) {
         this._mapSummaryError.set('An error occurred while loading orchard details.');
         this._mapPositionsError.set('An error occurred while loading orchard details.');
         return null;
@@ -453,17 +622,20 @@ export class OrchardContextService {
         return null;
       }
 
+      const { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } =
+        await import('../utils/orchard-error.util');
+      if (
+        this.summaryRequestGeneration !== currentGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
       const parsed = parseOrchardError(err);
       if (parsed.isSessionDiscarded) {
         return null;
       }
 
-      if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
-        this.transitionToNoOrchardState();
-        return null;
-      }
-
-      const errorKey = this.resolveErrorMessageKey(parsed);
+      const errorKey = this.resolveErrorMessageKey(parsed, ORCHARD_VALIDATION_ERROR_MESSAGES);
       this._mapSummaryError.set(errorKey);
       this._mapPositionsError.set(errorKey);
       return null;
@@ -494,6 +666,11 @@ export class OrchardContextService {
       return null;
     }
 
+    const context = await this.ensureInitialized();
+    if (!context || context.orchardId !== this.orchardId()) {
+      return null;
+    }
+    const selectedId = context.orchardId;
     const currentGen = ++this.summaryRequestGeneration;
     ++this.positionsRequestGeneration;
     const currentEpoch = this._activeEpoch();
@@ -506,6 +683,7 @@ export class OrchardContextService {
       const res = await firstValueFrom(
         orchardMapGetMap(this.http, this.api.rootUrl, {
           Layers: ['Boundary', 'Zones', 'Rows'],
+          OrchardId: selectedId,
         }),
       );
 
@@ -517,7 +695,7 @@ export class OrchardContextService {
       }
 
       const mapDto = res.body;
-      if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+      if (!mapDto || !isValidUuid(mapDto.orchardId) || mapDto.orchardId !== selectedId) {
         this._mapSummaryError.set('An error occurred while loading orchard details.');
         return null;
       }
@@ -563,17 +741,22 @@ export class OrchardContextService {
         return null;
       }
 
+      const { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } =
+        await import('../utils/orchard-error.util');
+      if (
+        this.summaryRequestGeneration !== currentGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
       const parsed = parseOrchardError(err);
       if (parsed.isSessionDiscarded) {
         return null;
       }
 
-      if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
-        this.transitionToNoOrchardState();
-        return null;
-      }
-
-      this._mapSummaryError.set(this.resolveErrorMessageKey(parsed));
+      this._mapSummaryError.set(
+        this.resolveErrorMessageKey(parsed, ORCHARD_VALIDATION_ERROR_MESSAGES),
+      );
       return null;
     } finally {
       if (this.summaryRequestGeneration === currentGen) {
@@ -598,6 +781,11 @@ export class OrchardContextService {
       return null;
     }
 
+    const context = await this.ensureInitialized();
+    if (!context || context.orchardId !== this.orchardId()) {
+      return null;
+    }
+    const selectedId = context.orchardId;
     const currentPosGen = ++this.positionsRequestGeneration;
     const currentEpoch = this._activeEpoch();
     this._isMapPositionsLoading.set(true);
@@ -607,6 +795,7 @@ export class OrchardContextService {
       const res = await firstValueFrom(
         orchardMapGetMap(this.http, this.api.rootUrl, {
           Layers: ['Positions'],
+          OrchardId: selectedId,
         }),
       );
 
@@ -618,7 +807,7 @@ export class OrchardContextService {
       }
 
       const mapDto = res.body;
-      if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+      if (!mapDto || !isValidUuid(mapDto.orchardId) || mapDto.orchardId !== selectedId) {
         this._mapPositionsError.set('An error occurred while loading orchard details.');
         return null;
       }
@@ -654,17 +843,22 @@ export class OrchardContextService {
         return null;
       }
 
+      const { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } =
+        await import('../utils/orchard-error.util');
+      if (
+        this.positionsRequestGeneration !== currentPosGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
       const parsed = parseOrchardError(err);
       if (parsed.isSessionDiscarded) {
         return null;
       }
 
-      if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
-        this.transitionToNoOrchardState();
-        return null;
-      }
-
-      this._mapPositionsError.set(this.resolveErrorMessageKey(parsed));
+      this._mapPositionsError.set(
+        this.resolveErrorMessageKey(parsed, ORCHARD_VALIDATION_ERROR_MESSAGES),
+      );
       return null;
     } finally {
       if (this.positionsRequestGeneration === currentPosGen) {
@@ -704,7 +898,7 @@ export class OrchardContextService {
   }
 
   /**
-   * Clears cached orchard and summary signals when the owner has no assigned orchard (`404 NotFoundForOwner`).
+   * Clears cached orchard and summary signals after a successful empty owned-list response.
    */
   private transitionToNoOrchardState(): void {
     this._state.set('NO_ORCHARD');
@@ -719,16 +913,20 @@ export class OrchardContextService {
   /**
    * Maps a parsed HTTP/domain error to a safe i18n message key without leaking raw backend messages.
    *
-   * @param {ReturnType<typeof parseOrchardError>} parsed - Normalized error details.
+   * @param parsed - Normalized error details.
+   * @param validationMessages - Lazily loaded domain validation translation keys.
    * @returns {string} Localized fallback message key.
    */
-  private resolveErrorMessageKey(parsed: ReturnType<typeof parseOrchardError>): string {
+  private resolveErrorMessageKey(
+    parsed: ParsedOrchardError,
+    validationMessages: Readonly<Record<string, string>>,
+  ): string {
     const backendMsg = getBackendErrorMessageKey(parsed.errorCode);
     const validationMsg =
       parsed.errorCode &&
-      Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, parsed.errorCode) &&
-      typeof ORCHARD_VALIDATION_ERROR_MESSAGES[parsed.errorCode] === 'string'
-        ? ORCHARD_VALIDATION_ERROR_MESSAGES[parsed.errorCode]
+      Object.prototype.hasOwnProperty.call(validationMessages, parsed.errorCode) &&
+      typeof validationMessages[parsed.errorCode] === 'string'
+        ? validationMessages[parsed.errorCode]
         : undefined;
     const statusMsg = getHttpStatusMessageKey(parsed.status);
 

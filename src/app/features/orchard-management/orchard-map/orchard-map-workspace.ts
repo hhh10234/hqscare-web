@@ -35,8 +35,11 @@ import { TooltipModule } from 'primeng/tooltip';
 import { MessageService } from 'primeng/api';
 
 import { AuthService } from '@core/auth/auth.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
+import { OrchardContextService as LegacyOrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { PlantService } from '../plants/services/plant.service';
 import { OrchardBoundaryService } from './services/orchard-boundary.service';
+import { OrchardReferenceBoundariesService } from './services/orchard-reference-boundaries.service';
 import {
   OrchardMapDeepLinkIntent,
   OrchardMapDeepLinkService,
@@ -307,6 +310,9 @@ export function mapMapPositionDtoToPositionItem(
   ],
   providers: [
     MessageService,
+    { provide: LegacyOrchardContextService, useExisting: OrchardContextService },
+    PlantService,
+    OrchardReferenceBoundariesService,
     OrchardBoundaryService,
     OrchardZoneService,
     OrchardRowService,
@@ -321,6 +327,7 @@ export function mapMapPositionDtoToPositionItem(
 export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   public readonly authService = inject(AuthService);
   public readonly contextService = inject(OrchardContextService);
+  protected readonly referenceBoundaries = inject(OrchardReferenceBoundariesService);
   public readonly route = inject(ActivatedRoute);
   public readonly router = inject(Router);
   public readonly destroyRef = inject(DestroyRef);

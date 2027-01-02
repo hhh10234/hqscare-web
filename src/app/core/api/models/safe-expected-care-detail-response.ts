@@ -3,8 +3,15 @@
 
 export interface SafeExpectedCareDetailResponse {
   careType: string;
+  complianceStatus: string;
   cropSeasonId: string;
+  dueWindowEnd: string;
+  dueWindowStart: string;
+  enforcementLevel: string;
   expectedDate: string;
   id: string;
+  linkedCareTaskId: (string | null);
+  linkedCareTaskStatus: (string | null);
+  occurrenceNumber: number;
   stageName: (string | null);
 }

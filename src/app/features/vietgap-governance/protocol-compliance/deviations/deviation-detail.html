@@ -1,0 +1,43 @@
+<section class="flex min-w-0 flex-col gap-4">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="m-0 text-2xl font-semibold">{{ 'Adjustment details' | translate }}</h1>
+    <a
+      class="inline-flex min-h-13 items-center gap-2 text-primary underline"
+      [routerLink]="backPath()"
+      [queryParams]="backQuery()"
+    >
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      {{ 'Back to report' | translate }}
+    </a>
+  </header>
+  <p class="m-0 text-muted-color">{{ 'Technical details are read-only' | translate }}</p>
+  @if (!available()) {
+    <p-message severity="error" size="small">{{
+      'This adjustment is unavailable.' | translate
+    }}</p-message>
+  } @else if (loading()) {
+    <p role="status">{{ 'Loading...' | translate }}</p>
+  } @else if (error(); as message) {
+    <p-message severity="error" size="small">{{ message | translate }}</p-message>
+    <button
+      type="button"
+      class="min-h-13 self-start cursor-pointer text-primary underline"
+      (click)="load()"
+    >
+      {{ 'Retry' | translate }}
+    </button>
+  } @else if (detail()) {
+    <dl
+      class="m-0 grid min-w-0 grid-cols-1 gap-4 rounded-lg border border-surface p-4 sm:grid-cols-2"
+    >
+      @for (field of facts(); track field.label) {
+        <div class="min-w-0">
+          <dt class="font-medium text-muted-color">{{ field.label | translate }}</dt>
+          <dd class="m-0 whitespace-pre-wrap break-words text-color">
+            {{ field.translated ? (field.value | translate) : field.value }}
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+</section>

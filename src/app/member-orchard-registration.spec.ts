@@ -92,7 +92,7 @@ describe('Owner account creation within orchard registration', () => {
         .mockResolvedValueOnce(available)
         .mockResolvedValueOnce({
           metadata: { ...available.metadata, totalCount: 2 },
-          items: [owner, { ...newOwner, orchardId: eligible ? null : ownerId }],
+          items: [owner, { ...newOwner, isActive: eligible, orchardId: ownerId, orchardCount: 1 }],
         });
       const register = vi.fn<MemberOrchardsService['register']>().mockResolvedValue({
         address: 'Draft address',

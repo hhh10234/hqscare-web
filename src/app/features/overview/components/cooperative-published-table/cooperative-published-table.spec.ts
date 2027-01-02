@@ -51,6 +51,22 @@ describe('CooperativePublishedTable', () => {
     component = fixture.componentInstance;
   });
 
+  it('describes no publication at all, not missing publication in the current season', async () => {
+    fixture.componentRef.setInput('unpublishedOrchards', [mockUnpublished]);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain(
+      'Active member orchards with no published season summary yet.',
+    );
+    expect(root.textContent).toContain('No published summaries');
+    expect(root.textContent).not.toContain('current seasonal reports');
+    fixture.componentRef.setInput('unpublishedOrchards', []);
+    await fixture.whenStable();
+    expect(root.querySelector('.data-unpublished-empty')?.textContent).toContain(
+      'No active member orchards without a published summary were found.',
+    );
+  });
+
   it('renders published summary rows and unpublished orchard cards', () => {
     fixture.componentRef.setInput('publishedSummaries', [mockPublished]);
     fixture.componentRef.setInput('unpublishedOrchards', [mockUnpublished]);
@@ -60,6 +76,8 @@ describe('CooperativePublishedTable', () => {
     expect(compiled.querySelector('.data-summary-row')).toBeTruthy();
     expect(compiled.textContent).toContain('Durian Season 2026');
     expect(compiled.textContent).toContain('25.000');
+    expect(compiled.textContent).toContain('10/11/2026');
+    expect(compiled.textContent).not.toContain('2026-11-10');
     expect(compiled.textContent).toContain('Sunny Hill Orchard');
     expect(compiled.textContent).not.toContain('ORC-002');
   });

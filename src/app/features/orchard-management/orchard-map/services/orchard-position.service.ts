@@ -35,7 +35,7 @@ import {
   parseOrchardError,
   resolveValidationErrorText,
 } from '@core/orchard-context/utils/orchard-error.util';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 
 /**
  * Categorized failure outcome returned by `OrchardPositionService`.

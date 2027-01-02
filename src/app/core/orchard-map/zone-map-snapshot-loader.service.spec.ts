@@ -9,6 +9,7 @@ import { OrchardMapResponse as OrchardMapDto } from '@api/models/orchard-map-res
 import { AuthService } from '@core/auth/auth.service';
 import { MapConfigService } from '@core/config/map-config.service';
 import { ZoneMapSnapshotLoaderService } from './zone-map-snapshot-loader.service';
+import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
 
 const ORCHARD_ID = '59f76790-0e77-4c55-ba78-a1e72d410985';
 const ZONE_1_ID = '11111111-1111-4111-8111-111111111111';
@@ -63,6 +64,21 @@ function buildMapDto(orchardName = 'Huy Hoang Orchard'): OrchardMapDto {
 }
 
 describe('ZoneMapSnapshotLoaderService', () => {
+  const selectedId = signal(ORCHARD_ID);
+  const revision = signal(0);
+  const context = {
+    orchardId: selectedId,
+    selectionRevision: revision,
+    ensureInitialized: vi.fn<() => Promise<{ orchardId: string } | null>>(),
+  };
+
+  beforeEach(() => {
+    selectedId.set(ORCHARD_ID);
+    revision.set(0);
+    context.ensureInitialized
+      .mockReset()
+      .mockImplementation(async () => ({ orchardId: selectedId() }));
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
@@ -75,6 +91,7 @@ describe('ZoneMapSnapshotLoaderService', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ApiConfiguration, useValue: { rootUrl: 'https://api.example.test' } },
+        { provide: OrchardContextService, useValue: context },
         { provide: AuthService, useValue: { sessionEpoch: epoch } },
       ],
     });
@@ -83,6 +100,8 @@ describe('ZoneMapSnapshotLoaderService', () => {
     const httpTesting = TestBed.inject(HttpTestingController);
 
     const p1 = service.loadSnapshot(false);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
     const req1 = httpTesting.expectOne(
       (req) =>
         req.url === 'https://api.example.test/api/orchardmap' &&
@@ -99,6 +118,8 @@ describe('ZoneMapSnapshotLoaderService', () => {
 
     // forceRefresh triggers fresh fetch
     const p3 = service.loadSnapshot(true);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
     const req3 = httpTesting.expectOne(
       (req) =>
         req.url === 'https://api.example.test/api/orchardmap' &&
@@ -114,6 +135,8 @@ describe('ZoneMapSnapshotLoaderService', () => {
     // Session epoch change invalidates cached snapshot
     epoch.set(2);
     const p4 = service.loadSnapshot(false);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
     const req4 = httpTesting.expectOne(
       (req) =>
         req.url === 'https://api.example.test/api/orchardmap' &&
@@ -128,6 +151,180 @@ describe('ZoneMapSnapshotLoaderService', () => {
     httpTesting.verify();
   });
 
+  it('invalidates same-session cache and discards late responses and errors after switching orchards', async () => {
+    const epoch = signal(1);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ApiConfiguration, useValue: { rootUrl: 'https://api.example.test' } },
+        { provide: AuthService, useValue: { sessionEpoch: epoch } },
+        { provide: OrchardContextService, useValue: context },
+      ],
+    });
+    const service = TestBed.inject(ZoneMapSnapshotLoaderService);
+    const http = TestBed.inject(HttpTestingController);
+    const oldSuccess = service.loadSnapshot();
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
+    const successRequest = http.expectOne(
+      (request) => request.params.get('OrchardId') === ORCHARD_ID,
+    );
+    const oldFailure = service.loadSnapshot(true);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
+    const errorRequest = http.expectOne(
+      (request) => request.params.get('OrchardId') === ORCHARD_ID,
+    );
+    const secondId = '22222222-2222-2222-2222-222222222222';
+    selectedId.set(secondId);
+    revision.update((value) => value + 1);
+    const current = service.loadSnapshot();
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
+    http
+      .expectOne((request) => request.params.get('OrchardId') === secondId)
+      .flush({ ...buildMapDto('B'), orchardId: secondId });
+    expect(await current).toMatchObject({ ok: true, value: { orchardName: 'B' } });
+    successRequest.flush(buildMapDto('A'));
+    errorRequest.flush({}, { status: 500, statusText: 'Server Error' });
+    expect(await oldSuccess).toMatchObject({ ok: false, discarded: true });
+    expect(await oldFailure).toMatchObject({ ok: false, discarded: true });
+    expect(await service.loadSnapshot()).toMatchObject({ ok: true, value: { orchardName: 'B' } });
+    http.expectNone((request) => request.url.endsWith('/api/orchardmap'));
+    http.verify();
+  });
+
+  it('keeps the newer forced snapshot when an older same-scope request finishes last', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ApiConfiguration, useValue: { rootUrl: '' } },
+        { provide: OrchardContextService, useValue: context },
+      ],
+    });
+    const service = TestBed.inject(ZoneMapSnapshotLoaderService);
+    const http = TestBed.inject(HttpTestingController);
+    const first = service.loadSnapshot(true);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
+    const old = http.expectOne((request) => request.url === '/api/orchardmap');
+    const second = service.loadSnapshot(true);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
+    http.expectOne((request) => request.url === '/api/orchardmap').flush(buildMapDto('New'));
+    expect(await second).toMatchObject({ ok: true, value: { orchardName: 'New' } });
+    old.flush(buildMapDto('Old'));
+    await first;
+    expect(await service.loadSnapshot()).toMatchObject({ ok: true, value: { orchardName: 'New' } });
+    http.verify();
+  });
+
+  it.each(['cancelled', 'old-data'])(
+    'discards %s bootstrap after A-B-A without starting a map request',
+    async (outcome) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: ApiConfiguration, useValue: { rootUrl: '' } },
+          { provide: OrchardContextService, useValue: context },
+        ],
+      });
+      let finish: (data: { orchardId: string } | null) => void = () => undefined;
+      context.ensureInitialized.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      const service = TestBed.inject(ZoneMapSnapshotLoaderService);
+      const http = TestBed.inject(HttpTestingController);
+      const pending = service.loadSnapshot();
+      await import('@core/orchard-context/services/orchard-context.service');
+      await Promise.resolve();
+      selectedId.set('22222222-2222-2222-2222-222222222222');
+      revision.set(1);
+      selectedId.set(ORCHARD_ID);
+      revision.set(2);
+      finish(outcome === 'cancelled' ? null : { orchardId: ORCHARD_ID });
+      await Promise.resolve();
+      await Promise.resolve();
+      const extra = http.match((request) => request.url === '/api/orchardmap');
+      for (const request of extra) request.flush(buildMapDto());
+      expect(await pending).toMatchObject({ ok: false, discarded: true });
+      expect(extra).toHaveLength(0);
+      http.verify();
+    },
+  );
+
+  it.each(['empty', 'mismatch', 'session'])(
+    'rejects %s bootstrap without an HTTP request',
+    async (kind) => {
+      const epoch = signal(1);
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: ApiConfiguration, useValue: { rootUrl: '' } },
+          { provide: OrchardContextService, useValue: context },
+          { provide: AuthService, useValue: { sessionEpoch: epoch } },
+        ],
+      });
+      context.ensureInitialized.mockImplementationOnce(async () => {
+        if (kind === 'session') epoch.set(2);
+        return kind === 'empty' ? null : { orchardId: kind === 'mismatch' ? 'other' : ORCHARD_ID };
+      });
+      const result = await TestBed.inject(ZoneMapSnapshotLoaderService).loadSnapshot();
+      expect(result).toMatchObject({ ok: false, errorKey: 'Could not load orchard map zones.' });
+      if (kind !== 'empty') expect(result).toHaveProperty('discarded', true);
+      const http = TestBed.inject(HttpTestingController);
+      http.expectNone(() => true);
+      http.verify();
+    },
+  );
+
+  it.each(['wrong-orchard', 'empty-body', 'server-error', 'stale-error'])(
+    'handles %s without caching an invalid snapshot',
+    async (kind) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: ApiConfiguration, useValue: { rootUrl: '' } },
+          { provide: OrchardContextService, useValue: context },
+        ],
+      });
+      const service = TestBed.inject(ZoneMapSnapshotLoaderService);
+      const http = TestBed.inject(HttpTestingController);
+      const pending = service.loadSnapshot();
+      await import('@core/orchard-context/services/orchard-context.service');
+      await Promise.resolve();
+      const request = http.expectOne((req) => req.url === '/api/orchardmap');
+      if (kind === 'stale-error') {
+        const newer = service.loadSnapshot(true);
+        await import('@core/orchard-context/services/orchard-context.service');
+        await Promise.resolve();
+        http.expectOne((req) => req.url === '/api/orchardmap').flush(buildMapDto('New'));
+        expect(await newer).toMatchObject({ ok: true });
+      }
+      if (kind.endsWith('error')) request.flush({}, { status: 500, statusText: 'Server Error' });
+      else request.flush(kind === 'empty-body' ? null : { ...buildMapDto(), orchardId: 'other' });
+      const result = await pending;
+      expect(result).toMatchObject({ ok: false, errorKey: 'Could not load orchard map zones.' });
+      if (kind === 'stale-error') {
+        expect(result).toHaveProperty('discarded', true);
+        expect(await service.loadSnapshot()).toMatchObject({
+          ok: true,
+          value: { orchardName: 'New' },
+        });
+      } else {
+        const retry = service.loadSnapshot();
+        await import('@core/orchard-context/services/orchard-context.service');
+        await Promise.resolve();
+        http.expectOne((req) => req.url === '/api/orchardmap').flush(buildMapDto());
+        expect(await retry).toMatchObject({ ok: true });
+      }
+      http.verify();
+    },
+  );
+
   it('maps HTTP errors cleanly and handles missing HttpClient without throwing', async () => {
     TestBed.configureTestingModule({ providers: [] });
     const bareService = TestBed.inject(ZoneMapSnapshotLoaderService);
@@ -140,12 +337,15 @@ describe('ZoneMapSnapshotLoaderService', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: ApiConfiguration, useValue: { rootUrl: 'https://api.example.test' } },
+        { provide: OrchardContextService, useValue: context },
       ],
     });
     const service = TestBed.inject(ZoneMapSnapshotLoaderService);
     const httpTesting = TestBed.inject(HttpTestingController);
 
     const errPromise = service.loadSnapshot(false);
+    await import('@core/orchard-context/services/orchard-context.service');
+    await Promise.resolve();
     const errReq = httpTesting.expectOne(
       (req) => req.url === 'https://api.example.test/api/orchardmap',
     );

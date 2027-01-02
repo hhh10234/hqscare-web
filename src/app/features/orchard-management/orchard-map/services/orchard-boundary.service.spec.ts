@@ -178,7 +178,33 @@ describe('OrchardBoundaryService', () => {
 
       await expect(savePromise).rejects.toBeTruthy();
       expect(service.saveState()).toBe('BUSINESS_ERROR_409');
-      expect(service.saveError()).toBe('MemberOrchard.ZonesOutsideCorrectedBoundary');
+      expect(service.saveError()).toBe(
+        'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+      );
+    });
+
+    it('should map overlapping boundary errors and allow editing without clearing the saved boundary', async () => {
+      const load = service.loadBoundary(orchardIdA);
+      httpTesting.expectOne(`/api/orchards/${orchardIdA}/boundary`).flush(mockConfiguredBoundary);
+      await load;
+      const draft = structuredClone(mockCoords);
+      const save = service.saveBoundary(orchardIdA, draft, 'AAAAAAAABBB=');
+      const rejected = expect(save).rejects.toBeTruthy();
+      httpTesting
+        .expectOne(`/api/orchards/${orchardIdA}/boundary`)
+        .flush(
+          { errorCode: 'MemberOrchard.BoundaryOverlapsAnotherOrchard' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await rejected;
+
+      expect(service.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(service.saveError()).toBe(
+        'The orchard boundary overlaps another orchard. Adjust the boundary and save again.',
+      );
+      expect(service.boundary()).toEqual(mockConfiguredBoundary);
+      expect(draft).toEqual(mockCoords);
+      httpTesting.expectNone(`/api/orchards/${orchardIdA}/boundary`);
     });
 
     it('should transition to UNKNOWN_OUTCOME_LOCKED on status 0 (network drop) and preserve draft lock', async () => {

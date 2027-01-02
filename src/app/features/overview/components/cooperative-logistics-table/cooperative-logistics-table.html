@@ -1,17 +1,20 @@
 <div
-  class="rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 overflow-hidden shadow-sm"
+  class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 overflow-hidden"
 >
-  <div
-    class="p-4 border-b border-surface-200 dark:border-surface-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-  >
-    <div>
-      <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
-        {{ 'Logistics Streams' | translate }}
-      </h3>
-      <p class="text-xs text-surface-500 m-0 mt-0.5">
-        {{ 'Supply chain progression from demand registration to member handover.' | translate }}
-      </p>
-    </div>
+  <div class="p-4 border-b border-surface grid gap-3">
+    <h3 class="text-2xl font-semibold text-color m-0">{{ 'Input supply progress' | translate }}</h3>
+    <p class="text-lg text-muted-color m-0 leading-relaxed">
+      {{
+        'Follow each material from the registered quantity to the quantity members confirm receiving.'
+          | translate
+      }}
+    </p>
+    <p class="text-lg text-muted-color m-0 leading-relaxed">
+      {{ "Materials and deliveries are shown in each item's own unit." | translate }}
+    </p>
+    <p class="hidden md:block text-lg text-muted-color m-0">
+      {{ 'Scroll the table sideways to see all delivery steps.' | translate }}
+    </p>
   </div>
 
   <div class="md:block" [class.hidden]="!loading() && items().length > 0">
@@ -22,42 +25,88 @@
       loadingMode="skeleton"
       [emptyMessage]="'No input demand items currently recorded.' | translate"
       rowKey="campaignItemId"
-      [ariaLabel]="'Logistics Streams' | translate"
+      [ariaLabel]="'Input supply progress' | translate"
       rowClass="hover:bg-surface-50 dark:hover:bg-surface-800/50 transition-colors data-logistics-row"
     >
       <ng-template appTableCell="product" [appTableCellType]="items()" let-item>
-        <div><app-table-text size="name" [value]="item.productName" /></div>
-        <div class="text-xs text-surface-500">
-          <app-table-text size="code" [value]="item.unitName" />
+        <div class="min-w-48 max-w-72 grid gap-2">
+          <strong class="text-lg font-semibold wrap-anywhere" data-logistics-product>{{
+            item.productName
+          }}</strong>
+          <span class="text-lg text-muted-color wrap-anywhere">{{ item.unitName }}</span>
         </div>
       </ng-template>
       <ng-template appTableCell="campaign" [appTableCellType]="items()" let-item>
-        <app-table-text size="name" [value]="item.campaignName ?? ('N/A' | translate)" />
+        <span class="block min-w-40 max-w-72 wrap-anywhere" data-logistics-campaign>{{
+          item.campaignName ?? ('Undetermined' | translate)
+        }}</span>
       </ng-template>
       <ng-template appTableCell="requested" [appTableCellType]="items()" let-item>
-        {{ formatQty(item.totalRequestedQuantity) }}
+        @let value = formatQty(item.totalRequestedQuantity);
+        <span class="block min-w-24 wrap-anywhere">
+          @if (value !== null) {
+            {{ value }} <span>{{ item.unitName }}</span>
+          } @else {
+            {{ 'Undetermined' | translate }}
+          }
+        </span>
       </ng-template>
       <ng-template appTableCell="allocated" [appTableCellType]="items()" let-item>
-        {{ formatQty(item.totalAllocatedQuantity) }}
+        @let value = formatQty(item.totalAllocatedQuantity);
+        <span class="block min-w-24 wrap-anywhere">
+          @if (value !== null) {
+            {{ value }} <span>{{ item.unitName }}</span>
+          } @else {
+            {{ 'Undetermined' | translate }}
+          }
+        </span>
       </ng-template>
       <ng-template appTableCell="purchased" [appTableCellType]="items()" let-item>
-        {{ formatQty(item.totalPurchasedQuantity) }}
+        @let value = formatQty(item.totalPurchasedQuantity);
+        <span class="block min-w-24 wrap-anywhere">
+          @if (value !== null) {
+            {{ value }} <span>{{ item.unitName }}</span>
+          } @else {
+            {{ 'Undetermined' | translate }}
+          }
+        </span>
       </ng-template>
       <ng-template appTableCell="received" [appTableCellType]="items()" let-item>
-        {{ formatQty(item.totalReceivedQuantity) }}
+        @let value = formatQty(item.totalReceivedQuantity);
+        <span class="block min-w-24 wrap-anywhere">
+          @if (value !== null) {
+            {{ value }} <span>{{ item.unitName }}</span>
+          } @else {
+            {{ 'Undetermined' | translate }}
+          }
+        </span>
       </ng-template>
       <ng-template appTableCell="handedOver" [appTableCellType]="items()" let-item>
-        {{ formatQty(item.totalHandedOverQuantity) }}
+        @let value = formatQty(item.totalHandedOverQuantity);
+        <span class="block min-w-24 wrap-anywhere">
+          @if (value !== null) {
+            {{ value }} <span>{{ item.unitName }}</span>
+          } @else {
+            {{ 'Undetermined' | translate }}
+          }
+        </span>
       </ng-template>
       <ng-template appTableCell="confirmed" [appTableCellType]="items()" let-item>
-        {{ formatQty(item.totalConfirmedReceivedQuantity) }}
+        @let value = formatQty(item.totalConfirmedReceivedQuantity);
+        <span class="block min-w-24 wrap-anywhere">
+          @if (value !== null) {
+            {{ value }} <span>{{ item.unitName }}</span>
+          } @else {
+            {{ 'Undetermined' | translate }}
+          }
+        </span>
       </ng-template>
       <ng-template appTableCell="actions" [appTableCellType]="items()" let-item>
         <button
           pButton
           outlined
           type="button"
-          class="p-button-sm p-button-secondary data-view-item-btn"
+          class="p-button-secondary data-view-item-btn"
           [attr.aria-label]="'View Details' | translate"
           (click)="onSelect(item)"
           [pTooltip]="'View Details' | translate"
@@ -71,62 +120,102 @@
   </div>
 
   @if (!loading() && items().length > 0) {
-    <!-- Mobile Card View (visible on small screens < 768px) -->
+    <!-- Mobile cards preserve the same six fields and item identity as the table. -->
     <div class="md:hidden divide-y divide-surface-200 dark:divide-surface-700">
       @for (item of items(); track item.campaignItemId) {
-        <div class="p-4 space-y-2 data-logistics-card">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h4 class="text-sm font-semibold text-surface-900 dark:text-surface-0 m-0">
-                {{ item.productName }}
-              </h4>
-              <p class="text-xs text-surface-500 m-0 mt-0.5">
-                {{ item.campaignName }} • {{ item.unitName }}
-              </p>
-            </div>
-            <button
-              pButton
-              outlined
-              type="button"
-              class="p-button-sm p-button-secondary"
-              (click)="onSelect(item)"
-              [attr.aria-label]="'View' | translate"
-              [pTooltip]="'View' | translate"
-              tooltipEvent="both"
-              tooltipPosition="top"
-            >
-              <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
-            </button>
+        <div class="p-4 grid gap-4 min-w-0 data-logistics-card">
+          <div class="grid gap-2 min-w-0">
+            <h4 class="text-xl font-semibold text-color m-0 wrap-anywhere" data-logistics-product>
+              {{ item.productName }}
+            </h4>
+            <p class="text-lg text-muted-color m-0 wrap-anywhere" data-logistics-campaign>
+              {{ item.campaignName ?? ('Undetermined' | translate) }}
+            </p>
+            <p class="text-lg text-muted-color m-0 wrap-anywhere">{{ item.unitName }}</p>
           </div>
-
-          <div class="grid grid-cols-2 gap-2 text-xs pt-1">
-            <div class="p-2 rounded bg-surface-50 dark:bg-surface-800">
-              <span class="text-surface-500 block">{{ 'Requested' | translate }}</span>
-              <span class="font-bold font-mono">{{ formatQty(item.totalRequestedQuantity) }}</span>
+          <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 m-0">
+            <div class="p-3 rounded-lg bg-emphasis min-w-0 grid gap-2" data-mobile-quantity>
+              <dt class="text-lg text-muted-color wrap-anywhere">{{ 'Requested' | translate }}</dt>
+              @let requested = formatQty(item.totalRequestedQuantity);
+              <dd class="m-0 text-xl font-semibold tabular-nums wrap-anywhere">
+                @if (requested !== null) {
+                  {{ requested }} <span class="text-lg font-normal">{{ item.unitName }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
             </div>
-            <div class="p-2 rounded bg-surface-50 dark:bg-surface-800">
-              <span class="text-surface-500 block">{{ 'Allocated' | translate }}</span>
-              <span class="font-bold font-mono">{{ formatQty(item.totalAllocatedQuantity) }}</span>
+            <div class="p-3 rounded-lg bg-emphasis min-w-0 grid gap-2" data-mobile-quantity>
+              <dt class="text-lg text-muted-color wrap-anywhere">{{ 'Allocated' | translate }}</dt>
+              @let allocated = formatQty(item.totalAllocatedQuantity);
+              <dd class="m-0 text-xl font-semibold tabular-nums wrap-anywhere">
+                @if (allocated !== null) {
+                  {{ allocated }} <span class="text-lg font-normal">{{ item.unitName }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
             </div>
-            <div class="p-2 rounded bg-surface-50 dark:bg-surface-800">
-              <span class="text-surface-500 block">{{ 'Purchased' | translate }}</span>
-              <span class="font-bold font-mono">{{ formatQty(item.totalPurchasedQuantity) }}</span>
+            <div class="p-3 rounded-lg bg-emphasis min-w-0 grid gap-2" data-mobile-quantity>
+              <dt class="text-lg text-muted-color wrap-anywhere">{{ 'Purchased' | translate }}</dt>
+              @let purchased = formatQty(item.totalPurchasedQuantity);
+              <dd class="m-0 text-xl font-semibold tabular-nums wrap-anywhere">
+                @if (purchased !== null) {
+                  {{ purchased }} <span class="text-lg font-normal">{{ item.unitName }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
             </div>
-            <div class="p-2 rounded bg-surface-50 dark:bg-surface-800">
-              <span class="text-surface-500 block">{{ 'Supplier Delivered' | translate }}</span>
-              <span class="font-bold font-mono">{{ formatQty(item.totalReceivedQuantity) }}</span>
+            <div class="p-3 rounded-lg bg-emphasis min-w-0 grid gap-2" data-mobile-quantity>
+              <dt class="text-lg text-muted-color wrap-anywhere">
+                {{ 'Received from supplier' | translate }}
+              </dt>
+              @let received = formatQty(item.totalReceivedQuantity);
+              <dd class="m-0 text-xl font-semibold tabular-nums wrap-anywhere">
+                @if (received !== null) {
+                  {{ received }} <span class="text-lg font-normal">{{ item.unitName }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
             </div>
-            <div class="p-2 rounded bg-surface-50 dark:bg-surface-800">
-              <span class="text-surface-500 block">{{ 'Handed Over' | translate }}</span>
-              <span class="font-bold font-mono">{{ formatQty(item.totalHandedOverQuantity) }}</span>
+            <div class="p-3 rounded-lg bg-emphasis min-w-0 grid gap-2" data-mobile-quantity>
+              <dt class="text-lg text-muted-color wrap-anywhere">
+                {{ 'Handed Over' | translate }}
+              </dt>
+              @let handedOver = formatQty(item.totalHandedOverQuantity);
+              <dd class="m-0 text-xl font-semibold tabular-nums wrap-anywhere">
+                @if (handedOver !== null) {
+                  {{ handedOver }} <span class="text-lg font-normal">{{ item.unitName }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
             </div>
-            <div class="p-2 rounded bg-surface-50 dark:bg-surface-800">
-              <span class="text-surface-500 block">{{ 'Confirmed Received' | translate }}</span>
-              <span class="font-bold font-mono">{{
-                formatQty(item.totalConfirmedReceivedQuantity)
-              }}</span>
+            <div class="p-3 rounded-lg bg-emphasis min-w-0 grid gap-2" data-mobile-quantity>
+              <dt class="text-lg text-muted-color wrap-anywhere">
+                {{ 'Members confirmed receipt' | translate }}
+              </dt>
+              @let confirmed = formatQty(item.totalConfirmedReceivedQuantity);
+              <dd class="m-0 text-xl font-semibold tabular-nums wrap-anywhere">
+                @if (confirmed !== null) {
+                  {{ confirmed }} <span class="text-lg font-normal">{{ item.unitName }}</span>
+                } @else {
+                  {{ 'Undetermined' | translate }}
+                }
+              </dd>
             </div>
-          </div>
+          </dl>
+          <button
+            pButton
+            outlined
+            type="button"
+            class="p-button-secondary justify-self-start"
+            (click)="onSelect(item)"
+          >
+            {{ 'View Details' | translate }}
+          </button>
         </div>
       }
     </div>

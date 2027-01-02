@@ -18,6 +18,8 @@ import { ButtonDirective } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
+import { Message } from 'primeng/message';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { AuthService } from '@core/auth/auth.service';
 import { LanguageService } from '@core/i18n/language.service';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
@@ -49,6 +51,7 @@ import { ProductionSummaryService, SeasonOptionItem } from './services/productio
     InputText,
     Select,
     Skeleton,
+    Message,
     TranslatePipe,
     DevSampleBanner,
     ProductionSummaryDetails,
@@ -200,6 +203,17 @@ export class ProductionSummary implements OnInit {
   });
 
   readonly hasSummary = computed<boolean>(() => this.effectiveSummary() != null);
+
+  /** Present only the documented no-harvest response as an informational state. */
+  protected readonly hasNoHarvestData = computed(() => {
+    const error = this.error();
+    return (
+      !this.hasSummary() &&
+      error?.kind === 'http' &&
+      error.status === 400 &&
+      error.errorCode === API_ERROR_CODES.SeasonProductionSummary_NoHarvestRecords
+    );
+  });
 
   constructor() {
     // Watch sample mode transitions to invalidate live requests upon entry and reload live context upon exit (R1)

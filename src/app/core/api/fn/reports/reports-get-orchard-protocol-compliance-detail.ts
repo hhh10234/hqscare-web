@@ -12,20 +12,24 @@ import { OrchardProtocolComplianceDetailResponse } from '../../models/orchard-pr
 
 export interface ReportsGetOrchardProtocolComplianceDetail$Params {
   orchardId: string;
+  varietyId?: string;
   seasonStatus?: CropSeasonStatus;
   lookaheadDays?: number;
   periodStart?: string;
   periodEnd?: string;
+  varietyLifecycleId?: string;
 }
 
 export function reportsGetOrchardProtocolComplianceDetail(http: HttpClient, rootUrl: string, params: ReportsGetOrchardProtocolComplianceDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardProtocolComplianceDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, reportsGetOrchardProtocolComplianceDetail.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
+    rb.query('varietyId', params.varietyId, {});
     rb.query('seasonStatus', params.seasonStatus, {});
     rb.query('lookaheadDays', params.lookaheadDays, {});
     rb.query('periodStart', params.periodStart, {});
     rb.query('periodEnd', params.periodEnd, {});
+    rb.query('varietyLifecycleId', params.varietyLifecycleId, {});
   }
 
   return http.request(

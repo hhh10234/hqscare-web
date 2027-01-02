@@ -15,17 +15,18 @@ import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import {
   CooperativeError,
+  CooperativeContractProgress,
   ValidatedCooperativeRecordDetail,
 } from '@core/monitoring/models/cooperative-dashboard.model';
 import {
+  formatDrawerDateOnly,
   formatDrawerDateTime,
   formatDrawerRecordType,
-  formatDrawerStatus,
   isDrawerRecordTypeMapped,
-  isDrawerStatusMapped,
 } from '@core/monitoring/utils/notification-drawer-formatting.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
+import { cooperativeStatusKey } from '@app/features/overview/utils/cooperative-presentation.util';
 
 let nextCoopDrawerInstanceId = 0;
 
@@ -64,6 +65,15 @@ export class CooperativeRecordDetailDrawer implements OnDestroy {
    * True while a detail query is in flight.
    */
   readonly loading = input<boolean>(false);
+
+  /** Exact per-item quantities, never the unitless safe-detail aggregate. */
+  readonly contractProgress = input<CooperativeContractProgress | null>(null);
+  /** Progress has an independent loading state so the safe header remains readable. */
+  readonly loadingContractProgress = input(false);
+  /** Failure of the optional per-item read. */
+  readonly contractProgressError = input<CooperativeError | null>(null);
+  /** Requests another read for the current contract only. */
+  readonly retryContractProgress = output<void>();
 
   /**
    * Controls drawer open/close visibility.
@@ -179,17 +189,6 @@ export class CooperativeRecordDetailDrawer implements OnDestroy {
   }
 
   /**
-   * Checks whether status candidate maps to a known contextual translation key.
-   *
-   * @param {string | null | undefined} status - Candidate status string.
-   * @param {string | null | undefined} [recordType] - Contextual record type discriminator.
-   * @returns {boolean} True if mapped to a known translation key, false otherwise.
-   */
-  isStatusMapped(status: string | null | undefined, recordType?: string | null): boolean {
-    return isDrawerStatusMapped(status, recordType);
-  }
-
-  /**
    * Maps known contextual statuses to English translation keys for template translation.
    *
    * @param {string | null | undefined} status - Candidate status wire value.
@@ -197,7 +196,16 @@ export class CooperativeRecordDetailDrawer implements OnDestroy {
    * @returns {string} Translation key or fallback placeholder.
    */
   formatStatus(status: string | null | undefined, recordType?: string | null): string {
-    return formatDrawerStatus(status, recordType);
+    return cooperativeStatusKey(status, recordType);
+  }
+
+  /**
+   * Displays calendar dates without converting them through a timestamp timezone.
+   * @param value - API date-only value.
+   * @returns {string} Day/month/year or the existing missing-date placeholder.
+   */
+  formatDate(value: string | null | undefined): string {
+    return formatDrawerDateOnly(value);
   }
 
   /**

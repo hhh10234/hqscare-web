@@ -13,7 +13,7 @@
       </div>
     </div>
     @if (dashboard()?.asOfDate; as date) {
-      <p class="overview-date">
+      <p class="text-base text-muted-color">
         <i class="pi pi-calendar" aria-hidden="true"></i> {{ 'As of' | translate }}
         <time [attr.datetime]="date">{{ formatDate(date) }}</time>
       </p>
@@ -53,6 +53,12 @@
     @if (dashboard() || loadingDashboard()) {
       <section class="overview-panel" aria-labelledby="owner-priorities-heading">
         <h2 id="owner-priorities-heading">{{ 'Work to address' | translate }}</h2>
+        <p class="mb-4 mt-0 max-w-prose text-muted-color" data-owner-priority-help>
+          {{
+            'Choose a work group to see its list. The same record may appear in more than one group; do not add these counts together.'
+              | translate
+          }}
+        </p>
         <div class="priority-list">
           @for (row of priorityRows(); track row.indicator) {
             @let indicator = row.indicator;
@@ -71,7 +77,7 @@
               <app-overview-chart class="priority-bar" [model]="row.bar" aria-hidden="true" />
               <span class="priority-value">
                 @if (count !== null) {
-                  <strong class="priority-count">{{ formatAmount(count) }}</strong>
+                  <strong class="priority-count text-[1.429rem]">{{ formatAmount(count) }}</strong>
                 } @else if (loadingDashboard()) {
                   <p-skeleton width="1.75rem" height="1rem" />
                 } @else {
@@ -100,12 +106,20 @@
               (click)="onSelectTodayTask(task)"
             >
               <span>
-                <strong>{{ task.taskName }}</strong>
+                <strong>
+                  @if (taskNameKey(task.taskName); as key) {
+                    {{ key | translate }}
+                  } @else {
+                    {{ task.taskName }}
+                  }
+                </strong>
                 @if (task.zoneName) {
-                  <small>{{ task.zoneName }}</small>
+                  <small class="text-base">{{ task.zoneName }}</small>
                 }
               </span>
-              <span class="text-muted-color">{{ task.status | translate }}</span>
+              <span class="text-muted-color">{{
+                systemLabel(task.status, 'CareTask') | translate
+              }}</span>
               <i class="pi pi-angle-right" aria-hidden="true"></i>
             </button>
           } @empty {
@@ -173,25 +187,98 @@
             </button>
           </div>
         } @else if (indicatorPage(); as page) {
-          @if (page.items.length) {
+          @if (page.items.length && currentInd === 'ActiveSeasons') {
+            @if (pagedSeasons().length) {
+              <app-owner-season-table
+                class="data-paged-season-metrics"
+                [seasons]="pagedSeasons()"
+                (selectSeason)="onSelectSeason($event)"
+              />
+            }
+            @for (item of seasonsWithoutMetrics(); track item.id) {
+              <div class="overview-record data-season-metrics-unavailable">
+                <div>
+                  <strong>{{ item.title }}</strong>
+                  <p class="text-muted-color">
+                    {{
+                      'Season metrics are unavailable. Open details for this season.' | translate
+                    }}
+                  </p>
+                </div>
+                <button
+                  pButton
+                  type="button"
+                  severity="secondary"
+                  (click)="onSelectIndicatorItem(item)"
+                >
+                  {{ 'View Details' | translate }}
+                </button>
+              </div>
+            }
+          } @else if (page.items.length) {
             <div class="divide-y divide-surface mb-3">
               @for (item of page.items; track item.id) {
                 <div class="overview-record">
                   <div>
                     <span class="font-medium text-surface-900 dark:text-surface-0 block">
-                      {{ item.title }}
+                      @if (
+                        indicatorContext(currentInd) === 'CareTask' &&
+                          !item.expectedCare &&
+                          taskNameKey(item.title);
+                        as key
+                      ) {
+                        {{ key | translate }}
+                      } @else {
+                        {{ item.title }}
+                      }
                     </span>
-                    @if (item.subtitle) {
-                      <span class="text-xs text-muted-color">{{ item.subtitle }}</span>
+                    @if (currentInd === 'InventoryShortages') {
+                      @if (shortageQuantities(item); as quantities) {
+                        <span class="block text-sm text-muted-color">{{
+                          shortageSummaryKey | translate: quantities
+                        }}</span>
+                      } @else {
+                        <span class="block text-sm text-muted-color">{{
+                          'Open details to view stock quantities.' | translate
+                        }}</span>
+                      }
+                    } @else if (item.subtitle) {
+                      <span class="text-xs text-muted-color">
+                        @if (currentInd === 'UnresolvedFindings') {
+                          {{ systemLabel(item.subtitle, 'scope') | translate }}
+                        } @else {
+                          {{ item.subtitle }}
+                        }
+                      </span>
                     }
-                    @if (item.additionalInfo) {
+                    @if (item.expectedCare; as care) {
+                      <div class="mt-2 flex flex-col gap-1 text-sm data-obligation-summary">
+                        <span>{{ care.seasonName }} · {{ care.stageName || '—' }}</span>
+                        <span class="font-semibold"
+                          >{{ 'Due window' | translate }}:
+                          {{ obligationDate(care.dueWindowStart) }} –
+                          {{ obligationDate(care.dueWindowEnd) }}</span
+                        >
+                        <span
+                          >{{ 'Occurrence number' | translate }}: {{ care.occurrenceNumber }}</span
+                        >
+                      </div>
+                    } @else if (item.additionalInfo && currentInd !== 'InventoryShortages') {
                       <span class="block text-xs text-muted-color">{{ item.additionalInfo }}</span>
                     }
                   </div>
 
                   <div class="flex flex-wrap items-center gap-2">
-                    @if (item.status) {
-                      <p-tag [value]="item.status | translate" severity="secondary" />
+                    @if (item.expectedCare; as care) {
+                      <p-tag
+                        [value]="obligationStatus(care.complianceStatus) | translate"
+                        severity="secondary"
+                      />
+                    } @else if (item.status) {
+                      <p-tag
+                        [value]="systemLabel(item.status, indicatorContext(currentInd)) | translate"
+                        severity="secondary"
+                      />
                     }
                     <button
                       pButton
@@ -240,14 +327,45 @@
     <div class="overview-layout overview-insights">
       @if (financialChart(); as model) {
         <section class="overview-panel">
-          <app-overview-chart [model]="model" />
-          <dl class="overview-context">
+          <h2>{{ 'Money recorded for your seasons' | translate }}</h2>
+          <p class="mb-4 mt-0 max-w-prose text-muted-color" data-owner-estimate-help>
+            {{
+              'These figures include estimated costs. The income less costs is not a final profit.'
+                | translate
+            }}
+          </p>
+          <dl class="grid gap-3 m-0" data-owner-financial-summary>
+            @for (point of model.points; track point.label) {
+              <div class="grid gap-1 min-w-0 p-4 border border-surface rounded-lg">
+                <dt class="wrap-anywhere">{{ point.label }}</dt>
+                <dd
+                  class="m-0 text-color text-2xl font-semibold tabular-nums leading-snug wrap-anywhere"
+                >
+                  @if (point.value !== null) {
+                    {{ formatAmount(point.value) }}
+                    <span class="text-base font-normal">{{ 'VND' | translate }}</span>
+                  } @else {
+                    {{ 'Undetermined' | translate }}
+                  }
+                </dd>
+              </div>
+            }
+          </dl>
+          <details class="mt-4 border-t border-surface" data-owner-financial-chart>
+            <summary
+              class="min-h-14 py-3 text-color cursor-pointer wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              {{ 'View the money chart' | translate }}
+            </summary>
+            <app-overview-chart [model]="model" />
+          </details>
+          <dl class="overview-context text-base">
             <div>
               <dt>{{ 'Tool Purchase Spending' | translate }}</dt>
               <dd class="data-tool-spending">
                 @let spending = toolSpendingAmount();
                 @if (spending !== null) {
-                  {{ formatAmount(spending) }} VND
+                  {{ formatAmount(spending) }} {{ 'VND' | translate }}
                 } @else {
                   {{ 'Undetermined' | translate }}
                 }
@@ -264,7 +382,32 @@
       }
       <section class="overview-panel">
         @if (costChart(); as model) {
-          <app-overview-chart [model]="model" />
+          <h2>{{ 'Where the seasonal costs come from' | translate }}</h2>
+          <dl class="grid gap-3 m-0" data-owner-cost-summary>
+            @for (point of model.points; track point.label) {
+              <div class="grid gap-1 min-w-0 p-4 border border-surface rounded-lg">
+                <dt class="wrap-anywhere">{{ point.label }}</dt>
+                <dd
+                  class="m-0 text-color text-2xl font-semibold tabular-nums leading-snug wrap-anywhere"
+                >
+                  @if (point.value !== null) {
+                    {{ formatAmount(point.value) }}
+                    <span class="text-base font-normal">{{ 'VND' | translate }}</span>
+                  } @else {
+                    {{ 'Undetermined' | translate }}
+                  }
+                </dd>
+              </div>
+            }
+          </dl>
+          <details class="mt-4 border-t border-surface" data-owner-cost-chart>
+            <summary
+              class="min-h-14 py-3 text-color cursor-pointer wrap-anywhere focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              {{ 'View the cost chart' | translate }}
+            </summary>
+            <app-overview-chart [model]="model" />
+          </details>
         } @else if (inconsistentAttribution()) {
           <h2>{{ 'Operational Cost Breakdown' | translate }}</h2>
           <p class="text-muted-color">
@@ -295,13 +438,15 @@
       </div>
 
       @if (data.activeStages.length) {
-        <div class="overview-stages" [attr.aria-label]="'Active stages' | translate">
+        <div class="flex flex-wrap gap-2 my-3" [attr.aria-label]="'Active stages' | translate">
           @for (stage of data.activeStages; track stage.stageId) {
-            <div class="overview-stage">
-              <i class="pi pi-calendar-clock" aria-hidden="true"></i>
+            <div class="overview-panel overview-stage flex items-center gap-2 wrap-anywhere">
+              <i class="pi pi-calendar-clock text-primary" aria-hidden="true"></i>
               <div>
                 <strong>{{ stage.stageName }}</strong>
-                <span>{{ stage.seasonName }} · {{ stage.zoneName }}</span>
+                <span class="block text-base text-muted-color"
+                  >{{ stage.seasonName }} · {{ stage.zoneName }}</span
+                >
               </div>
             </div>
           }

@@ -13,7 +13,12 @@ import {
   reportsGetOrchardProtocolComplianceDetail,
   ReportsGetOrchardProtocolComplianceDetail$Params,
 } from '@api/fn/reports/reports-get-orchard-protocol-compliance-detail';
+import { reportsGetProtocolDeviationDetail } from '@api/fn/reports/reports-get-protocol-deviation-detail';
+import { ProtocolDeviationSummaryItemResponse } from '@api/models/protocol-deviation-summary-item-response';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
+import { varietyLifecyclesGetPaged } from '@api/fn/variety-lifecycles/variety-lifecycles-get-paged';
+import { varietyLifecyclesGetVersions } from '@api/fn/variety-lifecycles/variety-lifecycles-get-versions';
+import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { ProtocolComplianceReportResponse as ProtocolComplianceReportDto } from '@api/models/protocol-compliance-report-response';
 import { OrchardProtocolComplianceDetailResponse as OrchardProtocolComplianceDetailDto } from '@api/models/orchard-protocol-compliance-detail-response';
 import {
@@ -65,6 +70,19 @@ export class ProtocolComplianceService {
   }
 
   /**
+   * Reads one exact technical adjustment without scanning report or exception lists.
+   * @param adjustmentId - Adjustment UUID selected from the report or direct route.
+   * @param owns - Current detail request ownership predicate.
+   * @returns Technical adjustment detail from the generated GET operation.
+   */
+  deviation(
+    adjustmentId: string,
+    owns: () => boolean,
+  ): Promise<ProtocolDeviationSummaryItemResponse> {
+    return this.api.invoke(reportsGetProtocolDeviationDetail, { adjustmentId }, this.context(owns));
+  }
+
+  /**
    * Reads all available cooperative filter options without exposing unrelated fields.
    * @param owns - Current report context ownership predicate.
    * @returns {Promise<{ varieties: LookupOption[]; orchards: LookupOption[] }>} Filter options.
@@ -98,6 +116,52 @@ export class ProtocolComplianceService {
       }, owns),
     ]);
     return { varieties, orchards };
+  }
+
+  /**
+   * Reads every protocol page and its historical version identifiers for report filtering.
+   * @param owns - Current cooperative lookup ownership predicate.
+   * @returns {Promise<LookupOption[]>} Readable version choices, or none after ownership loss.
+   */
+  async lifecycleOptions(owns: () => boolean): Promise<LookupOption[]> {
+    const context = this.context(owns);
+    const options = new Map<string, LookupOption>();
+    let fetched = 0;
+    for (let page = 1; owns(); page++) {
+      const response = await this.api.invoke(
+        varietyLifecyclesGetPaged,
+        { pageNumber: page, pageSize: 100 },
+        context,
+      );
+      if (!owns()) return [];
+      for (const lifecycle of response.items) {
+        if (!owns()) return [];
+        if (!isValidUuid(lifecycle.id)) continue;
+        const versions = await this.api.invoke(
+          varietyLifecyclesGetVersions,
+          { id: lifecycle.id },
+          context,
+        );
+        if (!owns()) return [];
+        for (const version of versions) {
+          if (!isValidUuid(version.id) || version.version === undefined) continue;
+          const code = version.protocolCode?.trim();
+          const candidate =
+            code ||
+            (version.id === lifecycle.id
+              ? lifecycle.protocolName?.trim() || lifecycle.protocolCode?.trim()
+              : null);
+          const name = candidate && !isValidUuid(candidate) ? candidate : '—';
+          options.set(version.id, {
+            id: version.id,
+            label: `${lifecycle.varietyName?.trim() || '—'} · ${name} · v${version.version}`,
+          });
+        }
+      }
+      fetched += response.items.length;
+      if (!response.items.length || fetched >= response.metadata.totalCount) break;
+    }
+    return owns() ? [...options.values()] : [];
   }
 
   /**

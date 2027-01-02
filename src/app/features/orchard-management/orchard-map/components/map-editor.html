@@ -6,6 +6,27 @@
   <div
     class="map-column flex flex-col flex-1 min-w-0 self-stretch w-full min-h-[350px] sm:min-h-[420px] h-full lg:min-h-[650px] lg:h-full relative border border-surface bg-surface-0 dark:bg-surface-900 rounded-lg overflow-hidden"
   >
+    @if (referenceBoundariesLoading()) {
+      <div class="px-3 py-1 text-sm text-muted-color" role="status">
+        {{ 'Loading other orchard outlines...' | translate }}
+      </div>
+    }
+    @if (referenceBoundariesFailed()) {
+      <p-message severity="warn" size="small">{{
+        'Some orchard outlines could not be loaded. Overlap validation still applies when saving.'
+          | translate
+      }}</p-message>
+    }
+    @if (referenceBoundaries().length > 0) {
+      <details class="px-3 py-1 text-sm text-color" data-testid="reference-boundary-legend">
+        <summary>{{ 'Dashed outlines: other orchards (read-only)' | translate }}</summary>
+        <ul class="m-0 pl-5 max-h-24 overflow-y-auto">
+          @for (outline of referenceBoundaries(); track outline.orchardId) {
+            <li>{{ outline.orchardName }}</li>
+          }
+        </ul>
+      </details>
+    }
     <!-- Map Frame Top Border with Integrated Tab/Legend -->
     @if (
       title() ||

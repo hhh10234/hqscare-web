@@ -26,7 +26,7 @@ import {
   parseOrchardError,
   resolveOrchardSaveErrorKey,
 } from '@core/orchard-context/utils/orchard-error.util';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 
 const ROW_PAGE_SIZE = 100;
 

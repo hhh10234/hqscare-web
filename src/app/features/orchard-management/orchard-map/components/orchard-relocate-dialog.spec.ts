@@ -3,14 +3,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { of } from 'rxjs';
 import { Api } from '@api/api';
 import { AuthService } from '@core/auth/auth.service';
 import { PolygonCoordinates } from '../models/orchard-geo.model';
 import { OrchardBoundaryService } from '../services/orchard-boundary.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { OrchardBoundaryCoordinator } from '../orchard-boundary.coordinator';
 import { OrchardRelocateDialog } from './orchard-relocate-dialog';
 
@@ -134,6 +134,59 @@ describe('OrchardRelocateDialog', () => {
         capturedPreRelocateVersionId: 'ver-pre-1',
       }),
     );
+  });
+
+  it('translates an overlap rejection into Vietnamese and preserves the relocation draft', async () => {
+    const translate = TestBed.inject(TranslateService);
+    const catalog: Record<string, string> = {
+      'The orchard boundary overlaps another orchard. Adjust the boundary and save again.':
+        'Ranh giới vườn chồng lấn với một vườn khác. Vui lòng điều chỉnh và lưu lại.',
+    };
+    translate.setTranslation('vi', catalog);
+    translate.use('vi');
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
+    const relocated = vi.fn();
+    component.relocated.subscribe(relocated);
+    const canonicalBefore = structuredClone(coordinator.canonicalCoordinates());
+    const draftBefore = structuredClone(coordinator.draftCoordinates());
+    component.visible.set(true);
+    fixture.detectChanges();
+    component.onLongitudeChange(106.35);
+    component.onLatitudeChange(10.25);
+    fixture.detectChanges();
+    const previewBefore = component.previewCoordinates();
+
+    const submitPromise = component.submit();
+    httpMock.expectOne(`/api/orchards/${orchardId}/relocate`).flush(
+      {
+        status: 409,
+        errorCode: 'MemberOrchard.BoundaryOverlapsAnotherOrchard',
+        detail: 'SERVER_DETAIL_MUST_NOT_BE_DISPLAYED',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await submitPromise;
+    fixture.detectChanges();
+
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary:
+        catalog[
+          'The orchard boundary overlaps another orchard. Adjust the boundary and save again.'
+        ],
+    });
+    expect(add.mock.calls[0][0].summary).toBe(
+      'Ranh giới vườn chồng lấn với một vườn khác. Vui lòng điều chỉnh và lưu lại.',
+    );
+    expect(component.visible()).toBe(true);
+    expect(component.targetLon()).toBe(106.35);
+    expect(component.targetLat()).toBe(10.25);
+    expect(component.previewCoordinates()).toEqual(previewBefore);
+    expect(coordinator.canonicalCoordinates()).toEqual(canonicalBefore);
+    expect(coordinator.draftCoordinates()).toEqual(draftBefore);
+    expect(coordinator.rowVersion()).toBe('rv-1');
+    expect(relocated).not.toHaveBeenCalled();
+    httpMock.expectNone(`/api/orchards/${orchardId}/relocate`);
   });
 
   it('publishes the safe failure once on the local toast while keeping the draft', async () => {

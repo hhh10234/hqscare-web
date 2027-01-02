@@ -1,17 +1,30 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   MissingTranslationHandler,
-  MissingTranslationHandlerParams,
+  TranslateService,
   provideTranslateService,
 } from '@ngx-translate/core';
 import { describe, expect, it } from 'vitest';
 import { CropSeasonComparisonItemDto } from '@core/monitoring/models/season-compare.model';
 import { SeasonCompareYieldChart } from './season-compare-yield-chart';
 
-class TestMissingTranslationHandler implements MissingTranslationHandler {
-  handle(params: MissingTranslationHandlerParams): string {
-    return params.key;
+import { firstValueFrom } from 'rxjs';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+
+declare const require: (id: 'fs') => { readFileSync: (path: string, encoding: string) => string };
+
+/** Read and validate shipped translations instead of duplicating their values.
+ * @returns {Record<string, string>} Real Vietnamese catalog.
+ */
+function dictionary(): Record<string, string> {
+  const raw: unknown = JSON.parse(require('fs').readFileSync('public/i18n/vi.json', 'utf8'));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid catalog');
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== 'string') throw new Error('Invalid translation');
+    result[key] = value;
   }
+  return result;
 }
 
 describe('SeasonCompareYieldChart', () => {
@@ -72,12 +85,15 @@ describe('SeasonCompareYieldChart', () => {
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
-            useClass: TestMissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
           },
         }),
       ],
     }).compileComponents();
 
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {});
+    await firstValueFrom(translate.use('en'));
     fixture = TestBed.createComponent(SeasonCompareYieldChart);
     component = fixture.componentInstance;
   });
@@ -87,7 +103,7 @@ describe('SeasonCompareYieldChart', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement;
-    expect(compiled.textContent).toContain('Select seasons to visualize yield comparison.');
+    expect(compiled.textContent).toContain('Choose seasons above to compare harvested weight.');
   });
 
   it('renders SVG bars with calculated coordinates and dimensions', () => {
@@ -100,6 +116,74 @@ describe('SeasonCompareYieldChart', () => {
 
     const svgBars = fixture.nativeElement.querySelectorAll('rect');
     expect(svgBars.length).toBe(2);
+  });
+
+  it('shows plain Vietnamese copy and full wrapping legend names with reactive English fallback', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', dictionary());
+    await firstValueFrom(translate.use('vi'));
+    const name = 'A long harvest season name that must remain fully readable in the legend';
+    fixture.componentRef.setInput('seasons', [{ ...mockSeasons[1], seasonName: name }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('h3')?.textContent).toContain('So sánh sản lượng thu hoạch');
+    expect(host.textContent).toContain('Khối lượng đã thu hoạch của từng mùa vụ.');
+    expect(host.textContent).toContain('Số liệu còn thay đổi');
+    expect(host.textContent).toContain('Đã thu hoạch');
+    const label = Array.from(host.querySelectorAll('span')).find(
+      (node) => node.textContent?.trim() === name,
+    );
+    expect(label).toBeDefined();
+    expect(label?.classList.contains('whitespace-normal')).toBe(true);
+    expect(label?.classList.contains('break-words')).toBe(true);
+    expect(label?.classList.contains('truncate')).toBe(false);
+    expect(host.querySelector('svg')?.getAttribute('aria-label')).toBe(
+      'Biểu đồ sản lượng thu hoạch theo mùa vụ',
+    );
+    await firstValueFrom(translate.use('en'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(host.querySelector('h3')?.textContent).toContain('Compare season harvest weight');
+    expect(host.textContent).toContain('Comparison figures may change');
+  });
+
+  it('shows all twenty named harvest facts before a closed optional plot without losing zero or provisional status', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', dictionary());
+    await firstValueFrom(translate.use('vi'));
+    const seasons = Array.from({ length: 20 }, (_, index) => ({
+      ...mockSeasons[index % 2],
+      cropSeasonId: `harvest-${index}`,
+      seasonName: `Mùa vụ ${index + 1} với tên dài do người dùng nhập cần được giữ nguyên`,
+      yieldMetrics: { totalActualYieldKg: index * 1250, gradeDistributions: [] },
+    }));
+    fixture.componentRef.setInput('seasons', seasons);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const facts = root.querySelector('[data-yield-facts]');
+    const plot = root.querySelector<HTMLDetailsElement>('[data-yield-plot]');
+    expect(plot).not.toBeNull();
+    expect(plot?.open).toBe(false);
+    expect(plot?.querySelector('summary')?.textContent?.trim()).toBe('Xem biểu đồ thu hoạch');
+    expect(facts?.compareDocumentPosition(plot ?? root)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(facts?.closest('details')).toBeNull();
+    expect(root.querySelectorAll('[data-yield-season]')).toHaveLength(20);
+    expect(
+      Array.from(root.querySelectorAll('[data-yield-name]'), (node) => node.textContent?.trim()),
+    ).toEqual(seasons.map((season) => season.seasonName));
+    expect(
+      Array.from(root.querySelectorAll('[data-yield-value]'), (node) => node.textContent?.trim()),
+    ).toEqual(component.bars().map((bar) => bar.formattedValue));
+    expect(root.querySelector('[data-yield-value]')?.textContent?.trim()).toBe('0 kg');
+    expect(facts?.querySelectorAll('p-tag')).toHaveLength(10);
+    expect(plot?.querySelectorAll('rect')).toHaveLength(20);
+    await firstValueFrom(translate.use('en'));
+    await fixture.whenStable();
+    expect(plot?.querySelector('summary')?.textContent?.trim()).toBe('View the harvest chart');
+    expect(root.querySelector('[data-yield-name]')?.textContent?.trim()).toBe(
+      seasons[0].seasonName,
+    );
   });
 
   it('formats kilograms with standard grouping', () => {
@@ -115,7 +199,7 @@ describe('SeasonCompareYieldChart', () => {
     expect(component.bars()[1].isProvisional).toBe(true);
 
     const compiled = fixture.nativeElement;
-    expect(compiled.textContent).toContain('Provisional');
+    expect(compiled.textContent).toContain('Comparison figures may change');
   });
 
   it('renders total actual yield and does not render rejected yield metrics', () => {

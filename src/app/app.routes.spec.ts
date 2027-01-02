@@ -1,6 +1,10 @@
 import { Location, registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import localeVi from '@angular/common/locales/vi';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -21,6 +25,10 @@ import {
 } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { UnreadNotificationsService } from '@core/notifications/unread-notifications.service';
+import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
+import { ZoneMapSnapshotLoaderService } from '@core/orchard-map/zone-map-snapshot-loader.service';
+import { ZONE_MAP_SNAPSHOT_LOADER } from '@shared/components/app-zone-map-picker/models/zone-map-picker.model';
 import { SessionState } from '@core/auth/models/auth.model';
 import { LanguageService } from '@core/i18n/language.service';
 import { authGuard } from '@core/routing/auth.guard';
@@ -268,7 +276,18 @@ async function resolveRouteTree(
 
     if (r.children && r.path && !r.component && !r.loadComponent) {
       const item = EXPECTED_BRANCHES.get(fullPath);
-      if (!item || Object.keys(r).some((key) => !['path', 'children', 'canMatch'].includes(key))) {
+      const branchKeys =
+        fullPath === 'monitoring'
+          ? ['path', 'children', 'canMatch', 'providers']
+          : ['path', 'children', 'canMatch'];
+      if (fullPath === 'monitoring') {
+        expect(r.providers).toEqual([
+          { provide: OrchardContextService, useExisting: SelectedOrchardContextService },
+          ZoneMapSnapshotLoaderService,
+          { provide: ZONE_MAP_SNAPSHOT_LOADER, useExisting: ZoneMapSnapshotLoaderService },
+        ]);
+      }
+      if (!item || Object.keys(r).some((key) => !branchKeys.includes(key))) {
         throw new Error('Unauthorized route with children: ' + fullPath);
       }
       if (!item.title && fullPath !== 'auth') {
@@ -601,6 +620,29 @@ describe('AppRoutes', () => {
     }
   });
 
+  /**
+   * Completes the owned-list bootstrap and asserts the selected map target.
+   * @returns {Promise<TestRequest>} Selected orchard boundary request.
+   */
+  async function selectedMap(): Promise<TestRequest> {
+    const orchardId = '11111111-1111-4111-8111-111111111111';
+    const lists = httpTesting.match((request) => request.url.endsWith('/api/member-orchards/mine'));
+    expect(lists.length).toBeLessThanOrEqual(1);
+    for (const list of lists)
+      list.flush({ items: [{ id: orchardId }], metadata: { totalCount: 1 } });
+    await Promise.resolve();
+    await Promise.resolve();
+    const map = httpTesting.expectOne((request) => request.url.endsWith('/api/orchardmap'));
+    const currentPath = TestBed.inject(Router).url.split(/[?#;]/)[0];
+    const selectable =
+      currentPath === ROUTE_LINKS.overview.router ||
+      currentPath === ROUTE_LINKS.orchardMap.router ||
+      currentPath.startsWith('/monitoring/');
+    expect(map.request.params.get('OrchardId')).toBe(selectable ? orchardId : null);
+    expect(map.request.params.get('Layers')).toBe('Boundary');
+    return map;
+  }
+
   afterEach(() => {
     vi.unstubAllGlobals();
     try {
@@ -616,6 +658,11 @@ describe('AppRoutes', () => {
         const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
         for (const r of dashReqs) {
           r.flush({});
+        }
+        for (const list of httpTesting.match((request) =>
+          request.url.endsWith('/api/member-orchards/mine'),
+        )) {
+          list.flush({ items: [], metadata: { totalCount: 0 } });
         }
         httpTesting.verify();
       }
@@ -1045,11 +1092,19 @@ describe('AppRoutes', () => {
     }
 
     for (const tech of technicalRoutes) {
-      // Must not carry title, auth guard, data, or providers (no implicit auth or titles on shells/mounts)
+      // Technical routes carry no implicit auth or titles; only monitoring scopes its context.
       expect(tech.route.title).toBeUndefined();
       expect(tech.route.canActivate).toBeUndefined();
       expect(tech.route.data).toBeUndefined();
-      expect(tech.route.providers).toBeUndefined();
+      if (tech.type === 'registry-branch' && tech.path === 'monitoring') {
+        expect(tech.route.providers).toEqual([
+          { provide: OrchardContextService, useExisting: SelectedOrchardContextService },
+          ZoneMapSnapshotLoaderService,
+          { provide: ZONE_MAP_SNAPSHOT_LOADER, useExisting: ZoneMapSnapshotLoaderService },
+        ]);
+      } else {
+        expect(tech.route.providers).toBeUndefined();
+      }
 
       if (tech.type === 'shell-layout') {
         expect(tech.route.path).toBe('');
@@ -1786,10 +1841,7 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
       orchardName: 'Orchard One',
@@ -1819,10 +1871,7 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
       orchardName: 'Orchard One',
@@ -1851,10 +1900,7 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
       orchardName: 'Orchard One',
@@ -1883,10 +1929,7 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
       orchardName: 'Orchard One',
@@ -1939,10 +1982,7 @@ describe('AppRoutes', () => {
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
       orchardName: 'Orchard One',
@@ -2043,6 +2083,13 @@ describe('AppRoutes', () => {
       r.flush(mockTranslations);
     }
 
+    const map = await selectedMap();
+    map.flush({
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardName: 'Test orchard',
+      hasBoundary: false,
+    });
+    await harness.fixture.whenStable();
     const emptySection = { items: [], totalCount: 0 };
     const dashboard: OrchardOperationalDashboardResponse = {
       orchardId: '11111111-1111-4111-8111-111111111111',
@@ -2126,10 +2173,7 @@ describe('AppRoutes', () => {
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId,
       orchardName: 'Orchard One',
@@ -2228,10 +2272,7 @@ describe('AppRoutes', () => {
     const layout = await harness.navigateByUrl('/care-tasks', AppLayout);
     expect(layout).toBeInstanceOf(AppLayout);
 
-    const mapReq = httpTesting.expectOne({
-      method: 'GET',
-      url: '/api/orchardmap?Layers=Boundary',
-    });
+    const mapReq = await selectedMap();
     mapReq.flush({
       orchardId,
       orchardName: 'Orchard Alpha',
@@ -2376,8 +2417,19 @@ describe('AppRoutes', () => {
 
     authServiceMock.role.set('OrchardOwner');
     const wsCmp = await harness.navigateByUrl('/orchard-management/plants');
+    for (const list of httpTesting.match((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    )) {
+      list.flush({ items: [], metadata: { totalCount: 0 } });
+    }
+    await harness.fixture.whenStable();
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
+    }
+    for (const list of httpTesting.match((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    )) {
+      list.flush({ items: [], metadata: { totalCount: 0 } });
     }
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
@@ -2390,6 +2442,11 @@ describe('AppRoutes', () => {
     expect(TestBed.inject(Router).url).toBe('/orchard-management/plants');
 
     const regCmp = await harness.navigateByUrl('/orchard-management/plants/register');
+    for (const list of httpTesting.match((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    )) {
+      list.flush({ items: [], metadata: { totalCount: 0 } });
+    }
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
         { errorCode: 'MemberOrchard.NotFoundForOwner' },
@@ -2404,6 +2461,11 @@ describe('AppRoutes', () => {
     const posCmp = await harness.navigateByUrl(
       `/orchard-management/plants/positions/${positionId}`,
     );
+    for (const list of httpTesting.match((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    )) {
+      list.flush({ items: [], metadata: { totalCount: 0 } });
+    }
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
         { errorCode: 'MemberOrchard.NotFoundForOwner' },
@@ -2416,15 +2478,22 @@ describe('AppRoutes', () => {
     expect(TestBed.inject(Router).url).toBe('/orchard-management/orchard-map?mode=positions');
 
     const detailCmp = await harness.navigateByUrl(`/orchard-management/plants/${plantId}`);
+    await harness.fixture.whenStable();
+    for (const list of httpTesting.match((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    )) {
+      list.flush({ items: [], metadata: { totalCount: 0 } });
+    }
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
         { errorCode: 'MemberOrchard.NotFoundForOwner' },
         { status: 404, statusText: 'Not Found' },
       );
     }
+    await harness.fixture.whenStable();
     expect(detailCmp).toBeInstanceOf(AppLayout);
-    expect(harness.routeNativeElement?.querySelector('app-plant-detail')).toBeTruthy();
     expect(TestBed.inject(Router).url).toBe(`/orchard-management/plants/${plantId}`);
+    expect(harness.routeNativeElement?.querySelector('app-plant-detail')).toBeTruthy();
 
     for (const req of httpTesting.match(() => true)) {
       if (!req.cancelled) {

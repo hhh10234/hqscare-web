@@ -1,4 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
+import { createExpectedCareBranch } from '@app/testing/notification-safe-fixtures.test-support';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ResolvedSafeBranch } from '@app/features/notifications/models/notification-safe-branch.model';
 import { ExpectedCareBranchView } from './notification-expected-care-view';
@@ -14,6 +17,7 @@ describe('ExpectedCareBranchView', () => {
   let fixture: ComponentFixture<ExpectedCareBranchView> | null = null;
 
   beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     await setupBranchTestModule(ExpectedCareBranchView);
   });
 
@@ -35,6 +39,62 @@ describe('ExpectedCareBranchView', () => {
     return fixture.nativeElement;
   }
 
+  it('renders both inclusive bounds and opens the same pending task with one tab stop', () => {
+    const taskId = '11111111-1111-4111-8111-111111111111';
+    const root = createView({
+      recordType: 'ExpectedCare',
+      recordId: 'care-window',
+      status: 'Due',
+      title: 'Care',
+      payload: createExpectedCareBranch('care-window', {
+        dueWindowStart: '2026-12-20',
+        dueWindowEnd: '2026-12-22',
+        occurrenceNumber: 3,
+        complianceStatus: 'ExceptionApproved',
+        linkedCareTaskId: taskId,
+        linkedCareTaskStatus: 'PendingScheduling',
+      }),
+    });
+    expect(root.textContent).toContain('20/12/2026 – 22/12/2026');
+    expect(root.textContent).toContain('Both due-window dates are included.');
+    expect(root.textContent).toContain('Care exception approved, not verified');
+    expect(root.textContent).toContain(
+      'This task has no execution date. Arrange the existing task.',
+    );
+    expect(root.textContent).not.toContain('season-101');
+    expect(root.textContent).not.toContain('PendingScheduling');
+    const link = root.querySelector<HTMLAnchorElement>('a.data-obligation-task-link');
+    expect(link?.getAttribute('href')).toBe(
+      ROUTE_LINKS.orchardCareTaskDetail.router.replace(':id', taskId),
+    );
+    expect(link?.textContent).toContain('Arrange existing care task');
+    expect(link?.tabIndex).toBe(0);
+    expect(
+      [...root.querySelectorAll<HTMLElement>('a, button, [tabindex]')].filter(
+        (el) => el.tabIndex >= 0,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    { id: null, status: 'PendingScheduling' },
+    { id: 'invalid', status: 'PendingScheduling' },
+    { id: '11111111-1111-4111-8111-111111111111', status: 'Cancelled' },
+  ])('does not offer navigation for unavailable linked task %j', ({ id, status }) => {
+    const root = createView({
+      recordType: 'ExpectedCare',
+      recordId: 'care-window',
+      status: 'Due',
+      title: 'Care',
+      payload: createExpectedCareBranch('care-window', {
+        linkedCareTaskId: id,
+        linkedCareTaskStatus: status,
+      }),
+    });
+    expect(root.querySelector('a')).toBeNull();
+    expect(root.textContent).not.toContain('Arrange existing care task');
+  });
+
   it('renders exact stageName in field row when populated with non-null value', () => {
     const branch: ExpectedCareBranch = {
       recordType: 'ExpectedCare',
@@ -43,6 +103,13 @@ describe('ExpectedCareBranchView', () => {
       title: 'Pruning Apple Trees',
       payload: {
         id: 'care-201',
+        complianceStatus: 'Planned',
+        dueWindowStart: '2026-11-30',
+        dueWindowEnd: '2026-12-02',
+        enforcementLevel: 'Mandatory',
+        occurrenceNumber: 1,
+        linkedCareTaskId: null,
+        linkedCareTaskStatus: null,
         careType: 'Pruning',
         cropSeasonId: 'season-1',
         expectedDate: '2026-12-01',
@@ -65,6 +132,13 @@ describe('ExpectedCareBranchView', () => {
       title: 'Pest Inspection',
       payload: {
         id: 'care-202',
+        complianceStatus: 'Planned',
+        dueWindowStart: '2026-12-14',
+        dueWindowEnd: '2026-12-16',
+        enforcementLevel: 'Mandatory',
+        occurrenceNumber: 1,
+        linkedCareTaskId: null,
+        linkedCareTaskStatus: null,
         careType: 'PestInspection',
         cropSeasonId: 'season-2',
         expectedDate: '2026-12-15T00:00:00Z',

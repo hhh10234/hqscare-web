@@ -12,6 +12,7 @@ import { PaginatedListOfZoneResponse as PaginatedListOfZoneDto } from '@api/mode
 import { SeasonProductionSummaryResponse as SeasonProductionSummaryDto } from '@api/models/season-production-summary-response';
 import { SeasonProductionSummaryPreviewResponse as SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { SYSTEM_ROLES } from '@core/routing/constants/roles.constants';
@@ -58,6 +59,14 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
         ProductionSummaryService,
         SeasonCompareService,
         { provide: AuthService, useValue: mockAuthService },
+        {
+          provide: OrchardContextService,
+          useValue: {
+            orchardId: () => 'orchard-1',
+            selectionRevision: () => 0,
+            data: () => ({ orchardId: 'orchard-1' }),
+          },
+        },
         { provide: TranslateService, useValue: mockTranslateService },
       ],
     });
@@ -280,6 +289,18 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       expect(productionService.summary()?.isPublished).toBe(true);
     });
 
+    it('does not request seasons when the dashboard belongs to another orchard', async () => {
+      const pending = productionService.loadAvailableSeasons();
+      const request = httpTesting.expectOne((r) =>
+        r.url.includes('/api/dashboards/orchard-operational'),
+      );
+      expect(request.request.params.get('orchardId')).toBe('orchard-1');
+      request.flush({ orchardId: 'other-orchard' });
+      await pending;
+      httpTesting.expectNone((r) => r.url === '/api/crop-seasons');
+      expect(productionService.seasonsError()).not.toBeNull();
+    });
+
     it('discovers available seasons passing memberOrchardId from operational dashboard across all pages (§7.12)', async () => {
       const loadPromise = productionService.loadAvailableSeasons();
 
@@ -288,7 +309,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       );
       expect(dashReq.request.method).toBe('GET');
       dashReq.flush({
-        orchardId: 'orchard-http-99',
+        orchardId: 'orchard-1',
         orchardName: 'Grand Orchard',
       });
 
@@ -297,7 +318,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
 
       const seasonsReq = httpTesting.expectOne((r) => r.url === '/api/crop-seasons');
       expect(seasonsReq.request.method).toBe('GET');
-      expect(seasonsReq.request.params.get('memberOrchardId')).toBe('orchard-http-99');
+      expect(seasonsReq.request.params.get('memberOrchardId')).toBe('orchard-1');
       expect(seasonsReq.request.params.get('pageNumber')).toBe('1');
       expect(seasonsReq.request.params.get('pageSize')).toBe('50');
 
@@ -354,7 +375,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
 
   describe('SeasonCompareService HTTP Integration', () => {
     const mockDashboard: OrchardOperationalDashboardDto = {
-      orchardId: 'orch-99',
+      orchardId: 'orchard-1',
       orchardName: 'Southern Orchards',
       asOfDate: '2026-11-25',
       activeStages: [],
@@ -384,8 +405,8 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
 
     const mockZonesPaged: PaginatedListOfZoneDto = {
       items: [
-        { id: 'zone-east', zoneName: 'East Field', orchardId: 'orch-99' },
-        { id: 'zone-west', zoneName: 'West Field', orchardId: 'orch-99' },
+        { id: 'zone-east', zoneName: 'East Field', orchardId: 'orchard-1' },
+        { id: 'zone-west', zoneName: 'West Field', orchardId: 'orchard-1' },
       ],
       metadata: {
         pageNumber: 1,
@@ -431,7 +452,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
     };
 
     const mockComparison: CropSeasonComparisonDto = {
-      orchardId: 'orch-99',
+      orchardId: 'orchard-1',
       orchardName: 'Southern Orchards',
       zoneId: 'zone-east',
       zoneName: 'East Field',
@@ -483,6 +504,18 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       ],
     };
 
+    it('does not request zones when the dashboard belongs to another orchard', async () => {
+      const pending = compareService.loadZones();
+      const request = httpTesting.expectOne((r) =>
+        r.url.includes('/api/dashboards/orchard-operational'),
+      );
+      expect(request.request.params.get('orchardId')).toBe('orchard-1');
+      request.flush({ ...mockDashboard, orchardId: 'other-orchard' });
+      await pending;
+      httpTesting.expectNone((r) => r.url.includes('/api/orchards/'));
+      expect(compareService.error()).not.toBeNull();
+    });
+
     it('loads operational dashboard and queries authoritative zones via GET /api/orchards/{id}/zones (R2)', async () => {
       const loadPromise = compareService.loadZones();
 
@@ -495,7 +528,9 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       await Promise.resolve();
       await Promise.resolve();
 
-      const zonesReq = httpTesting.expectOne((r) => r.url.includes('/api/orchards/orch-99/zones'));
+      const zonesReq = httpTesting.expectOne((r) =>
+        r.url.includes('/api/orchards/orchard-1/zones'),
+      );
       expect(zonesReq.request.method).toBe('GET');
       zonesReq.flush(mockZonesPaged);
 
@@ -507,7 +542,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
         (r) => r.url.includes('/api/crop-seasons') && r.params.get('zoneId') === 'zone-east',
       );
       expect(seasonsReq.request.method).toBe('GET');
-      expect(seasonsReq.request.params.get('memberOrchardId')).toBe('orch-99');
+      expect(seasonsReq.request.params.get('memberOrchardId')).toBe('orchard-1');
       expect(seasonsReq.request.params.get('zoneId')).toBe('zone-east');
       expect(seasonsReq.request.params.get('pageNumber')).toBe('1');
       expect(seasonsReq.request.params.get('pageSize')).toBe('50');
@@ -541,7 +576,9 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       await Promise.resolve();
       await Promise.resolve();
 
-      const zonesReq = httpTesting.expectOne((r) => r.url.includes('/api/orchards/orch-99/zones'));
+      const zonesReq = httpTesting.expectOne((r) =>
+        r.url.includes('/api/orchards/orchard-1/zones'),
+      );
       zonesReq.flush(mockZonesPaged);
       await Promise.resolve();
       await Promise.resolve();
@@ -569,7 +606,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
         (r) => r.url.includes('/api/crop-seasons') && r.params.get('zoneId') === 'zone-west',
       );
       expect(seasonsReq.request.method).toBe('GET');
-      expect(seasonsReq.request.params.get('memberOrchardId')).toBe('orch-99');
+      expect(seasonsReq.request.params.get('memberOrchardId')).toBe('orchard-1');
       expect(seasonsReq.request.params.get('zoneId')).toBe('zone-west');
       expect(seasonsReq.request.params.get('pageSize')).toBe('50');
       seasonsReq.flush(mockSeasonsPaged);
@@ -620,7 +657,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       await Promise.resolve();
 
       const primeZonesReq = httpTesting.expectOne((r) =>
-        r.url.includes('/api/orchards/orch-99/zones'),
+        r.url.includes('/api/orchards/orchard-1/zones'),
       );
       primeZonesReq.flush({
         items: [],

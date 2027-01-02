@@ -88,9 +88,7 @@ describe('SeasonCompareTable', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement;
-    expect(compiled.textContent).toContain(
-      'Select seasons to inspect detailed comparative metrics.',
-    );
+    expect(compiled.textContent).toContain('Choose seasons above to see the comparison details.');
   });
 
   it('renders headers with season names, varieties, and Provisional tag for active season', () => {
@@ -102,15 +100,15 @@ describe('SeasonCompareTable', () => {
     const headings = Array.from(table?.querySelectorAll('thead th[scope="col"]') ?? []);
     expect(headings).toHaveLength(4);
     expect(headings[0]?.textContent?.trim()).toBe('No.');
-    expect(headings[1]?.textContent?.trim()).toBe('Metric / Season');
+    expect(headings[1]?.textContent?.trim()).toBe('Comparison item / season');
     expect(headings[2]?.textContent).toContain('Spring 2025');
     expect(headings[3]?.textContent).toContain('Spring 2026');
     const sectionCells = Array.from(table?.querySelectorAll('tbody td[colspan="4"]') ?? []);
     expect(sectionCells.map((cell) => cell.textContent?.trim())).toEqual([
-      'General Information',
-      'Harvest & Yield Performance',
-      'Financial Overview',
-      'Data Quality & Integrity',
+      'Comparison season information',
+      'Comparison harvest results',
+      'Comparison income and costs',
+      'Comparison data to check',
     ]);
     const metricRows = Array.from(
       table?.querySelectorAll<HTMLTableRowElement>('tbody tr:has(td.app-table-ordinal)') ?? [],
@@ -119,11 +117,11 @@ describe('SeasonCompareTable', () => {
       Array.from({ length: 11 }, (_, index) => String(index + 1)),
     );
     const yieldRow = metricRows.find(
-      (row) => row.cells[1]?.textContent?.trim() === 'Total Actual Yield',
+      (row) => row.cells[1]?.textContent?.trim() === 'Comparison total harvested weight',
     );
     expect(Array.from(yieldRow?.cells ?? [], (cell) => cell.textContent?.trim())).toEqual([
       '3',
-      'Total Actual Yield',
+      'Comparison total harvested weight',
       '25.000 kg',
       '32.000 kg',
     ]);
@@ -134,7 +132,7 @@ describe('SeasonCompareTable', () => {
 
     const provisionalTag = compiled.querySelector('.data-provisional-tag');
     expect(provisionalTag).toBeTruthy();
-    expect(provisionalTag?.textContent).toContain('Provisional');
+    expect(provisionalTag?.textContent).toContain('Comparison figures may change');
   });
 
   it('renders total actual yield and does not render rejected yield row', () => {
@@ -152,9 +150,9 @@ describe('SeasonCompareTable', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement;
-    expect(compiled.textContent).toContain('Consistent');
-    expect(compiled.textContent).toContain('Inconsistent');
-    expect(compiled.textContent).toContain('2 tasks missing cost');
+    expect(compiled.textContent).toContain('Comparison cost allocation has no detected mismatch');
+    expect(compiled.textContent).toContain('Comparison cost allocation needs review');
+    expect(compiled.textContent).toContain('2 comparison tasks without labor costs');
   });
 
   it('formats null values gracefully with dash', () => {

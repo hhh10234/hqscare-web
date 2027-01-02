@@ -4,6 +4,21 @@ import { SafeInputCampaignDetailResponse as SafeInputCampaignDetailDto } from '@
 import { SafeOutputContractDetailResponse as SafeOutputContractDetailDto } from '@api/models/safe-output-contract-detail-response';
 import { SafeSeasonProductionSummaryDetailResponse as SafeSeasonProductionSummaryDetailDto } from '@api/models/safe-season-production-summary-detail-response';
 import { SafeSupplementaryRequestDetailResponse as SafeSupplementaryRequestDetailDto } from '@api/models/safe-supplementary-request-detail-response';
+import { FulfillmentItemSummaryResponse } from '@api/models/fulfillment-item-summary-response';
+
+/** Per-item, unit-preserving fulfillment projection without financial fields. */
+export type CooperativeContractProgressItem = FulfillmentItemSummaryResponse & {
+  fruitName: string;
+  varietyName: string | null;
+  qualityCriteria: string;
+  unitName: string;
+};
+
+/** Validated read-only progress for exactly one contract. */
+export interface CooperativeContractProgress {
+  contractId: string;
+  items: CooperativeContractProgressItem[];
+}
 
 /**
  * Whitelisted canonical indicator identifiers for Cooperative Coordination Monitoring (UC-084).
@@ -88,4 +103,7 @@ export interface CooperativeIndicatorSnapshot {
   recordDetail: ValidatedCooperativeRecordDetail | null;
   loadingDetail: boolean;
   detailError: CooperativeError | null;
+  contractProgress: CooperativeContractProgress | null;
+  loadingContractProgress: boolean;
+  contractProgressError: CooperativeError | null;
 }

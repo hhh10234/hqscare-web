@@ -51,6 +51,10 @@ import {
 import { CooperativeDashboardService } from '../services/cooperative-dashboard.service';
 import { LanguageService } from '@core/i18n/language.service';
 import { getMonitoringLocale } from '@core/monitoring/utils/monitoring-locale.util';
+import {
+  cooperativeStatusKey,
+  hasCooperativeNameSubtitle,
+} from '../utils/cooperative-presentation.util';
 
 /**
  * Smart container page coordinating the UC-084 Cooperative Coordination Monitoring dashboard.
@@ -120,6 +124,14 @@ export class CooperativeDashboard implements OnInit, OnDestroy {
   readonly recordDetail = this.cooperativeService.recordDetail;
   readonly loadingDetail = this.cooperativeService.loadingDetail;
   readonly detailError = this.cooperativeService.detailError;
+  readonly contractProgress = this.cooperativeService.contractProgress;
+  readonly loadingContractProgress = this.cooperativeService.loadingContractProgress;
+  readonly contractProgressError = this.cooperativeService.contractProgressError;
+
+  /** Retries progress without changing the currently open safe record. */
+  onRetryContractProgress(): void {
+    void this.cooperativeService.loadContractProgress();
+  }
 
   /**
    * Canonical cooperative indicators displayed in overview cards.
@@ -135,6 +147,8 @@ export class CooperativeDashboard implements OnInit, OnDestroy {
 
   protected readonly complianceRoute = ROUTE_LINKS.cooperativeProtocolCompliance;
   protected readonly previewScopeKey = 'Showing {{shown}} of {{total}}';
+  protected readonly statusKey = cooperativeStatusKey;
+  protected readonly hasNameSubtitle = hasCooperativeNameSubtitle;
 
   protected readonly governancePriorities = [
     {
@@ -223,26 +237,36 @@ export class CooperativeDashboard implements OnInit, OnDestroy {
     this.demandItems().find((item) => item.campaignItemId === this.selectedCampaignItemId()),
   );
 
-  protected readonly purchaseChart = computed<OverviewChartModel>(() => {
-    const item = this.selectedCampaignItem();
-    return {
-      kind: 'bar',
-      title: this.translatedText('Purchasing progress'),
-      unit: item?.unitName || '',
-      points: item
-        ? [
-            { label: this.translatedText('Requested'), value: item.totalRequestedQuantity ?? null },
-            { label: this.translatedText('Purchased'), value: item.totalPurchasedQuantity ?? null },
-            {
-              label: this.translatedText('Handed over'),
-              value: item.totalHandedOverQuantity ?? null,
-            },
-          ]
-        : [],
-    };
-  });
+  protected readonly purchaseChart = computed<Exclude<OverviewChartModel, { kind: 'priorityBar' }>>(
+    () => {
+      const item = this.selectedCampaignItem();
+      return {
+        kind: 'bar',
+        title: this.translatedText('Purchasing progress'),
+        unit: item?.unitName || '',
+        points: item
+          ? [
+              {
+                label: this.translatedText('Requested'),
+                value: item.totalRequestedQuantity ?? null,
+              },
+              {
+                label: this.translatedText('Purchased'),
+                value: item.totalPurchasedQuantity ?? null,
+              },
+              {
+                label: this.translatedText('Handed over'),
+                value: item.totalHandedOverQuantity ?? null,
+              },
+            ]
+          : [],
+      };
+    },
+  );
 
-  protected readonly publishedChart = computed<OverviewChartModel>(() => ({
+  protected readonly publishedChart = computed<
+    Exclude<OverviewChartModel, { kind: 'priorityBar' }>
+  >(() => ({
     kind: 'bar',
     title: this.translatedText('Published production by season'),
     unit: 'kg',
@@ -525,7 +549,8 @@ export class CooperativeDashboard implements OnInit, OnDestroy {
    * @returns {void}
    */
   onSelectLogisticsItem(item: CooperativeCampaignItemDemandSummaryDto): void {
-    const campaignId = item.campaignId ?? item.campaignItemId;
+    const campaignId = item.campaignId;
+    if (!campaignId?.trim()) return;
     this.isDrawerOpen.set(true);
     void this.cooperativeService.loadRecordDetail('InputCampaign', campaignId);
   }
@@ -567,8 +592,10 @@ export class CooperativeDashboard implements OnInit, OnDestroy {
     if (!recordType) {
       return;
     }
+    const recordId = selected === 'ItemDemands' ? item.itemMetrics?.campaignId : item.id;
+    if (!recordId?.trim()) return;
     this.isDrawerOpen.set(true);
-    void this.cooperativeService.loadRecordDetail(recordType, item.id);
+    void this.cooperativeService.loadRecordDetail(recordType, recordId);
   }
 
   /**
