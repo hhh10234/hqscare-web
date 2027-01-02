@@ -436,7 +436,7 @@
                   <p-tag
                     [severity]="a.status === 'Approved' ? 'success' : 'secondary'"
                     [rounded]="true"
-                    [value]="(a.status === 'Approved' ? 'Approved' : 'Not approved') | translate"
+                    [value]="adjustmentLabel(a.status) | translate"
                   />
                 }
               </li>
