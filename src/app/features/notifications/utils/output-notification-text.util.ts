@@ -232,6 +232,11 @@ const CHANGES: readonly TextTemplate[] = [
   },
   {
     pattern:
+      /^delivery deadline moved from (?<isoFrom>\d{4}-\d{2}-\d{2}) to (?<isoTo>\d{4}-\d{2}-\d{2})$/,
+    key: 'delivery deadline moved from {{isoFrom}} to {{isoTo}}',
+  },
+  {
+    pattern:
       /^quantity (?:increased|reduced) from (?<from>[\d.]+) \S+ to (?<to>[\d.]+) (?<unit>\S+)$/,
     key: 'quantity changed from {{from}} to {{to}} {{unit}}',
   },
@@ -298,7 +303,7 @@ function display(name: string, value: string, translate: NotificationTranslator)
     const number = Number(value);
     return Number.isFinite(number) ? NUMBERS.format(number) : value;
   }
-  if (name === 'isoDate') return value.split('-').reverse().join('/');
+  if (name.startsWith('iso')) return value.split('-').reverse().join('/');
   if (name === 'returnReason') return translate(RETURN_REASONS[value] ?? 'Other').toLowerCase();
   return value;
 }

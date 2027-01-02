@@ -73,6 +73,7 @@ type ChangeItemForm = FormGroup<{
   serviceFeePerUnit: FormControl<string>;
   qualityCriteria: FormControl<string>;
   responseDeadline: FormControl<Date | null>;
+  deliveryDeadline: FormControl<Date | null>;
 }>;
 
 /**
@@ -124,15 +125,22 @@ function feeWithinMemberPrice(): ValidatorFn {
   };
 }
 
-/** Allowed response deadlines of a published item: from `min` up to its delivery deadline `max`. */
+/** Days a deadline of a published item may move to; the day it already has always stays valid. */
 interface DeadlineBounds {
+  current: Date | null;
   min: Date;
   max: Date | null;
 }
 
+/** Allowed days of both deadlines of a published item. */
+interface ItemDeadlineBounds {
+  response: DeadlineBounds;
+  delivery: DeadlineBounds;
+}
+
 /**
- * Keeps a changed response deadline inside the range a published item accepts.
- * @param bounds - Earliest and latest allowed day.
+ * Keeps a changed deadline inside the range a published item accepts.
+ * @param bounds - Current, earliest and latest allowed day.
  * @returns {ValidatorFn} Control validator reporting `deadlineOutOfRange`.
  */
 function deadlineInRange(bounds: DeadlineBounds): ValidatorFn {
@@ -140,6 +148,7 @@ function deadlineInRange(bounds: DeadlineBounds): ValidatorFn {
     const value: unknown = control.value;
     if (!(value instanceof Date)) return null;
     const day = formatLocalDate(value) ?? '';
+    if (bounds.current && day === formatLocalDate(bounds.current)) return null;
     const min = formatLocalDate(bounds.min) ?? '';
     const max = bounds.max ? (formatLocalDate(bounds.max) ?? '') : '';
     return day < min || (max !== '' && day > max) ? { deadlineOutOfRange: true } : null;
@@ -182,8 +191,8 @@ export class SupplyRequestPanel {
   protected readonly editing = signal<SupplyRequestDetailDto | 'new' | null>(null);
   protected readonly publishing = signal<SupplyRequestDetailDto | null>(null);
   protected readonly changing = signal<SupplyRequestDetailDto | null>(null);
-  /** Allowed response deadline range of each item in the change dialog, by item index. */
-  protected readonly changeBounds = signal<DeadlineBounds[]>([]);
+  /** Allowed deadline ranges of each item in the change dialog, by item index. */
+  protected readonly changeBounds = signal<ItemDeadlineBounds[]>([]);
   protected readonly closing = signal<SupplyRequestDetailDto | null>(null);
   /** Draft waiting for the delete confirmation, or null. */
   protected readonly deleting = signal<SupplyRequestDetailDto | null>(null);
@@ -580,7 +589,7 @@ export class SupplyRequestPanel {
     const bounds = request.items.map((item) => this.deadlineBounds(item));
     this.changeBounds.set(bounds);
     for (const [index, item] of request.items.entries()) {
-      const range = bounds[index] ?? { min: this.today, max: null };
+      const range = bounds[index] ?? this.deadlineBounds(item);
       this.changeForm.controls.items.push(
         new FormGroup(
           {
@@ -609,10 +618,16 @@ export class SupplyRequestPanel {
             }),
             responseDeadline: new FormControl<Date | null>(parseLocalDate(item.responseDeadline), [
               Validators.required,
-              deadlineInRange(range),
+              deadlineInRange(range.response),
+            ]),
+            deliveryDeadline: new FormControl<Date | null>(parseLocalDate(item.deliveryDeadline), [
+              Validators.required,
+              deadlineInRange(range.delivery),
             ]),
           },
-          { validators: [downgradedBelowMember(), feeWithinMemberPrice()] },
+          {
+            validators: [responseBeforeDelivery(), downgradedBelowMember(), feeWithinMemberPrice()],
+          },
         ),
       );
     }
@@ -639,15 +654,36 @@ export class SupplyRequestPanel {
   }
 
   /**
-   * Range a published response deadline may move to: never earlier than today or the current
-   * deadline (it can only be extended) and never later than the item's delivery deadline.
+   * Ranges the deadlines of a published item may move to. The response deadline can only be
+   * extended; the delivery deadline moves either way up to the one agreed with the buyer. The
+   * form keeps the response deadline on or before the delivery deadline.
    * @param item - Published item.
-   * @returns {DeadlineBounds} Earliest and latest allowed day.
+   * @returns {ItemDeadlineBounds} Allowed days of both deadlines.
    */
-  private deadlineBounds(item: SupplyRequestItemDto): DeadlineBounds {
-    const current = parseLocalDate(item.responseDeadline);
-    const min = current && current > this.today ? current : this.today;
-    return { min, max: parseLocalDate(item.deliveryDeadline) };
+  private deadlineBounds(item: SupplyRequestItemDto): ItemDeadlineBounds {
+    const response = parseLocalDate(item.responseDeadline);
+    return {
+      response: {
+        current: response,
+        min: response && response > this.today ? response : this.today,
+        max: null,
+      },
+      delivery: {
+        current: parseLocalDate(item.deliveryDeadline),
+        min: this.today,
+        max: this.contractDeadline(item.contractItemId),
+      },
+    };
+  }
+
+  /**
+   * First day a date picker offers: an older current day stays visible in the field.
+   * @param bounds - Allowed days of the deadline.
+   * @returns {Date} Earliest day of the picker.
+   */
+  protected pickerMin(bounds: DeadlineBounds | undefined): Date {
+    if (!bounds) return this.today;
+    return bounds.current && bounds.current < bounds.min ? bounds.current : bounds.min;
   }
 
   /**
@@ -667,6 +703,7 @@ export class SupplyRequestPanel {
     const fee = parseDecimal(value.serviceFeePerUnit);
     const criteria = value.qualityCriteria.trim();
     const deadline = formatLocalDate(value.responseDeadline);
+    const delivery = formatLocalDate(value.deliveryDeadline);
     const line: ChangeSupplyRequestItem = {
       id: item.id,
       quantityNeeded: quantity !== item.quantityNeeded ? quantity : null,
@@ -678,6 +715,7 @@ export class SupplyRequestPanel {
       serviceFeePerUnit: fee !== (item.serviceFeePerUnit ?? 0) ? fee : null,
       qualityCriteria: criteria !== item.qualityCriteria ? criteria : null,
       responseDeadline: deadline !== item.responseDeadline.slice(0, 10) ? deadline : null,
+      deliveryDeadline: delivery !== item.deliveryDeadline.slice(0, 10) ? delivery : null,
     };
     const changed =
       line.quantityNeeded !== null ||
@@ -685,7 +723,8 @@ export class SupplyRequestPanel {
       line.downgradedMemberPrice !== null ||
       line.serviceFeePerUnit !== null ||
       line.qualityCriteria !== null ||
-      line.responseDeadline !== null;
+      line.responseDeadline !== null ||
+      line.deliveryDeadline !== null;
     return changed ? line : null;
   }
 

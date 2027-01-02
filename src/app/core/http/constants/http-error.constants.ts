@@ -263,6 +263,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Enter the member purchase price for every item before publishing.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineInPast]:
     'The new response deadline cannot be in the past.',
+  [API_ERROR_CODES.SupplyRequestItem_DeliveryDeadlineInPast]:
+    'The new delivery deadline cannot be in the past.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineNotExtended]:
     'The response deadline can only be extended.',
   [API_ERROR_CODES.OutputCommitment_SupplyRequestClosed]:

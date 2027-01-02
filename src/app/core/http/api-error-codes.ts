@@ -6639,10 +6639,16 @@ export const API_ERROR_CODES = {
   /**
    * The orchards may not deliver later than the cooperative owes the buyer.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Creating, editing or publishing a draft whose item has a delivery deadline after the one of its contract item.
+   * Conditions: Creating, editing or publishing a draft whose item has a delivery deadline after the one of its contract item, or moving it there after publishing.
    */
   SupplyRequestItem_DeliveryDeadlineExceedsContract:
     'SupplyRequestItem.DeliveryDeadlineExceedsContract',
+  /**
+   * The new delivery deadline is in the past.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The delivery deadline of a published item is moved to a day before today in Vietnam.
+   */
+  SupplyRequestItem_DeliveryDeadlineInPast: 'SupplyRequestItem.DeliveryDeadlineInPast',
   /**
    * The substandard purchase price must be positive, have at most two decimals and be below the member purchase price.
    * HTTP 400 | Default location hint: errorCode
@@ -8883,6 +8889,7 @@ export const ROOT_ERROR_CODES = {
     'SupplierDelivery.ReceivedQuantityMustBePositive',
   SupplyRequestItem_DeliveryDeadlineExceedsContract:
     'SupplyRequestItem.DeliveryDeadlineExceedsContract',
+  SupplyRequestItem_DeliveryDeadlineInPast: 'SupplyRequestItem.DeliveryDeadlineInPast',
   SupplyRequestItem_DowngradedPriceInvalid: 'SupplyRequestItem.DowngradedPriceInvalid',
   SupplyRequestItem_HasActiveCommitments: 'SupplyRequestItem.HasActiveCommitments',
   SupplyRequestItem_MemberPurchasePriceInvalid: 'SupplyRequestItem.MemberPurchasePriceInvalid',

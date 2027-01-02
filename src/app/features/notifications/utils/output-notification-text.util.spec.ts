@@ -86,6 +86,11 @@ describe('outputNotificationText', () => {
       'Supply request NC-01 has been updated; orchards that committed to an item marked "reconfirm" must reconfirm their commitment: Xoài Cát Chu (reconfirm): quantity reduced from 1000 KG to 800 KG, member purchase price changed from 42000 to 40000; Bưởi: response deadline extended to 2026-12-30.',
       'Thông báo nhu cầu NC-01 thay đổi: Xoài Cát Chu (cần xác nhận lại): số lượng đổi từ 1.000 thành 800 KG, giá thu mua đổi từ 42.000 thành 40.000; Bưởi: gia hạn trả lời đến 30/12/2026. Vườn đã cam kết mặt hàng có ghi “cần xác nhận lại” phải xác nhận lại.',
     ],
+    [
+      'SupplyRequestChanged',
+      'Supply request NC-02 has been updated: Bưởi Năm Roi: delivery deadline moved from 2027-01-16 to 2027-01-18.',
+      'Thông báo nhu cầu NC-02 thay đổi: Bưởi Năm Roi: hạn giao đổi từ 16/01/2027 thành 18/01/2027.',
+    ],
   ])('translates %s', (eventType, content, expected) => {
     expect(outputNotificationText(eventType, content, translate)).toBe(expected);
   });
