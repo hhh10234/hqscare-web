@@ -32,23 +32,13 @@
     [initialValues]="filterValues()"
     [syncInitialValues]="true"
     [showSort]="false"
+    [singleRow]="true"
     applyLabelKey="Search"
     (filterApply)="filter($event)"
     (filterReset)="resetFilters()"
   />
 
-  <section
-    class="app-paginated-region min-w-0 flex flex-col gap-4"
-    aria-labelledby="contract-directory-heading"
-  >
-    <header class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <h2 id="contract-directory-heading" class="font-semibold">
-          {{ 'Contract directory' | translate }}
-        </h2>
-      </div>
-    </header>
-
+  <div class="app-paginated-region min-w-0 flex flex-col gap-4">
     @if (error() || loadFailed()) {
       <div class="flex flex-wrap items-center gap-3 px-5 pt-4 sm:px-6">
         <p-message severity="error" size="small"
@@ -73,16 +63,31 @@
         [data]="rows()"
         [rowOffset]="((metadata()?.pageNumber ?? 1) - 1) * (metadata()?.pageSize ?? pageSize())"
         [columns]="[
-          { kind: 'custom', key: 'contract', name: ('Contract' | translate) },
+          { kind: 'custom', key: 'contract', name: ('Contract' | translate), width: '100%' },
           {
             kind: 'data',
             field: 'signingDate',
             type: 'date',
             dateFormat: 'dd/MM/yyyy',
             name: ('Signing date' | translate),
+            headerClass: 'min-w-30',
           },
-          { kind: 'custom', key: 'status', name: ('Status' | translate) },
-          { kind: 'custom', key: 'actions', name: ('Actions' | translate), align: 'end' },
+          {
+            kind: 'data',
+            field: 'expiryDate',
+            type: 'date',
+            dateFormat: 'dd/MM/yyyy',
+            name: ('Expiry date' | translate),
+            headerClass: 'min-w-30',
+          },
+          { kind: 'custom', key: 'status', name: ('Status' | translate), headerClass: 'min-w-36' },
+          {
+            kind: 'custom',
+            key: 'actions',
+            name: ('Actions' | translate),
+            align: 'end',
+            headerClass: 'min-w-20',
+          },
         ]"
         rowKey="id"
         cardsBelow="md"
@@ -90,19 +95,21 @@
         [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
         [ariaLabel]="'Output contracts' | translate"
         [emptyMessage]="
-          (filtered() ? 'No matching records.' : 'No output contracts yet.') | translate
+          (filtered() ? 'No matching contracts.' : 'No output contracts yet.') | translate
         "
       >
         <ng-template appTableCell="contract" [appTableCellType]="rows()" let-row
-          ><div class="flex min-w-56 items-center gap-3 py-2">
+          ><div class="flex min-w-40 items-center gap-3 py-2">
             <span
               class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-highlight text-primary"
               aria-hidden="true"
               ><i class="pi pi-file"></i
             ></span>
-            <div class="min-w-0">
+            <div class="w-0 min-w-0 flex-1">
               <p class="m-0 font-mono font-semibold">
-                <app-table-text size="code" [value]="row.contractCode" />
+                <a class="text-primary hover:underline" [routerLink]="detailUrl(row.id)"
+                  ><app-table-text size="code" [value]="row.contractCode"
+                /></a>
               </p>
               <p class="m-0 text-sm text-muted-color">
                 <app-table-text size="name" [value]="row.buyerName" />
@@ -119,6 +126,7 @@
             severity="secondary"
             outlined
             [routerLink]="detailUrl(row.id)"
+            tabindex="-1"
             [attr.aria-label]="'Open' | translate"
             [pTooltip]="'Open' | translate"
             tooltipEvent="both"
@@ -126,18 +134,25 @@
           >
             <span pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></span> </a
         ></ng-template>
+        @if (filtered()) {
+          <p appTableEmptyAction class="m-0 mt-2">
+            {{ 'Change the filters or press Reset to see every contract.' | translate }}
+          </p>
+        }
       </app-table>
     }
-    <footer class="app-pagination-footer">
-      <app-pagination
-        [pageIndex]="(metadata()?.pageNumber ?? 1) - 1"
-        [pageSize]="pageSize()"
-        [totalRecords]="metadata()?.totalCount ?? 0"
-        [listName]="'Output contracts' | translate"
-        (pageChange)="paginate($event)"
-      />
-    </footer>
-  </section>
+    @if (metadata()?.totalCount; as totalCount) {
+      <footer class="app-pagination-footer">
+        <app-pagination
+          [pageIndex]="(metadata()?.pageNumber ?? 1) - 1"
+          [pageSize]="pageSize()"
+          [totalRecords]="totalCount"
+          [listName]="'Output contracts' | translate"
+          (pageChange)="paginate($event)"
+        />
+      </footer>
+    }
+  </div>
 
   <p-dialog
     [visible]="createModalOpen()"
