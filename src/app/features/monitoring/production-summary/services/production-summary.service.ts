@@ -35,7 +35,6 @@ import {
   ProductionSummaryMode,
   ProductionSummarySnapshot,
 } from '@core/monitoring/models/production-summary.model';
-import { getProductionGradeColor } from '../utils/production-grade-palette.util';
 
 export interface SeasonOptionItem {
   readonly id: string;
@@ -97,7 +96,6 @@ function createIdleSnapshot(): ProductionSummaryState {
 
 /**
  * Transforms a published DTO into a normalized summary entity.
- * Uses harvestGradeId entity identity and fallback index for stable color mapping (R4).
  *
  * @param {SeasonProductionSummaryDto} dto - Raw published summary DTO.
  * @returns {NormalizedProductionSummary} Normalized entity.
@@ -115,19 +113,11 @@ function normalizePublishedDto(dto: SeasonProductionSummaryDto): NormalizedProdu
     publicationDate: dto.publicationDate,
     publishedAt: dto.publishedAt,
     harvestRecordsCount: null,
-    grades: (dto.summaryGrades || []).map((g, idx) => ({
-      harvestGradeId: g.harvestGradeId,
-      gradeName: g.gradeName,
-      quantity: g.quantity,
-      percentage: g.percentage,
-      color: getProductionGradeColor(g.harvestGradeId || idx),
-    })),
   };
 }
 
 /**
  * Transforms a preview DTO into a normalized summary entity.
- * Uses harvestGradeId entity identity and fallback index for stable color mapping (R4).
  *
  * @param {SeasonProductionSummaryPreviewDto} dto - Raw preview summary DTO.
  * @returns {NormalizedProductionSummary} Normalized entity.
@@ -145,13 +135,6 @@ function normalizePreviewDto(dto: SeasonProductionSummaryPreviewDto): Normalized
     publicationDate: null,
     publishedAt: null,
     harvestRecordsCount: dto.harvestRecordsCount,
-    grades: (dto.summaryGrades || []).map((g, idx) => ({
-      harvestGradeId: g.harvestGradeId,
-      gradeName: g.gradeName,
-      quantity: g.quantity,
-      percentage: g.percentage,
-      color: getProductionGradeColor(g.harvestGradeId || idx),
-    })),
   };
 }
 

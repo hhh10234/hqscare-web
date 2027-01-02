@@ -208,7 +208,7 @@ export function getFieldRowValue(root: HTMLElement, labelText: string): string {
  * Queries a section heading element (h4) matching the specified heading text.
  *
  * @param root - The native root HTMLElement of the component under test.
- * @param headingText - The exact section heading text (e.g. 'Items Breakdown', 'Grades Summary').
+ * @param headingText - The exact section heading text (e.g. 'Items Breakdown').
  * @returns {HTMLElement | null} The heading HTMLElement if located, or null if absent.
  */
 export function querySectionHeading(root: HTMLElement, headingText: string): HTMLElement | null {

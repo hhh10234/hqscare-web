@@ -22,7 +22,6 @@ describe('Recall branches', () => {
     verifiedCount: 0,
     mandatoryCount: 0,
     actions: [],
-    grades: [],
     reviewers: [],
     harvests: [],
     tasks: [],

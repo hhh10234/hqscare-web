@@ -22,7 +22,6 @@ describe('SeasonOperations', () => {
     verifiedCount: 0,
     mandatoryCount: 0,
     actions: [],
-    grades: [],
     reviewers: [],
     harvests: [],
     tasks: [],

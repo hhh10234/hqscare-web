@@ -48,9 +48,7 @@ const COLUMN_KEYS = [
   'Harvest date',
   'Entered quantity',
   'Total (kg)',
-  'Graded (kg)',
   'Estimated discarded (kg)',
-  'By grade',
   'Note',
   'Actions',
 ] as const;
@@ -166,18 +164,8 @@ export class HarvestRecordList implements OnInit {
       },
       {
         kind: 'custom',
-        name: this.labelFor(labels, 'Graded (kg)'),
-        key: 'gradedQuantityKg',
-      },
-      {
-        kind: 'custom',
         name: this.labelFor(labels, 'Estimated discarded (kg)'),
         key: 'estimatedDiscardedQuantityKg',
-      },
-      {
-        kind: 'custom',
-        name: this.labelFor(labels, 'By grade'),
-        key: 'gradeQuantities',
       },
       {
         kind: 'custom',

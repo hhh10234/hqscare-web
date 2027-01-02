@@ -54,12 +54,7 @@ const NEW_KEYS = [
   'Total yield',
   'Number of harvests',
   '{{quantity}} kg',
-  'Harvest grade',
-  'Quantity (kg)',
-  'Share of total',
-  'No yield by grade yet.',
   'Estimated discarded',
-  'Ungraded',
   'Crop season not found. It may have been deleted or does not belong to your orchard.',
   'Could not load the season results.',
   'some materials have no cost basis',
@@ -123,35 +118,7 @@ function makeResults(
     yield: {
       harvestRecordCount: 6,
       totalYieldKg: 12450.5,
-      gradedQuantityKg: 11250.5,
       estimatedDiscardedQuantityKg: 700,
-      ungradedQuantityKg: 500,
-      grades: [
-        {
-          harvestGradeId: 'g-01',
-          gradeName: 'Loại 1',
-          gradeOrder: 1,
-          gradeStatus: 'Active',
-          quantityKg: 6200,
-          percentageOfTotalYield: 49.8,
-        },
-        {
-          harvestGradeId: 'g-02',
-          gradeName: 'Loại 2',
-          gradeOrder: 2,
-          gradeStatus: 'Retired',
-          quantityKg: 3800,
-          percentageOfTotalYield: 30.52,
-        },
-        {
-          harvestGradeId: 'g-03',
-          gradeName: 'Loại 3',
-          gradeOrder: 3,
-          gradeStatus: 'Active',
-          quantityKg: 1250.5,
-          percentageOfTotalYield: 10.04,
-        },
-      ],
     },
     financials: {
       recordedRevenue: 150000000,
@@ -465,80 +432,31 @@ describe('SeasonResults', () => {
     expect(fixture.nativeElement.textContent).toContain('15/10/2026');
   });
 
-  it('renders grade rows in backend order with a retired tag only on retired grades', () => {
+  it('shows the discarded quantity with its share of the harvest', () => {
     mockResults.set(makeResults());
     fixture.detectChanges();
 
-    const gradeRows = fixture.debugElement.queryAll(By.css('app-table tr:has([data-grade-row])'));
-    expect(gradeRows.length).toBe(3);
-
-    expect(gradeRows[0].nativeElement.textContent).toContain('Loại 1');
-    expect(gradeRows[0].query(By.css('p-tag'))).toBeNull();
-
-    expect(gradeRows[1].nativeElement.textContent).toContain('Loại 2');
-    const retiredTag = gradeRows[1].query(By.css('p-tag'));
-    expect(retiredTag).toBeTruthy();
-    expect(retiredTag.nativeElement.textContent).toContain('Ngưng dùng');
-
-    expect(gradeRows[2].nativeElement.textContent).toContain('Loại 3');
-    expect(gradeRows[2].query(By.css('p-tag'))).toBeNull();
-  });
-
-  it('renders the discarded and ungraded rows with their shares', () => {
-    mockResults.set(makeResults());
-    fixture.detectChanges();
-
-    const discardedRow = fixture.debugElement.query(
-      By.css('app-table tr:has([data-row="discarded"])'),
-    );
-    expect(discardedRow).toBeTruthy();
-    expect(discardedRow.nativeElement.textContent).toContain('700');
-    expect(discardedRow.nativeElement.textContent).toContain('5,62 %');
-
-    const ungradedRow = fixture.debugElement.query(
-      By.css('app-table tr:has([data-row="ungraded"])'),
-    );
-    expect(ungradedRow).toBeTruthy();
-    expect(ungradedRow.nativeElement.textContent).toContain('500');
-    expect(ungradedRow.nativeElement.textContent).toContain('4,02 %');
-  });
-
-  it('shows the empty grade row when there is no yield by grade', () => {
-    const defaultRes = makeResults();
-    mockResults.set(
-      makeResults({
-        yield: {
-          ...defaultRes.yield,
-          grades: [],
-        },
-      }),
-    );
-    fixture.detectChanges();
-
-    expect(fixture.debugElement.queryAll(By.css('app-table tbody tr'))).toHaveLength(2);
-    expect(fixture.debugElement.query(By.css('app-table [data-row="discarded"]'))).not.toBeNull();
-    expect(fixture.debugElement.query(By.css('app-table [data-row="ungraded"]'))).not.toBeNull();
-    const emptyRow = fixture.debugElement.query(By.css('[data-grade-empty]'));
-    expect(emptyRow).toBeTruthy();
-    expect(emptyRow.nativeElement.textContent).toContain('Chưa có sản lượng theo hạng.');
+    const discarded: HTMLElement = fixture.nativeElement.querySelector('[data-kpi="discarded"]');
+    expect(discarded.textContent).toContain('700');
+    expect(discarded.textContent).toContain('5,62 %');
+    expect(fixture.nativeElement.querySelector('app-table')).toBeNull();
   });
 
   it('formats kg and percentages for vi and en', () => {
     const totalText = (): string =>
       fixture.debugElement.query(By.css('[data-kpi="total"]')).nativeElement.textContent;
-    const firstGradeText = (): string =>
-      fixture.debugElement.query(By.css('app-table tr:has([data-grade-row])')).nativeElement
-        .textContent;
+    const discardedText = (): string =>
+      fixture.nativeElement.querySelector('[data-kpi="discarded"]').textContent;
 
     mockCurrentLang.set('vi');
     fixture.detectChanges();
     expect(totalText()).toContain('12.450,5 kg');
-    expect(firstGradeText()).toContain('49,80 %');
+    expect(discardedText()).toContain('5,62 %');
 
     mockCurrentLang.set('en');
     fixture.detectChanges();
     expect(totalText()).toContain('12,450.5 kg');
-    expect(firstGradeText()).toContain('49.80 %');
+    expect(discardedText()).toContain('5.62 %');
   });
 
   it('renders the six financial lines with the transaction count', () => {

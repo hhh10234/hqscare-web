@@ -19,10 +19,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
@@ -31,8 +29,6 @@ import { Dialog } from 'primeng/dialog';
 import { InputNumber } from 'primeng/inputnumber';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
-import { Skeleton } from 'primeng/skeleton';
-import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
@@ -40,7 +36,6 @@ import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.uti
 import { HARVEST_CORRECTION_REASON_MAX_LENGTH } from '@core/harvests/constants/harvest-record.constants';
 import {
   HarvestBalance,
-  HarvestGradeLine,
   HarvestRecordErrorKind,
   HarvestRecordField,
   HarvestRecordFormValue,
@@ -49,14 +44,12 @@ import {
 } from '@core/harvests/models/harvest-record.model';
 import { HarvestRecordService } from '../services/harvest-record.service';
 import {
-  buildGradeLines,
   correctionFormValue,
   createFormValue,
   formatCalendarDate,
   formatQuantity,
   hasHarvestFormErrors,
   isCorrectionChanged,
-  sumKg,
   toHarvestUnitOptions,
   validateHarvestRecordForm,
   vietnamToday,
@@ -71,7 +64,6 @@ const INITIAL_FORM_VALUE: HarvestRecordFormValue = {
   measurementUnitId: null,
   enteredQuantity: null,
   estimatedDiscardedQuantityKg: null,
-  gradeQuantities: {},
   correctionReason: '',
 };
 
@@ -84,7 +76,6 @@ const INITIAL_FORM_VALUE: HarvestRecordFormValue = {
     PhiAssessment,
     FormsModule,
     TranslatePipe,
-    RouterLink,
     Button,
     Dialog,
     ModalFocus,
@@ -92,8 +83,6 @@ const INITIAL_FORM_VALUE: HarvestRecordFormValue = {
     Select,
     InputNumber,
     Message,
-    Skeleton,
-    Tag,
     Textarea,
     AppFormLabelComponent,
   ],
@@ -119,7 +108,6 @@ export class HarvestRecordDialog {
   private pendingFocusRenderRef: AfterRenderRef | null = null;
   private openGeneration = 0;
 
-  protected readonly harvestGradesRoute = ROUTE_LINKS.orchardHarvestGrades.router;
   protected readonly balanceExceededKey = HARVEST_RECORD_BALANCE_EXCEEDED;
   protected readonly concurrencyConflictKey =
     HARVEST_RECORD_ERROR_MESSAGES['Common.ConcurrencyConflict'];
@@ -129,7 +117,7 @@ export class HarvestRecordDialog {
   protected readonly headerKey = 'Record harvest · {{season}}';
   protected readonly correctHeaderKey = 'Correct harvest · {{date}}';
   protected readonly currentFiguresKey =
-    'Current figures on the system: {{total}} {{unit}} ({{totalKg}} kg), graded {{graded}} kg, discarded {{discarded}} kg';
+    'Current figures on the system: {{total}} {{unit}} ({{totalKg}} kg), discarded {{discarded}} kg';
   protected readonly readOnlyDateKey =
     'Harvest date: {{date}} — it cannot be changed when correcting.';
   protected readonly latestReasonKey = 'Latest correction reason: {{reason}}';
@@ -143,8 +131,6 @@ export class HarvestRecordDialog {
   protected readonly serverFieldErrors = signal<
     Partial<Record<HarvestRecordField, readonly string[]>>
   >({});
-  protected readonly serverLineErrors = signal<Readonly<Record<string, readonly string[]>>>({});
-  protected readonly serverGradesErrors = signal<readonly string[]>([]);
   protected readonly serverBalanceErrors = signal<readonly string[]>([]);
   protected readonly formErrors = signal<readonly string[]>([]);
   protected readonly traceId = signal<string | null>(null);
@@ -155,9 +141,6 @@ export class HarvestRecordDialog {
     this.lang() === 'vi' ? 'vi-VN' : 'en-US',
   );
 
-  protected readonly lines = computed<readonly HarvestGradeLine[]>(() =>
-    buildGradeLines(this.service.grades(), this.baseRecord()),
-  );
   protected readonly units = computed<HarvestUnitOption[]>(() => {
     const rec = this.baseRecord();
     return toHarvestUnitOptions(
@@ -170,21 +153,6 @@ export class HarvestRecordDialog {
           }
         : null,
     );
-  });
-
-  protected readonly effectiveValue = computed<HarvestRecordFormValue>(() => {
-    const current = this.value();
-    const validIds = new Set(this.lines().map((line) => line.harvestGradeId));
-    const gradeQuantities: Record<string, number | null> = {};
-    for (const [id, qty] of Object.entries(current.gradeQuantities)) {
-      if (validIds.has(id)) {
-        gradeQuantities[id] = qty;
-      }
-    }
-    return {
-      ...current,
-      gradeQuantities,
-    };
   });
 
   protected readonly startDate = computed<string>(
@@ -201,13 +169,12 @@ export class HarvestRecordDialog {
   );
 
   protected readonly clientErrors = computed(() =>
-    validateHarvestRecordForm(this.effectiveValue(), {
+    validateHarvestRecordForm(this.value(), {
       mode: this.isCorrect() ? 'correct' : 'create',
       today: this.today(),
       seasonStartDate: this.startDate(),
       seasonClosed: this.service.isSeasonClosed(),
       units: this.units(),
-      lines: this.lines(),
     }),
   );
 
@@ -218,21 +185,16 @@ export class HarvestRecordDialog {
       return false;
     }
     const rec = this.baseRecord();
-    return rec !== null && !isCorrectionChanged(this.effectiveValue(), rec);
+    return rec !== null && !isCorrectionChanged(this.value(), rec);
   });
 
   protected readonly canSave = computed<boolean>(() => {
-    if (
-      this.service.saving() ||
-      this.service.gradesLoading() ||
-      this.service.gradesError() !== null ||
-      hasHarvestFormErrors(this.clientErrors())
-    ) {
+    if (this.service.saving() || hasHarvestFormErrors(this.clientErrors())) {
       return false;
     }
     if (this.isCorrect()) {
       const rec = this.baseRecord();
-      return rec !== null && isCorrectionChanged(this.effectiveValue(), rec);
+      return rec !== null && isCorrectionChanged(this.value(), rec);
     }
     return true;
   });
@@ -266,8 +228,8 @@ export class HarvestRecordDialog {
     return tot !== null ? formatQuantity(tot, this.lang()) : '—';
   });
 
-  protected readonly allocatedFormatted = computed<string>(() =>
-    formatQuantity(this.balance().allocatedKg, this.lang()),
+  protected readonly discardedFormatted = computed<string>(() =>
+    formatQuantity(this.balance().discardedKg, this.lang()),
   );
 
   protected readonly overByFormatted = computed<string>(() => {
@@ -281,24 +243,19 @@ export class HarvestRecordDialog {
   });
 
   protected readonly balanceExceededParams = computed(() => ({
-    allocated: this.allocatedFormatted(),
+    discarded: this.discardedFormatted(),
     total: this.formattedTotalKg(),
   }));
 
   protected readonly conflictFiguresParams = computed(() => {
     const rec = this.baseRecord();
     if (!rec) {
-      return { total: '—', unit: '', totalKg: '—', graded: '—', discarded: '—' };
+      return { total: '—', unit: '', totalKg: '—', discarded: '—' };
     }
-    const gradedSum =
-      rec.gradeQuantities.length > 0
-        ? sumKg(rec.gradeQuantities.map((g) => g.quantityKg))
-        : rec.gradedQuantityKg;
     return {
       total: this.formatKg(rec.enteredQuantity),
       unit: rec.measurementUnitName,
       totalKg: this.formatKg(rec.totalHarvestedQuantityKg),
-      graded: this.formatKg(gradedSum),
       discarded: this.formatKg(rec.estimatedDiscardedQuantityKg),
     };
   });
@@ -338,8 +295,6 @@ export class HarvestRecordDialog {
     this.submitted.set(false);
     this.dirty.set(new Set());
     this.serverFieldErrors.set({});
-    this.serverLineErrors.set({});
-    this.serverGradesErrors.set([]);
     this.serverBalanceErrors.set([]);
     this.formErrors.set([]);
     this.traceId.set(null);
@@ -434,33 +389,6 @@ export class HarvestRecordDialog {
   }
 
   /**
-   * Updates quantity for a specific harvest grade and clears associated grade and balance errors.
-   *
-   * @param gradeId - Identifier of the harvest grade being modified.
-   * @param raw - Raw input value or null.
-   * @returns {void}
-   */
-  protected patchGrade(gradeId: string, raw: unknown): void {
-    const num = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
-    this.value.update((val) => ({
-      ...val,
-      gradeQuantities: {
-        ...val.gradeQuantities,
-        [gradeId]: num,
-      },
-    }));
-    if (this.serverLineErrors()[gradeId]) {
-      this.serverLineErrors.update((current) => {
-        const next = { ...current };
-        delete next[gradeId];
-        return next;
-      });
-    }
-    this.serverGradesErrors.set([]);
-    this.serverBalanceErrors.set([]);
-  }
-
-  /**
    * Type guard checking whether a candidate option satisfies the HarvestUnitOption interface.
    *
    * @param option - Option object or unknown value from dropdown template.
@@ -509,20 +437,6 @@ export class HarvestRecordDialog {
   }
 
   /**
-   * Evaluates the error message translation key for a specific grade line.
-   *
-   * @param gradeId - Identifier of the harvest grade line.
-   * @returns {string | null} Active error key or null if valid.
-   */
-  protected lineError(gradeId: string): string | null {
-    const server = this.serverLineErrors()[gradeId];
-    if (server && server.length > 0) {
-      return server[0];
-    }
-    return this.clientErrors().gradeLineErrors[gradeId] ?? null;
-  }
-
-  /**
    * Formats a kilogram quantity according to the active language locale.
    *
    * @param value - Kilogram quantity to format.
@@ -558,7 +472,7 @@ export class HarvestRecordDialog {
       this.visible() &&
       generation === this.openGeneration &&
       attempt === this.notificationAttempt;
-    const effective = this.effectiveValue();
+    const effective = this.value();
 
     if (this.isCorrect()) {
       const rec = this.baseRecord();
@@ -566,7 +480,7 @@ export class HarvestRecordDialog {
         return;
       }
       this.conflict.set(false);
-      const result = await this.service.correct(rec, effective, this.lines());
+      const result = await this.service.correct(rec, effective);
 
       if (generation !== this.openGeneration) {
         return;
@@ -595,7 +509,7 @@ export class HarvestRecordDialog {
     }
 
     const date = effective.harvestDate ?? '';
-    const result = await this.service.create(effective, this.lines());
+    const result = await this.service.create(effective);
 
     if (generation !== this.openGeneration) {
       return;
@@ -695,18 +609,12 @@ export class HarvestRecordDialog {
   ): void {
     switch (error.kind) {
       case 'validation':
-      case 'gradesChanged':
       case 'unitInactive':
       case 'unitNotFound': {
         this.serverFieldErrors.set(error.fieldErrors);
-        this.serverLineErrors.set(error.gradeLineErrors);
-        this.serverGradesErrors.set(error.gradesErrors);
         this.serverBalanceErrors.set(error.balanceErrors);
         const hasFieldErrors =
-          Object.keys(error.fieldErrors).length > 0 ||
-          Object.keys(error.gradeLineErrors).length > 0 ||
-          error.gradesErrors.length > 0 ||
-          error.balanceErrors.length > 0;
+          Object.keys(error.fieldErrors).length > 0 || error.balanceErrors.length > 0;
         const key = error.formErrors.find(
           (message) => message !== 'Please check the highlighted fields.',
         );

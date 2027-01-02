@@ -130,7 +130,7 @@ describe('menu-builder', () => {
     if (userRole === 'CooperativeRepresentative') {
       expect(links).toEqual(cooperativeDestinations.map(([, route]) => route));
     } else if (userRole === 'OrchardOwner') {
-      expect(links).toHaveLength(28);
+      expect(links).toHaveLength(27);
       expect(links).toContain('/notifications');
       expect(links).not.toContain('/member-management/member-orchards');
     } else {
@@ -768,7 +768,6 @@ describe('menu-builder', () => {
       ['orchardMaterialConsumption', '/supplies/material-consumption'],
       ['inputProducts', '/supplies/input-products'],
       ['orchardHarvests', '/harvest-supply/harvests'],
-      ['orchardHarvestGrades', '/harvest-supply/harvest-grades'],
       ['supplyBoard', '/harvest-supply/supply-requests'],
       ['myDeliveryLots', '/harvest-supply/my-delivery-lots'],
       ['mySupplyContributions', '/harvest-supply/my-supply-contributions'],
@@ -786,7 +785,7 @@ describe('menu-builder', () => {
       ['profile', '/profile'],
     ];
 
-    it('uses the six groups and all 28 enabled destinations in order without orchard context', () => {
+    it('uses the six groups and all 27 enabled destinations in order without orchard context', () => {
       const select = vi.fn();
       const toggle = vi.fn();
       const menu = buildMenuItems(
@@ -822,7 +821,7 @@ describe('menu-builder', () => {
         'Monitoring & Reports',
         'Catalogs & Protocols',
       ]);
-      expect(groups.map(({ items }) => items?.length)).toEqual([4, 4, 6, 3, 3, 3]);
+      expect(groups.map(({ items }) => items?.length)).toEqual([4, 4, 5, 3, 3, 3]);
       expect(groups.every(({ expanded, routerLink }) => !expanded && !routerLink)).toBe(true);
       const links = menu.flatMap((item) => item.items ?? [item]);
       expect(links.map(({ id, routerLink }) => [id, routerLink])).toEqual(expected);

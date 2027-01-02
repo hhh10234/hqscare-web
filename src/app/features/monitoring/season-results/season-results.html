@@ -325,77 +325,25 @@
                   {{ results.yield.harvestRecordCount }}
                 </span>
               </div>
+              <div
+                class="col-span-2 rounded-md bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1"
+                data-kpi="discarded"
+              >
+                <span class="text-xs text-muted-color font-medium">
+                  {{ 'Estimated discarded' | translate }}
+                </span>
+                <span class="font-semibold text-color">
+                  {{
+                    quantityKgKey
+                      | translate
+                        : { quantity: formatKg(results.yield.estimatedDiscardedQuantityKg) }
+                  }}
+                  <span class="text-sm font-normal text-muted-color"
+                    >({{ formatPercentValue(discardedShare()) }})</span
+                  >
+                </span>
+              </div>
             </div>
-
-            @if (results.yield.grades.length === 0) {
-              <p data-grade-empty class="m-0 text-sm text-muted-color">
-                {{ 'No yield by grade yet.' | translate }}
-              </p>
-            }
-            <app-table
-              [data]="yieldRows()"
-              rowKey="key"
-              [ariaLabel]="'Yield' | translate"
-              [columns]="[
-                { kind: 'custom', key: 'grade', name: ('Harvest grade' | translate) },
-                {
-                  kind: 'custom',
-                  key: 'quantity',
-                  name: ('Quantity (kg)' | translate),
-                  align: 'end',
-                },
-                {
-                  kind: 'custom',
-                  key: 'share',
-                  name: ('Share of total' | translate),
-                  align: 'end',
-                },
-              ]"
-            >
-              <ng-template appTableCell="grade" [appTableCellType]="yieldRows()" let-row>
-                @if (row.kind === 'grade') {
-                  <div data-grade-row class="flex items-center gap-2">
-                    <app-table-text
-                      class="font-medium text-color"
-                      size="name"
-                      [value]="row.grade.gradeName"
-                    />
-                    @if (row.grade.gradeStatus === 'Retired') {
-                      <p-tag severity="secondary"
-                        ><app-table-text size="tag" value="{{ 'Retired' | translate }}"
-                      /></p-tag>
-                    }
-                  </div>
-                } @else {
-                  <span [attr.data-row]="row.key" class="text-muted-color">{{
-                    row.label | translate
-                  }}</span>
-                }
-              </ng-template>
-              <ng-template appTableCell="quantity" [appTableCellType]="yieldRows()" let-row>
-                @if (row.kind === 'grade') {
-                  <span class="font-medium text-color">{{ formatKg(row.grade.quantityKg) }}</span>
-                } @else {
-                  <span class="text-muted-color">{{ formatKg(row.quantityKg) }}</span>
-                }
-              </ng-template>
-              <ng-template appTableCell="share" [appTableCellType]="yieldRows()" let-row>
-                @if (row.kind === 'grade') {
-                  <div class="flex items-center justify-end gap-2">
-                    <p-progressbar
-                      [value]="row.grade.percentageOfTotalYield"
-                      [showValue]="false"
-                      class="w-28 h-1.5"
-                    />
-                    <span class="text-color text-xs min-w-16 text-right">
-                      {{ formatPercentValue(row.grade.percentageOfTotalYield) }}
-                    </span>
-                  </div>
-                } @else {
-                  <span class="text-muted-color">{{ formatPercentValue(row.share) }}</span>
-                }
-              </ng-template>
-            </app-table>
           </section>
 
           <!-- Financial panel -->

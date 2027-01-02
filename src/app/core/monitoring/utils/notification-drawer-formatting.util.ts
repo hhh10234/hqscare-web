@@ -63,24 +63,6 @@ export function formatDrawerDateTime(isoString: string | null | undefined): stri
 }
 
 /**
- * Formats percentage numeric amounts using reactive locale representation, preserving numeric 0.
- *
- * @param val - Numerical percentage value to format (e.g. 66.67 or 0).
- * @param currentLang - Active language code ('en' or 'vi').
- * @returns {string} Formatted localized percentage string (e.g. '66,67%' or '66.67%') or '—'.
- */
-export function formatDrawerPercentage(
-  val: number | null | undefined,
-  currentLang: string,
-): string {
-  if (val === null || val === undefined) {
-    return '—';
-  }
-  const locale = currentLang === 'en' ? 'en-US' : 'vi-VN';
-  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(val)}%`;
-}
-
-/**
  * Checks whether record type discriminant maps to a known English translation key.
  *
  * @param recordType - The record type candidate string.

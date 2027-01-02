@@ -86,7 +86,7 @@ const SIDEBAR_ALIAS_CASES = [
   ['orchard/operational-expenses', 'cost-management/operational-expenses'],
   ['orchard/cost-summary', 'cost-management/cost-summary'],
   ['orchard/material-consumption', 'supplies/material-consumption'],
-  ['orchard/harvest-grades', 'harvest-supply/harvest-grades'],
+  ['orchard/harvest-grades', 'harvest-supply/harvests'],
   ['orchard/harvests', 'harvest-supply/harvests'],
   ['orchard/season-results', 'monitoring/season-results'],
   ['orchard/variety-lifecycles', 'catalogs/variety-lifecycles'],
@@ -2210,7 +2210,6 @@ describe('AppRoutes', () => {
         totalHarvestCount: 1,
         totalYield: 100,
         yieldUnit: 'kg',
-        summaryGrades: [],
       });
     }
     await harness.fixture.whenStable();

@@ -33,7 +33,7 @@ export interface YieldChartTooltipData {
 
 /**
  * Pure SVG data-driven comparative yield chart for UC-085 Season Compare.
- * Compares actual yield (kg) and grade distributions with stable season coloring.
+ * Compares actual yield (kg) with stable season coloring.
  */
 @Component({
   selector: 'app-season-compare-yield-chart',

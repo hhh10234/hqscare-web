@@ -364,15 +364,6 @@
               <span class="font-semibold">{{ formatQty(row.totalHarvestedQuantityKg) }}</span>
             </ng-template>
 
-            <!-- Graded (kg) custom column template -->
-            <ng-template
-              appTableCell="gradedQuantityKg"
-              [appTableCellType]="service.records()"
-              let-row="row"
-            >
-              <span>{{ formatQty(row.gradedQuantityKg) }}</span>
-            </ng-template>
-
             <!-- Estimated discarded (kg) custom column template -->
             <ng-template
               appTableCell="estimatedDiscardedQuantityKg"
@@ -383,31 +374,6 @@
                 <span class="text-muted-color">—</span>
               } @else {
                 <span>{{ formatQty(row.estimatedDiscardedQuantityKg) }}</span>
-              }
-            </ng-template>
-
-            <!-- By grade custom column template -->
-            <ng-template
-              appTableCell="gradeQuantities"
-              [appTableCellType]="service.records()"
-              let-row="row"
-            >
-              @if (row.gradeQuantities.length === 0) {
-                <span class="text-sm text-muted-color">{{ 'Not graded' | translate }}</span>
-              } @else {
-                <div class="flex flex-col gap-1">
-                  @for (g of row.gradeQuantities; track g.harvestGradeId) {
-                    <div class="flex items-center gap-1.5">
-                      <span class="whitespace-nowrap"
-                        ><app-table-text size="name" [value]="g.gradeName" />:
-                        {{ formatQty(g.quantityKg) }} kg</span
-                      >
-                      @if (g.gradeStatus === 'Retired') {
-                        <p-tag severity="secondary" [value]="'Retired' | translate" />
-                      }
-                    </div>
-                  }
-                </div>
               }
             </ng-template>
 

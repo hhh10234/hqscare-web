@@ -22,7 +22,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { SeasonOperationsService } from './season-operations.service';
 
 const operations = [
-  { id: 'sale', coop: false, fields: 'source date amount quantity price grade note' },
+  { id: 'sale', coop: false, fields: 'source date amount quantity price note' },
   { id: 'propose', coop: false, fields: 'protocol' },
   { id: 'execute', coop: false, fields: '@approve' },
   { id: 'approve', coop: true, fields: '@propose' },
@@ -150,7 +150,6 @@ export class SeasonOperations {
     amount: 'Amount (VND)',
     quantity: 'Quantity (kg)',
     price: 'Unit price (VND)',
-    grade: 'Harvest grade',
     note: 'Transaction note',
     protocol: 'New protocol',
     scope: 'Alert scope',
@@ -249,7 +248,6 @@ export class SeasonOperations {
     'portion',
     'handler',
     'price',
-    'grade',
     'quantity',
     'note',
     'facility',
@@ -390,8 +388,6 @@ export class SeasonOperations {
         return w.products;
       case 'protocol':
         return w.protocols;
-      case 'grade':
-        return w.grades;
       case 'origin':
         return [
           ...w.trace
@@ -662,8 +658,7 @@ export class SeasonOperations {
         text('lot') ??
         text('product') ??
         text('origin') ??
-        text('site') ??
-        text('grade'),
+        text('site'),
       destinationId: branch ?? text('destination') ?? text('facility'),
       assignedVerifierId: text('reviewer'),
       version: text('version'),

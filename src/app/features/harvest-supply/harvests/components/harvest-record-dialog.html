@@ -179,90 +179,7 @@
       </div>
     </div>
 
-    <!-- 5. Quantity by grade (kg) -->
-    <div class="rounded-lg border border-surface p-4 flex flex-col gap-3">
-      <div class="flex flex-col">
-        <span class="font-semibold">{{ 'Quantity by grade (kg)' | translate }}</span>
-        <span class="text-xs text-muted-color">
-          {{ 'One box per active grade of the variety. Leave blank if none.' | translate }}
-        </span>
-      </div>
-
-      @for (msg of serverGradesErrors(); track $index) {
-        <p-message severity="error" size="small">
-          {{ msg | translate }}
-        </p-message>
-      }
-      @if (service.gradesLoading()) {
-        <p-skeleton height="2.5rem" class="w-full" />
-        <p-skeleton height="2.5rem" class="w-full" />
-        <p-skeleton height="2.5rem" class="w-full" />
-      } @else if (service.gradesError() !== null) {
-        <p-message severity="warn" class="w-full">
-          <div class="flex items-center justify-between gap-3 w-full">
-            <span>{{ "Couldn't load the grade list" | translate }}</span>
-            <p-button
-              [label]="'Try again' | translate"
-              [text]="true"
-              size="small"
-              (onClick)="service.loadGrades()"
-            />
-          </div>
-        </p-message>
-      } @else if (lines().length === 0) {
-        <p-message severity="secondary" class="w-full">
-          <div class="flex flex-col gap-1">
-            <span>
-              {{
-                'This variety has no harvest grades yet. You can still record the total; set up grades on the Harvest grades page.'
-                  | translate
-              }}
-            </span>
-            <div>
-              <a [routerLink]="harvestGradesRoute" class="text-primary hover:underline font-medium">
-                {{ 'Open Harvest grades' | translate }}
-              </a>
-            </div>
-          </div>
-        </p-message>
-      } @else {
-        @for (line of lines(); track line.harvestGradeId) {
-          <div class="flex flex-col gap-1">
-            <div class="grid grid-cols-[16rem_1fr] items-center gap-3">
-              <label
-                [for]="'harvest-grade-qty-' + line.harvestGradeId"
-                class="flex items-center gap-2 text-sm font-medium"
-              >
-                <span>{{ line.gradeName }}</span>
-                @if (line.isRetired) {
-                  <p-tag severity="secondary" [value]="'Retired' | translate" />
-                }
-              </label>
-              <p-inputnumber
-                [inputId]="'harvest-grade-qty-' + line.harvestGradeId"
-                suffix=" kg"
-                [maxFractionDigits]="4"
-                [min]="0"
-                [locale]="numberLocale()"
-                [fluid]="true"
-                [placeholder]="'Leave blank if none' | translate"
-                [ngModel]="value().gradeQuantities[line.harvestGradeId] ?? null"
-                (ngModelChange)="patchGrade(line.harvestGradeId, $event)"
-                [ngModelOptions]="{ standalone: true }"
-                [invalid]="lineError(line.harvestGradeId) !== null"
-              />
-            </div>
-            @if (lineError(line.harvestGradeId); as lErr) {
-              <p-message severity="error" size="small" variant="simple">
-                {{ lErr | translate }}
-              </p-message>
-            }
-          </div>
-        }
-      }
-    </div>
-
-    <!-- 6. Estimated discarded / unqualified (kg) -->
+    <!-- 5. Estimated discarded / unqualified (kg) -->
     <div class="flex flex-col gap-1">
       <app-form-label for="harvest-record-discarded">
         {{ 'Estimated discarded / unqualified (kg)' | translate }}
@@ -298,7 +215,7 @@
       </div>
     </div>
 
-    <!-- 7. Production summary box -->
+    <!-- 6. Production summary box -->
     <div class="flex flex-col gap-2">
       <div class="rounded-lg bg-surface-50 dark:bg-surface-800 p-3 flex flex-wrap gap-6">
         <div class="flex flex-col gap-1">
@@ -316,10 +233,10 @@
 
         <div class="flex flex-col gap-1">
           <span class="text-xs font-semibold text-muted-color uppercase">
-            {{ 'Graded + discarded' | translate }}
+            {{ 'Discarded' | translate }}
           </span>
           <span class="font-bold">
-            {{ valueKgKey | translate: { value: allocatedFormatted() } }}
+            {{ valueKgKey | translate: { value: discardedFormatted() } }}
           </span>
         </div>
 
@@ -328,7 +245,7 @@
             @if (balance().exceeds) {
               {{ 'Over by' | translate }}
             } @else {
-              {{ 'Not graded' | translate }}
+              {{ 'Left after discarding' | translate }}
             }
           </span>
           <span class="font-bold">
@@ -394,7 +311,7 @@
     }
   </div>
 
-  <!-- 8. Footer -->
+  <!-- 7. Footer -->
   <ng-template #footer>
     <div class="flex items-center justify-between w-full">
       <div>

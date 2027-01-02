@@ -11,12 +11,12 @@
       <p class="text-sm text-surface-500 mt-1 mb-0">
         @if (isOwner()) {
           {{
-            'Review season harvest yield, inspect grade distribution, and publish finalized summaries to the cooperative.'
+            'Review the season harvest and publish the final summary to the cooperative.'
               | translate
           }}
         } @else {
           {{
-            'Official published harvest production summaries and grade distribution for cooperative coordination.'
+            'Official published harvest production summaries for cooperative coordination.'
               | translate
           }}
         }
@@ -163,9 +163,6 @@
         [publishSuccess]="publishSuccess()"
         (publishTriggered)="onPublishTriggered($event)"
       />
-
-      <!-- Harvest Grade Breakdown SVG Donut Chart -->
-      <app-production-summary-yield-chart [summary]="s" />
     </div>
   }
 </div>

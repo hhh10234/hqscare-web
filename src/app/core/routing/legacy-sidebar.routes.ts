@@ -58,7 +58,7 @@ export const LEGACY_SIDEBAR_ROUTES: Routes = [
   legacyRoute('orchard/operational-expenses', ROUTE_LINKS.orchardOperationalExpenses.router),
   legacyRoute('orchard/cost-summary', ROUTE_LINKS.orchardCostSummary.router),
   legacyRoute('orchard/material-consumption', ROUTE_LINKS.orchardMaterialConsumption.router),
-  legacyRoute('orchard/harvest-grades', ROUTE_LINKS.orchardHarvestGrades.router),
+  legacyRoute('orchard/harvest-grades', ROUTE_LINKS.orchardHarvests.router),
   legacyRoute('orchard/harvests', ROUTE_LINKS.orchardHarvests.router),
   legacyRoute('orchard/season-results', ROUTE_LINKS.orchardSeasonResults.router),
   legacyRoute('orchard/variety-lifecycles', ROUTE_LINKS.orchardVarietyLifecycles.router),

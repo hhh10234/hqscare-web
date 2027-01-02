@@ -1,15 +1,12 @@
-import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
 import {
-  HarvestGradeLine,
   HarvestRecordFormValue,
   HarvestUnitOption,
   HarvestValidationContext,
 } from '../models/harvest-record.model';
 import { HARVEST_RECORD_ERROR_MESSAGES, HARVEST_RECORD_MSG64 } from './harvest-record-error.util';
 import {
-  buildGradeLines,
   computeBalance,
   correctionFormValue,
   createFormValue,
@@ -20,8 +17,6 @@ import {
   isCorrectionChanged,
   isHarvestMassUnitCode,
   isHarvestSeasonStatus,
-  sentGradeIds,
-  sumKg,
   toCorrectHarvestRecordRequest,
   toCropSeasonOptions,
   toHarvestUnitOptions,
@@ -50,44 +45,8 @@ function makeRecord(overrides: Partial<HarvestRecordDto> = {}): HarvestRecordDto
     enteredQuantity: 980,
     totalHarvestedQuantityKg: 980,
     estimatedDiscardedQuantityKg: null,
-    gradedQuantityKg: 820,
     correctionReason: null,
     isCorrected: false,
-    rowVersion: 'AAAAAAAAB9E=',
-    gradeQuantities: [
-      {
-        harvestGradeId: 'g1',
-        gradeName: 'Loại 1',
-        gradeOrder: 1,
-        gradeStatus: 'Active',
-        quantityKg: 520,
-      },
-      {
-        harvestGradeId: 'g9',
-        gradeName: 'Xuất khẩu cũ',
-        gradeOrder: 9,
-        gradeStatus: 'Retired',
-        quantityKg: 300,
-      },
-    ],
-    ...overrides,
-  };
-}
-
-/**
- * Builds a mock harvest grade DTO for testing.
- * @param overrides - Partial overrides to apply.
- * @returns {HarvestGradeDto} Fully populated harvest grade DTO.
- */
-function makeGrade(overrides: Partial<HarvestGradeDto> = {}): HarvestGradeDto {
-  return {
-    id: 'g1',
-    varietyId: 'v1',
-    gradeName: 'Loại 1',
-    gradeOrder: 1,
-    description: null,
-    status: 'Active',
-    isUsed: false,
     rowVersion: 'AAAAAAAAB9E=',
     ...overrides,
   };
@@ -127,7 +86,6 @@ function makeForm(overrides: Partial<HarvestRecordFormValue> = {}): HarvestRecor
     measurementUnitId: 'u-ta',
     enteredQuantity: 12.5,
     estimatedDiscardedQuantityKg: null,
-    gradeQuantities: {},
     correctionReason: '',
     ...overrides,
   };
@@ -139,25 +97,12 @@ function makeForm(overrides: Partial<HarvestRecordFormValue> = {}): HarvestRecor
  * @returns {HarvestValidationContext} Validation context.
  */
 function makeCtx(overrides: Partial<HarvestValidationContext> = {}): HarvestValidationContext {
-  const g1: HarvestGradeLine = {
-    harvestGradeId: 'g1',
-    gradeName: 'Loại 1',
-    gradeOrder: 1,
-    isRetired: false,
-  };
-  const g2: HarvestGradeLine = {
-    harvestGradeId: 'g2',
-    gradeName: 'Loại 2',
-    gradeOrder: 2,
-    isRetired: false,
-  };
   return {
     mode: 'create',
     today: '2026-06-20',
     seasonStartDate: '2026-03-01',
     seasonClosed: false,
     units: UNITS,
-    lines: [g1, g2],
     ...overrides,
   };
 }
@@ -172,11 +117,6 @@ describe('harvest-record.util', () => {
     expect(toKg(12.5, 'TA')).toBe(1250);
     expect(toKg(1.2, 'TAN')).toBe(1200);
     expect(toKg(0.0001, 'KG')).toBe(0.0001);
-  });
-
-  it('sumKg adds decimals without floating-point drift', () => {
-    expect(sumKg([0.1, 0.2])).toBe(0.3);
-    expect(sumKg([])).toBe(0);
   });
 
   it('vietnamToday uses the Vietnam calendar day', () => {
@@ -315,39 +255,6 @@ describe('harvest-record.util', () => {
     ]);
   });
 
-  it('buildGradeLines merges active grades with record grades including retired ones', () => {
-    const activeGrades = [
-      makeGrade({ id: 'g1', gradeName: 'Loại 1', gradeOrder: 1, status: 'Active' }),
-      makeGrade({ id: 'g2', gradeName: 'Loại 2', gradeOrder: 2, status: 'Active' }),
-    ];
-
-    const record = makeRecord({
-      gradeQuantities: [
-        {
-          harvestGradeId: 'g1',
-          gradeName: 'Loại 1',
-          gradeOrder: 1,
-          gradeStatus: 'Active',
-          quantityKg: 100,
-        },
-        {
-          harvestGradeId: 'g9',
-          gradeName: 'Xuất khẩu cũ',
-          gradeOrder: 9,
-          gradeStatus: 'Retired',
-          quantityKg: 200,
-        },
-      ],
-    });
-
-    const lines = buildGradeLines(activeGrades, record);
-    expect(lines).toEqual([
-      { harvestGradeId: 'g1', gradeName: 'Loại 1', gradeOrder: 1, isRetired: false },
-      { harvestGradeId: 'g2', gradeName: 'Loại 2', gradeOrder: 2, isRetired: false },
-      { harvestGradeId: 'g9', gradeName: 'Xuất khẩu cũ', gradeOrder: 9, isRetired: true },
-    ]);
-  });
-
   it('createFormValue defaults to today and KG, or no date when today is before the season start', () => {
     expect(defaultUnitId(UNITS)).toBe('u-kg');
     expect(defaultUnitId([])).toBeNull();
@@ -358,7 +265,6 @@ describe('harvest-record.util', () => {
       measurementUnitId: 'u-kg',
       enteredQuantity: null,
       estimatedDiscardedQuantityKg: null,
-      gradeQuantities: {},
       correctionReason: '',
     });
 
@@ -366,7 +272,7 @@ describe('harvest-record.util', () => {
     expect(beforeStart.harvestDate).toBeNull();
   });
 
-  it('correctionFormValue copies the record figures and grade lines', () => {
+  it('correctionFormValue copies the record figures', () => {
     const record = makeRecord();
     const form = correctionFormValue(record);
 
@@ -375,10 +281,6 @@ describe('harvest-record.util', () => {
       measurementUnitId: 'u-kg',
       enteredQuantity: 980,
       estimatedDiscardedQuantityKg: null,
-      gradeQuantities: {
-        g1: 520,
-        g9: 300,
-      },
       correctionReason: '',
     });
   });
@@ -388,26 +290,19 @@ describe('harvest-record.util', () => {
       measurementUnitId: 'u-ta',
       enteredQuantity: 12.5,
       estimatedDiscardedQuantityKg: 60,
-      gradeQuantities: {
-        g1: 700,
-        g2: 450,
-      },
     });
     const balance = computeBalance(validForm, UNITS);
     expect(balance).toEqual({
       totalKg: 1250,
-      allocatedKg: 1210,
-      remainingKg: 40,
+      discardedKg: 60,
+      remainingKg: 1190,
       exceeds: false,
     });
 
     const exceedForm = makeForm({
       measurementUnitId: 'u-ta',
       enteredQuantity: 12.5,
-      estimatedDiscardedQuantityKg: null,
-      gradeQuantities: {
-        g1: 1250.0001,
-      },
+      estimatedDiscardedQuantityKg: 1250.0001,
     });
     const exceedBalance = computeBalance(exceedForm, UNITS);
     expect(exceedBalance.exceeds).toBe(true);
@@ -427,12 +322,10 @@ describe('harvest-record.util', () => {
       measurementUnitId: 'u-ta',
       enteredQuantity: 12.5,
       estimatedDiscardedQuantityKg: 50,
-      gradeQuantities: { g1: 500, g2: 700 },
     });
     const errors = validateHarvestRecordForm(form, makeCtx());
     expect(hasHarvestFormErrors(errors)).toBe(false);
     expect(errors.fieldErrors).toEqual({});
-    expect(errors.gradeLineErrors).toEqual({});
   });
 
   it('validateHarvestRecordForm checks the harvest date only in create mode', () => {
@@ -516,19 +409,6 @@ describe('harvest-record.util', () => {
     );
   });
 
-  it('validateHarvestRecordForm rejects zero grade quantities per line', () => {
-    const ctx = makeCtx();
-
-    const zeroGrade = validateHarvestRecordForm(
-      makeForm({ gradeQuantities: { g1: 0, g2: 100 } }),
-      ctx,
-    );
-    expect(zeroGrade.gradeLineErrors['g1']).toBe(
-      HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required'],
-    );
-    expect(zeroGrade.gradeLineErrors['g2']).toBeUndefined();
-  });
-
   it('validateHarvestRecordForm requires a correction reason with MSG-64 for closed seasons', () => {
     const activeCtx = makeCtx({ mode: 'correct', seasonClosed: false });
     const emptyActive = validateHarvestRecordForm(makeForm({ correctionReason: '   ' }), activeCtx);
@@ -557,27 +437,25 @@ describe('harvest-record.util', () => {
     );
   });
 
-  it('hasHarvestFormErrors is true for field, line or balance errors', () => {
+  it('hasHarvestFormErrors is true for field or balance errors', () => {
     const cleanErrors = validateHarvestRecordForm(makeForm(), makeCtx());
     expect(hasHarvestFormErrors(cleanErrors)).toBe(false);
 
     const withField = validateHarvestRecordForm(makeForm({ enteredQuantity: null }), makeCtx());
     expect(hasHarvestFormErrors(withField)).toBe(true);
 
-    const withLine = validateHarvestRecordForm(
-      makeForm({ gradeQuantities: { g1: -5 } }),
-      makeCtx(),
-    );
-    expect(hasHarvestFormErrors(withLine)).toBe(true);
-
     const withExceed = validateHarvestRecordForm(
-      makeForm({ enteredQuantity: 1, measurementUnitId: 'u-kg', gradeQuantities: { g1: 5 } }),
+      makeForm({
+        enteredQuantity: 1,
+        measurementUnitId: 'u-kg',
+        estimatedDiscardedQuantityKg: 2,
+      }),
       makeCtx(),
     );
     expect(hasHarvestFormErrors(withExceed)).toBe(true);
   });
 
-  it('isCorrectionChanged detects unit, quantity, discarded and grade line changes', () => {
+  it('isCorrectionChanged detects unit, quantity and discarded changes', () => {
     const record = makeRecord();
     const unchanged = correctionFormValue(record);
     expect(isCorrectionChanged(unchanged, record)).toBe(false);
@@ -593,78 +471,42 @@ describe('harvest-record.util', () => {
 
     const discardedChanged = { ...unchanged, estimatedDiscardedQuantityKg: 10 };
     expect(isCorrectionChanged(discardedChanged, record)).toBe(true);
-
-    const removedLine = {
-      ...unchanged,
-      gradeQuantities: { g1: 520 },
-    };
-    expect(isCorrectionChanged(removedLine, record)).toBe(true);
-
-    const sameScaledGrade = {
-      ...unchanged,
-      gradeQuantities: { g1: 520.0, g9: 300.0 },
-    };
-    expect(isCorrectionChanged(sameScaledGrade, record)).toBe(false);
   });
 
-  it('toRecordHarvestRequest sends exactly five keys and only filled grade lines in line order', () => {
-    const lines: HarvestGradeLine[] = [
-      { harvestGradeId: 'g1', gradeName: 'Loại 1', gradeOrder: 1, isRetired: false },
-      { harvestGradeId: 'g2', gradeName: 'Loại 2', gradeOrder: 2, isRetired: false },
-    ];
+  it('toRecordHarvestRequest sends exactly four keys', () => {
     const form = makeForm({
       harvestDate: '2026-06-20',
       measurementUnitId: 'u-ta',
       enteredQuantity: 12.5,
       estimatedDiscardedQuantityKg: null,
-      gradeQuantities: { g2: 450 },
     });
 
-    const req = toRecordHarvestRequest(form, lines);
+    const req = toRecordHarvestRequest(form);
     expect(Object.keys(req).sort()).toEqual([
       'enteredQuantity',
       'estimatedDiscardedQuantityKg',
-      'gradeQuantities',
       'harvestDate',
       'measurementUnitId',
     ]);
-    expect(req.gradeQuantities).toEqual([{ harvestGradeId: 'g2', quantityKg: 450 }]);
   });
 
-  it('toCorrectHarvestRecordRequest sends six keys with a trimmed reason and the row version', () => {
-    const lines: HarvestGradeLine[] = [
-      { harvestGradeId: 'g1', gradeName: 'Loại 1', gradeOrder: 1, isRetired: false },
-    ];
+  it('toCorrectHarvestRecordRequest sends five keys with a trimmed reason and the row version', () => {
     const form = makeForm({
       measurementUnitId: 'u-kg',
       enteredQuantity: 500,
       estimatedDiscardedQuantityKg: 10,
-      gradeQuantities: { g1: 490 },
       correctionReason: '  Nhập nhầm khối lượng  ',
     });
 
-    const req = toCorrectHarvestRecordRequest(form, lines, 'AAAAAAAAB9E=');
+    const req = toCorrectHarvestRecordRequest(form, 'AAAAAAAAB9E=');
     expect(Object.keys(req).sort()).toEqual([
       'correctionReason',
       'enteredQuantity',
       'estimatedDiscardedQuantityKg',
-      'gradeQuantities',
       'measurementUnitId',
       'rowVersion',
     ]);
     expect(req.correctionReason).toBe('Nhập nhầm khối lượng');
     expect(req.rowVersion).toBe('AAAAAAAAB9E=');
-  });
-
-  it('sentGradeIds lists grade ids in request order', () => {
-    const req = {
-      gradeQuantities: [
-        { harvestGradeId: 'g1', quantityKg: 10 },
-        { harvestGradeId: null, quantityKg: 20 },
-        { harvestGradeId: 'g2', quantityKg: 30 },
-      ],
-    };
-    expect(sentGradeIds(req)).toEqual(['g1', 'g2']);
-    expect(sentGradeIds({ gradeQuantities: null })).toEqual([]);
   });
 });

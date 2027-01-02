@@ -6,14 +6,12 @@ import localeVi from '@angular/common/locales/vi';
 import { computed, Signal, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideRouter } from '@angular/router';
-import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
 import { LanguageService } from '@core/i18n/language.service';
@@ -123,11 +121,9 @@ function makeHarvestRecordDto(overrides: Partial<HarvestRecordDto> = {}): Harves
     enteredQuantity: 500,
     totalHarvestedQuantityKg: 500,
     estimatedDiscardedQuantityKg: null,
-    gradedQuantityKg: 500,
     correctionReason: null,
     isCorrected: false,
     rowVersion: 'AAAAAAAAB9A=',
-    gradeQuantities: [],
     ...overrides,
   };
 }
@@ -164,9 +160,6 @@ describe('HarvestRecordList', () => {
   let mockOrchardState: WritableSignal<InventoryOrchardState>;
   let mockOrchardName: WritableSignal<string>;
   let mockSaving: WritableSignal<boolean>;
-  let mockGrades: WritableSignal<HarvestGradeDto[]>;
-  let mockGradesLoading: WritableSignal<boolean>;
-  let mockGradesError: WritableSignal<ParsedHarvestRecordError | null>;
   let mockUnitDtos: WritableSignal<UnitDto[]>;
   let mockMessageService: { add: ReturnType<typeof vi.fn> };
 
@@ -198,9 +191,6 @@ describe('HarvestRecordList', () => {
     orchardState: WritableSignal<InventoryOrchardState>;
     orchardName: Signal<string>;
     saving: WritableSignal<boolean>;
-    grades: WritableSignal<HarvestGradeDto[]>;
-    gradesLoading: WritableSignal<boolean>;
-    gradesError: WritableSignal<ParsedHarvestRecordError | null>;
     unitDtos: WritableSignal<UnitDto[]>;
     init: ReturnType<typeof vi.fn>;
     retryContext: ReturnType<typeof vi.fn>;
@@ -211,7 +201,6 @@ describe('HarvestRecordList', () => {
     loadUnits: ReturnType<typeof vi.fn>;
     setPage: ReturnType<typeof vi.fn>;
     clearNotice: ReturnType<typeof vi.fn>;
-    loadGrades: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     correct: ReturnType<typeof vi.fn>;
     refreshRecord: ReturnType<typeof vi.fn>;
@@ -253,9 +242,6 @@ describe('HarvestRecordList', () => {
     mockOrchardState = signal<InventoryOrchardState>('ready');
     mockOrchardName = signal<string>('Vườn Bưởi Ba Tri');
     mockSaving = signal<boolean>(false);
-    mockGrades = signal<HarvestGradeDto[]>([]);
-    mockGradesLoading = signal<boolean>(false);
-    mockGradesError = signal<ParsedHarvestRecordError | null>(null);
     mockUnitDtos = signal<UnitDto[]>([
       {
         id: 'unit-kg',
@@ -304,9 +290,6 @@ describe('HarvestRecordList', () => {
       orchardState: mockOrchardState,
       orchardName: computed(() => mockOrchardName()),
       saving: mockSaving,
-      grades: mockGrades,
-      gradesLoading: mockGradesLoading,
-      gradesError: mockGradesError,
       unitDtos: mockUnitDtos,
       init: vi.fn().mockResolvedValue(undefined),
       retryContext: vi.fn().mockResolvedValue(undefined),
@@ -325,7 +308,6 @@ describe('HarvestRecordList', () => {
       clearNotice: vi.fn().mockImplementation(() => {
         mockNotice.set(null);
       }),
-      loadGrades: vi.fn().mockResolvedValue(undefined),
       create: vi.fn().mockResolvedValue({ success: true, value: 'rec-01' }),
       correct: vi.fn().mockResolvedValue({ success: true, value: undefined }),
       refreshRecord: vi.fn().mockResolvedValue({ success: true, value: makeHarvestRecordDto() }),
@@ -407,8 +389,6 @@ describe('HarvestRecordList', () => {
       status: 0,
       traceId: 'tr-seasons-01',
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     });
@@ -606,8 +586,6 @@ describe('HarvestRecordList', () => {
       kind: 'network',
       status: 0,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     });
@@ -640,8 +618,6 @@ describe('HarvestRecordList', () => {
       status: 0,
       traceId: 'tr-detail-01',
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     });
@@ -664,8 +640,6 @@ describe('HarvestRecordList', () => {
       status: 0,
       traceId: 'tr-records-01',
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     });
@@ -755,7 +729,6 @@ describe('HarvestRecordList', () => {
         enteredQuantity: 12.5,
         measurementUnitName: 'Tạ',
         totalHarvestedQuantityKg: 1250,
-        gradedQuantityKg: 1000,
         estimatedDiscardedQuantityKg: 250,
       }),
     ]);
@@ -775,41 +748,6 @@ describe('HarvestRecordList', () => {
 
     const textEn = fixture.nativeElement.textContent;
     expect(textEn).toContain('1,250');
-  });
-
-  it('bounds long grade names independently of quantity and retired status', async () => {
-    const gradeName = 'ExportGrade'.repeat(10);
-    mockOrchardState.set('ready');
-    mockSelectedSeasonId.set('s-01');
-    mockRecordsLoading.set(false);
-    mockRecords.set([
-      makeHarvestRecordDto({
-        id: 'rec-01',
-        gradeQuantities: [
-          {
-            harvestGradeId: 'g-01',
-            gradeName,
-            gradeOrder: 1,
-            gradeStatus: 'Retired',
-            quantityKg: 800,
-          },
-        ],
-      }),
-      makeHarvestRecordDto({
-        id: 'rec-02',
-        gradeQuantities: [],
-      }),
-    ]);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const gradeText = fixture.debugElement
-      .queryAll(By.directive(AppTableTextComponent))
-      .find((element) => element.injector.get(AppTableTextComponent).value() === gradeName);
-    expect(gradeText?.injector.get(AppTableTextComponent).size()).toBe('name');
-    expect(gradeText?.nativeElement.parentElement?.textContent).toBe(gradeName + ': 800 kg');
-    expect(fixture.nativeElement.textContent).toContain(viCatalog['Retired']);
-    expect(fixture.nativeElement.textContent).toContain(viCatalog['Not graded']);
   });
 
   it('shows the Corrected tag only for corrected records', async () => {
@@ -894,8 +832,6 @@ describe('HarvestRecordList', () => {
       status: 409,
       traceId: 'tr-notice-01',
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: ['Mùa vụ đã đóng'],
     });

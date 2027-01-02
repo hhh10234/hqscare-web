@@ -32,7 +32,6 @@ import { LaborCostList } from '@features/cost-management/labor-costs/labor-cost-
 import { OperationalExpenseList } from '@features/cost-management/operational-expenses/operational-expense-list';
 import { CostSummary } from '@features/cost-management/cost-summary/cost-summary';
 import { MaterialConsumption } from '@features/supplies/material-consumption/material-consumption';
-import { HarvestGradeList } from '@features/harvest-supply/harvest-grades/harvest-grade-list';
 import { HarvestRecordList } from '@features/harvest-supply/harvests/harvest-record-list';
 import { SeasonResults } from '@features/monitoring/season-results/season-results';
 import { VarietyLifecycleList } from '@features/catalogs/variety-lifecycles/variety-lifecycle-list';
@@ -276,12 +275,6 @@ describe('ORCHARD_ROUTES', () => {
       '/supplies/material-consumption',
       'Material Consumption',
     ],
-    [
-      'orchardHarvestGrades',
-      'harvest-supply/harvest-grades',
-      '/harvest-supply/harvest-grades',
-      'Harvest Grades',
-    ],
     ['orchardHarvests', 'harvest-supply/harvests', '/harvest-supply/harvests', 'Harvests'],
     [
       'orchardSeasonResults',
@@ -317,15 +310,6 @@ describe('ORCHARD_ROUTES', () => {
     };
     expect(await load('cost-management/cost-summary')).toBe(CostSummary);
     expect(await load('supplies/material-consumption')).toBe(MaterialConsumption);
-  });
-
-  it('lazy loads HarvestGradeList', async () => {
-    const loadComponent = findOrchardPage('harvest-supply/harvest-grades')?.loadComponent;
-    expect(loadComponent).toBeTypeOf('function');
-    if (typeof loadComponent !== 'function') {
-      throw new Error('Harvest grades route must define a lazy component loader.');
-    }
-    expect(await loadComponent()).toBe(HarvestGradeList);
   });
 
   it('lazy loads HarvestRecordList', async () => {

@@ -7,17 +7,6 @@ import { SeasonProductionSummaryPreviewResponse as SeasonProductionSummaryPrevie
 export type ProductionSummaryMode = 'preview' | 'published';
 
 /**
- * Normalized grade distribution item with visual styling token.
- */
-export interface ProductionSummaryGradeItem {
-  readonly harvestGradeId: string;
-  readonly gradeName: string;
-  readonly quantity: number;
-  readonly percentage: number;
-  readonly color: string;
-}
-
-/**
  * Normalized production summary entity harmonizing preview and published contracts.
  */
 export interface NormalizedProductionSummary {
@@ -32,7 +21,6 @@ export interface NormalizedProductionSummary {
   readonly publicationDate: string | null;
   readonly publishedAt: string | null;
   readonly harvestRecordsCount: number | null;
-  readonly grades: readonly ProductionSummaryGradeItem[];
 }
 
 /**

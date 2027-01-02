@@ -28,10 +28,6 @@ describe('SeasonCompareTable', () => {
       status: 'Completed',
       yieldMetrics: {
         totalActualYieldKg: 25000,
-        gradeDistributions: [
-          { gradeId: 'g-1', gradeName: 'Grade Premium', totalKg: 15000, percentage: 60 },
-          { gradeId: 'g-2', gradeName: 'Grade Standard', totalKg: 10000, percentage: 40 },
-        ],
       },
       financialMetrics: {
         totalRecordedLaborCost: 20000000,
@@ -54,10 +50,6 @@ describe('SeasonCompareTable', () => {
       status: 'Active',
       yieldMetrics: {
         totalActualYieldKg: 32000,
-        gradeDistributions: [
-          { gradeId: 'g-3', gradeName: 'Grade Premium', totalKg: 20000, percentage: 62.5 },
-          { gradeId: 'g-4', gradeName: 'Export Grade', totalKg: 12000, percentage: 37.5 },
-        ],
       },
       financialMetrics: {
         totalRecordedLaborCost: 22000000,
@@ -124,7 +116,7 @@ describe('SeasonCompareTable', () => {
       table?.querySelectorAll<HTMLTableRowElement>('tbody tr:has(td.app-table-ordinal)') ?? [],
     );
     expect(metricRows.map((row) => row.cells[0]?.textContent?.trim())).toEqual(
-      Array.from({ length: 15 }, (_, index) => String(index + 1)),
+      Array.from({ length: 11 }, (_, index) => String(index + 1)),
     );
     const yieldRow = metricRows.find(
       (row) => row.cells[1]?.textContent?.trim() === 'Total Actual Yield',
@@ -145,21 +137,6 @@ describe('SeasonCompareTable', () => {
     expect(provisionalTag?.textContent).toContain('Provisional');
   });
 
-  it('collects dynamic grades by gradeId without collapsing duplicate gradeName across different gradeIds', () => {
-    fixture.componentRef.setInput('seasons', mockSeasons);
-    fixture.detectChanges();
-
-    const grades = component.allGrades();
-    expect(grades.length).toBe(4);
-    expect(grades.map((g) => g.gradeId)).toEqual(['g-1', 'g-2', 'g-3', 'g-4']);
-
-    // Two distinct rows with name 'Grade Premium' exist due to different gradeIds
-    const premiumGrades = grades.filter((g) => g.gradeName === 'Grade Premium');
-    expect(premiumGrades.length).toBe(2);
-    expect(premiumGrades[0].gradeId).toBe('g-1');
-    expect(premiumGrades[1].gradeId).toBe('g-3');
-  });
-
   it('renders total actual yield and does not render rejected yield row', () => {
     fixture.componentRef.setInput('seasons', mockSeasons);
     fixture.detectChanges();
@@ -167,32 +144,6 @@ describe('SeasonCompareTable', () => {
     const compiled = fixture.nativeElement;
     expect(compiled.textContent).toContain('25.000 kg');
     expect(compiled.textContent).toContain('32.000 kg');
-    expect(compiled.textContent).not.toContain('Total Rejected Yield');
-  });
-
-  it('renders dynamic grade row for grades containing special names like Rejected or Grade A without bucket inference', () => {
-    const specialSeason: CropSeasonComparisonItemDto = {
-      ...mockSeasons[0],
-      yieldMetrics: {
-        totalActualYieldKg: 10000,
-        gradeDistributions: [
-          {
-            gradeId: 'spec-1',
-            gradeName: 'Loại thải (QC Rejected)',
-            totalKg: 1000,
-            percentage: 10,
-          },
-          { gradeId: 'spec-2', gradeName: 'Grade A Export', totalKg: 9000, percentage: 90 },
-        ],
-      },
-    };
-
-    fixture.componentRef.setInput('seasons', [specialSeason]);
-    fixture.detectChanges();
-
-    const compiled = fixture.nativeElement;
-    expect(compiled.textContent).toContain('Loại thải (QC Rejected)');
-    expect(compiled.textContent).toContain('Grade A Export');
     expect(compiled.textContent).not.toContain('Total Rejected Yield');
   });
 

@@ -1136,7 +1136,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   }
 
   /**
-   * Requests a live preview of aggregated harvest yield and grades (`UC-087`).
+   * Requests a live preview of the harvested total (`UC-087`).
    * Handles `SeasonProductionSummary.NoHarvestRecords` gracefully without crash or error toast.
    *
    * @returns {Promise<void>} Completes once preview settles.

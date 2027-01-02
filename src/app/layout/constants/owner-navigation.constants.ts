@@ -52,7 +52,6 @@ export const OWNER_NAV_GROUPS: readonly OwnerNavGroup[] = [
     icon: 'pi pi-truck',
     links: [
       { id: 'orchardHarvests', icon: 'pi pi-box' },
-      { id: 'orchardHarvestGrades', icon: 'pi pi-tags' },
       { id: 'supplyBoard' },
       { id: 'myDeliveryLots', titleKey: 'Delivery Lots' },
       { id: 'mySupplyContributions' },

@@ -63,19 +63,7 @@ function makeResults(
     yield: {
       harvestRecordCount: 5,
       totalYieldKg: 1000,
-      gradedQuantityKg: 800,
       estimatedDiscardedQuantityKg: 100,
-      ungradedQuantityKg: 100,
-      grades: [
-        {
-          harvestGradeId: 'g1',
-          gradeName: 'Loại 1',
-          gradeOrder: 1,
-          gradeStatus: 'Active',
-          quantityKg: 800,
-          percentageOfTotalYield: 80,
-        },
-      ],
     },
     financials: {
       recordedRevenue: 50000000,

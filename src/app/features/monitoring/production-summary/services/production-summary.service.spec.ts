@@ -51,20 +51,6 @@ describe('ProductionSummaryService', () => {
     zoneName: 'North Slope',
     totalYield: 45000,
     harvestRecordsCount: 20,
-    summaryGrades: [
-      {
-        harvestGradeId: 'g-1',
-        gradeName: 'Grade 1',
-        quantity: 27000,
-        percentage: 60,
-      },
-      {
-        harvestGradeId: 'g-2',
-        gradeName: 'Grade 2',
-        quantity: 18000,
-        percentage: 40,
-      },
-    ],
   };
 
   const mockPublishedDto: SeasonProductionSummaryDto = {
@@ -80,15 +66,6 @@ describe('ProductionSummaryService', () => {
     totalYield: 45000,
     publicationDate: '2026-11-24',
     publishedAt: '2026-11-24T12:00:00Z',
-    summaryGrades: [
-      {
-        id: 'item-1',
-        harvestGradeId: 'g-1',
-        gradeName: 'Grade 1',
-        quantity: 45000,
-        percentage: 100,
-      },
-    ],
   };
 
   beforeEach(() => {
@@ -135,7 +112,6 @@ describe('ProductionSummaryService', () => {
     expect(summary?.cropSeasonId).toBe('season-101');
     expect(summary?.isPublished).toBe(false);
     expect(summary?.harvestRecordsCount).toBe(20);
-    expect(summary?.grades.length).toBe(2);
     expect(service.mode()).toBe('preview');
     expect(service.canPublish()).toBe(true);
   });

@@ -19,7 +19,6 @@ import {
 } from '@core/monitoring/models/cooperative-dashboard.model';
 import {
   formatDrawerDateTime,
-  formatDrawerPercentage,
   formatDrawerRecordType,
   formatDrawerStatus,
   isDrawerRecordTypeMapped,
@@ -209,16 +208,6 @@ export class CooperativeRecordDetailDrawer implements OnDestroy {
    */
   formatDateTime(val: string | null | undefined): string {
     return formatDrawerDateTime(val);
-  }
-
-  /**
-   * Formats percentage value using reactive locale.
-   *
-   * @param {number | null | undefined} val - Numeric percentage.
-   * @returns {string} Localized percentage string or fallback placeholder.
-   */
-  formatPercentage(val: number | null | undefined): string {
-    return formatDrawerPercentage(val, this.currentLang());
   }
 
   /**

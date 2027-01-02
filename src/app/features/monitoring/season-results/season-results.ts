@@ -1,8 +1,4 @@
-import { CropSeasonGradeYieldResponse as CropSeasonGradeYieldDto } from '@api/models/crop-season-grade-yield-response';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
-import { AppTableComponent } from '@shared/components/app-table/app-table';
-import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
-import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { injectListRouteQuery } from '@core/routing/utils/list-route-query';
 import { queryId } from '@core/orchard-context/utils/orchard-list-query.util';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
@@ -11,7 +7,6 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
-import { ProgressBar } from 'primeng/progressbar';
 import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
@@ -34,16 +29,6 @@ import {
   sharePercent,
 } from './utils/season-results.util';
 
-type YieldRow =
-  | { readonly kind: 'grade'; readonly key: string; readonly grade: CropSeasonGradeYieldDto }
-  | {
-      readonly kind: 'summary';
-      readonly key: 'discarded' | 'ungraded';
-      readonly label: string;
-      readonly quantityKg: number;
-      readonly share: number;
-    };
-
 /**
  * Composite view state for the season results page.
  */
@@ -60,15 +45,12 @@ export type SeasonResultsViewState =
   | 'data';
 
 /**
- * Displays production results of a crop season including yield by grade, financials and tool spending.
+ * Displays production results of a crop season including yield, financials and tool spending.
  */
 @Component({
   selector: 'app-season-results',
   imports: [
     AppFilterComponent,
-    AppTableComponent,
-    AppTableTextComponent,
-    AppTableCellDirective,
     TranslatePipe,
     FormsModule,
     RouterLink,
@@ -76,7 +58,6 @@ export type SeasonResultsViewState =
     Tag,
     Message,
     Skeleton,
-    ProgressBar,
     Button,
     ButtonDirective,
   ],
@@ -141,33 +122,12 @@ export class SeasonResults implements OnInit {
     return 'data';
   });
 
-  /** Keeps the grade order from the API, followed by the discarded and ungraded totals. */
-  protected readonly yieldRows = computed<readonly YieldRow[]>(() => {
+  /** Share of the harvest that was discarded. */
+  protected readonly discardedShare = computed(() => {
     const result = this.service.results();
-    if (!result) return [];
-    const { grades, estimatedDiscardedQuantityKg, ungradedQuantityKg, totalYieldKg } = result.yield;
-    const rows: YieldRow[] = grades.map((grade) => ({
-      kind: 'grade',
-      key: grade.harvestGradeId,
-      grade,
-    }));
-    return [
-      ...rows,
-      {
-        kind: 'summary',
-        key: 'discarded',
-        label: 'Estimated discarded',
-        quantityKg: estimatedDiscardedQuantityKg,
-        share: sharePercent(estimatedDiscardedQuantityKg, totalYieldKg),
-      },
-      {
-        kind: 'summary',
-        key: 'ungraded',
-        label: 'Ungraded',
-        quantityKg: ungradedQuantityKg,
-        share: sharePercent(ungradedQuantityKg, totalYieldKg),
-      },
-    ];
+    return result
+      ? sharePercent(result.yield.estimatedDiscardedQuantityKg, result.yield.totalYieldKg)
+      : 0;
   });
 
   protected readonly costReasons = computed<CostUnavailableReason[]>(() => {

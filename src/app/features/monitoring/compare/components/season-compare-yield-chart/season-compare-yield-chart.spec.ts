@@ -28,7 +28,6 @@ describe('SeasonCompareYieldChart', () => {
       status: 'Completed',
       yieldMetrics: {
         totalActualYieldKg: 25000,
-        gradeDistributions: [],
       },
       financialMetrics: {
         totalRecordedLaborCost: 20000000,
@@ -51,7 +50,6 @@ describe('SeasonCompareYieldChart', () => {
       status: 'Active',
       yieldMetrics: {
         totalActualYieldKg: 32000,
-        gradeDistributions: [],
       },
       financialMetrics: {
         totalRecordedLaborCost: 22000000,

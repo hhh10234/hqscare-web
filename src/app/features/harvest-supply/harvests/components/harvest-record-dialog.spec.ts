@@ -7,7 +7,6 @@ import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { PhiAssessmentResponse as PhiAssessmentDto } from '@api/models/phi-assessment-response';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
@@ -50,26 +49,6 @@ const viContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/vi.js
 const viCatalog: Record<string, string> = JSON.parse(viContent);
 
 /**
- * Creates a mock HarvestGradeDto object for testing.
- *
- * @param overrides - Partial properties to override defaults.
- * @returns {HarvestGradeDto} Populated grade DTO.
- */
-function makeGrade(overrides: Partial<HarvestGradeDto> = {}): HarvestGradeDto {
-  return {
-    id: 'grade-1',
-    varietyId: 'var-1',
-    gradeName: 'Loại 1',
-    gradeOrder: 1,
-    description: null,
-    status: 'Active',
-    isUsed: false,
-    rowVersion: 'AAAA',
-    ...overrides,
-  };
-}
-
-/**
  * Creates a mock HarvestRecordDto object for testing.
  *
  * @param overrides - Partial properties to override defaults.
@@ -86,24 +65,7 @@ function makeRecord(overrides: Partial<HarvestRecordDto> = {}): HarvestRecordDto
     measurementUnitName: 'Tạ',
     enteredQuantity: 9.8,
     totalHarvestedQuantityKg: 980,
-    gradedQuantityKg: 600,
     estimatedDiscardedQuantityKg: null,
-    gradeQuantities: [
-      {
-        harvestGradeId: 'g-1',
-        gradeName: 'Hạng 1',
-        gradeOrder: 1,
-        gradeStatus: 'Active',
-        quantityKg: 520,
-      },
-      {
-        harvestGradeId: 'g-9',
-        gradeName: 'Hạng 9',
-        gradeOrder: 9,
-        gradeStatus: 'Retired',
-        quantityKg: 80,
-      },
-    ],
     isCorrected: true,
     correctionReason: 'cân lại tại kho',
     rowVersion: 'AAAAAAAAB9E=',
@@ -162,9 +124,6 @@ describe('HarvestRecordDialog', () => {
   let mockSeasonDetail: WritableSignal<HarvestSeasonDetail | null>;
   let mockIsSeasonClosed: WritableSignal<boolean>;
   let mockUnitDtos: WritableSignal<UnitDto[]>;
-  let mockGrades: WritableSignal<HarvestGradeDto[]>;
-  let mockGradesLoading: WritableSignal<boolean>;
-  let mockGradesError: WritableSignal<ParsedHarvestRecordError | null>;
   let mockSaving: WritableSignal<boolean>;
 
   let fakeService: {
@@ -172,11 +131,7 @@ describe('HarvestRecordDialog', () => {
     seasonDetail: WritableSignal<HarvestSeasonDetail | null>;
     isSeasonClosed: WritableSignal<boolean>;
     unitDtos: WritableSignal<UnitDto[]>;
-    grades: WritableSignal<HarvestGradeDto[]>;
-    gradesLoading: WritableSignal<boolean>;
-    gradesError: WritableSignal<ParsedHarvestRecordError | null>;
     saving: WritableSignal<boolean>;
-    loadGrades: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
     correct: ReturnType<typeof vi.fn>;
     refreshRecord: ReturnType<typeof vi.fn>;
@@ -196,9 +151,6 @@ describe('HarvestRecordDialog', () => {
     mockSeasonDetail = signal<HarvestSeasonDetail | null>(DEFAULT_SEASON_DETAIL);
     mockIsSeasonClosed = signal<boolean>(false);
     mockUnitDtos = signal<UnitDto[]>(DEFAULT_UNITS);
-    mockGrades = signal<HarvestGradeDto[]>([]);
-    mockGradesLoading = signal<boolean>(false);
-    mockGradesError = signal<ParsedHarvestRecordError | null>(null);
     mockSaving = signal<boolean>(false);
 
     fakeService = {
@@ -206,11 +158,7 @@ describe('HarvestRecordDialog', () => {
       seasonDetail: mockSeasonDetail,
       isSeasonClosed: mockIsSeasonClosed,
       unitDtos: mockUnitDtos,
-      grades: mockGrades,
-      gradesLoading: mockGradesLoading,
-      gradesError: mockGradesError,
       saving: mockSaving,
-      loadGrades: vi.fn(),
       create: vi.fn(),
       correct: vi.fn(),
       refreshRecord: vi.fn(),
@@ -272,7 +220,6 @@ describe('HarvestRecordDialog', () => {
     expect(component['value']().measurementUnitId).toBe('u-kg');
     expect(component['value']().enteredQuantity).toBeNull();
     expect(component['value']().estimatedDiscardedQuantityKg).toBeNull();
-    expect(component['value']().gradeQuantities).toEqual({});
     expect(component['submitted']()).toBe(false);
     expect(component['dirty']().size).toBe(0);
 
@@ -356,146 +303,37 @@ describe('HarvestRecordDialog', () => {
     expect(document.body.textContent).toContain('= 5.000 kg');
   });
 
-  it('renders one input per active grade and the no-grades message with a link', async () => {
-    mockGrades.set([
-      makeGrade({ id: 'g-1', gradeName: 'Hạng Đặc Biệt', gradeOrder: 1 }),
-      makeGrade({ id: 'g-2', gradeName: 'Hạng Tiêu Chuẩn', gradeOrder: 2 }),
-    ]);
-
-    fixture.componentRef.setInput('visible', true);
-    await fixture.whenStable();
-
-    component['onShow']();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(component['lines']().length).toBe(2);
-    expect(document.body.textContent).toContain('Hạng Đặc Biệt');
-    expect(document.body.textContent).toContain('Hạng Tiêu Chuẩn');
-
-    mockGrades.set([]);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(component['lines']().length).toBe(0);
-    const noGradesMsg =
-      viCatalog[
-        'This variety has no harvest grades yet. You can still record the total; set up grades on the Harvest grades page.'
-      ];
-    expect(document.body.textContent).toContain(noGradesMsg);
-    const link = document.body.querySelector('a[href="/harvest-supply/harvest-grades"]');
-    expect(link).not.toBeNull();
-  });
-
-  it('shows the grade load warning with retry and disables saving while grades fail or load', async () => {
-    mockGradesLoading.set(true);
-
-    fixture.componentRef.setInput('visible', true);
-    await fixture.whenStable();
-
-    component['onShow']();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(component['canSave']()).toBe(false);
-    expect(document.body.querySelectorAll('p-skeleton').length).toBe(3);
-
-    component['patchNumber']('enteredQuantity', 100);
-    mockGradesLoading.set(false);
-    mockGradesError.set({
-      kind: 'unknown',
-      status: 500,
-      fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
-      balanceErrors: [],
-      formErrors: [],
-    });
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(component['canSave']()).toBe(false);
-    expect(document.body.textContent).toContain(viCatalog["Couldn't load the grade list"]);
-
-    mockGradesError.set(null);
-    expect(component['canSave']()).toBe(true);
-    mockGradesError.set({
-      kind: 'unknown',
-      status: 500,
-      fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
-      balanceErrors: [],
-      formErrors: [],
-    });
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const retryBtn = document.body.querySelector('p-message[severity="warn"] button');
-    expect(retryBtn).not.toBeNull();
-    if (retryBtn instanceof HTMLElement) {
-      retryBtn.click();
-    }
-    expect(fakeService.loadGrades).toHaveBeenCalled();
-  });
-
-  it('updates the balance box live and blocks saving when graded plus discarded exceeds the total', async () => {
-    mockGrades.set([
-      makeGrade({ id: 'g-1', gradeName: 'Hạng 1' }),
-      makeGrade({ id: 'g-2', gradeName: 'Hạng 2' }),
-    ]);
-
+  it('updates the balance box live and blocks saving when the discarded quantity exceeds the total', async () => {
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
 
     component['onShow']();
     component['patchNumber']('enteredQuantity', 100);
-    component['patchGrade']('g-1', 60);
-    component['patchGrade']('g-2', 30);
     component['patchNumber']('estimatedDiscardedQuantityKg', 10);
     fixture.detectChanges();
     await fixture.whenStable();
 
     expect(component['balance']().totalKg).toBe(100);
-    expect(component['balance']().allocatedKg).toBe(100);
-    expect(component['balance']().remainingKg).toBe(0);
+    expect(component['balance']().discardedKg).toBe(10);
+    expect(component['balance']().remainingKg).toBe(90);
     expect(component['balance']().exceeds).toBe(false);
     expect(component['canSave']()).toBe(true);
 
-    component['patchGrade']('g-2', 40);
+    component['patchNumber']('estimatedDiscardedQuantityKg', 110);
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(component['balance']().allocatedKg).toBe(110);
+    expect(component['balance']().discardedKg).toBe(110);
     expect(component['balance']().remainingKg).toBe(-10);
     expect(component['balance']().exceeds).toBe(true);
     expect(component['canSave']()).toBe(false);
 
     const exceedMsg = viCatalog[
-      'Graded and discarded quantities ({{allocated}} kg) exceed the total harvested quantity ({{total}} kg).'
+      'The discarded quantity ({{discarded}} kg) exceeds the total harvested quantity ({{total}} kg).'
     ]
-      .replace('{{allocated}}', '110')
+      .replace('{{discarded}}', '110')
       .replace('{{total}}', '100');
     expect(document.body.textContent).toContain(exceedMsg);
-  });
-
-  it('shows a grade line error at once for a zero quantity', async () => {
-    mockGrades.set([makeGrade({ id: 'g-1', gradeName: 'Hạng 1' })]);
-
-    fixture.componentRef.setInput('visible', true);
-    await fixture.whenStable();
-
-    component['onShow']();
-    component['patchGrade']('g-1', 0);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(component['lineError']('g-1')).toBe(
-      HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required'],
-    );
-    expect(document.body.textContent).toContain(
-      viCatalog['Quantity must be greater than 0; leave it blank if none.'],
-    );
   });
 
   it('shows field errors only after submit or after editing the field', async () => {
@@ -522,9 +360,7 @@ describe('HarvestRecordDialog', () => {
     expect(component['hasError']('harvestDate')).toBe(true);
   });
 
-  it('submits the create request built from the effective value and closes with a toast', async () => {
-    mockGrades.set([makeGrade({ id: 'g-1' })]);
-
+  it('submits the create request and closes with a toast', async () => {
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
 
@@ -533,13 +369,6 @@ describe('HarvestRecordDialog', () => {
     component['patch']('measurementUnitId', 'u-kg');
     component['patchNumber']('enteredQuantity', 100);
     component['patchNumber']('estimatedDiscardedQuantityKg', 10);
-    component['patchGrade']('g-1', 50);
-
-    // Phantom grade quantity that should be filtered out by effectiveValue
-    component['value'].update((v) => ({
-      ...v,
-      gradeQuantities: { ...v.gradeQuantities, 'g-phantom': 20 },
-    }));
 
     fakeService.create.mockResolvedValue({
       ok: true,
@@ -555,9 +384,7 @@ describe('HarvestRecordDialog', () => {
         measurementUnitId: 'u-kg',
         enteredQuantity: 100,
         estimatedDiscardedQuantityKg: 10,
-        gradeQuantities: { 'g-1': 50 },
       }),
-      expect.any(Array),
     );
     expect(component.visible()).toBe(false);
     expect(emitSpy).toHaveBeenCalledWith('2026-06-20');
@@ -674,9 +501,7 @@ describe('HarvestRecordDialog', () => {
     expect(mockMessageService.add).toHaveBeenCalledTimes(2);
   });
 
-  it('maps server field, grade line, grade block and balance errors into the dialog', async () => {
-    mockGrades.set([makeGrade({ id: 'g-1' })]);
-
+  it('maps server field and balance errors into the dialog', async () => {
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
 
@@ -693,10 +518,6 @@ describe('HarvestRecordDialog', () => {
           HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.EnteredQuantityExceedsAllowedRange'],
         ],
       },
-      gradeLineErrors: {
-        'g-1': [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required']],
-      },
-      gradesErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantities.TooMany']],
       balanceErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.ExceedsTotalHarvested']],
       formErrors: ['Please check the highlighted fields.'],
     };
@@ -710,45 +531,10 @@ describe('HarvestRecordDialog', () => {
     expect(component['serverFieldErrors']().enteredQuantity).toEqual([
       HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.EnteredQuantityExceedsAllowedRange'],
     ]);
-    expect(component['serverLineErrors']()['g-1']).toEqual([
-      HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantitiesQuantityKg.Required'],
-    ]);
-    expect(component['serverGradesErrors']()).toEqual([
-      HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeQuantities.TooMany'],
-    ]);
     expect(component['serverBalanceErrors']()).toEqual([
       HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.ExceedsTotalHarvested'],
     ]);
     expect(component['formErrors']()).toEqual(['Please check the highlighted fields.']);
-  });
-
-  it('keeps the draft and shows a reloaded-grades message for gradesChanged', async () => {
-    fixture.componentRef.setInput('visible', true);
-    await fixture.whenStable();
-
-    component['onShow']();
-    component['patch']('harvestDate', '2026-06-20');
-    component['patch']('measurementUnitId', 'u-kg');
-    component['patchNumber']('enteredQuantity', 100);
-
-    const error: ParsedHarvestRecordError = {
-      kind: 'gradesChanged',
-      status: 400,
-      fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeVarietyMismatch']],
-      balanceErrors: [],
-      formErrors: [],
-    };
-
-    fakeService.create.mockResolvedValue({ ok: false, error });
-
-    await component['submit']();
-
-    expect(component.visible()).toBe(true);
-    expect(component['serverGradesErrors']()).toEqual([
-      HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.GradeVarietyMismatch'],
-    ]);
   });
 
   it('shows unit errors under the unit field for unitInactive and unitNotFound', async () => {
@@ -766,8 +552,6 @@ describe('HarvestRecordDialog', () => {
       fieldErrors: {
         measurementUnitId: [HARVEST_RECORD_ERROR_MESSAGES['HarvestRecord.MeasurementUnitInactive']],
       },
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -786,8 +570,6 @@ describe('HarvestRecordDialog', () => {
       fieldErrors: {
         measurementUnitId: [HARVEST_RECORD_ERROR_MESSAGES['Unit.NotFound']],
       },
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -816,8 +598,6 @@ describe('HarvestRecordDialog', () => {
       kind: 'seasonClosed',
       status: 409,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -833,8 +613,6 @@ describe('HarvestRecordDialog', () => {
       kind: 'seasonNotFound',
       status: 404,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -860,8 +638,6 @@ describe('HarvestRecordDialog', () => {
       status: 0,
       traceId: 'TR-NET-777',
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -931,10 +707,6 @@ describe('HarvestRecordDialog', () => {
     expect(component['value']().harvestDate).toBe('2026-06-12');
     expect(component['value']().measurementUnitId).toBe('u-ta');
     expect(component['value']().enteredQuantity).toBe(9.8);
-    expect(component['value']().gradeQuantities).toEqual({
-      'g-1': 520,
-      'g-9': 80,
-    });
     expect(component['value']().correctionReason).toBe('');
 
     const expectedHeader = viCatalog['Correct harvest · {{date}}'].replace(
@@ -977,31 +749,6 @@ describe('HarvestRecordDialog', () => {
 
     const expectedInactiveLabel = viCatalog['(no longer in use)'];
     expect(document.body.textContent).toContain(expectedInactiveLabel);
-  });
-
-  it('shows active grades plus retired grades already on the record', async () => {
-    mockGrades.set([
-      makeGrade({ id: 'g-1', gradeName: 'Hạng 1', gradeOrder: 1, status: 'Active' }),
-      makeGrade({ id: 'g-2', gradeName: 'Hạng 2', gradeOrder: 2, status: 'Active' }),
-    ]);
-    const rec = makeRecord();
-    fixture.componentRef.setInput('record', rec);
-    fixture.componentRef.setInput('visible', true);
-    await fixture.whenStable();
-
-    component['onShow']();
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    const lines = component['lines']();
-    expect(lines).toHaveLength(3);
-    expect(lines.map((l) => l.harvestGradeId)).toEqual(['g-1', 'g-2', 'g-9']);
-    expect(lines.find((l) => l.harvestGradeId === 'g-9')?.isRetired).toBe(true);
-
-    expect(document.body.textContent).toContain('Hạng 1');
-    expect(document.body.textContent).toContain('Hạng 2');
-    expect(document.body.textContent).toContain('Hạng 9');
-    expect(document.body.textContent).toContain(viCatalog['Retired']);
   });
 
   it('requires a reason with MSG-64 for closed seasons and a generic message otherwise', async () => {
@@ -1089,7 +836,6 @@ describe('HarvestRecordDialog', () => {
         enteredQuantity: 10.5,
         correctionReason: 'Cân lại tại kho',
       }),
-      component['lines'](),
     );
 
     const expectedToast = viCatalog['Harvest of {{date}} corrected'].replace(
@@ -1120,8 +866,6 @@ describe('HarvestRecordDialog', () => {
       kind: 'concurrency',
       status: 409,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -1130,7 +874,6 @@ describe('HarvestRecordDialog', () => {
     const freshRecord = makeRecord({
       enteredQuantity: 11.0,
       totalHarvestedQuantityKg: 1100,
-      gradedQuantityKg: 600,
       rowVersion: 'NEW_ROW_VERSION',
     });
     fakeService.refreshRecord.mockResolvedValue({ ok: true, value: freshRecord });
@@ -1153,11 +896,7 @@ describe('HarvestRecordDialog', () => {
     fakeService.correct.mockResolvedValue({ ok: true, value: undefined });
     await component['submit']();
 
-    expect(fakeService.correct).toHaveBeenLastCalledWith(
-      freshRecord,
-      expect.anything(),
-      expect.anything(),
-    );
+    expect(fakeService.correct).toHaveBeenLastCalledWith(freshRecord, expect.anything());
   });
 
   it('closes and emits recordNotFound when the record is gone during a conflict refresh', async () => {
@@ -1174,8 +913,6 @@ describe('HarvestRecordDialog', () => {
       kind: 'concurrency',
       status: 409,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -1185,8 +922,6 @@ describe('HarvestRecordDialog', () => {
       kind: 'recordNotFound',
       status: 404,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -1235,8 +970,6 @@ describe('HarvestRecordDialog', () => {
       status: 0,
       traceId: 'trace-correction-network',
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };

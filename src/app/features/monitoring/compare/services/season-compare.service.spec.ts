@@ -148,7 +148,6 @@ function makeMockComparisonDto(): CropSeasonComparisonDto {
         status: 'Completed',
         yieldMetrics: {
           totalActualYieldKg: 20000,
-          gradeDistributions: [],
         },
         financialMetrics: {
           totalRecordedLaborCost: 15000000,
@@ -171,7 +170,6 @@ function makeMockComparisonDto(): CropSeasonComparisonDto {
         status: 'Active',
         yieldMetrics: {
           totalActualYieldKg: 24000,
-          gradeDistributions: [],
         },
         financialMetrics: {
           totalRecordedLaborCost: 18000000,

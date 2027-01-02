@@ -536,7 +536,6 @@ describe('Owner navigation in Chromium', () => {
         'orchardMaterialConsumption',
         'inputProducts',
         'orchardHarvests',
-        'orchardHarvestGrades',
         'supplyBoard',
         'myDeliveryLots',
         'mySupplyContributions',
@@ -553,7 +552,7 @@ describe('Owner navigation in Chromium', () => {
         'notifications',
         'profile',
       ]);
-      expect(new Set(links.map((link) => link.getAttribute('href'))).size).toBe(28);
+      expect(new Set(links.map((link) => link.getAttribute('href'))).size).toBe(27);
       expect(port.contains(profile)).toBe(false);
 
       await expect.element(page.elementLocator(profile)).toHaveAccessibleName('Hồ sơ của tôi');

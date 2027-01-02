@@ -40,8 +40,6 @@ const harvest: HarvestRecordDto = {
   totalHarvestedQuantityKg: 10,
   deliveredQuantityKg: 6,
   remainingQuantityKg: 4,
-  gradedQuantityKg: 10,
-  gradeQuantities: [],
   measurementUnitId: 'unit',
   measurementUnitCode: 'kg',
   measurementUnitName: 'kg',

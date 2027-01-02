@@ -82,10 +82,6 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       zoneName: 'Zone Alpha',
       totalYield: 32000,
       harvestRecordsCount: 15,
-      summaryGrades: [
-        { harvestGradeId: 'g-1', gradeName: 'Grade 1', quantity: 20000, percentage: 62.5 },
-        { harvestGradeId: 'g-2', gradeName: 'Grade 2', quantity: 12000, percentage: 37.5 },
-      ],
     };
 
     const mockPublished: SeasonProductionSummaryDto = {
@@ -101,15 +97,6 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       totalYield: 32000,
       publicationDate: '2026-11-25',
       publishedAt: '2026-11-25T10:00:00Z',
-      summaryGrades: [
-        {
-          id: 'item-1',
-          harvestGradeId: 'g-1',
-          gradeName: 'Grade 1',
-          quantity: 32000,
-          percentage: 100,
-        },
-      ],
     };
 
     it('loads summary preview successfully via GET /api/crop-seasons/{id}/production-summary/preview', async () => {
@@ -458,7 +445,6 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
           status: 'Completed',
           yieldMetrics: {
             totalActualYieldKg: 18000,
-            gradeDistributions: [],
           },
           financialMetrics: {
             totalRecordedLaborCost: 10000000,
@@ -481,7 +467,6 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
           status: 'Active',
           yieldMetrics: {
             totalActualYieldKg: 22000,
-            gradeDistributions: [],
           },
           financialMetrics: {
             totalRecordedLaborCost: 12000000,

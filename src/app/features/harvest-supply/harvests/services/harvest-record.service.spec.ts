@@ -6,14 +6,10 @@ import { Api } from '@api/api';
 import { ApiConfiguration } from '@api/api-configuration';
 import { CropSeasonDetailResponse as CropSeasonDetailDto } from '@api/models/crop-season-detail-response';
 import { CropSeasonSummaryResponse as CropSeasonSummaryDto } from '@api/models/crop-season-summary-response';
-import { HarvestGradeResponse as HarvestGradeDto } from '@api/models/harvest-grade-response';
 import { HarvestRecordResponse as HarvestRecordDto } from '@api/models/harvest-record-response';
 import { UnitResponse as UnitDto } from '@api/models/unit-response';
 import { AuthService } from '@core/auth/auth.service';
-import {
-  HarvestGradeLine,
-  HarvestRecordFormValue,
-} from '@core/harvests/models/harvest-record.model';
+import { HarvestRecordFormValue } from '@core/harvests/models/harvest-record.model';
 import { HarvestRecordService } from './harvest-record.service';
 import {
   OrchardContextData,
@@ -30,7 +26,6 @@ const seasonsUrl = '/api/crop-seasons';
 const seasonDetailUrl = '/api/crop-seasons/s1';
 const unitsUrl = '/api/units';
 const recordsUrl = '/api/crop-seasons/s1/harvests';
-const gradesUrl = '/api/orchards/orchard-1/varieties/v1/harvest-grades';
 
 /**
  * Builds a crop season summary DTO fixture for tests.
@@ -85,19 +80,9 @@ function makeRecord(overrides: Partial<HarvestRecordDto> = {}): HarvestRecordDto
     enteredQuantity: 980,
     totalHarvestedQuantityKg: 980,
     estimatedDiscardedQuantityKg: null,
-    gradedQuantityKg: 820,
     correctionReason: null,
     isCorrected: false,
     rowVersion: 'AAAAAAAAB9E=',
-    gradeQuantities: [
-      {
-        harvestGradeId: 'g1',
-        gradeName: 'Loại 1',
-        gradeOrder: 1,
-        gradeStatus: 'Active',
-        quantityKg: 520,
-      },
-    ],
     ...overrides,
   };
 }
@@ -114,25 +99,6 @@ function makeUnit(overrides: Partial<UnitDto> = {}): UnitDto {
     name: 'Kilogram',
     description: null,
     rowVersion: 'AAAAAAAAB9G=',
-    status: 'Active',
-    ...overrides,
-  };
-}
-
-/**
- * Builds a harvest grade DTO fixture.
- * @param overrides - Optional property overrides.
- * @returns {HarvestGradeDto} Populated grade DTO.
- */
-function makeGrade(overrides: Partial<HarvestGradeDto> = {}): HarvestGradeDto {
-  return {
-    id: 'g1',
-    varietyId: 'v1',
-    gradeName: 'Loại 1',
-    gradeOrder: 1,
-    description: null,
-    isUsed: false,
-    rowVersion: 'AAAAAAAAB9H=',
     status: 'Active',
     ...overrides,
   };
@@ -208,18 +174,16 @@ describe('HarvestRecordService', () => {
   }
 
   /**
-   * Selects a season and flushes detail, records and grades responses.
+   * Selects a season and flushes detail and records responses.
    * @param seasonId - Crop season identifier.
    * @param detailOverrides - Optional overrides for season detail.
    * @param recordItems - Initial records to return.
-   * @param gradeItems - Initial grades to return.
    * @returns {Promise<void>} Resolves when selectSeason settles.
    */
   async function selectSeasonReady(
     seasonId = 's1',
     detailOverrides: Partial<CropSeasonDetailDto> = {},
     recordItems: HarvestRecordDto[] = [makeRecord()],
-    gradeItems: HarvestGradeDto[] = [makeGrade()],
   ): Promise<void> {
     const selectPending = service.selectSeason(seasonId);
     const reqDetail = await vi.waitFor(() =>
@@ -233,16 +197,6 @@ describe('HarvestRecordService', () => {
       ),
     );
     reqRecords.flush(page(recordItems));
-
-    const varietyId = detailOverrides.varietyId ?? 'v1';
-    const reqGrades = await vi.waitFor(() =>
-      http.expectOne(
-        (r) =>
-          r.url === `/api/orchards/orchard-1/varieties/${varietyId}/harvest-grades` &&
-          r.method === 'GET',
-      ),
-    );
-    reqGrades.flush(gradeItems);
 
     await selectPending;
   }
@@ -353,7 +307,7 @@ describe('HarvestRecordService', () => {
     http.expectNone((r) => r.url === seasonsUrl);
   });
 
-  it('selectSeason loads the season detail and the first harvest page, then active grades of the season variety', async () => {
+  it('selectSeason loads the season detail and the first harvest page', async () => {
     await ready();
 
     const selectPending = service.selectSeason('s1');
@@ -373,22 +327,14 @@ describe('HarvestRecordService', () => {
     reqDetail.flush(makeSeasonDetail({ id: 's1', varietyId: 'v1' }));
     reqRecords.flush(page([makeRecord({ id: 'r1' })]));
 
-    const reqGrades = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === gradesUrl && r.method === 'GET'),
-    );
-    expect(reqGrades.request.params.get('status')).toBe('Active');
-    reqGrades.flush([makeGrade({ id: 'g1' })]);
-
     await selectPending;
     expect(service.seasonDetailLoading()).toBe(false);
     expect(service.recordsLoading()).toBe(false);
-    expect(service.gradesLoading()).toBe(false);
     expect(service.seasonDetail()?.id).toBe('s1');
     expect(service.records().map((r) => r.id)).toEqual(['r1']);
-    expect(service.grades().map((g) => g.id)).toEqual(['g1']);
   });
 
-  it('selecting another season discards stale detail, record and grade responses', async () => {
+  it('selecting another season discards stale detail and record responses', async () => {
     await ready();
 
     void service.selectSeason('s1');
@@ -413,19 +359,10 @@ describe('HarvestRecordService', () => {
     reqDetail2.flush(makeSeasonDetail({ id: 's2', varietyId: 'v2' }));
     reqRecords2.flush(page([makeRecord({ id: 'r2' })]));
 
-    const reqGrades2 = await vi.waitFor(() =>
-      http.expectOne(
-        (r) =>
-          r.url === '/api/orchards/orchard-1/varieties/v2/harvest-grades' && r.method === 'GET',
-      ),
-    );
-    reqGrades2.flush([makeGrade({ id: 'g2', varietyId: 'v2' })]);
-
     await select2Pending;
     expect(service.selectedSeasonId()).toBe('s2');
     expect(service.seasonDetail()?.id).toBe('s2');
     expect(service.records().map((r) => r.id)).toEqual(['r2']);
-    expect(service.grades().map((g) => g.id)).toEqual(['g2']);
   });
 
   it('a session change resets state and discards in-flight responses', async () => {
@@ -445,7 +382,6 @@ describe('HarvestRecordService', () => {
     expect(service.selectedSeasonId()).toBeNull();
     expect(service.seasons()).toEqual([]);
     expect(service.records()).toEqual([]);
-    expect(service.grades()).toEqual([]);
 
     reqDetail.flush(makeSeasonDetail({ id: 's1' }));
     reqRecords.flush(page([makeRecord()]));
@@ -491,11 +427,6 @@ describe('HarvestRecordService', () => {
 
     reqDetail.flush(makeSeasonDetail({ id: 's1', status: 'Active' }));
     reqRecords.flush(page([]));
-
-    const reqGrades = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === gradesUrl && r.method === 'GET'),
-    );
-    reqGrades.flush([makeGrade()]);
     await selectPending;
 
     expect(service.recordBlockReason()).toBeNull();
@@ -511,11 +442,6 @@ describe('HarvestRecordService', () => {
 
     reqDetailClosed.flush(makeSeasonDetail({ id: 's2', status: 'Closed' }));
     reqRecordsClosed.flush(page([]));
-
-    const reqGradesClosed = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === gradesUrl && r.method === 'GET'),
-    );
-    reqGradesClosed.flush([makeGrade()]);
     await selectClosedPending;
 
     expect(service.isSeasonClosed()).toBe(true);
@@ -531,10 +457,6 @@ describe('HarvestRecordService', () => {
     );
     reqD1.flush(makeSeasonDetail({ id: 's1', status: 'Active' }));
     reqR1.flush(page([]));
-    const reqG1 = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === gradesUrl && r.method === 'GET'),
-    );
-    reqG1.flush([]);
     await selectS1Again;
 
     const reloadUnitsPending = service.loadUnits();
@@ -667,7 +589,7 @@ describe('HarvestRecordService', () => {
     expect(service.recordsError()?.errorCode).toBe('Common.PageNumber.OutOfRange');
   });
 
-  it('create sends the request built from the form and lines and reloads the first page', async () => {
+  it('create sends the request built from the form and reloads the first page', async () => {
     await ready();
     await selectSeasonReady();
 
@@ -686,25 +608,9 @@ describe('HarvestRecordService', () => {
       measurementUnitId: 'u-kg',
       enteredQuantity: 500,
       estimatedDiscardedQuantityKg: 20,
-      gradeQuantities: { g1: 480, g2: null },
       correctionReason: '',
     };
-    const lines: HarvestGradeLine[] = [
-      {
-        harvestGradeId: 'g1',
-        gradeName: 'Loại 1',
-        gradeOrder: 1,
-        isRetired: false,
-      },
-      {
-        harvestGradeId: 'g2',
-        gradeName: 'Loại 2',
-        gradeOrder: 2,
-        isRetired: false,
-      },
-    ];
-
-    const createPending = service.create(formValue, lines);
+    const createPending = service.create(formValue);
     expect(service.saving()).toBe(true);
 
     const createReq = await vi.waitFor(() =>
@@ -713,14 +619,12 @@ describe('HarvestRecordService', () => {
     expect(Object.keys(createReq.request.body).sort()).toEqual([
       'enteredQuantity',
       'estimatedDiscardedQuantityKg',
-      'gradeQuantities',
       'harvestDate',
       'measurementUnitId',
     ]);
     expect(createReq.request.body).toEqual({
       enteredQuantity: 500,
       estimatedDiscardedQuantityKg: 20,
-      gradeQuantities: [{ harvestGradeId: 'g1', quantityKg: 480 }],
       harvestDate: '2026-06-12',
       measurementUnitId: 'u-kg',
     });
@@ -764,22 +668,11 @@ describe('HarvestRecordService', () => {
       measurementUnitId: 'u-kg',
       enteredQuantity: 600,
       estimatedDiscardedQuantityKg: 10,
-      gradeQuantities: { g1: 590 },
       correctionReason: '  Nhập thiếu 100kg  ',
     };
-    const lines: HarvestGradeLine[] = [
-      {
-        harvestGradeId: 'g1',
-        gradeName: 'Loại 1',
-        gradeOrder: 1,
-        isRetired: false,
-      },
-    ];
-
     const correctPending = service.correct(
       makeRecord({ id: 'r1', rowVersion: 'RV-OLD' }),
       formValue,
-      lines,
     );
     const correctReq = await vi.waitFor(() =>
       http.expectOne((r) => r.url === `${recordsUrl}/r1` && r.method === 'PUT'),
@@ -788,7 +681,6 @@ describe('HarvestRecordService', () => {
       correctionReason: 'Nhập thiếu 100kg',
       enteredQuantity: 600,
       estimatedDiscardedQuantityKg: 10,
-      gradeQuantities: [{ harvestGradeId: 'g1', quantityKg: 590 }],
       measurementUnitId: 'u-kg',
       rowVersion: 'RV-OLD',
     });
@@ -812,17 +704,13 @@ describe('HarvestRecordService', () => {
     await ready();
     await selectSeasonReady();
 
-    const createPending = service.create(
-      {
-        harvestDate: '2026-06-12',
-        measurementUnitId: 'u-kg',
-        enteredQuantity: 100,
-        estimatedDiscardedQuantityKg: null,
-        gradeQuantities: {},
-        correctionReason: '',
-      },
-      [],
-    );
+    const createPending = service.create({
+      harvestDate: '2026-06-12',
+      measurementUnitId: 'u-kg',
+      enteredQuantity: 100,
+      estimatedDiscardedQuantityKg: null,
+      correctionReason: '',
+    });
 
     const createReq = await vi.waitFor(() =>
       http.expectOne((r) => r.url === recordsUrl && r.method === 'POST'),
@@ -842,11 +730,6 @@ describe('HarvestRecordService', () => {
     reloadDetailReq.flush(makeSeasonDetail({ id: 's1', status: 'Closed' }));
     reloadRecordsReq.flush(page([]));
 
-    const reloadGradesReq = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === gradesUrl && r.method === 'GET'),
-    );
-    reloadGradesReq.flush([]);
-
     const result = await createPending;
     expect(result.ok).toBe(false);
     expect(service.notice()?.kind).toBe('seasonClosed');
@@ -857,18 +740,13 @@ describe('HarvestRecordService', () => {
     await ready();
     await selectSeasonReady();
 
-    const correctPending = service.correct(
-      makeRecord({ id: 'r1' }),
-      {
-        harvestDate: '2026-06-12',
-        measurementUnitId: 'u-kg',
-        enteredQuantity: 100,
-        estimatedDiscardedQuantityKg: null,
-        gradeQuantities: {},
-        correctionReason: 'Lý do',
-      },
-      [],
-    );
+    const correctPending = service.correct(makeRecord({ id: 'r1' }), {
+      harvestDate: '2026-06-12',
+      measurementUnitId: 'u-kg',
+      enteredQuantity: 100,
+      estimatedDiscardedQuantityKg: null,
+      correctionReason: 'Lý do',
+    });
 
     const correctReq = await vi.waitFor(() =>
       http.expectOne((r) => r.url === `${recordsUrl}/r1` && r.method === 'PUT'),
@@ -891,31 +769,17 @@ describe('HarvestRecordService', () => {
     expect(service.notice()).toBeNull();
   });
 
-  it('correct maps MSG-64 for closed seasons and grade line errors by sent index', async () => {
+  it('correct maps MSG-64 for closed seasons', async () => {
     await ready();
     await selectSeasonReady('s1', { status: 'Closed' });
 
-    const lines: HarvestGradeLine[] = [
-      {
-        harvestGradeId: 'g1',
-        gradeName: 'Loại 1',
-        gradeOrder: 1,
-        isRetired: false,
-      },
-    ];
-
-    const correctPending = service.correct(
-      makeRecord({ id: 'r1' }),
-      {
-        harvestDate: '2026-06-12',
-        measurementUnitId: 'u-kg',
-        enteredQuantity: 100,
-        estimatedDiscardedQuantityKg: null,
-        gradeQuantities: { g1: 50 },
-        correctionReason: '',
-      },
-      lines,
-    );
+    const correctPending = service.correct(makeRecord({ id: 'r1' }), {
+      harvestDate: '2026-06-12',
+      measurementUnitId: 'u-kg',
+      enteredQuantity: 100,
+      estimatedDiscardedQuantityKg: null,
+      correctionReason: '',
+    });
 
     const correctReq = await vi.waitFor(() =>
       http.expectOne((r) => r.url === `${recordsUrl}/r1` && r.method === 'PUT'),
@@ -927,10 +791,6 @@ describe('HarvestRecordService', () => {
           {
             field: 'correctionReason',
             code: 'HarvestRecord.CorrectionReason.Required',
-          },
-          {
-            field: 'gradeQuantities[0].quantityKg',
-            code: 'HarvestRecord.GradeQuantitiesQuantityKg.Required',
           },
         ],
       },
@@ -944,9 +804,6 @@ describe('HarvestRecordService', () => {
       expect(result.error.fieldErrors.correctionReason).toEqual([
         'A reason is required when correcting data of a closed crop season.',
       ]);
-      expect(result.error.gradeLineErrors['g1']).toEqual([
-        'Quantity must be greater than 0; leave it blank if none.',
-      ]);
     }
   });
 
@@ -954,18 +811,13 @@ describe('HarvestRecordService', () => {
     await ready();
     await selectSeasonReady();
 
-    const correctPending = service.correct(
-      makeRecord({ id: 'r1' }),
-      {
-        harvestDate: '2026-06-12',
-        measurementUnitId: 'u-kg',
-        enteredQuantity: 100,
-        estimatedDiscardedQuantityKg: null,
-        gradeQuantities: {},
-        correctionReason: 'Sửa',
-      },
-      [],
-    );
+    const correctPending = service.correct(makeRecord({ id: 'r1' }), {
+      harvestDate: '2026-06-12',
+      measurementUnitId: 'u-kg',
+      enteredQuantity: 100,
+      estimatedDiscardedQuantityKg: null,
+      correctionReason: 'Sửa',
+    });
 
     const correctReq = await vi.waitFor(() =>
       http.expectOne((r) => r.url === `${recordsUrl}/r1` && r.method === 'PUT'),
@@ -985,21 +837,17 @@ describe('HarvestRecordService', () => {
     expect(service.notice()?.kind).toBe('recordNotFound');
   });
 
-  it('unit errors reload units and grade errors reload grades', async () => {
+  it('unit errors reload units', async () => {
     await ready();
     await selectSeasonReady();
 
-    const createUnitErrPending = service.create(
-      {
-        harvestDate: '2026-06-12',
-        measurementUnitId: 'u-kg',
-        enteredQuantity: 100,
-        estimatedDiscardedQuantityKg: null,
-        gradeQuantities: {},
-        correctionReason: '',
-      },
-      [],
-    );
+    const createUnitErrPending = service.create({
+      harvestDate: '2026-06-12',
+      measurementUnitId: 'u-kg',
+      enteredQuantity: 100,
+      estimatedDiscardedQuantityKg: null,
+      correctionReason: '',
+    });
     const req1 = await vi.waitFor(() =>
       http.expectOne((r) => r.url === recordsUrl && r.method === 'POST'),
     );
@@ -1014,32 +862,6 @@ describe('HarvestRecordService', () => {
     reloadUnitsReq.flush(page([makeUnit({ id: 'u-new' })]));
     await createUnitErrPending;
     expect(service.unitDtos().map((u) => u.id)).toEqual(['u-new']);
-
-    const createGradeErrPending = service.create(
-      {
-        harvestDate: '2026-06-12',
-        measurementUnitId: 'u-new',
-        enteredQuantity: 100,
-        estimatedDiscardedQuantityKg: null,
-        gradeQuantities: {},
-        correctionReason: '',
-      },
-      [],
-    );
-    const req2 = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === recordsUrl && r.method === 'POST'),
-    );
-    req2.flush(
-      { errorCode: 'HarvestRecord.GradeVarietyMismatch' },
-      { status: 400, statusText: 'Bad Request' },
-    );
-
-    const reloadGradesReq = await vi.waitFor(() =>
-      http.expectOne((r) => r.url === gradesUrl && r.method === 'GET'),
-    );
-    reloadGradesReq.flush([makeGrade({ id: 'g-new' })]);
-    await createGradeErrPending;
-    expect(service.grades().map((g) => g.id)).toEqual(['g-new']);
   });
 
   it('refreshRecord returns the latest record and reloads the list when it no longer exists', async () => {

@@ -249,18 +249,6 @@ export type { DeliveryHoldsGet$Params as DeliveryHoldsGet$Params } from './fn/de
 export { deliveryHoldsGet as deliveryHoldsGet } from './fn/delivery-holds/delivery-holds-get';
 export type { DeliveryHoldsDecide$Params as DeliveryHoldsDecide$Params } from './fn/delivery-holds/delivery-holds-decide';
 export { deliveryHoldsDecide as deliveryHoldsDecide } from './fn/delivery-holds/delivery-holds-decide';
-export type { HarvestGradesGetList$Params as HarvestGradesGetList$Params } from './fn/harvest-grades/harvest-grades-get-list';
-export { harvestGradesGetList as harvestGradesGetList } from './fn/harvest-grades/harvest-grades-get-list';
-export type { HarvestGradesCreate$Params as HarvestGradesCreate$Params } from './fn/harvest-grades/harvest-grades-create';
-export { harvestGradesCreate as harvestGradesCreate } from './fn/harvest-grades/harvest-grades-create';
-export type { HarvestGradesGetById$Params as HarvestGradesGetById$Params } from './fn/harvest-grades/harvest-grades-get-by-id';
-export { harvestGradesGetById as harvestGradesGetById } from './fn/harvest-grades/harvest-grades-get-by-id';
-export type { HarvestGradesUpdate$Params as HarvestGradesUpdate$Params } from './fn/harvest-grades/harvest-grades-update';
-export { harvestGradesUpdate as harvestGradesUpdate } from './fn/harvest-grades/harvest-grades-update';
-export type { HarvestGradesDelete$Params as HarvestGradesDelete$Params } from './fn/harvest-grades/harvest-grades-delete';
-export { harvestGradesDelete as harvestGradesDelete } from './fn/harvest-grades/harvest-grades-delete';
-export type { HarvestGradesRetire$Params as HarvestGradesRetire$Params } from './fn/harvest-grades/harvest-grades-retire';
-export { harvestGradesRetire as harvestGradesRetire } from './fn/harvest-grades/harvest-grades-retire';
 export type { HarvestRecordsGetList$Params as HarvestRecordsGetList$Params } from './fn/harvest-records/harvest-records-get-list';
 export { harvestRecordsGetList as harvestRecordsGetList } from './fn/harvest-records/harvest-records-get-list';
 export type { HarvestRecordsCreate$Params as HarvestRecordsCreate$Params } from './fn/harvest-records/harvest-records-create';

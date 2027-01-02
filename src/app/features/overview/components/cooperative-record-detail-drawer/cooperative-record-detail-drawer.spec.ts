@@ -146,7 +146,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     );
   });
 
-  it('renders SeasonProductionSummary with grades list', () => {
+  it('renders SeasonProductionSummary with its total', () => {
     const detail: ValidatedCooperativeRecordDetail = {
       recordType: 'SeasonProductionSummary',
       recordId: 'sum-1',
@@ -158,14 +158,6 @@ describe('CooperativeRecordDetailDrawer', () => {
         seasonName: 'Durian Season 2026',
         totalYieldKg: 20000,
         publishedAt: '2026-11-20',
-        grades: [
-          {
-            harvestGradeId: 'g-1',
-            gradeName: 'Grade A',
-            quantityKg: 12000,
-            percentage: 60,
-          },
-        ],
       },
     };
 
@@ -179,9 +171,7 @@ describe('CooperativeRecordDetailDrawer', () => {
       '/monitoring/production-summary?cropSeasonId=season-1',
     );
     expect(compiled.textContent).toContain('Durian Season 2026');
-    expect(compiled.textContent).toContain('Grade A');
-    expect(compiled.textContent).toContain('12.000 kg');
-    expect(compiled.textContent).toContain('60%');
+    expect(compiled.textContent).toContain('20.000 kg');
   });
 
   it('renders responsive header container with shrink-0 and wrap classes', () => {
@@ -196,7 +186,6 @@ describe('CooperativeRecordDetailDrawer', () => {
         seasonName: 'Durian Season 2026',
         totalYieldKg: 20000,
         publishedAt: '2026-11-20T10:30:00Z',
-        grades: [],
       },
     };
 
@@ -216,7 +205,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(headerContainer?.classList.contains('pr-6')).toBe(true);
   });
 
-  it('translates record type and status via real Vietnamese catalog and formats +07:00 datetime and percentage', () => {
+  it('translates record type and status via real Vietnamese catalog and formats the +07:00 datetime', () => {
     const translateService = TestBed.inject(TranslateService);
     const languageService = TestBed.inject(LanguageService);
 
@@ -236,20 +225,6 @@ describe('CooperativeRecordDetailDrawer', () => {
         seasonName: 'Vụ sầu riêng',
         totalYieldKg: 1500,
         publishedAt: '2026-11-05T17:30:00Z', // UTC 17:30 -> +07:00 next day 00:30 06/11/2026
-        grades: [
-          {
-            harvestGradeId: 'g-1',
-            gradeName: 'Hạng A',
-            quantityKg: 1000,
-            percentage: 66.67,
-          },
-          {
-            harvestGradeId: 'g-2',
-            gradeName: 'Hạng B',
-            quantityKg: 0,
-            percentage: 0,
-          },
-        ],
       },
     };
 
@@ -266,11 +241,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     // +07:00 Datetime formatting with UTC rollover
     expect(compiled.textContent).toContain('00:30 06/11/2026');
 
-    // Percentage localized in vi: 66,67% and 0%
-    expect(compiled.textContent).toContain('66,67%');
-    expect(compiled.textContent).toContain('0%');
-
-    // Switch to en and verify English labels, no Vietnamese labels, and decimal point percentage formatting
+    // Switch to en and verify English labels and no Vietnamese labels
     translateService.setTranslation('en', {});
     translateService.use('en');
     languageService.currentLang.set('en');
@@ -281,11 +252,9 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(compiled.textContent).toContain('Already published');
     const statusTagEn = compiled.querySelector('.flex.items-center.justify-between p-tag');
     expect(statusTagEn?.textContent?.trim()).toBe('Already published');
-    expect(compiled.textContent).toContain('66.67%');
     expect(compiled.textContent).not.toContain('Chi tiết bản ghi');
     expect(compiled.textContent).not.toContain('Báo cáo tổng kết mùa vụ');
     expect(compiled.textContent).not.toContain('Đã công bố');
-    expect(compiled.textContent).not.toContain('66,67%');
   });
 
   it('preserves raw fallback without generic translation for unmapped recordType and statuses with actual catalog', () => {
@@ -371,7 +340,6 @@ describe('CooperativeRecordDetailDrawer', () => {
         totalYieldKg: 15000,
         publishedAt: '2026-11-20T08:00:00Z',
         cropSeasonId: 'season-pub-1',
-        grades: [],
       },
     };
 

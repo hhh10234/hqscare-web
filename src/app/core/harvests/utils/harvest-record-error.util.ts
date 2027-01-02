@@ -18,9 +18,9 @@ import {
 export const HARVEST_RECORD_MSG64 =
   'A reason is required when correcting data of a closed crop season.';
 
-/** Template message shown when allocated harvest quantities exceed total recorded mass. */
+/** Template message shown when the discarded quantity exceeds the total harvested quantity. */
 export const HARVEST_RECORD_BALANCE_EXCEEDED =
-  'Graded and discarded quantities ({{allocated}} kg) exceed the total harvested quantity ({{total}} kg).';
+  'The discarded quantity ({{discarded}} kg) exceeds the total harvested quantity ({{total}} kg).';
 
 /** Complete mapping of backend and validation error codes to English translation keys. */
 export const HARVEST_RECORD_ERROR_MESSAGES: Readonly<Record<string, string>> = {
@@ -41,25 +41,8 @@ export const HARVEST_RECORD_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'HarvestRecord.NormalizedQuantityOverflow': 'The total harvested quantity is too large.',
   'HarvestRecord.DiscardedQuantityMustBeNonNegative': 'The discarded quantity cannot be negative.',
   'HarvestRecord.DiscardedQuantityExceedsAllowedRange': 'The discarded quantity is too large.',
-  'HarvestRecord.GradeQuantitiesQuantityKg.Required':
-    'Quantity must be greater than 0; leave it blank if none.',
-  'HarvestRecord.GradeQuantityMustBePositive':
-    'Quantity must be greater than 0; leave it blank if none.',
-  'HarvestRecord.GradeQuantityScaleExceeded': 'Grade quantities allow at most 4 decimal places.',
-  'HarvestRecord.GradeQuantityExceedsAllowedRange': 'A grade quantity is too large.',
-  'HarvestRecord.GradeQuantities.TooMany': 'At most 50 grade lines are allowed.',
-  'HarvestRecord.GradeQuantitiesHarvestGradeId.Required':
-    'The grade list is invalid. Reload and try again.',
-  'HarvestRecord.GradeQuantitiesHarvestGradeId.Duplicate':
-    'The grade list is invalid. Reload and try again.',
-  'HarvestRecord.GradeVarietyMismatch':
-    'The grade list has changed. It has been reloaded; please check again.',
-  'HarvestRecord.RetiredGradeNotAllowedForNewSelection':
-    'The grade list has changed. It has been reloaded; please check again.',
-  'HarvestGrade.NotFound': 'The grade list has changed. It has been reloaded; please check again.',
   'HarvestRecord.ExceedsTotalHarvested':
-    'Graded and discarded quantities exceed the total harvested quantity.',
-  'HarvestRecord.AccumulationOverflow': 'The quantities are too large to add up.',
+    'The discarded quantity exceeds the total harvested quantity.',
   'HarvestRecord.CorrectionReason.Required': 'Enter the correction reason.',
   'HarvestRecord.CorrectionReason.TooLong': 'The correction reason must not exceed 500 characters.',
   'HarvestRecord.RowVersion.Required': 'The request is invalid. Reload and try again.',
@@ -104,28 +87,7 @@ const FIELD_BY_WIRE: Readonly<Record<string, HarvestRecordField>> = {
   correctionReason: 'correctionReason',
 };
 
-const GRADES_CODES: ReadonlySet<string> = new Set([
-  'HarvestRecord.GradeQuantityMustBePositive',
-  'HarvestRecord.GradeQuantityScaleExceeded',
-  'HarvestRecord.GradeQuantityExceedsAllowedRange',
-  'HarvestRecord.GradeQuantities.TooMany',
-  'HarvestRecord.GradeQuantitiesHarvestGradeId.Required',
-  'HarvestRecord.GradeQuantitiesHarvestGradeId.Duplicate',
-  'HarvestRecord.GradeVarietyMismatch',
-  'HarvestRecord.RetiredGradeNotAllowedForNewSelection',
-  'HarvestGrade.NotFound',
-]);
-
-const GRADES_CHANGED_CODES: ReadonlySet<string> = new Set([
-  'HarvestRecord.GradeVarietyMismatch',
-  'HarvestRecord.RetiredGradeNotAllowedForNewSelection',
-  'HarvestGrade.NotFound',
-]);
-
-const BALANCE_CODES: ReadonlySet<string> = new Set([
-  'HarvestRecord.ExceedsTotalHarvested',
-  'HarvestRecord.AccumulationOverflow',
-]);
+const BALANCE_CODES: ReadonlySet<string> = new Set(['HarvestRecord.ExceedsTotalHarvested']);
 
 const KIND_BY_CODE: Readonly<Record<string, HarvestRecordErrorKind>> = {
   'HarvestRecord.SeasonClosed': 'seasonClosed',
@@ -134,15 +96,10 @@ const KIND_BY_CODE: Readonly<Record<string, HarvestRecordErrorKind>> = {
   'Common.ConcurrencyConflict': 'concurrency',
   'HarvestRecord.MeasurementUnitInactive': 'unitInactive',
   'Unit.NotFound': 'unitNotFound',
-  'HarvestGrade.NotFound': 'gradesChanged',
 };
-
-const GRADE_LINE_REGEX = /^gradeQuantities\[(\d+)\]\.quantityKg$/;
 
 interface ErrorBuckets {
   readonly fieldErrors: Partial<Record<HarvestRecordField, string[]>>;
-  readonly gradeLineErrors: Record<string, string[]>;
-  readonly gradesErrors: string[];
   readonly balanceErrors: string[];
   readonly formErrors: string[];
 }
@@ -213,35 +170,16 @@ function isDiscarded(err: unknown): boolean {
  * @param key - Localized message key to insert.
  * @param field - Wire field name or path, if present.
  * @param buckets - Destination error collection containers.
- * @param options - Error parsing options providing grade mapping context.
  */
 function place(
   code: string | undefined,
   key: string,
   field: string | undefined,
   buckets: ErrorBuckets,
-  options: HarvestErrorParseOptions,
 ): void {
-  if (field) {
-    const match = GRADE_LINE_REGEX.exec(field);
-    if (match && match[1]) {
-      const idx = Number.parseInt(match[1], 10);
-      const gradeId = options.sentGradeIds?.[idx];
-      if (gradeId) {
-        (buckets.gradeLineErrors[gradeId] ??= []).push(key);
-        return;
-      }
-    }
-  }
-
   const targetField = fieldForEntry({ field, code });
   if (targetField) {
     (buckets.fieldErrors[targetField] ??= []).push(key);
-    return;
-  }
-
-  if ((code && GRADES_CODES.has(code)) || (field && field.startsWith('gradeQuantities'))) {
-    buckets.gradesErrors.push(key);
     return;
   }
 
@@ -269,35 +207,26 @@ function parseValidation(
 ): ParsedHarvestRecordError {
   const buckets: ErrorBuckets = {
     fieldErrors: {},
-    gradeLineErrors: {},
-    gradesErrors: [],
     balanceErrors: [],
     formErrors: [],
   };
 
   for (const entry of entries) {
     const key = messageFor(entry.code, options) ?? 'Invalid value.';
-    place(entry.code, key, entry.field, buckets, options);
+    place(entry.code, key, entry.field, buckets);
   }
 
   if (entries.length === 0) {
     const key = messageFor(errorCode, options) ?? 'Invalid value.';
-    place(errorCode, key, undefined, buckets, options);
+    place(errorCode, key, undefined, buckets);
   }
 
-  const hasGradesChanged =
-    (errorCode && GRADES_CHANGED_CODES.has(errorCode)) ||
-    entries.some((e) => e.code && GRADES_CHANGED_CODES.has(e.code));
-  const kind: HarvestRecordErrorKind = hasGradesChanged ? 'gradesChanged' : 'validation';
-
   return {
-    kind,
+    kind: 'validation',
     status: 400,
     errorCode,
     traceId,
     fieldErrors: buckets.fieldErrors,
-    gradeLineErrors: buckets.gradeLineErrors,
-    gradesErrors: buckets.gradesErrors,
     balanceErrors: buckets.balanceErrors,
     formErrors: buckets.formErrors,
   };
@@ -325,14 +254,12 @@ function parseHttp(
     const kind = KIND_BY_CODE[errorCode];
     const buckets: ErrorBuckets = {
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
     const key = messageFor(errorCode, options);
     if (key) {
-      place(errorCode, key, undefined, buckets, options);
+      place(errorCode, key, undefined, buckets);
     }
     return {
       kind,
@@ -340,8 +267,6 @@ function parseHttp(
       errorCode,
       traceId,
       fieldErrors: buckets.fieldErrors,
-      gradeLineErrors: buckets.gradeLineErrors,
-      gradesErrors: buckets.gradesErrors,
       balanceErrors: buckets.balanceErrors,
       formErrors: buckets.formErrors,
     };
@@ -361,8 +286,6 @@ function parseHttp(
     errorCode,
     traceId,
     fieldErrors: {},
-    gradeLineErrors: {},
-    gradesErrors: [],
     balanceErrors: [],
     formErrors: key ? [key] : [],
   };
@@ -371,7 +294,7 @@ function parseHttp(
 /**
  * Normalizes interceptor errors and raw HTTP failures into safe, sanitized harvest record error representations.
  * @param err - Unknown failure from a generated API invocation.
- * @param options - Parsing options including season status and sent grade identifiers.
+ * @param options - Parsing options including season status.
  * @returns {ParsedHarvestRecordError} Classified error and safe English-text i18n keys.
  */
 export function parseHarvestRecordError(
@@ -383,8 +306,6 @@ export function parseHarvestRecordError(
       kind: 'discarded',
       status: -1,
       fieldErrors: {},
-      gradeLineErrors: {},
-      gradesErrors: [],
       balanceErrors: [],
       formErrors: [],
     };
@@ -418,8 +339,6 @@ export function parseHarvestRecordError(
     kind: 'unknown',
     status: 0,
     fieldErrors: {},
-    gradeLineErrors: {},
-    gradesErrors: [],
     balanceErrors: [],
     formErrors: [],
   };
