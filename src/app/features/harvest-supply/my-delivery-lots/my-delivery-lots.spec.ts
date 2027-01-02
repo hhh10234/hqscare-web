@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -595,6 +596,20 @@ describe('MyDeliveryLots PHI delivery', () => {
     expect(page.harvests()).toEqual([]);
     expect(page.form.getRawValue().cropSeasonId).toBeNull();
     expect(page.harvestLoading()).toBe(false);
+  });
+
+  it('shows today as the delivery date of a new lot', async () => {
+    const fixture = TestBed.createComponent(MyDeliveryLots);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    [...root.querySelectorAll<HTMLButtonElement>('header button')]
+      .find((button) => button.textContent?.includes('New delivery lot'))
+      ?.click();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLInputElement>('#lot-date')?.value).toBe(
+      formatDate(new Date(), 'dd/MM/yyyy', 'en-US'),
+    );
   });
 
   it('keeps harvest validation within the chosen season and supports retry from the real dialog', async () => {

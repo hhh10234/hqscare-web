@@ -125,7 +125,8 @@ export class MyDeliveryLots {
   protected readonly statusLabel = lotStatusLabel;
   protected readonly statusSeverity = lotStatusSeverity;
   protected readonly evidenceRoute = ROUTE_LINKS.cropSeasonPhiEvidence.router;
-  protected readonly today = new Date();
+  /** Midnight, because the date picker hides a date later than its latest one, even by a second. */
+  protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
 
   protected readonly form = new FormGroup({
     lotCode: new FormControl('', {
@@ -136,7 +137,7 @@ export class MyDeliveryLots {
     supplementaryRequestId: new FormControl<string | null>(null),
     cropSeasonId: new FormControl<string | null>(null, Validators.required),
     harvestRecordId: new FormControl<string | null>(null, Validators.required),
-    deliveryDate: new FormControl<Date | null>(new Date(), Validators.required),
+    deliveryDate: new FormControl<Date | null>(this.today, Validators.required),
     deliveredQuantity: new FormControl('', {
       nonNullable: true,
       validators: [
@@ -181,6 +182,13 @@ export class MyDeliveryLots {
   });
   protected readonly selectedHarvest = computed(() =>
     this.harvests().find((record) => record.id === this.harvestId()),
+  );
+  private readonly deliveryDate = toSignal(this.form.controls.deliveryDate.valueChanges, {
+    initialValue: this.form.controls.deliveryDate.value,
+  });
+  private readonly supplementaryId = toSignal(
+    this.form.controls.supplementaryRequestId.valueChanges,
+    { initialValue: null },
   );
   private readonly selectedItemId = toSignal(this.form.controls.supplyRequestItemId.valueChanges, {
     initialValue: null,
@@ -274,6 +282,23 @@ export class MyDeliveryLots {
     );
   });
 
+  /**
+   * Day the cooperative asked for: of the chosen supplementary request, otherwise of the item. Both
+   * sides agree on the actual day outside the system, so a later delivery is only pointed out.
+   */
+  protected readonly deliveryDeadline = computed(() => {
+    const extra = this.supplementary().find((s) => s.id === this.supplementaryId());
+    const item = this.items().find((i) => i.id === this.selectedItemId());
+    return extra?.deliveryDeadline ?? item?.deliveryDeadline ?? null;
+  });
+
+  /** The typed delivery date is later than the day the cooperative asked for. */
+  protected readonly afterDeadline = computed(() => {
+    const deadline = this.deliveryDeadline();
+    const date = formatLocalDate(this.deliveryDate());
+    return !!deadline && !!date && date > deadline;
+  });
+
   /** Quota of the chosen item with its unit; null before a choice or without a quota. */
   protected readonly selectedQuota = computed(() => {
     const item = this.items().find((i) => i.id === this.selectedItemId());
@@ -302,18 +327,21 @@ export class MyDeliveryLots {
       }));
   });
 
-  /** Crop seasons labelled with their zone. */
-  protected readonly seasonOptions = computed(() =>
-    this.seasons()
+  /** Crop seasons labelled with their zone: active ones first, closed ones marked, cancelled ones left out. */
+  protected readonly seasonOptions = computed(() => {
+    this.translations();
+    return this.seasons()
       .filter(
-        (s): s is CropSeasonSummaryDto & { id: string; zoneId: string } => !!s.id && !!s.zoneId,
+        (s): s is CropSeasonSummaryDto & { id: string; zoneId: string } =>
+          !!s.id && !!s.zoneId && s.status !== 'Cancelled',
       )
+      .sort((a, b) => Number(a.status === 'Closed') - Number(b.status === 'Closed'))
       .map((s) => ({
         id: s.id,
         zoneId: s.zoneId,
-        label: `${s.seasonName ?? '—'} · ${s.zoneName ?? '—'}${s.varietyName ? ` · ${s.varietyName}` : ''}`,
-      })),
-  );
+        label: `${s.seasonName ?? '—'} · ${s.zoneName ?? '—'}${s.varietyName ? ` · ${s.varietyName}` : ''}${s.status === 'Closed' ? ` · ${String(this.translate.instant('Season closed'))}` : ''}`,
+      }));
+  });
 
   constructor() {
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
@@ -496,7 +524,7 @@ export class MyDeliveryLots {
    */
   protected create(): void {
     this.modalAttempt++;
-    this.form.reset({ deliveryDate: new Date() });
+    this.form.reset({ deliveryDate: this.today });
     this.setEditMode(false);
     this.editing.set(null);
     this.openDialog();
