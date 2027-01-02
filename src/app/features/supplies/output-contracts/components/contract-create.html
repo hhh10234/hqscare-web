@@ -614,6 +614,13 @@
                       >
                     }
                   </div>
+                  <app-supply-order-hint
+                    class="empty:hidden md:col-span-2 xl:col-span-4"
+                    [fruitTypeId]="item.controls.fruitTypeId.value"
+                    [varietyId]="item.controls.varietyId.value"
+                    [quantityKg]="quantityKg(item)"
+                    [deliverBy]="deliverBy(item)"
+                  />
                   <div class="flex flex-col gap-2 md:col-span-2 xl:col-span-4">
                     <label [for]="'criteria-' + itemKey"
                       >{{ 'Quality criteria' | translate }} *</label

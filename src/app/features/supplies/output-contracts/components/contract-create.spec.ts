@@ -15,6 +15,7 @@ import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
+import { SupplyOrderHint } from '@app/features/supplies/supply-capacity/supply-order-hint';
 import { ContractLookups } from '../models/contract-lookups.model';
 import { OutputContractsService } from '../services/output-contracts.service';
 import { ContractCreate } from './contract-create';
@@ -32,6 +33,7 @@ import { ContractCreate } from './contract-create';
     InputText,
     Message,
     Select,
+    SupplyOrderHint,
     Textarea,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,6 +101,7 @@ describe('ContractCreate dependent varieties', () => {
     lookups: vi.fn<OutputContractsService['lookups']>(),
     createContract: vi.fn().mockResolvedValue({ id: 'created-contract' }),
     uploadCommercialDocument: vi.fn<OutputContractsService['uploadCommercialDocument']>(),
+    supplyCapacity: vi.fn<OutputContractsService['supplyCapacity']>(),
   };
   const toast = { show: vi.fn() };
 
@@ -106,6 +109,14 @@ describe('ContractCreate dependent varieties', () => {
     service.lookups.mockReset().mockResolvedValue(catalogs);
     service.createContract.mockClear();
     service.uploadCommercialDocument.mockReset();
+    service.supplyCapacity.mockReset().mockResolvedValue({
+      overdueKg: 0,
+      hasUnconvertible: false,
+      months: [],
+      orchards: [],
+      orchardsWithoutEstimate: [],
+      byDeadline: { deliverBy: '2026-12-25', availableLowKg: 3000, availableHighKg: 26000 },
+    });
     toast.show.mockClear();
     TestBed.configureTestingModule({
       providers: [
@@ -344,6 +355,20 @@ describe('ContractCreate dependent varieties', () => {
     second.controls.deliveryDeadline.setValue(new Date(2099, 0, 1));
     await page.save();
     expect(service.createContract).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells whether the orchards can supply an item once it is filled in', async () => {
+    const fixture = TestBed.createComponent(ContractCreateHarness);
+    await fixture.whenStable();
+    const { second } = prepareDraft(fixture.componentInstance.testing);
+    second.patchValue({ unitId: 'tonne', requiredQuantity: '5' });
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(fixture.nativeElement.textContent).toContain('Think it over');
+    });
+    expect(service.supplyCapacity).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fruitTypeId: second.controls.fruitTypeId.value }),
+    );
   });
 
   it('takes three decimals for a tonne and two for other units, whichever is filled in first', async () => {

@@ -316,6 +316,7 @@ export type { OrchardSpatialSummaryResponse } from './models/orchard-spatial-sum
 export type { OrchardStatus } from './models/orchard-status';
 export type { OrchardSupplyContributionResponse } from './models/orchard-supply-contribution-response';
 export type { OrchardTaskSummaryResponse } from './models/orchard-task-summary-response';
+export type { OrchardWithoutEstimateResponse } from './models/orchard-without-estimate-response';
 export type { OtherDeductionBody } from './models/other-deduction-body';
 export type { OutputCommitmentDetailResponse } from './models/output-commitment-detail-response';
 export type { OutputContractDetailResponse } from './models/output-contract-detail-response';
@@ -421,6 +422,7 @@ export type { PlantTaskHistoryItemResponse } from './models/plant-task-history-i
 export type { PositionCoordinates } from './models/position-coordinates';
 export type { PositionPreviewResponse } from './models/position-preview-response';
 export type { PreviewPlantPositionsRequest } from './models/preview-plant-positions-request';
+export type { PreviousSeasonYieldResponse } from './models/previous-season-yield-response';
 export type { ProblemDetails } from './models/problem-details';
 export type { ProtocolAcknowledgmentSource } from './models/protocol-acknowledgment-source';
 export type { ProtocolAdoptionReportItemResponse } from './models/protocol-adoption-report-item-response';
@@ -557,6 +559,7 @@ export type { SupplementaryResponseBody } from './models/supplementary-response-
 export type { SupplierDeliveryLineResponse } from './models/supplier-delivery-line-response';
 export type { SupplierDeliveryResponse } from './models/supplier-delivery-response';
 export type { SupplierLineInput } from './models/supplier-line-input';
+export type { SupplyCapacityByDeadlineResponse } from './models/supply-capacity-by-deadline-response';
 export type { SupplyCapacityMonthResponse } from './models/supply-capacity-month-response';
 export type { SupplyCapacityOrchardResponse } from './models/supply-capacity-orchard-response';
 export type { SupplyCapacityResponse } from './models/supply-capacity-response';
@@ -656,6 +659,8 @@ export type { WorkerResourceItemResponse } from './models/worker-resource-item-r
 export type { WorkerTargetPlantItemResponse } from './models/worker-target-plant-item-response';
 export type { WorkerTaskDetailResponse } from './models/worker-task-detail-response';
 export type { WorkerTaskTargetResponse } from './models/worker-task-target-response';
+export type { YieldHistoryResponse } from './models/yield-history-response';
+export type { YieldOutlook } from './models/yield-outlook';
 export type { ZoneMapListResponse } from './models/zone-map-list-response';
 export type { ZoneNameOptionResponse } from './models/zone-name-option-response';
 export type { ZoneResponse } from './models/zone-response';

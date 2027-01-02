@@ -1467,7 +1467,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `ContractAllocation.Apply.InvalidValue` (location: `validationErrorItem`): Allocation concurrency and confirmation inputs are invalid. Conditions: Snapshot/token or required confirmation values are missing, or reason exceeds 500 characters.\n- `ContractAllocation.BelowDeliveredQuantity` (location: `errorCode`): The new allocation is below the quantity the orchard has already delivered (MSG-86). Conditions: A changed allocation pair is lower than the orchard's counted delivered quantity for the supply request item (pending lots by delivered quantity, inspected lots by accepted quantity, excluding cancelled and supplementary lots).\n- `ContractAllocation.Pairs.InvalidValue` (location: `validationErrorItem`): Allocation pair is invalid. Conditions: Duplicate pair, empty target or invalid decimal(18,4) quantity.\n- `ContractAllocation.Pairs.Required` (location: `validationErrorItem`): Allocation pairs are required. Conditions: Pairs are null or empty.\n- `ContractAllocation.RegistrationOpen` (location: `errorCode`): Registration of the supply request is still open (MSG-109). Conditions: Previewing or applying an allocation for a supply request item whose response deadline has not passed while the request has not closed registration.\n- `OutputContract.Id.Required` (location: `validationErrorItem`): Output contract identifier is required. Conditions: The route contract identifier is empty.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `ContractAllocation.Apply.InvalidValue` (location: `validationErrorItem`): Allocation concurrency and confirmation inputs are invalid. Conditions: Snapshot/token or required confirmation values are missing, or reason exceeds 500 characters.\n- `ContractAllocation.BelowDeliveredQuantity` (location: `errorCode`): The new allocation is below the quantity the orchard has already delivered (MSG-86). Conditions: A changed allocation pair is lower than the orchard's counted delivered quantity for the supply request item (pending lots by delivered quantity, inspected lots by accepted quantity, excluding cancelled and supplementary lots).\n- `ContractAllocation.Pairs.InvalidValue` (location: `validationErrorItem`): Allocation pair is invalid. Conditions: Duplicate pair, empty target, or a quantity out of range or with more than three decimals.\n- `ContractAllocation.Pairs.Required` (location: `validationErrorItem`): Allocation pairs are required. Conditions: Pairs are null or empty.\n- `ContractAllocation.RegistrationOpen` (location: `errorCode`): Registration of the supply request is still open (MSG-109). Conditions: Previewing or applying an allocation for a supply request item whose response deadline has not passed while the request has not closed registration.\n- `OutputContract.Id.Required` (location: `validationErrorItem`): Output contract identifier is required. Conditions: The route contract identifier is empty.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1522,7 +1522,7 @@
                 "code": "ContractAllocation.Pairs.InvalidValue",
                 "location": "validationErrorItem",
                 "source": "operation",
-                "conditions": "Duplicate pair, empty target or invalid decimal(18,4) quantity."
+                "conditions": "Duplicate pair, empty target, or a quantity out of range or with more than three decimals."
               },
               {
                 "code": "ContractAllocation.Pairs.Required",
@@ -1876,7 +1876,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `ContractAllocation.BelowDeliveredQuantity` (location: `errorCode`): The new allocation is below the quantity the orchard has already delivered (MSG-86). Conditions: A changed allocation pair is lower than the orchard's counted delivered quantity for the supply request item (pending lots by delivered quantity, inspected lots by accepted quantity, excluding cancelled and supplementary lots).\n- `ContractAllocation.Pairs.InvalidValue` (location: `validationErrorItem`): Allocation pair is invalid. Conditions: Duplicate pair, empty target or invalid decimal(18,4) quantity.\n- `ContractAllocation.Pairs.Required` (location: `validationErrorItem`): Allocation pairs are required. Conditions: Pairs are null or empty.\n- `ContractAllocation.RegistrationOpen` (location: `errorCode`): Registration of the supply request is still open (MSG-109). Conditions: Previewing or applying an allocation for a supply request item whose response deadline has not passed while the request has not closed registration.\n- `OutputContract.Id.Required` (location: `validationErrorItem`): Output contract identifier is required. Conditions: The route contract identifier is empty.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `ContractAllocation.BelowDeliveredQuantity` (location: `errorCode`): The new allocation is below the quantity the orchard has already delivered (MSG-86). Conditions: A changed allocation pair is lower than the orchard's counted delivered quantity for the supply request item (pending lots by delivered quantity, inspected lots by accepted quantity, excluding cancelled and supplementary lots).\n- `ContractAllocation.Pairs.InvalidValue` (location: `validationErrorItem`): Allocation pair is invalid. Conditions: Duplicate pair, empty target, or a quantity out of range or with more than three decimals.\n- `ContractAllocation.Pairs.Required` (location: `validationErrorItem`): Allocation pairs are required. Conditions: Pairs are null or empty.\n- `ContractAllocation.RegistrationOpen` (location: `errorCode`): Registration of the supply request is still open (MSG-109). Conditions: Previewing or applying an allocation for a supply request item whose response deadline has not passed while the request has not closed registration.\n- `OutputContract.Id.Required` (location: `validationErrorItem`): Output contract identifier is required. Conditions: The route contract identifier is empty.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1925,7 +1925,7 @@
                 "code": "ContractAllocation.Pairs.InvalidValue",
                 "location": "validationErrorItem",
                 "source": "operation",
-                "conditions": "Duplicate pair, empty target or invalid decimal(18,4) quantity."
+                "conditions": "Duplicate pair, empty target, or a quantity out of range or with more than three decimals."
               },
               {
                 "code": "ContractAllocation.Pairs.Required",
@@ -14284,6 +14284,136 @@
         ]
       }
     },
+    "/api/crop-seasons/{id}/yield-history": {
+      "get": {
+        "tags": [
+          "CropSeasons"
+        ],
+        "operationId": "CropSeasons_GetYieldHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YieldHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `CropSeason.Id.Required` (location: `validationErrorItem`): Crop season identifier is required. Conditions: Crop season identifier is missing, null, or empty GUID.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-error-codes": [
+              {
+                "code": "Common.Validation",
+                "location": "validationErrorItem",
+                "source": "profile",
+                "conditions": "FluentValidation failure where error code was omitted or did not conform to the 3-segment convention."
+              },
+              {
+                "code": "Common.ValidationFailed",
+                "location": "errorCode",
+                "source": "profile",
+                "conditions": "Request validation failed either through FluentValidation pipeline or model binding errors."
+              },
+              {
+                "code": "CropSeason.Id.Required",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "Crop season identifier is missing, null, or empty GUID."
+              }
+            ],
+            "x-applied-profiles": [
+              "common-validation-behaviour"
+            ]
+          },
+          "401": {
+            "description": "Unauthorized. Authentication failed or credentials missing.\n\n**Possible Error Codes:**\n- `Auth.Unauthorized` (location: `errorCode`): Authentication is required and has failed or has not yet been provided. Conditions: Request lacks valid JWT Bearer token, signature is invalid, token expired, or session was revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-error-codes": [
+              {
+                "code": "Auth.Unauthorized",
+                "location": "errorCode",
+                "source": "profile",
+                "conditions": "Request lacks valid JWT Bearer token, signature is invalid, token expired, or session was revoked."
+              }
+            ],
+            "x-applied-profiles": [
+              "common-auth-challenge"
+            ]
+          },
+          "403": {
+            "description": "Forbidden. Insufficient permissions or account locked.\n\n**Possible Error Codes:**\n- `Auth.Forbidden` (location: `errorCode`): The authenticated client does not have permission to access this resource. Conditions: Caller possesses valid authentication credentials but lacks the required role or authorization policy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-error-codes": [
+              {
+                "code": "Auth.Forbidden",
+                "location": "errorCode",
+                "source": "profile",
+                "conditions": "Caller possesses valid authentication credentials but lacks the required role or authorization policy."
+              }
+            ],
+            "x-applied-profiles": [
+              "common-authz-forbid"
+            ]
+          },
+          "404": {
+            "description": "Not Found. The requested resource does not exist.\n\n**Possible Error Codes:**\n- `CropSeason.NotFound` (location: `errorCode`): The crop season was not found. Conditions: The requested crop season ID does not exist in the database.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "x-error-codes": [
+              {
+                "code": "CropSeason.NotFound",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The requested crop season ID does not exist in the database."
+              }
+            ],
+            "x-applied-profiles": [ ]
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/crop-seasons/{id}/expected-yield": {
       "put": {
         "tags": [
@@ -14316,7 +14446,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `CropSeason.ExpectedYieldInvalid` (location: `errorCode`): The expected yield is invalid. Conditions: Only part of quantity, start and end is given, the quantity is not positive with at most four decimals, the period ends before it starts, starts before the season or is longer than one year.\n- `CropSeason.Id.Required` (location: `validationErrorItem`): Crop season identifier is required. Conditions: Crop season identifier is missing, null, or empty GUID.\n- `CropSeason.RowVersion.InvalidFormat` (location: `validationErrorItem`): Row version must be a valid base64 string decoding to 8 bytes. Conditions: Row version is not valid base64 or does not decode to exactly 8 bytes.\n- `CropSeason.RowVersion.Required` (location: `validationErrorItem`): Row version concurrency token is required. Conditions: Row version is missing, null, empty, or whitespace when applying a seasonal care plan.\n- `CropSeason.SeasonNotActive` (location: `errorCode`): Operation requires an active crop season. Conditions: Attempting to apply care plans, adjust tasks, or review stages on a closed season.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `CropSeason.ExpectedYieldInvalid` (location: `errorCode`): The expected yield is invalid. Conditions: Only part of the outlook, the previous yield, start and end is given, the previous yield is not positive with at most two decimals, the period ends before it starts, starts before the season or is longer than one year.\n- `CropSeason.Id.Required` (location: `validationErrorItem`): Crop season identifier is required. Conditions: Crop season identifier is missing, null, or empty GUID.\n- `CropSeason.RowVersion.InvalidFormat` (location: `validationErrorItem`): Row version must be a valid base64 string decoding to 8 bytes. Conditions: Row version is not valid base64 or does not decode to exactly 8 bytes.\n- `CropSeason.RowVersion.Required` (location: `validationErrorItem`): Row version concurrency token is required. Conditions: Row version is missing, null, empty, or whitespace when applying a seasonal care plan.\n- `CropSeason.SeasonNotActive` (location: `errorCode`): Operation requires an active crop season. Conditions: Attempting to apply care plans, adjust tasks, or review stages on a closed season.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14359,7 +14489,7 @@
                 "code": "CropSeason.ExpectedYieldInvalid",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "Only part of quantity, start and end is given, the quantity is not positive with at most four decimals, the period ends before it starts, starts before the season or is longer than one year."
+                "conditions": "Only part of the outlook, the previous yield, start and end is given, the previous yield is not positive with at most two decimals, the period ends before it starts, starts before the season or is longer than one year."
               },
               {
                 "code": "CropSeason.Id.Required",
@@ -19057,7 +19187,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.DestructionReasonRequired` (location: `errorCode`): Destroying rejected fruit requires a reason. Conditions: Destroyed quantity > 0 and the destruction reason is empty.\n- `DeliveryLot.DowngradedPriceMissing` (location: `errorCode`): The item has no substandard purchase price. Conditions: Downgraded quantity > 0 while the supply request item has no DowngradedMemberPrice (MSG-108).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.InvalidStatusForInspection` (location: `errorCode`): Delivery lot is not in Received status for quality inspection. Conditions: DeliveryLot.Status != DeliveryLotStatus.Received (weigh the lot first, AMENDMENT-v0.7).\n- `DeliveryLot.MassConservationViolation` (location: `errorCode`): QC mass conservation violation or scale limit exceeded. Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places.\n- `DeliveryLot.QualityResultRequired` (location: `errorCode`): Quality result conclusion is required for inspection. Conditions: QualityResult is null, empty, or whitespace when performing inspection.\n- `DeliveryLot.RejectionDispositionRequired` (location: `errorCode`): The rejected quantity must be split into substandard purchase, return and destruction. Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107).\n- `DeliveryLot.RejectionReasonRequired` (location: `errorCode`): Rejection reason is required when rejected quantity is positive. Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.DestructionReasonRequired` (location: `errorCode`): Destroying rejected fruit requires a reason. Conditions: Destroyed quantity > 0 and the destruction reason is empty.\n- `DeliveryLot.DowngradedPriceMissing` (location: `errorCode`): The item has no substandard purchase price. Conditions: Downgraded quantity > 0 while the supply request item has no DowngradedMemberPrice (MSG-108).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.InvalidStatusForInspection` (location: `errorCode`): Delivery lot is not in Received status for quality inspection. Conditions: DeliveryLot.Status != DeliveryLotStatus.Received (weigh the lot first, AMENDMENT-v0.7).\n- `DeliveryLot.MassConservationViolation` (location: `errorCode`): QC mass conservation violation or scale limit exceeded. Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 3 decimal places.\n- `DeliveryLot.QualityResultRequired` (location: `errorCode`): Quality result conclusion is required for inspection. Conditions: QualityResult is null, empty, or whitespace when performing inspection.\n- `DeliveryLot.RejectionDispositionRequired` (location: `errorCode`): The rejected quantity must be split into substandard purchase, return and destruction. Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 3 decimal places (MSG-107).\n- `DeliveryLot.RejectionReasonRequired` (location: `errorCode`): Rejection reason is required when rejected quantity is positive. Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19130,7 +19260,7 @@
                 "code": "DeliveryLot.MassConservationViolation",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places."
+                "conditions": "AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 3 decimal places."
               },
               {
                 "code": "DeliveryLot.QualityResultRequired",
@@ -19142,7 +19272,7 @@
                 "code": "DeliveryLot.RejectionDispositionRequired",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107)."
+                "conditions": "Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 3 decimal places (MSG-107)."
               },
               {
                 "code": "DeliveryLot.RejectionReasonRequired",
@@ -19334,7 +19464,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.ExceedsHarvestRemaining` (location: `errorCode`): The lot exceeds what is left of its harvest record. Conditions: Kilograms of the non-cancelled lots of the harvest record in any contract, plus this lot, exceed the harvested total (MSG-100).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.ReceiptTextTooLong` (location: `errorCode`): A weighing note, dispute reason or destruction reason exceeds 500 characters. Conditions: The trimmed text is longer than 500 characters.\n- `DeliveryLot.ReceivedQuantityInvalid` (location: `errorCode`): The weighed quantity must be greater than zero with at most 4 decimal places. Conditions: ReceivedQuantity <= 0 or has more than 4 decimal places.\n- `DeliveryLot.WeighingNoteRequired` (location: `errorCode`): A weighing note is required for a difference above 5%. Conditions: |declared - weighed| / declared > 5% and the weighing note is empty (MSG-105).",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.ExceedsHarvestRemaining` (location: `errorCode`): The lot exceeds what is left of its harvest record. Conditions: Kilograms of the non-cancelled lots of the harvest record in any contract, plus this lot, exceed the harvested total (MSG-100).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.ReceiptTextTooLong` (location: `errorCode`): A weighing note, dispute reason or destruction reason exceeds 500 characters. Conditions: The trimmed text is longer than 500 characters.\n- `DeliveryLot.ReceivedQuantityInvalid` (location: `errorCode`): The weighed quantity must be greater than zero with at most 3 decimal places. Conditions: ReceivedQuantity <= 0 or has more than 3 decimal places.\n- `DeliveryLot.WeighingNoteRequired` (location: `errorCode`): A weighing note is required for a difference above 5%. Conditions: |declared - weighed| / declared > 5% and the weighing note is empty (MSG-105).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19401,7 +19531,7 @@
                 "code": "DeliveryLot.ReceivedQuantityInvalid",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "ReceivedQuantity <= 0 or has more than 4 decimal places."
+                "conditions": "ReceivedQuantity <= 0 or has more than 3 decimal places."
               },
               {
                 "code": "DeliveryLot.WeighingNoteRequired",
@@ -19581,7 +19711,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.ExceedsHarvestRemaining` (location: `errorCode`): The lot exceeds what is left of its harvest record. Conditions: Kilograms of the non-cancelled lots of the harvest record in any contract, plus this lot, exceed the harvested total (MSG-100).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.NoChanges` (location: `errorCode`): The request does not change the delivery lot. Conditions: Every submitted value equals the current value of the lot.\n- `DeliveryLot.Reason.Required` (location: `validationErrorItem`): A reason is required to change a delivery lot. Conditions: Reason is missing, empty or whitespace when editing or cancelling a lot or correcting an inspection.\n- `DeliveryLot.Reason.TooLong` (location: `validationErrorItem`): The delivery lot change reason must not exceed 500 characters. Conditions: Reason exceeds 500 characters.\n- `DeliveryLot.ReceiptTextTooLong` (location: `errorCode`): A weighing note, dispute reason or destruction reason exceeds 500 characters. Conditions: The trimmed text is longer than 500 characters.\n- `DeliveryLot.ReceivedQuantityInvalid` (location: `errorCode`): The weighed quantity must be greater than zero with at most 4 decimal places. Conditions: ReceivedQuantity <= 0 or has more than 4 decimal places.\n- `DeliveryLot.WeighingNoteRequired` (location: `errorCode`): A weighing note is required for a difference above 5%. Conditions: |declared - weighed| / declared > 5% and the weighing note is empty (MSG-105).",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.ExceedsHarvestRemaining` (location: `errorCode`): The lot exceeds what is left of its harvest record. Conditions: Kilograms of the non-cancelled lots of the harvest record in any contract, plus this lot, exceed the harvested total (MSG-100).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.NoChanges` (location: `errorCode`): The request does not change the delivery lot. Conditions: Every submitted value equals the current value of the lot.\n- `DeliveryLot.Reason.Required` (location: `validationErrorItem`): A reason is required to change a delivery lot. Conditions: Reason is missing, empty or whitespace when editing or cancelling a lot or correcting an inspection.\n- `DeliveryLot.Reason.TooLong` (location: `validationErrorItem`): The delivery lot change reason must not exceed 500 characters. Conditions: Reason exceeds 500 characters.\n- `DeliveryLot.ReceiptTextTooLong` (location: `errorCode`): A weighing note, dispute reason or destruction reason exceeds 500 characters. Conditions: The trimmed text is longer than 500 characters.\n- `DeliveryLot.ReceivedQuantityInvalid` (location: `errorCode`): The weighed quantity must be greater than zero with at most 3 decimal places. Conditions: ReceivedQuantity <= 0 or has more than 3 decimal places.\n- `DeliveryLot.WeighingNoteRequired` (location: `errorCode`): A weighing note is required for a difference above 5%. Conditions: |declared - weighed| / declared > 5% and the weighing note is empty (MSG-105).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -19666,7 +19796,7 @@
                 "code": "DeliveryLot.ReceivedQuantityInvalid",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "ReceivedQuantity <= 0 or has more than 4 decimal places."
+                "conditions": "ReceivedQuantity <= 0 or has more than 3 decimal places."
               },
               {
                 "code": "DeliveryLot.WeighingNoteRequired",
@@ -20087,7 +20217,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.DestructionReasonRequired` (location: `errorCode`): Destroying rejected fruit requires a reason. Conditions: Destroyed quantity > 0 and the destruction reason is empty.\n- `DeliveryLot.DowngradedPriceMissing` (location: `errorCode`): The item has no substandard purchase price. Conditions: Downgraded quantity > 0 while the supply request item has no DowngradedMemberPrice (MSG-108).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.MassConservationViolation` (location: `errorCode`): QC mass conservation violation or scale limit exceeded. Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places.\n- `DeliveryLot.NoChanges` (location: `errorCode`): The request does not change the delivery lot. Conditions: Every submitted value equals the current value of the lot.\n- `DeliveryLot.QualityResultRequired` (location: `errorCode`): Quality result conclusion is required for inspection. Conditions: QualityResult is null, empty, or whitespace when performing inspection.\n- `DeliveryLot.Reason.Required` (location: `validationErrorItem`): A reason is required to change a delivery lot. Conditions: Reason is missing, empty or whitespace when editing or cancelling a lot or correcting an inspection.\n- `DeliveryLot.Reason.TooLong` (location: `validationErrorItem`): The delivery lot change reason must not exceed 500 characters. Conditions: Reason exceeds 500 characters.\n- `DeliveryLot.RejectionDispositionRequired` (location: `errorCode`): The rejected quantity must be split into substandard purchase, return and destruction. Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107).\n- `DeliveryLot.RejectionReasonRequired` (location: `errorCode`): Rejection reason is required when rejected quantity is positive. Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `DeliveryLot.DestructionReasonRequired` (location: `errorCode`): Destroying rejected fruit requires a reason. Conditions: Destroyed quantity > 0 and the destruction reason is empty.\n- `DeliveryLot.DowngradedPriceMissing` (location: `errorCode`): The item has no substandard purchase price. Conditions: Downgraded quantity > 0 while the supply request item has no DowngradedMemberPrice (MSG-108).\n- `DeliveryLot.Field.InvalidValue` (location: `validationErrorItem`): Delivery input exceeds its valid bounds. Conditions: Quantity precision/range, identifier or text length is invalid.\n- `DeliveryLot.Field.Required` (location: `validationErrorItem`): Delivery field is required. Conditions: Required code, information, identifier, date or quantity is missing.\n- `DeliveryLot.MassConservationViolation` (location: `errorCode`): QC mass conservation violation or scale limit exceeded. Conditions: AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 3 decimal places.\n- `DeliveryLot.NoChanges` (location: `errorCode`): The request does not change the delivery lot. Conditions: Every submitted value equals the current value of the lot.\n- `DeliveryLot.QualityResultRequired` (location: `errorCode`): Quality result conclusion is required for inspection. Conditions: QualityResult is null, empty, or whitespace when performing inspection.\n- `DeliveryLot.Reason.Required` (location: `validationErrorItem`): A reason is required to change a delivery lot. Conditions: Reason is missing, empty or whitespace when editing or cancelling a lot or correcting an inspection.\n- `DeliveryLot.Reason.TooLong` (location: `validationErrorItem`): The delivery lot change reason must not exceed 500 characters. Conditions: Reason exceeds 500 characters.\n- `DeliveryLot.RejectionDispositionRequired` (location: `errorCode`): The rejected quantity must be split into substandard purchase, return and destruction. Conditions: Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 3 decimal places (MSG-107).\n- `DeliveryLot.RejectionReasonRequired` (location: `errorCode`): Rejection reason is required when rejected quantity is positive. Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20154,7 +20284,7 @@
                 "code": "DeliveryLot.MassConservationViolation",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places."
+                "conditions": "AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 3 decimal places."
               },
               {
                 "code": "DeliveryLot.NoChanges",
@@ -20184,7 +20314,7 @@
                 "code": "DeliveryLot.RejectionDispositionRequired",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107)."
+                "conditions": "Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 3 decimal places (MSG-107)."
               },
               {
                 "code": "DeliveryLot.RejectionReasonRequired",
@@ -46057,7 +46187,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Attachment.InvalidFileContent` (location: `errorCode`): The file content is invalid. Conditions: Empty, malformed, incompatible signature or bounded OOXML violation.\n- `Attachment.InvalidUploadPurpose` (location: `errorCode`): The upload purpose is invalid. Conditions: Purpose and target binding do not match the operation.\n- `Attachment.UploadExpired` (location: `errorCode`): The staged upload has expired. Conditions: Expiry is at or before the current UTC instant.\n- `BuyerShipment.DateInvalid` (location: `errorCode`): The shipment or return date is invalid. Conditions: The date is after today in Vietnam, a shipment date is before one of its lots reached the cooperative, or a return date is before its shipment date.\n- `BuyerShipment.ExceedsUnshipped` (location: `errorCode`): A line exceeds the accepted quantity of its lot that is not shipped yet (MSG-122). Conditions: The line quantity is above the accepted quantity minus everything already shipped from the lot.\n- `BuyerShipment.LinesInvalid` (location: `errorCode`): The shipment or return lines are invalid. Conditions: No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most four decimals.\n- `BuyerShipment.Shipment.InvalidValue` (location: `validationErrorItem`): The shipment input is invalid. Conditions: Missing identifier, code, date or lines, code above 50 or note above 500 characters, a line without lot or quantity, or upload tokens that do not match the uploads.\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Attachment.InvalidFileContent` (location: `errorCode`): The file content is invalid. Conditions: Empty, malformed, incompatible signature or bounded OOXML violation.\n- `Attachment.InvalidUploadPurpose` (location: `errorCode`): The upload purpose is invalid. Conditions: Purpose and target binding do not match the operation.\n- `Attachment.UploadExpired` (location: `errorCode`): The staged upload has expired. Conditions: Expiry is at or before the current UTC instant.\n- `BuyerShipment.DateInvalid` (location: `errorCode`): The shipment or return date is invalid. Conditions: The date is after today in Vietnam, a shipment date is before one of its lots reached the cooperative, or a return date is before its shipment date.\n- `BuyerShipment.ExceedsUnshipped` (location: `errorCode`): A line exceeds the accepted quantity of its lot that is not shipped yet (MSG-122). Conditions: The line quantity is above the accepted quantity minus everything already shipped from the lot.\n- `BuyerShipment.LinesInvalid` (location: `errorCode`): The shipment or return lines are invalid. Conditions: No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most three decimals.\n- `BuyerShipment.Shipment.InvalidValue` (location: `validationErrorItem`): The shipment input is invalid. Conditions: Missing identifier, code, date or lines, code above 50 or note above 500 characters, a line without lot or quantity, or upload tokens that do not match the uploads.\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -46100,7 +46230,7 @@
                 "code": "BuyerShipment.LinesInvalid",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most four decimals."
+                "conditions": "No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most three decimals."
               },
               {
                 "code": "BuyerShipment.Shipment.InvalidValue",
@@ -46337,7 +46467,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `BuyerShipment.DateInvalid` (location: `errorCode`): The shipment or return date is invalid. Conditions: The date is after today in Vietnam, a shipment date is before one of its lots reached the cooperative, or a return date is before its shipment date.\n- `BuyerShipment.LinesInvalid` (location: `errorCode`): The shipment or return lines are invalid. Conditions: No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most four decimals.\n- `BuyerShipment.Return.InvalidValue` (location: `validationErrorItem`): The buyer return input is invalid. Conditions: Missing identifier, date, reason group or lines, note above 500 characters, or a line without shipment line or quantity.\n- `BuyerShipment.ReturnExceedsShipped` (location: `errorCode`): The returned quantity exceeds what is left on the shipment line. Conditions: The returned quantity is above the line quantity minus earlier returns.\n- `BuyerShipment.ReturnPeriodEnded` (location: `errorCode`): The return period of the contract has ended (MSG-125). Conditions: More than 30 days have passed since the contract was completed or closed short.\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `BuyerShipment.DateInvalid` (location: `errorCode`): The shipment or return date is invalid. Conditions: The date is after today in Vietnam, a shipment date is before one of its lots reached the cooperative, or a return date is before its shipment date.\n- `BuyerShipment.LinesInvalid` (location: `errorCode`): The shipment or return lines are invalid. Conditions: No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most three decimals.\n- `BuyerShipment.Return.InvalidValue` (location: `validationErrorItem`): The buyer return input is invalid. Conditions: Missing identifier, date, reason group or lines, note above 500 characters, or a line without shipment line or quantity.\n- `BuyerShipment.ReturnExceedsShipped` (location: `errorCode`): The returned quantity exceeds what is left on the shipment line. Conditions: The returned quantity is above the line quantity minus earlier returns.\n- `BuyerShipment.ReturnPeriodEnded` (location: `errorCode`): The return period of the contract has ended (MSG-125). Conditions: More than 30 days have passed since the contract was completed or closed short.\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -46356,7 +46486,7 @@
                 "code": "BuyerShipment.LinesInvalid",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most four decimals."
+                "conditions": "No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most three decimals."
               },
               {
                 "code": "BuyerShipment.Return.InvalidValue",
@@ -47445,7 +47575,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `CommitmentAdjustment.BelowDelivered` (location: `errorCode`): The requested quantity is below what the orchard has already delivered. Conditions: Requested quantity is lower than the counted delivered quantity of non-cancelled lots outside supplementary requests.\n- `CommitmentAdjustment.Input.InvalidValue` (location: `validationErrorItem`): Commitment adjustment input is invalid. Conditions: Missing identifier or quantity, decision other than Approve or Reject, reason or note over 500 characters, or row version not 8 bytes.\n- `CommitmentAdjustment.InvalidQuantity` (location: `errorCode`): The requested quantity must be lower than the committed quantity, not negative, with at most 4 decimal places. Conditions: Requested quantity < 0, >= committed quantity or more than 4 decimal places.\n- `CommitmentAdjustment.TextRequired` (location: `errorCode`): A reason (request) or note (rejection) of at most 500 characters is required. Conditions: Empty or longer than 500 characters.\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `CommitmentAdjustment.BelowDelivered` (location: `errorCode`): The requested quantity is below what the orchard has already delivered. Conditions: Requested quantity is lower than the counted delivered quantity of non-cancelled lots outside supplementary requests.\n- `CommitmentAdjustment.Input.InvalidValue` (location: `validationErrorItem`): Commitment adjustment input is invalid. Conditions: Missing identifier or quantity, decision other than Approve or Reject, reason or note over 500 characters, or row version not 8 bytes.\n- `CommitmentAdjustment.InvalidQuantity` (location: `errorCode`): The requested quantity must be lower than the committed quantity, not negative, with at most 3 decimal places. Conditions: Requested quantity < 0, >= committed quantity or more than 3 decimal places.\n- `CommitmentAdjustment.TextRequired` (location: `errorCode`): A reason (request) or note (rejection) of at most 500 characters is required. Conditions: Empty or longer than 500 characters.\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -47470,7 +47600,7 @@
                 "code": "CommitmentAdjustment.InvalidQuantity",
                 "location": "errorCode",
                 "source": "operation",
-                "conditions": "Requested quantity < 0, >= committed quantity or more than 4 decimal places."
+                "conditions": "Requested quantity < 0, >= committed quantity or more than 3 decimal places."
               },
               {
                 "code": "CommitmentAdjustment.TextRequired",
@@ -49938,7 +50068,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `ContractItem.ScheduleDeadlineInPast` (location: `errorCode`): A new tranche deadline is in the past. Conditions: A new tranche, or a tranche whose deadline changes, is due before today in Vietnam.\n- `ContractItem.ScheduleDeadlineInvalid` (location: `errorCode`): The tranche deadlines are invalid. Conditions: Deadlines are not strictly increasing, or the last one is after the delivery deadline of the item.\n- `ContractItem.ScheduleQuantityMismatch` (location: `errorCode`): The tranche quantities do not add up to the required quantity (MSG-134). Conditions: The sum of the tranches differs from the required quantity of the contract item.\n- `OutputContract.DeliverySchedule.InvalidValue` (location: `validationErrorItem`): The delivery schedule input is invalid. Conditions: The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most four decimals.\n- `OutputContract.Id.Required` (location: `validationErrorItem`): Output contract identifier is required. Conditions: The route contract identifier is empty.\n- `OutputContract.RowVersion.Required` (location: `validationErrorItem`): Contract row version is required. Conditions: Row version is missing or empty.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.InvalidJsonFormat` (location: `validationErrorItem`): Malformed JSON syntax in request body. Conditions: Request body cannot be parsed as valid JSON.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `ContractItem.ScheduleDeadlineInPast` (location: `errorCode`): A new tranche deadline is in the past. Conditions: A new tranche, or a tranche whose deadline changes, is due before today in Vietnam.\n- `ContractItem.ScheduleDeadlineInvalid` (location: `errorCode`): The tranche deadlines are invalid. Conditions: Deadlines are not strictly increasing, or the last one is after the delivery deadline of the item.\n- `ContractItem.ScheduleQuantityMismatch` (location: `errorCode`): The tranche quantities do not add up to the required quantity (MSG-134). Conditions: The sum of the tranches differs from the required quantity of the contract item.\n- `OutputContract.DeliverySchedule.InvalidValue` (location: `validationErrorItem`): The delivery schedule input is invalid. Conditions: The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most three decimals.\n- `OutputContract.Id.Required` (location: `validationErrorItem`): Output contract identifier is required. Conditions: The route contract identifier is empty.\n- `OutputContract.RowVersion.Required` (location: `validationErrorItem`): Contract row version is required. Conditions: Row version is missing or empty.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -49999,7 +50129,7 @@
                 "code": "OutputContract.DeliverySchedule.InvalidValue",
                 "location": "validationErrorItem",
                 "source": "operation",
-                "conditions": "The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most four decimals."
+                "conditions": "The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most three decimals."
               },
               {
                 "code": "OutputContract.Id.Required",
@@ -52635,15 +52765,7 @@
             }
           },
           {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date"
-            }
-          },
-          {
-            "name": "to",
+            "name": "deliverBy",
             "in": "query",
             "schema": {
               "type": "string",
@@ -52663,7 +52785,7 @@
             }
           },
           "400": {
-            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `SupplyCapacity.Filter.InvalidValue` (location: `validationErrorItem`): The supply capacity filter is invalid. Conditions: The fruit type or period is missing, an identifier is empty, the period ends before it starts or covers more than 24 months.",
+            "description": "Bad Request. Request validation or model binding failed.\n\n**Possible Error Codes:**\n- `Common.InvalidInput` (location: `validationErrorItem`): Empty request body, null input, or unclassified model binding error. Conditions: Request body is missing, null, or triggers unclassified ASP.NET Core model binding failures.\n- `Common.InvalidInputType` (location: `validationErrorItem`): Value could not be converted to the expected target type. Conditions: A field value in the JSON payload or query string cannot be bound to the target .NET data type.\n- `Common.Validation` (location: `validationErrorItem`): Validation failed on a rule with unspecified error code. Conditions: FluentValidation failure where error code was omitted or did not conform to the 3-segment convention.\n- `Common.ValidationFailed` (location: `errorCode`): One or more validation errors occurred. Conditions: Request validation failed either through FluentValidation pipeline or model binding errors.\n- `SupplyCapacity.Filter.InvalidValue` (location: `validationErrorItem`): The supply capacity filter is invalid. Conditions: The fruit type is missing, an identifier is empty, or the delivery day is in the past.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -52700,7 +52822,7 @@
                 "code": "SupplyCapacity.Filter.InvalidValue",
                 "location": "validationErrorItem",
                 "source": "operation",
-                "conditions": "The fruit type or period is missing, an identifier is empty, the period ends before it starts or covers more than 24 months."
+                "conditions": "The fruit type is missing, an identifier is empty, or the delivery day is in the past."
               }
             ],
             "x-applied-profiles": [
@@ -84458,7 +84580,31 @@
           "canClose": {
             "type": "boolean"
           },
-          "expectedYieldKg": {
+          "yieldOutlook": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/YieldOutlook"
+              }
+            ]
+          },
+          "previousYieldKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expectedYieldLowKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "expectedYieldHighKg": {
             "type": [
               "null",
               "number"
@@ -90208,6 +90354,22 @@
           }
         }
       },
+      "OrchardWithoutEstimateResponse": {
+        "required": [
+          "memberOrchardId",
+          "orchardName"
+        ],
+        "type": "object",
+        "properties": {
+          "memberOrchardId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orchardName": {
+            "type": "string"
+          }
+        }
+      },
       "OtherDeductionBody": {
         "required": [
           "description",
@@ -93174,6 +93336,37 @@
           "count": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PreviousSeasonYieldResponse": {
+        "required": [
+          "cropSeasonId",
+          "seasonName",
+          "harvestedKg",
+          "harvestFrom",
+          "harvestTo"
+        ],
+        "type": "object",
+        "properties": {
+          "cropSeasonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "seasonName": {
+            "type": "string"
+          },
+          "harvestedKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "harvestFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "harvestTo": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -97097,14 +97290,25 @@
       },
       "SetExpectedYieldRequest": {
         "required": [
-          "expectedYieldKg",
+          "outlook",
+          "previousYieldKg",
           "harvestFrom",
           "harvestTo",
           "rowVersion"
         ],
         "type": "object",
         "properties": {
-          "expectedYieldKg": {
+          "outlook": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/YieldOutlook"
+              }
+            ]
+          },
+          "previousYieldKg": {
             "type": [
               "null",
               "number"
@@ -98450,14 +98654,36 @@
           }
         }
       },
+      "SupplyCapacityByDeadlineResponse": {
+        "required": [
+          "deliverBy",
+          "availableLowKg",
+          "availableHighKg"
+        ],
+        "type": "object",
+        "properties": {
+          "deliverBy": {
+            "type": "string",
+            "format": "date"
+          },
+          "availableLowKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "availableHighKg": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "SupplyCapacityMonthResponse": {
         "required": [
           "month",
-          "expectedKg",
-          "committedKg",
-          "deliveredKg",
-          "availableKg",
-          "orchards"
+          "supplyLowKg",
+          "supplyHighKg",
+          "promisedKg",
+          "availableLowKg",
+          "availableHighKg"
         ],
         "type": "object",
         "properties": {
@@ -98465,27 +98691,25 @@
             "type": "string",
             "format": "date"
           },
-          "expectedKg": {
+          "supplyLowKg": {
             "type": "number",
             "format": "double"
           },
-          "committedKg": {
+          "supplyHighKg": {
             "type": "number",
             "format": "double"
           },
-          "deliveredKg": {
+          "promisedKg": {
             "type": "number",
             "format": "double"
           },
-          "availableKg": {
+          "availableLowKg": {
             "type": "number",
             "format": "double"
           },
-          "orchards": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SupplyCapacityOrchardResponse"
-            }
+          "availableHighKg": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -98493,10 +98717,13 @@
         "required": [
           "memberOrchardId",
           "orchardName",
-          "expectedKg",
-          "committedKg",
-          "deliveredKg",
-          "availableKg"
+          "harvestFrom",
+          "harvestTo",
+          "supplyLowKg",
+          "supplyHighKg",
+          "acceptedKg",
+          "freeLowKg",
+          "freeHighKg"
         ],
         "type": "object",
         "properties": {
@@ -98507,19 +98734,31 @@
           "orchardName": {
             "type": "string"
           },
-          "expectedKg": {
+          "harvestFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "harvestTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "supplyLowKg": {
             "type": "number",
             "format": "double"
           },
-          "committedKg": {
+          "supplyHighKg": {
             "type": "number",
             "format": "double"
           },
-          "deliveredKg": {
+          "acceptedKg": {
             "type": "number",
             "format": "double"
           },
-          "availableKg": {
+          "freeLowKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "freeHighKg": {
             "type": "number",
             "format": "double"
           }
@@ -98527,14 +98766,18 @@
       },
       "SupplyCapacityResponse": {
         "required": [
-          "hasExpectedYield",
+          "overdueKg",
           "hasUnconvertible",
-          "months"
+          "months",
+          "byDeadline",
+          "orchards",
+          "orchardsWithoutEstimate"
         ],
         "type": "object",
         "properties": {
-          "hasExpectedYield": {
-            "type": "boolean"
+          "overdueKg": {
+            "type": "number",
+            "format": "double"
           },
           "hasUnconvertible": {
             "type": "boolean"
@@ -98543,6 +98786,28 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SupplyCapacityMonthResponse"
+            }
+          },
+          "byDeadline": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SupplyCapacityByDeadlineResponse"
+              }
+            ]
+          },
+          "orchards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupplyCapacityOrchardResponse"
+            }
+          },
+          "orchardsWithoutEstimate": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrchardWithoutEstimateResponse"
             }
           }
         }
@@ -102170,6 +102435,57 @@
           }
         }
       },
+      "YieldHistoryResponse": {
+        "required": [
+          "seasons",
+          "averageKg",
+          "suggestedHarvestFrom",
+          "suggestedHarvestTo",
+          "marginPercent"
+        ],
+        "type": "object",
+        "properties": {
+          "seasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviousSeasonYieldResponse"
+            }
+          },
+          "averageKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "suggestedHarvestFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "suggestedHarvestTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "marginPercent": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "YieldOutlook": {
+        "enum": [
+          "Less",
+          "Same",
+          "More",
+          null
+        ]
+      },
       "ZoneMapListResponse": {
         "required": [
           "items"
@@ -103426,8 +103742,8 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
         "description": "The expected yield is invalid.",
-        "conditions": "Only part of quantity, start and end is given, the quantity is not positive with at most four decimals, the period ends before it starts, starts before the season or is longer than one year.",
-        "distinctions": "Leaving all three values empty clears the estimate."
+        "conditions": "Only part of the outlook, the previous yield, start and end is given, the previous yield is not positive with at most two decimals, the period ends before it starts, starts before the season or is longer than one year.",
+        "distinctions": "Leaving all values empty clears the estimate."
       },
       "CropSeason.NotFound": {
         "code": "CropSeason.NotFound",
@@ -105919,7 +106235,7 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
         "description": "The shipment or return lines are invalid.",
-        "conditions": "No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most four decimals.",
+        "conditions": "No line, a repeated lot or shipment line, a lot that is not an inspected lot of the contract, or a quantity that is not positive with at most three decimals.",
         "distinctions": "Quantity limits are reported by BuyerShipment.ExceedsUnshipped and BuyerShipment.ReturnExceedsShipped."
       },
       "BuyerShipment.AboveTolerance": {
@@ -105990,8 +106306,8 @@
         "layer": "Domain",
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
-        "description": "The requested quantity must be lower than the committed quantity, not negative, with at most 4 decimal places.",
-        "conditions": "Requested quantity < 0, >= committed quantity or more than 4 decimal places.",
+        "description": "The requested quantity must be lower than the committed quantity, not negative, with at most 3 decimal places.",
+        "conditions": "Requested quantity < 0, >= committed quantity or more than 3 decimal places.",
         "distinctions": "Only decreases can be requested (F6)."
       },
       "CommitmentAdjustment.BelowDelivered": {
@@ -106288,7 +106604,7 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
         "description": "QC mass conservation violation or scale limit exceeded.",
-        "conditions": "AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 4 decimal places.",
+        "conditions": "AcceptedQuantity + RejectedQuantity != ReceivedQuantity (the weighed quantity, AMENDMENT-v0.7) or scale exceeds 3 decimal places.",
         "distinctions": "Enforces physical mass conservation invariant and scale guard per SPEC FE-02:165."
       },
       "DeliveryLot.RejectionReasonRequired": {
@@ -106422,8 +106738,8 @@
         "layer": "Domain",
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
-        "description": "The weighed quantity must be greater than zero with at most 4 decimal places.",
-        "conditions": "ReceivedQuantity <= 0 or has more than 4 decimal places.",
+        "description": "The weighed quantity must be greater than zero with at most 3 decimal places.",
+        "conditions": "ReceivedQuantity <= 0 or has more than 3 decimal places.",
         "distinctions": "The weighed quantity may exceed the declared quantity."
       },
       "DeliveryLot.WeighingNoteRequired": {
@@ -106459,7 +106775,7 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
         "description": "The rejected quantity must be split into substandard purchase, return and destruction.",
-        "conditions": "Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 4 decimal places (MSG-107).",
+        "conditions": "Rejected quantity > 0 and downgraded + returned + destroyed differs from it, a part is negative or has more than 3 decimal places (MSG-107).",
         "distinctions": "Lots inspected before AMENDMENT-v0.7 may keep an empty disposition while their rejected quantity is unchanged."
       },
       "DeliveryLot.DestructionReasonRequired": {
@@ -106656,8 +106972,8 @@
         "layer": "Domain",
         "defaultHttpStatus": 400,
         "defaultLocation": "errorCode",
-        "description": "Committed quantity exceeds decimal(18,4) precision or range.",
-        "conditions": "Quantity exceeds 99999999999999.9999 or has more than four fractional digits.",
+        "description": "Committed quantity is out of range or has too many decimals.",
+        "conditions": "Quantity exceeds 99999999999999.9999 or has more than three fractional digits.",
         "distinctions": "No rounding or partial mutation; nonpositive quantities use QuantityMustBePositive."
       },
       "OutputCommitment.AlreadyCommitted": {
@@ -108934,8 +109250,8 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "validationErrorItem",
         "description": "The supply capacity filter is invalid.",
-        "conditions": "The fruit type or period is missing, an identifier is empty, the period ends before it starts or covers more than 24 months.",
-        "distinctions": "An unknown fruit type simply returns zero capacity."
+        "conditions": "The fruit type is missing, an identifier is empty, or the delivery day is in the past.",
+        "distinctions": "An unknown fruit type simply returns no capacity."
       },
       "SupplementaryRequest.Field.Required": {
         "code": "SupplementaryRequest.Field.Required",
@@ -108953,7 +109269,7 @@
         "defaultLocation": "validationErrorItem",
         "description": "Supplementary request input is invalid.",
         "conditions": "Duplicate recipient, quantity scale/range, past deadline or text length exceeds bounds.",
-        "distinctions": "Positive decimal(18,4); response information500 and notes500."
+        "distinctions": "Positive at most three decimals; response information500 and notes500."
       },
       "SupplementaryRequest.DeliveryDeadline.ExceedsExpiry": {
         "code": "SupplementaryRequest.DeliveryDeadline.ExceedsExpiry",
@@ -109636,7 +109952,7 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "validationErrorItem",
         "description": "The delivery schedule input is invalid.",
-        "conditions": "The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most four decimals.",
+        "conditions": "The tranche list is missing, has more than 50 rows, or a row has no deadline or a quantity that is not positive with at most three decimals.",
         "distinctions": "Totals and deadline order use the ContractItem schedule errors."
       },
       "OutputContract.SearchTerm.TooLong": {
@@ -112967,7 +113283,7 @@
         "defaultLocation": "validationErrorItem",
         "description": "Delivery input exceeds its valid bounds.",
         "conditions": "Quantity precision/range, identifier or text length is invalid.",
-        "distinctions": "Positive decimal(18,4), information1000, code50; no rounding."
+        "distinctions": "Positive, at most two decimals for kg and quintal and three for tonne, information1000, code50; no rounding."
       },
       "DeliveryLot.Reason.Required": {
         "code": "DeliveryLot.Reason.Required",
@@ -113587,7 +113903,7 @@
         "defaultHttpStatus": 400,
         "defaultLocation": "validationErrorItem",
         "description": "Allocation pair is invalid.",
-        "conditions": "Duplicate pair, empty target or invalid decimal(18,4) quantity.",
+        "conditions": "Duplicate pair, empty target, or a quantity out of range or with more than three decimals.",
         "distinctions": "Zero allocation is permitted."
       },
       "ContractAllocation.Response.InvalidValue": {

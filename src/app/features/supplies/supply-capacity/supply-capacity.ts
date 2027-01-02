@@ -11,25 +11,42 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import {
-  SupplyCapacityMonthResponse as SupplyCapacityMonthDto,
+  SupplyCapacityOrchardResponse,
   SupplyCapacityResponse as SupplyCapacityDto,
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
+import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
-import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractLookups, EMPTY_LOOKUPS } from '../output-contracts/models/contract-lookups.model';
 import { OutputContractsService } from '../output-contracts/services/output-contracts.service';
+import { SupplyOrderAdvice } from './supply-order-advice';
+import { AvailableRange, toTonnes } from './utils/supply-outlook.util';
 
-/** Longest period the server reads in one request, in months (UC-100). */
-const MAX_MONTHS = 24;
+/** Orchards without an estimate that are named before the rest is only counted. */
+const MAX_NAMES = 5;
 
-/** Expected yield, commitments and deliveries of member orchards per month (UC-100). */
+/** One month of the chart: quantities in tonnes and widths in percent of the longest bar. */
+interface MonthBar {
+  readonly month: string;
+  readonly low: number;
+  readonly high: number;
+  readonly promised: number;
+  readonly freeLow: number;
+  readonly freeHigh: number;
+  readonly lowWidth: number;
+  readonly extraWidth: number;
+  readonly promisedAt: number;
+}
+
+/** Answers "a buyer asks for more: can we take it?" from the orchards' estimates and the signed contracts (UC-100). */
 @Component({
   selector: 'app-supply-capacity',
   imports: [
@@ -41,9 +58,11 @@ const MAX_MONTHS = 24;
     ReactiveFormsModule,
     Button,
     DatePicker,
+    InputText,
     Message,
     Select,
-    Tag,
+    SupplyOrderAdvice,
+    Tooltip,
   ],
   templateUrl: './supply-capacity.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,25 +71,22 @@ export class SupplyCapacity {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
-  private readonly now = new Date();
+  protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
   protected readonly lookups = signal<ContractLookups>(EMPTY_LOOKUPS);
   protected readonly result = signal<SupplyCapacityDto | null>(null);
+  /** Order the shown result answers; null when only the overview was asked for. */
+  protected readonly order = signal<{ neededKg: number; available: AvailableRange } | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  /** Month whose orchards are shown. */
-  protected readonly expanded = signal<string | null>(null);
 
   protected readonly form = new FormGroup({
     fruitTypeId: new FormControl<string | null>(null, Validators.required),
     varietyId: new FormControl<string | null>(null),
-    from: new FormControl<Date | null>(
-      new Date(this.now.getFullYear(), this.now.getMonth(), 1),
-      Validators.required,
-    ),
-    to: new FormControl<Date | null>(
-      new Date(this.now.getFullYear(), this.now.getMonth() + 5, 1),
-      Validators.required,
-    ),
+    tonnes: new FormControl('', {
+      nonNullable: true,
+      validators: [decimalValidator({ scale: 3, allowZero: false })],
+    }),
+    month: new FormControl<Date | null>(null),
   });
   private readonly value = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
@@ -79,18 +95,37 @@ export class SupplyCapacity {
   protected readonly varieties = computed(() =>
     this.lookups().varieties.filter((v) => v.active && v.parentId === this.value().fruitTypeId),
   );
-  /** Whether the chosen period ends before it starts or is longer than the server accepts. */
-  protected readonly periodInvalid = computed(() => {
-    const { from, to } = this.value();
-    if (!from || !to) return false;
-    const months =
-      (to.getFullYear() - from.getFullYear()) * 12 + to.getMonth() - from.getMonth() + 1;
-    return months < 1 || months > MAX_MONTHS;
+  /** Whether only one of quantity and month is filled in, which answers nothing. */
+  protected readonly orderIncomplete = computed(() => {
+    const { tonnes, month } = this.value();
+    return !!tonnes?.trim() !== !!month;
   });
-  protected readonly months = computed(() => this.result()?.months ?? []);
-  protected readonly expandedMonth = computed(
-    () => this.months().find((m) => m.month === this.expanded()) ?? null,
-  );
+  protected readonly bars = computed<MonthBar[]>(() => {
+    const months = this.result()?.months ?? [];
+    const longest = Math.max(1, ...months.map((m) => Math.max(m.supplyHighKg, m.promisedKg)));
+    return months.map((m) => ({
+      month: m.month,
+      low: toTonnes(m.supplyLowKg),
+      high: toTonnes(m.supplyHighKg),
+      promised: toTonnes(m.promisedKg),
+      freeLow: toTonnes(m.availableLowKg),
+      freeHigh: toTonnes(m.availableHighKg),
+      lowWidth: (m.supplyLowKg / longest) * 100,
+      extraWidth: ((m.supplyHighKg - m.supplyLowKg) / longest) * 100,
+      promisedAt: (m.promisedKg / longest) * 100,
+    }));
+  });
+  protected readonly orchards = computed(() => this.result()?.orchards ?? []);
+  protected readonly overdue = computed(() => toTonnes(this.result()?.overdueKg ?? 0));
+  /** Orchards to remind, with the rest of a long list only counted. */
+  protected readonly missing = computed(() => {
+    const names = (this.result()?.orchardsWithoutEstimate ?? []).map((o) => o.orchardName);
+    return {
+      names: names.slice(0, MAX_NAMES).join(', '),
+      others: Math.max(0, names.length - MAX_NAMES),
+    };
+  });
+  protected readonly tonnes = toTonnes;
 
   constructor() {
     this.form.controls.fruitTypeId.valueChanges
@@ -100,11 +135,12 @@ export class SupplyCapacity {
   }
 
   /**
-   * Key of a month row.
-   * @param row - Capacity of one month.
-   * @returns {string} First day of the month.
+   * Key of an orchard row.
+   * @param row - Orchard with an estimate.
+   * @returns {string} Orchard UUID.
    */
-  protected readonly monthKey = (row: SupplyCapacityMonthDto): string => row.month;
+  protected readonly orchardKey = (row: SupplyCapacityOrchardResponse): string =>
+    row.memberOrchardId;
 
   /**
    * Loads the catalogs and shows the first fruit type at once.
@@ -126,14 +162,15 @@ export class SupplyCapacity {
   }
 
   /**
-   * Loads the capacity of the chosen fruit type and period.
+   * Loads the outlook of the chosen fruit type and, when an order is filled in, its answer.
    * @returns {Promise<void>} Completion of the request.
    */
   protected async load(): Promise<void> {
     if (!this.lookups().fruitTypes.length) return this.loadLookups();
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.periodInvalid()) return;
-    const { fruitTypeId, varietyId, from, to } = this.form.getRawValue();
+    if (this.form.invalid || this.orderIncomplete()) return;
+    const { fruitTypeId, varietyId, tonnes, month } = this.form.getRawValue();
+    const neededKg = (parseDecimal(tonnes) ?? 0) * 1000;
     const ticket = ++this.sequence;
     this.loading.set(true);
     this.error.set(null);
@@ -141,25 +178,18 @@ export class SupplyCapacity {
       const result = await this.service.supplyCapacity({
         fruitTypeId: fruitTypeId ?? undefined,
         varietyId: varietyId ?? undefined,
-        from: formatLocalDate(from) ?? undefined,
-        to: formatLocalDate(to) ?? undefined,
+        // An order for a month may be delivered until its last day.
+        deliverBy: month
+          ? (formatLocalDate(new Date(month.getFullYear(), month.getMonth() + 1, 0)) ?? undefined)
+          : undefined,
       });
       if (this.destroy.destroyed || ticket !== this.sequence) return;
-      this.expanded.set(null);
       this.result.set(result);
+      this.order.set(result.byDeadline ? { neededKg, available: result.byDeadline } : null);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) this.error.set(featureError(error));
     } finally {
       if (!this.destroy.destroyed && ticket === this.sequence) this.loading.set(false);
     }
-  }
-
-  /**
-   * Shows or hides the orchards of one month.
-   * @param month - First day of the month.
-   * @returns {void}
-   */
-  protected toggle(month: string): void {
-    this.expanded.update((current) => (current === month ? null : month));
   }
 }

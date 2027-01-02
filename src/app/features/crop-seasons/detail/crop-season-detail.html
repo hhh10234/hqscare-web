@@ -180,8 +180,8 @@
           </div>
         </header>
 
-        <!-- UC-100: Expected yield -->
-        @if (current.status === 'Active' || current.expectedYieldKg) {
+        <!-- UC-100: Yield estimate -->
+        @if (current.status === 'Active' || current.expectedYieldHighKg) {
           <app-crop-season-expected-yield
             [season]="current"
             [editable]="owns()"

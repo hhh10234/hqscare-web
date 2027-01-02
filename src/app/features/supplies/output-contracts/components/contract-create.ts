@@ -34,6 +34,7 @@ import {
 import { INCOMPLETE_LIST_MESSAGE } from '@core/http/constants/http-error.constants';
 import { IncompleteListError } from '@core/http/utils/http-error.util';
 import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { HARVEST_MASS_UNIT_FACTORS } from '@core/harvests/constants/harvest-record.constants';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { quantityValidator } from '@shared/utils/supply-quantity.util';
@@ -44,6 +45,7 @@ import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
+import { SupplyOrderHint } from '@app/features/supplies/supply-capacity/supply-order-hint';
 import { ContractLookups, EMPTY_LOOKUPS, LookupOption } from '../models/contract-lookups.model';
 import {
   isAfterExpiry,
@@ -114,6 +116,7 @@ function notAfterToday(control: AbstractControl): ValidationErrors | null {
   selector: 'app-contract-create',
   imports: [
     TranslatePipe,
+    SupplyOrderHint,
     ReactiveFormsModule,
     Button,
     DatePicker,
@@ -313,6 +316,29 @@ export class ContractCreate implements HasUnsavedChanges {
   protected varietiesFor(item: ItemForm): LookupOption[] {
     const fruitTypeId = item.controls.fruitTypeId.value;
     return this.lookups().varieties.filter((v) => v.active && v.parentId === fruitTypeId);
+  }
+
+  /**
+   * Converts the quantity of an item to kilograms for the supply advice.
+   * @param item - Item row form.
+   * @returns {number | null} Kilograms, or null while quantity or unit is missing.
+   */
+  protected quantityKg(item: ItemForm): number | null {
+    const { requiredQuantity, unitId } = item.controls;
+    const unit = shortLabelOf(this.lookups().units, unitId.value).trim().toUpperCase();
+    const factor = Object.entries(HARVEST_MASS_UNIT_FACTORS).find(([code]) => code === unit)?.[1];
+    const quantity = requiredQuantity.valid ? parseDecimal(requiredQuantity.value) : null;
+    return quantity && factor ? quantity * factor : null;
+  }
+
+  /**
+   * Reads the delivery deadline of an item for the supply advice.
+   * @param item - Item row form.
+   * @returns {string | null} ISO date, or null while it is missing or refused.
+   */
+  protected deliverBy(item: ItemForm): string | null {
+    const { deliveryDeadline } = item.controls;
+    return deliveryDeadline.valid ? formatLocalDate(deliveryDeadline.value) : null;
   }
 
   /**
