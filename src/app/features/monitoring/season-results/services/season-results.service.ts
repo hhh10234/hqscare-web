@@ -1,4 +1,4 @@
-import { computed, effect, inject, Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
 import { cropSeasonResultsGet } from '@api/fn/crop-season-results/crop-season-results-get';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
@@ -14,7 +14,7 @@ import { InventoryOrchardState } from '@core/inventory/models/inventory-item.mod
 import { ParsedSeasonResultsError } from '../models/season-results.model';
 import { toCropSeasonOptions } from '@core/harvests/utils/harvest-record.util';
 import { parseSeasonResultsError } from '../utils/season-results-error.util';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 
 /**
  * Loads crop season options and the production results of the selected season for the current owner session.
@@ -26,6 +26,9 @@ export class SeasonResultsService {
   private readonly context = inject(OrchardContextService);
 
   private activeEpoch = this.authService.sessionEpoch();
+  private activeOrchardId = this.context.orchardId();
+  private activeSelectionRevision = this.context.selectionRevision();
+  private scopeGeneration = 0;
   private contextToken = 0;
   private seasonsToken = 0;
   private resultsToken = 0;
@@ -61,19 +64,32 @@ export class SeasonResultsService {
 
   constructor() {
     effect(() => {
-      this.synchronizeSession();
+      this.authService.sessionEpoch();
+      this.context.orchardId();
+      this.context.selectionRevision();
+      untracked(() => this.synchronizeSession());
     });
   }
 
   /**
-   * Resets internal state and increments tokens when the session epoch changes.
-   * @returns {number} Active session epoch.
+   * Resets internal state when the session or selected orchard changes.
+   * @returns {number} Active scope generation.
    */
   private synchronizeSession(): number {
     const epoch = this.authService.sessionEpoch();
-    if (epoch !== this.activeEpoch) {
+    const orchardId = this.context.orchardId();
+    const revision = this.context.selectionRevision();
+    if (
+      epoch !== this.activeEpoch ||
+      orchardId !== this.activeOrchardId ||
+      revision !== this.activeSelectionRevision
+    ) {
+      if (epoch !== this.activeEpoch || revision !== this.activeSelectionRevision)
+        this.contextToken++;
       this.activeEpoch = epoch;
-      this.contextToken++;
+      this.activeOrchardId = orchardId;
+      this.activeSelectionRevision = revision;
+      this.scopeGeneration++;
       this.seasonsToken++;
       this.resultsToken++;
       this._orchardState.set('idle');
@@ -88,7 +104,16 @@ export class SeasonResultsService {
       this._resultsError.set(null);
       this._notice.set(null);
     }
-    return epoch;
+    return this.scopeGeneration;
+  }
+
+  /**
+   * Synchronizes scope before committing asynchronous work.
+   * @param generation - Captured session and orchard generation.
+   * @returns {boolean} Whether the continuation owns the current scope.
+   */
+  private isScopeCurrent(generation: number): boolean {
+    return generation === this.synchronizeSession();
   }
 
   /**
@@ -115,20 +140,33 @@ export class SeasonResultsService {
    * @returns {Promise<void>} Resolves when initialization settles.
    */
   private async initializeContext(retry: boolean, id?: string | null): Promise<void> {
-    const epoch = this.synchronizeSession();
+    this.synchronizeSession();
+    const epoch = this.authService.sessionEpoch();
     const token = ++this.contextToken;
+    const selectedId = this.context.orchardId();
+    const revision = this.context.selectionRevision();
     this._orchardState.set('loading');
     if (id !== undefined) void this.selectSeason(id);
     const data = await (retry ? this.context.retry() : this.context.ensureInitialized());
-    if (epoch !== this.authService.sessionEpoch() || token !== this.contextToken) {
+    if (
+      epoch !== this.authService.sessionEpoch() ||
+      token !== this.contextToken ||
+      revision !== this.context.selectionRevision()
+    )
       return;
-    }
+    const currentId = this.context.orchardId();
+    if (selectedId !== null && currentId !== null && selectedId !== currentId) return;
+    if (data ? data.orchardId !== currentId : selectedId === null && currentId !== null) return;
+    const scope = this.synchronizeSession();
     if (!data) {
       this._orchardState.set(this.context.isNoOrchard() ? 'noOrchard' : 'error');
       return;
     }
+    this._orchardState.set('loading');
+    if (id !== undefined) await this.selectSeason(id);
+    if (!this.isScopeCurrent(scope) || token !== this.contextToken) return;
     await this.loadSeasons();
-    if (epoch !== this.authService.sessionEpoch() || token !== this.contextToken) {
+    if (!this.isScopeCurrent(scope) || token !== this.contextToken) {
       return;
     }
     this._orchardState.set('ready');
@@ -142,7 +180,7 @@ export class SeasonResultsService {
    * @returns {Promise<void>} Resolves when seasons paging completes or errors.
    */
   async loadSeasons(): Promise<void> {
-    const epoch = this.synchronizeSession();
+    const scope = this.synchronizeSession();
     const token = ++this.seasonsToken;
     const orchardId = this.context.orchardId();
     if (!orchardId) {
@@ -162,7 +200,7 @@ export class SeasonResultsService {
           pageSize: HARVEST_SEASON_PAGE_SIZE,
         });
 
-        if (token !== this.seasonsToken || epoch !== this.authService.sessionEpoch()) {
+        if (token !== this.seasonsToken || !this.isScopeCurrent(scope)) {
           return;
         }
 
@@ -183,7 +221,7 @@ export class SeasonResultsService {
         this.clearSelection();
       }
     } catch (err: unknown) {
-      if (token !== this.seasonsToken || epoch !== this.authService.sessionEpoch()) {
+      if (token !== this.seasonsToken || !this.isScopeCurrent(scope)) {
         return;
       }
       const parsed = parseSeasonResultsError(err);
@@ -191,7 +229,7 @@ export class SeasonResultsService {
         this._seasonsError.set(parsed);
       }
     } finally {
-      if (token === this.seasonsToken && epoch === this.authService.sessionEpoch()) {
+      if (token === this.seasonsToken && this.isScopeCurrent(scope)) {
         this._seasonsLoading.set(false);
       }
     }
@@ -223,7 +261,7 @@ export class SeasonResultsService {
    * @returns {Promise<void>} Resolves when results request settles.
    */
   async reloadResults(): Promise<void> {
-    const epoch = this.synchronizeSession();
+    const scope = this.synchronizeSession();
     const token = ++this.resultsToken;
     const cropSeasonId = this._selectedSeasonId();
     if (cropSeasonId === null) {
@@ -235,12 +273,12 @@ export class SeasonResultsService {
 
     try {
       const dto = await this.api.invoke(cropSeasonResultsGet, { cropSeasonId });
-      if (token !== this.resultsToken || epoch !== this.authService.sessionEpoch()) {
+      if (token !== this.resultsToken || !this.isScopeCurrent(scope)) {
         return;
       }
       this._results.set(dto);
     } catch (err: unknown) {
-      if (token !== this.resultsToken || epoch !== this.authService.sessionEpoch()) {
+      if (token !== this.resultsToken || !this.isScopeCurrent(scope)) {
         return;
       }
       const parsed = parseSeasonResultsError(err);
@@ -253,7 +291,7 @@ export class SeasonResultsService {
         this._resultsError.set(parsed);
       }
     } finally {
-      if (token === this.resultsToken && epoch === this.authService.sessionEpoch()) {
+      if (token === this.resultsToken && this.isScopeCurrent(scope)) {
         this._resultsLoading.set(false);
       }
     }

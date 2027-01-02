@@ -9,6 +9,13 @@ import { AuthService } from '@core/auth/auth.service';
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { AppTitleStrategy } from '@core/i18n/app-title-strategy';
+import { ORCHARD_WRITE_STATE } from '@core/orchard-context/orchard-write-state';
+import {
+  ORCHARD_MAP_CONTEXT,
+  ORCHARD_MAP_SOURCE_CONTEXT,
+} from '@core/orchard-context/orchard-map-context';
+import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { environment } from '@env/environment';
 import {
   MissingTranslationHandler,
@@ -47,6 +54,14 @@ describe('AppConfig', () => {
     } finally {
       TestBed.resetTestingModule();
     }
+  });
+
+  it('binds the map target to selection and the originating workspace to the fixed legacy context', () => {
+    const legacy = TestBed.inject(OrchardContextService);
+    const selected = TestBed.inject(SelectedOrchardContextService);
+    expect(selected).not.toBe(legacy);
+    expect(TestBed.inject(ORCHARD_MAP_CONTEXT)).toBe(selected);
+    expect(TestBed.inject(ORCHARD_MAP_SOURCE_CONTEXT)).toBe(legacy);
   });
 
   it('should provide ApiConfiguration matching environment.apiBaseUrl', () => {
@@ -107,6 +122,38 @@ describe('AppConfig', () => {
 
     await Promise.resolve();
     expect(response).toEqual({ status: 'ok' });
+  });
+
+  it('holds the original orchard write through refresh and replays the same target with real providers', async () => {
+    const auth = TestBed.inject(AuthService);
+    vi.spyOn(auth, 'sessionState').mockReturnValue('authenticated');
+    vi.spyOn(auth, 'currentRole').mockReturnValue('OrchardOwner');
+    vi.spyOn(auth, 'sessionEpoch').mockReturnValue(7);
+    const refresh = vi.spyOn(auth, 'refreshToken').mockResolvedValue('NEW_AT');
+    const state = TestBed.inject(ORCHARD_WRITE_STATE);
+    const http = TestBed.inject(HttpClient);
+    const url = `${environment.apiBaseUrl}/api/member-orchards/11111111-1111-1111-1111-111111111111/boundary`;
+    const body = { boundary: 'original A payload' };
+    let result: unknown;
+    http.put(url, body).subscribe({
+      next: (value) => {
+        result = value;
+      },
+      error: () => undefined,
+    });
+    expect(state.pending().get(7)).toBe(1);
+    httpTesting.expectOne(url).flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(state.pending().get(7)).toBe(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    const replay = httpTesting.expectOne(url);
+    expect(replay.request.body).toEqual(body);
+    expect(replay.request.headers.get('Authorization')).toBe('Bearer NEW_AT');
+    expect(state.pending().get(7)).toBe(1);
+    replay.flush({ saved: true });
+    expect(result).toEqual({ saved: true });
+    expect(state.pending().size).toBe(0);
   });
 
   it('should provide MessageService', () => {

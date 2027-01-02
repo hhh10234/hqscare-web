@@ -20,14 +20,21 @@ export function isBranchAllowedForRole(role: string | null, recordType: string):
         recordType === 'InventoryItem' ||
         recordType === 'SeasonProductionSummary' ||
         recordType === 'InputCampaign' ||
-        recordType === 'SupplementaryRequest'
+        recordType === 'SupplementaryRequest' ||
+        recordType === 'VarietyLifecycle' ||
+        recordType === 'ProtocolException' ||
+        recordType === 'ProtocolCareObligation'
       );
     case 'CooperativeRepresentative':
       return (
         recordType === 'InputCampaign' ||
         recordType === 'OutputContract' ||
+        recordType === 'OutputCommitment' ||
         recordType === 'SeasonProductionSummary' ||
-        recordType === 'SupplementaryRequest'
+        recordType === 'SupplementaryRequest' ||
+        recordType === 'VarietyLifecycle' ||
+        recordType === 'ProtocolException' ||
+        recordType === 'ProtocolCareObligation'
       );
     default:
       return false;

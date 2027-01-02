@@ -529,6 +529,126 @@ describe('http-error.util', () => {
         );
       });
 
+      it.each([
+        ['This value is too long.', ['InputProduct.Category.TooLong', 'Variety.Name.TooLong']],
+        [
+          'Enter a positive quantity with at most four decimal places.',
+          ['OutputCommitment.QuantityMustBePositive', 'InputDemand.RequestedQuantity.OutOfRange'],
+        ],
+        [
+          'Enter a reason of at most 500 characters.',
+          ['OutputContract.Reason.Required', 'DeliveryLot.Reason.TooLong'],
+        ],
+        [
+          'Invalid list filters. Reset the filters and try again.',
+          ['Common.PageNumber.OutOfRange', 'MemberOrchard.Status.InvalidValue'],
+        ],
+        [
+          'Reload the record before saving again.',
+          ['User.RowVersion.Required', 'Variety.RowVersion.InvalidFormat'],
+        ],
+        ['This name is already in use.', ['FruitType.NameAlreadyExists', 'Zone.NameAlreadyExists']],
+        [
+          'Enter a reason with at most 500 characters.',
+          ['InputDemand.Reason.Required', 'InputCampaign.Reason.TooLong'],
+        ],
+        [
+          'Enter a nonnegative quantity with at most four decimal places.',
+          [
+            'ContractAllocation.NegativeAllocatedQuantity',
+            'InputDemand.AllocatedQuantity.OutOfRange',
+          ],
+        ],
+        ['Requested resource not found.', ['FruitType.NotFound', 'Variety.NotFound']],
+        [
+          'This code is already in use.',
+          ['FruitType.CodeAlreadyExists', 'Variety.CodeAlreadyExists'],
+        ],
+        [
+          'Your account is not linked to any member orchard yet. Please contact the cooperative.',
+          ['Dashboard.OrchardNotFound', 'MemberOrchard.NotFoundForOwner'],
+        ],
+        [
+          'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
+          [
+            'SupplyRequestItem.ResponseDeadlineExceedsDelivery',
+            'SupplyRequestItem.ResponseDeadline.ExceedsDelivery',
+          ],
+        ],
+        [
+          'Complete the required evidence fields and check their values.',
+          ['PhiEvidence.InvalidContent', 'PhiEvidence.Content.Invalid'],
+        ],
+        [
+          'Nothing was changed. Edit at least one value before saving.',
+          ['OrchardSupplyRequest.NoChanges', 'DeliveryLot.NoChanges'],
+        ],
+        [
+          'Care task version token is invalid. Reload the latest data.',
+          ['CareTask.RowVersion.Invalid', 'CareTask.RowVersion.InvalidFormat'],
+        ],
+        [
+          'The reviewed version is invalid. Reload the current state.',
+          [
+            'InputDemand.ExpectedVersion.InvalidFormat',
+            'InputCampaign.ExpectedVersion.InvalidFormat',
+          ],
+        ],
+        [
+          'An attached document changed or expired. Attach it again.',
+          ['OutputContract.UploadRowVersions.InvalidValue', 'Attachment.UploadConflict'],
+        ],
+        [
+          'The expiry date cannot be before the signing date.',
+          ['OutputContract.ExpiryDatePrecedesSigning', 'OutputContract.ExpiryDate.PrecedesSigning'],
+        ],
+        [
+          'Registration must start on or before its deadline.',
+          [
+            'InputCampaign.RegistrationStartDate.OutOfRange',
+            'InputCampaign.InvalidRegistrationPeriod',
+          ],
+        ],
+        [
+          'Attach at least one final delivery receipt.',
+          [
+            'OutputContract.FinalHandoverDocumentRequired',
+            'OutputContract.FinalUploadIds.Required',
+          ],
+        ],
+        [
+          'Select between one and 100 allocation rows.',
+          ['InputCampaign.Allocations.OutOfRange', 'InputCampaign.Allocations.Required'],
+        ],
+        [
+          'The total harvested quantity is too large.',
+          [
+            'HarvestRecord.EnteredQuantityExceedsAllowedRange',
+            'HarvestRecord.NormalizedQuantityOverflow',
+          ],
+        ],
+        [
+          'Select each active demand only once.',
+          ['InputCampaign.Allocations.Duplicate', 'InputCampaign.Allocations.InvalidValue'],
+        ],
+        [
+          'Use at most 4 decimal places.',
+          [
+            'HarvestRecord.DiscardedQuantityScaleExceeded',
+            'HarvestRecord.EnteredQuantityScaleExceeded',
+          ],
+        ],
+      ] satisfies readonly (readonly [string, readonly string[]])[])(
+        'preserves shared message resolution: %s',
+        (message, codes) => {
+          const localized = 'Thông báo kiểm thử';
+          translate.setTranslation('vi', { [message]: localized }, true);
+          for (const errorCode of codes) {
+            expect(resolveErrorMessage({ errorCode }, 400, translate), errorCode).toBe(localized);
+          }
+        },
+      );
+
       it('should fallback to HTTP status message when errorCode is missing in dictionary or undefined', () => {
         const problem: ProblemDetails = { errorCode: 'Unknown.ErrorCode' };
         expect(resolveErrorMessage(problem, 403, translate)).toBe('Bạn không có quyền truy cập.');

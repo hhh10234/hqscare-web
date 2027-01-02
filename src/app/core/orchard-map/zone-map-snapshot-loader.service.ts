@@ -48,13 +48,18 @@ function toZoneMapSnapshot(dto: OrchardMapDto): ZoneMapSnapshot {
  */
 @Injectable({ providedIn: 'root' })
 export class ZoneMapSnapshotLoaderService implements ZoneMapSnapshotLoader {
+  private readonly injector = inject(Injector);
   private readonly http = inject(HttpClient, { optional: true });
   private readonly api = inject(Api, { optional: true });
   private readonly authService = inject(AuthService, { optional: true });
-  private readonly injector = inject(Injector);
 
-  private cached: { readonly epoch: number | null; readonly snapshot: ZoneMapSnapshot } | null =
-    null;
+  private snapshotGeneration = 0;
+  private cached: {
+    readonly epoch: number | null;
+    readonly orchardId: string;
+    readonly revision: number;
+    readonly snapshot: ZoneMapSnapshot;
+  } | null = null;
   private cachedSatellite: {
     readonly configEpoch: number;
     readonly tiles: ZoneMapSatelliteTiles;
@@ -73,37 +78,65 @@ export class ZoneMapSnapshotLoaderService implements ZoneMapSnapshotLoader {
     }
 
     const startEpoch = this.authService?.sessionEpoch() ?? null;
-    if (!forceRefresh && this.cached && this.cached.epoch === startEpoch) {
+    // Keep the map/context graph lazy because this loader is registered by the application shell.
+    const { OrchardContextService } =
+      await import('@core/orchard-context/services/orchard-context.service');
+    const context = this.injector.get(OrchardContextService);
+    const revision = context.selectionRevision();
+    const selected = await context.ensureInitialized();
+    if (
+      (this.authService?.sessionEpoch() ?? null) !== startEpoch ||
+      revision !== context.selectionRevision()
+    ) {
+      return { ok: false, errorKey: DEFAULT_LOAD_ERROR_KEY, discarded: true };
+    }
+    if (!selected) {
+      return { ok: false, errorKey: DEFAULT_LOAD_ERROR_KEY };
+    }
+    if (context.orchardId() !== selected.orchardId) {
+      return { ok: false, errorKey: DEFAULT_LOAD_ERROR_KEY, discarded: true };
+    }
+    const orchardId = selected.orchardId;
+    if (
+      !forceRefresh &&
+      this.cached?.epoch === startEpoch &&
+      this.cached.orchardId === orchardId &&
+      this.cached.revision === revision
+    ) {
       return { ok: true, value: this.cached.snapshot };
     }
 
+    const generation = ++this.snapshotGeneration;
     try {
       const res = await firstValueFrom(
         orchardMapGetMap(this.http, this.api.rootUrl, {
           Layers: ['Boundary', 'Zones'],
+          OrchardId: orchardId,
         }),
       );
       if (
-        this.authService &&
-        startEpoch !== null &&
-        this.authService.sessionEpoch() !== startEpoch
+        (this.authService?.sessionEpoch() ?? null) !== startEpoch ||
+        context.orchardId() !== orchardId ||
+        context.selectionRevision() !== revision ||
+        generation !== this.snapshotGeneration
       ) {
         return { ok: false, errorKey: DEFAULT_LOAD_ERROR_KEY, discarded: true };
       }
 
       const body = res.body;
-      if (!body) {
+      if (!body || body.orchardId !== orchardId) {
         return { ok: false, errorKey: DEFAULT_LOAD_ERROR_KEY };
       }
 
       const snapshot = toZoneMapSnapshot(body);
-      this.cached = { epoch: startEpoch, snapshot };
+      this.cached = { epoch: startEpoch, orchardId, revision, snapshot };
       return { ok: true, value: snapshot };
     } catch (err: unknown) {
       if (
-        this.authService &&
-        startEpoch !== null &&
-        this.authService.sessionEpoch() !== startEpoch
+        (this.authService?.sessionEpoch() ?? null) !== startEpoch ||
+        context.orchardId() !== orchardId ||
+        context.selectionRevision() !== revision ||
+        generation !== this.snapshotGeneration
       ) {
         return { ok: false, errorKey: DEFAULT_LOAD_ERROR_KEY, discarded: true };
       }
@@ -160,6 +193,7 @@ export class ZoneMapSnapshotLoaderService implements ZoneMapSnapshotLoader {
     }, SATELLITE_METADATA_TIMEOUT_MS);
 
     try {
+      if (controller.signal.aborted || signal?.aborted) return null;
       const response = await fetch(buildZoneMapTilerMetadataUrl(cfg.apiKey), {
         method: 'GET',
         credentials: 'omit',

@@ -17,6 +17,7 @@ export interface ReportsGetProtocolCompliance$Params {
   lookaheadDays?: number;
   periodStart?: string;
   periodEnd?: string;
+  varietyLifecycleId?: string;
 }
 
 export function reportsGetProtocolCompliance(http: HttpClient, rootUrl: string, params?: ReportsGetProtocolCompliance$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolComplianceReportResponse>> {
@@ -28,6 +29,7 @@ export function reportsGetProtocolCompliance(http: HttpClient, rootUrl: string, 
     rb.query('lookaheadDays', params.lookaheadDays, {});
     rb.query('periodStart', params.periodStart, {});
     rb.query('periodEnd', params.periodEnd, {});
+    rb.query('varietyLifecycleId', params.varietyLifecycleId, {});
   }
 
   return http.request(

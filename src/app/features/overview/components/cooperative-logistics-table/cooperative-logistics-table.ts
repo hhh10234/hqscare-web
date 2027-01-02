@@ -4,7 +4,6 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonDirective, ButtonIcon } from 'primeng/button';
 import { Tooltip } from 'primeng/tooltip';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
-import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { LanguageService } from '@core/i18n/language.service';
@@ -20,7 +19,6 @@ import { LanguageService } from '@core/i18n/language.service';
     Tooltip,
     TranslatePipe,
     AppTableComponent,
-    AppTableTextComponent,
     AppTableCellDirective,
     ButtonDirective,
   ],
@@ -34,14 +32,18 @@ export class CooperativeLogisticsTable {
       key: 'product',
       name: 'Product Name',
       translateName: true,
-      bodyClass: 'font-medium',
+      width: '18rem',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg font-medium',
     },
     {
       kind: 'custom',
       key: 'campaign',
-      name: 'Campaign Name',
+      name: 'Joint purchase campaign',
       translateName: true,
-      bodyClass: 'text-surface-600 dark:text-surface-400',
+      width: '18rem',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg text-muted-color',
     },
     {
       kind: 'custom',
@@ -49,7 +51,8 @@ export class CooperativeLogisticsTable {
       name: 'Requested',
       translateName: true,
       align: 'end',
-      bodyClass: 'font-mono data-req-qty',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg tabular-nums data-req-qty',
     },
     {
       kind: 'custom',
@@ -57,7 +60,8 @@ export class CooperativeLogisticsTable {
       name: 'Allocated',
       translateName: true,
       align: 'end',
-      bodyClass: 'font-mono data-alloc-qty',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg tabular-nums data-alloc-qty',
     },
     {
       kind: 'custom',
@@ -65,15 +69,17 @@ export class CooperativeLogisticsTable {
       name: 'Purchased',
       translateName: true,
       align: 'end',
-      bodyClass: 'font-mono data-purch-qty',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg tabular-nums data-purch-qty',
     },
     {
       kind: 'custom',
       key: 'received',
-      name: 'Supplier Delivered',
+      name: 'Received from supplier',
       translateName: true,
       align: 'end',
-      bodyClass: 'font-mono data-recv-qty',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg tabular-nums data-recv-qty',
     },
     {
       kind: 'custom',
@@ -81,17 +87,26 @@ export class CooperativeLogisticsTable {
       name: 'Handed Over',
       translateName: true,
       align: 'end',
-      bodyClass: 'font-mono data-hand-qty',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg tabular-nums data-hand-qty',
     },
     {
       kind: 'custom',
       key: 'confirmed',
-      name: 'Confirmed Received',
+      name: 'Members confirmed receipt',
       translateName: true,
       align: 'end',
-      bodyClass: 'font-mono data-conf-qty',
+      headerClass: 'text-lg',
+      bodyClass: 'text-lg tabular-nums data-conf-qty',
     },
-    { kind: 'custom', key: 'actions', name: 'Action', translateName: true, align: 'center' },
+    {
+      kind: 'custom',
+      key: 'actions',
+      name: 'Action',
+      translateName: true,
+      align: 'center',
+      headerClass: 'text-lg',
+    },
   ];
 
   private readonly languageService = inject(LanguageService);
@@ -120,11 +135,11 @@ export class CooperativeLogisticsTable {
    * Formats quantity number using active locale.
    *
    * @param {number | null | undefined} qty - Quantity value.
-   * @returns {string} Formatted number string.
+   * @returns {string | null} Localized number, or null when the quantity was not supplied.
    */
-  formatQty(qty: number | null | undefined): string {
+  formatQty(qty: number | null | undefined): string | null {
     if (qty == null) {
-      return '0';
+      return null;
     }
     const locale = this.currentLang() === 'en' ? 'en-US' : 'vi-VN';
     return new Intl.NumberFormat(locale).format(qty);

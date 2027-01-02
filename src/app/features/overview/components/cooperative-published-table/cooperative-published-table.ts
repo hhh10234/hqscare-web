@@ -10,6 +10,7 @@ import { AppTableColumn } from '@shared/components/app-table/models/table.model'
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import { LanguageService } from '@core/i18n/language.service';
+import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
 
 /**
  * Presentational component rendering published season summaries and unpublished orchards.
@@ -56,8 +57,8 @@ export class CooperativePublishedTable {
       bodyClass: 'font-mono font-bold',
     },
     {
-      kind: 'data',
-      field: 'publicationDate',
+      kind: 'custom',
+      key: 'publicationDate',
       name: 'Publication Date',
       translateName: true,
       bodyClass: 'text-surface-600 dark:text-surface-400',
@@ -101,6 +102,14 @@ export class CooperativePublishedTable {
    * Emitted when user clicks "View All Unpublished".
    */
   readonly viewAllUnpublished = output<void>();
+
+  /** Formats a published calendar date without applying a timezone conversion.
+   * @param value - Publication date supplied by the API.
+   * @returns Calendar date in dd/MM/yyyy format or the existing missing-value placeholder.
+   */
+  protected formatDate(value: string | null | undefined): string {
+    return formatDrawerDateOnly(value);
+  }
 
   /**
    * Formats quantity number using active locale.

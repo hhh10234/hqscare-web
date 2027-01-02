@@ -53,6 +53,31 @@ describe('OwnerOperationalDataService', () => {
     tearDownOwnerOperationalTestBed(httpTesting);
   });
 
+  it('scopes requests to the selected orchard and ignores A success and error after switching to B', async () => {
+    const oldSuccess = service.getDashboard();
+    const requestA = httpTesting.expectOne(OVERVIEW_URL);
+    const oldError = service.getDashboard();
+    const errorA = httpTesting.expectOne(OVERVIEW_URL);
+    const secondId = '22222222-2222-2222-2222-222222222222';
+    ctx.orchardIdSignal.set(secondId);
+    ctx.orchardRevisionSignal.update((value) => value + 1);
+    expect(service.data()).toBeNull();
+    expect(service.state()).toBe('idle');
+    const current = service.getDashboard();
+    const requestB = httpTesting.expectOne(
+      (request) =>
+        request.url === OVERVIEW_ENDPOINT && request.params.get('orchardId') === secondId,
+    );
+    requestA.flush(mockDashboardDto);
+    errorA.flush({}, { status: 500, statusText: 'Server Error' });
+    await Promise.all([oldSuccess, oldError]);
+    expect(service.loading()).toBe(true);
+    expect(service.error()).toBeNull();
+    requestB.flush(fixtureEmptyDashboardDto);
+    await current;
+    expect(service.data()?.orchardId).toBe(secondId);
+  });
+
   describe('Initial State and Authorization Guards', () => {
     it('should initialize with idle snapshot and null/false projections', () => {
       expect(service.data()).toBeNull();
@@ -68,7 +93,7 @@ describe('OwnerOperationalDataService', () => {
       sessionStateSignal.set('anonymous');
       TestBed.flushEffects();
 
-      await service.loadDashboard();
+      await service.getDashboard();
 
       expect(service.data()).toBeNull();
       expect(service.error()).toBeNull();
@@ -83,7 +108,7 @@ describe('OwnerOperationalDataService', () => {
       sessionRoleSignal.set(SYSTEM_ROLES[0]); // 'CooperativeRepresentative'
       TestBed.flushEffects();
 
-      await service.loadDashboard();
+      await service.getDashboard();
 
       expect(service.data()).toBeNull();
       expect(service.state()).toBe('idle');
@@ -95,7 +120,7 @@ describe('OwnerOperationalDataService', () => {
       sessionRoleSignal.set(null);
       TestBed.flushEffects();
 
-      await service.loadDashboard();
+      await service.getDashboard();
 
       expect(service.data()).toBeNull();
       expect(service.state()).toBe('idle');
@@ -103,7 +128,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should mask projections to idle/null/false when user role changes away from Owner', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(mockDashboardDto);
       await loadPromise;
@@ -125,7 +150,7 @@ describe('OwnerOperationalDataService', () => {
 
   describe('Successful Overview Data Fetching and Fixture Matrix (AC1, AC2)', () => {
     it('should invoke generated operation with default boundedLimit 5 and populate state on success', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
 
       expect(service.loading()).toBe(true);
       expect(service.state()).toBe('loading');
@@ -154,7 +179,7 @@ describe('OwnerOperationalDataService', () => {
 
     it('should correctly preserve numeric zeroes, non-zero spending and opaque attribution without mutation (AC2)', async () => {
       const originalInput = JSON.parse(JSON.stringify(fixtureNumericKpis));
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
 
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(fixtureNumericKpis);
@@ -172,7 +197,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should populate success state for success-empty DTO fixture with 0 counts (AC2)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(fixtureEmptyDashboardDto);
       await loadPromise;
@@ -184,7 +209,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should clear state back to idle upon calling clear()', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(mockDashboardDto);
       await loadPromise;
@@ -201,14 +226,14 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should reset state to loading and re-fetch dashboard when loadDashboard() is called again', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
       req1.flush(mockDashboardDto);
       await p1;
 
       expect(service.state()).toBe('success');
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       expect(service.loading()).toBe(true);
       expect(service.state()).toBe('loading');
 
@@ -230,7 +255,7 @@ describe('OwnerOperationalDataService', () => {
       service.ngOnDestroy();
 
       try {
-        const loadPromise = service.loadDashboard();
+        const loadPromise = service.getDashboard();
         // M5 Assertion: immediate assertion without await
         httpTesting.expectNone(OVERVIEW_URL);
         await loadPromise;
@@ -249,7 +274,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard in-flight response when service is destroyed during pending request', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       service.ngOnDestroy();
@@ -262,7 +287,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard in-flight error when service is destroyed during pending request', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       service.ngOnDestroy();
@@ -279,10 +304,10 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard earlier in-flight request when a newer request completes first (M2 Detector)', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       const req2 = httpTesting.expectOne(OVERVIEW_URL);
 
       const dto2: OrchardOperationalDashboardDto = {
@@ -309,7 +334,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard in-flight response when session logs out and re-authenticates (M1 Detector)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       // Session transitions authenticated -> checking -> authenticated at SAME epoch without reading intermediate signal getters
@@ -327,7 +352,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard in-flight error response when session logs out and re-authenticates (M1b Detector)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       // Session transitions authenticated -> checking -> authenticated at SAME epoch without reading intermediate signal getters
@@ -349,7 +374,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should not resurrect DTO on same-final-tuple roundtrip (authenticated -> checking -> authenticated) without intermediate read', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(mockDashboardDto);
       await loadPromise;
@@ -370,7 +395,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should not resurrect DTO on role roundtrip (Owner -> OtherRole -> Owner) without intermediate read', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(mockDashboardDto);
       await loadPromise;
@@ -386,7 +411,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should allow immediate new load after context change without intermediate getter read', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
       req1.flush(mockDashboardDto);
       await p1;
@@ -397,7 +422,7 @@ describe('OwnerOperationalDataService', () => {
       sessionEpochSignal.set(2);
       TestBed.flushEffects();
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       const req2 = httpTesting.expectOne(OVERVIEW_URL);
       const dtoEpoch2: OrchardOperationalDashboardDto = {
         ...mockDashboardDto,
@@ -411,7 +436,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should mask populated error and traceId when session epoch changes', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
       req.flush(
         {
@@ -436,7 +461,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard pending success response after clear()', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       service.clear();
@@ -450,7 +475,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should discard pending error response after clear()', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       service.clear();
@@ -467,10 +492,10 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should preserve newer settled error when older success settles later', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       const req2 = httpTesting.expectOne(OVERVIEW_URL);
 
       // Req 2 flushes 404 OrchardNotFound first
@@ -497,10 +522,10 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should preserve newer settled error when older error settles later', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       const req2 = httpTesting.expectOne(OVERVIEW_URL);
 
       // Req 2 flushes 400 Bad Request
@@ -524,10 +549,10 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should preserve newer settled success when older request error settles later (AC3, R2)', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       const req2 = httpTesting.expectOne(OVERVIEW_URL);
 
       // Newer Req 2 succeeds
@@ -551,10 +576,10 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should not turn off loading for newer request when older request settles', async () => {
-      const p1 = service.loadDashboard();
+      const p1 = service.getDashboard();
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
 
-      const p2 = service.loadDashboard();
+      const p2 = service.getDashboard();
       const req2 = httpTesting.expectOne(OVERVIEW_URL);
 
       expect(service.loading()).toBe(true);
@@ -591,7 +616,7 @@ describe('OwnerOperationalDataService', () => {
         return 'new-refreshed-token';
       });
 
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
 
       // First overview request
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
@@ -636,7 +661,7 @@ describe('OwnerOperationalDataService', () => {
         sessionRoleSignal.set(null);
       });
 
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
 
       // Request 1
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
@@ -679,7 +704,7 @@ describe('OwnerOperationalDataService', () => {
         throw new Error('Refresh rejected');
       });
 
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
 
       const req1 = httpTesting.expectOne(OVERVIEW_URL);
       req1.flush(
@@ -703,7 +728,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should unwrap 400 ProblemDetails with ValidationErrors without leaking raw message or detail (AC4, R2)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(
@@ -744,7 +769,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should identify 404 Dashboard.OrchardNotFound and set isOrchardNotFound flag to true (M3 Detector)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(
@@ -774,7 +799,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should keep isOrchardNotFound as false when 404 has different error code (M3 Negative Detector)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(
@@ -796,7 +821,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should keep isOrchardNotFound as false when error code is Dashboard.OrchardNotFound but status is 400 (R2 Status Check)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(
@@ -818,7 +843,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should handle 403 Forbidden with exactly 1 core toast and 0 feature toast duplicate (AC4, R1)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(
@@ -846,7 +871,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should handle 500 Internal Server Error with exactly 1 core toast (AC4, R1)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(
@@ -874,7 +899,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should handle Network Error (status 0) safely without crash (AC4)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
@@ -889,7 +914,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should handle malformed non-JSON error payload gracefully (R2 Malformed Payload)', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush('<html><body>502 Bad Gateway</body></html>', {
@@ -912,7 +937,7 @@ describe('OwnerOperationalDataService', () => {
         .spyOn(api, 'invoke')
         .mockRejectedValue(new SessionDiscardedError('Test discarded'));
 
-      await service.loadDashboard();
+      await service.getDashboard();
 
       expect(service.loading()).toBe(false);
       expect(service.state()).toBe('idle');
@@ -929,7 +954,7 @@ describe('OwnerOperationalDataService', () => {
         .spyOn(api, 'invoke')
         .mockRejectedValue(new WaiterTimeoutError('Sync timeout'));
 
-      await service.loadDashboard();
+      await service.getDashboard();
 
       expect(service.loading()).toBe(false);
       expect(service.state()).toBe('error');
@@ -945,7 +970,7 @@ describe('OwnerOperationalDataService', () => {
         .spyOn(api, 'invoke')
         .mockRejectedValue('completely unexpected string exception');
 
-      await service.loadDashboard();
+      await service.getDashboard();
 
       expect(service.loading()).toBe(false);
       expect(service.state()).toBe('error');
@@ -956,7 +981,7 @@ describe('OwnerOperationalDataService', () => {
     });
 
     it('should handle 400 ProblemDetails without validationErrors array', async () => {
-      const loadPromise = service.loadDashboard();
+      const loadPromise = service.getDashboard();
       const req = httpTesting.expectOne(OVERVIEW_URL);
 
       req.flush(

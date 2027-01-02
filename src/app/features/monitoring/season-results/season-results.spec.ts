@@ -497,6 +497,8 @@ describe('SeasonResults', () => {
 
     const marginLine = fixture.debugElement.query(By.css('[data-fin="margin"]'));
     expect(marginLine.nativeElement.textContent).toContain('137.269.749,25 đ');
+    expect(marginLine.nativeElement.textContent).toContain('Chênh lệch thu – chi ước tính');
+    expect(marginLine.nativeElement.textContent).not.toContain('Estimated Margin');
   });
 
   it('always shows the operational estimate note under the margin', () => {

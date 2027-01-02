@@ -66,9 +66,9 @@ import { CareTaskService } from '@features/care-tasks/services/care-task.service
 import { PlantService } from '@features/orchard-management/plants/services/plant.service';
 import { InspectionService } from '@features/orchard-management/inspections/services/inspection.service';
 import { FindingService } from '@features/orchard-management/findings/services/finding.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import {
   OrchardContextData,
-  OrchardContextService,
   OrchardContextState,
 } from '@core/orchard-context/services/orchard-context.service';
 import { OrchardMapWorkspaceComponent } from '@features/orchard-management/orchard-map/orchard-map-workspace';
@@ -1943,6 +1943,7 @@ describe('ORCHARD_ROUTES', () => {
       state: ReturnType<typeof signal<OrchardContextState>>;
       data: ReturnType<typeof signal<OrchardContextData | null>>;
       orchardId: ReturnType<typeof signal<string | null>>;
+      selectionRevision: ReturnType<typeof signal<number>>;
       isLoading: ReturnType<typeof signal<boolean>>;
       isReady: ReturnType<typeof signal<boolean>>;
       isNoOrchard: ReturnType<typeof signal<boolean>>;
@@ -1963,6 +1964,20 @@ describe('ORCHARD_ROUTES', () => {
     };
 
     const flushBootstrapHttp = async (orchardId: string): Promise<void> => {
+      await drainMicrotasks(3);
+
+      const referenceLists = httpTesting.match(
+        (request) =>
+          request.url.endsWith('/api/member-orchards/mine') &&
+          request.params.get('PageSize') === '100',
+      );
+      for (const request of referenceLists) {
+        expect(request.request.params.get('PageNumber')).toBe('1');
+        request.flush({
+          items: [{ id: orchardId, hasBoundary: true }],
+          metadata: { pageNumber: 1, hasNextPage: false },
+        });
+      }
       await drainMicrotasks(3);
 
       const boundaryReq = httpTesting.match(`/api/orchards/${orchardId}/boundary`);
@@ -2072,6 +2087,7 @@ describe('ORCHARD_ROUTES', () => {
           hasBoundary: true,
         }),
         orchardId: signal<string | null>(orchardA),
+        selectionRevision: signal(0),
         isLoading: signal<boolean>(false),
         isReady: signal<boolean>(true),
         isNoOrchard: signal<boolean>(false),
@@ -2120,12 +2136,15 @@ describe('ORCHARD_ROUTES', () => {
     });
 
     afterEach(() => {
-      httpTesting.verify();
-      document
-        .querySelectorAll('.p-dialog, .p-confirmdialog, .p-overlay')
-        .forEach((el) => el.remove());
-      TestBed.resetTestingModule();
-      vi.restoreAllMocks();
+      try {
+        httpTesting.verify();
+      } finally {
+        document
+          .querySelectorAll('.p-dialog, .p-confirmdialog, .p-overlay')
+          .forEach((el) => el.remove());
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      }
     });
 
     it('should navigate via real Router from legacy /orchard/boundary and redirect to /orchard-management/orchard-map?mode=boundary (Mutant 3 behavioral protection)', async () => {

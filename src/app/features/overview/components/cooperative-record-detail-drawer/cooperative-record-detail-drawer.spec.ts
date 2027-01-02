@@ -76,6 +76,88 @@ describe('CooperativeRecordDetailDrawer', () => {
     fixture = TestBed.createComponent(CooperativeRecordDetailDrawer);
   });
 
+  it('renders accepted-after-inspection progress with actual units and Vietnamese labels, and emits retry', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', loadActualViCatalog());
+    await translate.use('vi');
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('detail', {
+      recordType: 'OutputContract',
+      recordId: 'c1',
+      title: 'C1',
+      status: 'Open',
+      outputContract: {
+        id: 'c1',
+        contractCode: 'C1',
+        status: 'Open',
+        deliveryDeadline: '2027-01-01',
+        progress: { totalItemsCount: 2, fulfilledItemsCount: 1, items: [] },
+      },
+    });
+    fixture.componentRef.setInput('contractProgress', {
+      contractId: 'c1',
+      items: [
+        {
+          contractItemId: 'i1',
+          fruitName: '<Sầu riêng>',
+          varietyName: 'Ri6',
+          grade: 'A',
+          unitId: 'u1',
+          unitName: 'kg',
+          deliveryDeadline: '2026-12-30',
+          isOverdue: false,
+          requiredQuantity: 100,
+          totalAccepted: 55,
+          totalDelivered: 70,
+          totalCommitted: 90,
+          totalAllocated: 80,
+          pendingInspectionQuantity: 10,
+          totalRejected: 5,
+          remainingQuantity: 45,
+        },
+        {
+          contractItemId: 'i2',
+          fruitName: 'Xoài',
+          varietyName: null,
+          grade: null,
+          unitId: 'u2',
+          unitName: 'Thùng',
+          deliveryDeadline: '2026-12-01',
+          isOverdue: true,
+          requiredQuantity: 20,
+          totalAccepted: 0,
+          totalDelivered: 0,
+          totalCommitted: 0,
+          totalAllocated: 0,
+          pendingInspectionQuantity: 0,
+          totalRejected: 0,
+          remainingQuantity: 20,
+        },
+      ],
+    });
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(
+      Array.from(root.querySelectorAll('[data-progress-accepted]'), (element) =>
+        element.textContent?.trim(),
+      ),
+    ).toEqual(['55 kg', '0 Thùng']);
+    expect(root.querySelector('[data-progress-delivered]')?.textContent).toContain('70 kg');
+    expect(root.querySelector('[data-progress-remaining]')?.textContent).toContain('45 kg');
+    expect(root.textContent).toContain('Đã đạt kiểm phẩm');
+    expect(root.textContent).toContain(loadActualViCatalog()['Contract item overdue']);
+    expect(root.textContent).toContain('<Sầu riêng>');
+    expect(root.querySelector('sầu')).toBeNull();
+    fixture.componentRef.setInput('contractProgressError', { kind: 'http' });
+    await fixture.whenStable();
+    expect(root.querySelectorAll('[data-contract-progress-item]')).toHaveLength(0);
+    let retries = 0;
+    fixture.componentInstance.retryContractProgress.subscribe(() => retries++);
+    root.querySelector<HTMLButtonElement>('[data-contract-progress] button')?.click();
+    expect(retries).toBe(1);
+    expect(root.textContent).toContain('Chưa tải được tiến độ từng mặt hàng');
+  });
+
   it('renders InputCampaign detail branch correctly', () => {
     const detail: ValidatedCooperativeRecordDetail = {
       recordType: 'InputCampaign',
@@ -115,6 +197,71 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(compiled.textContent).toContain('NPK');
   });
 
+  it('shows each campaign receipt stage in its own unit, including zero', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('detail', {
+      recordType: 'InputCampaign',
+      recordId: 'camp',
+      title: 'Campaign',
+      status: 'Purchased',
+      inputCampaign: {
+        id: 'camp',
+        campaignName: 'Campaign',
+        status: 'Purchased',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        itemsCount: 1,
+        items: [
+          {
+            campaignItemId: 'item',
+            productName: 'Material',
+            unitName: 'Bao',
+            requestedQuantity: 100,
+            allocatedQuantity: 90,
+            purchasedQuantity: 80,
+            supplierReceivedQuantity: 71,
+            handedOverQuantity: 32,
+            confirmedReceivedQuantity: 0,
+          },
+        ],
+      },
+    } satisfies ValidatedCooperativeRecordDetail);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[data-campaign-supplier-received]')?.textContent).toContain(
+      '71 Bao',
+    );
+    expect(root.querySelector('[data-campaign-handed-over]')?.textContent).toContain('32 Bao');
+    expect(root.querySelector('[data-campaign-confirmed-received]')?.textContent).toContain(
+      '0 Bao',
+    );
+  });
+
+  it('does not invent kilograms for a supplementary quantity without unit metadata', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('detail', {
+      recordType: 'SupplementaryRequest',
+      recordId: 'request',
+      title: 'Additional produce',
+      status: 'Open',
+      supplementaryRequest: {
+        id: 'request',
+        requestCode: 'SR-1',
+        memberOrchardId: 'orchard',
+        additionalQuantity: 27,
+        status: 'Open',
+        reason: null,
+      },
+    } satisfies ValidatedCooperativeRecordDetail);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('[data-supplementary-quantity]')?.textContent?.trim()).toBe('27');
+    expect(root.querySelector('.data-branch-supplementary-request')?.textContent).not.toContain(
+      'kg',
+    );
+    expect(root.textContent).toContain('Quantity unit is not provided in this detail.');
+  });
+
   it('renders OutputContract and strictly enforces B2 suppression of quantities', () => {
     const detail: ValidatedCooperativeRecordDetail = {
       recordType: 'OutputContract',
@@ -126,8 +273,24 @@ describe('CooperativeRecordDetailDrawer', () => {
         contractCode: 'CTR-001',
         deliveryDeadline: '2026-12-01',
         status: 'InProgress',
-        totalQuantity: 50000,
-        acceptedQuantity: 40000,
+        progress: {
+          totalItemsCount: 2,
+          fulfilledItemsCount: 1,
+          items: [
+            {
+              contractItemId: 'item-1',
+              fruitTypeId: 'fruit-1',
+              varietyId: null,
+              qualityCriteria: 'VietGAP',
+              unitId: 'kg',
+              unitName: 'kg',
+              requiredQuantity: 50000,
+              acceptedQuantity: 40000,
+              shortfallQuantity: 10000,
+              deliveryDeadline: '2026-12-01',
+            },
+          ],
+        },
       },
     };
 
@@ -257,7 +420,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(compiled.textContent).not.toContain('Đã công bố');
   });
 
-  it('preserves raw fallback without generic translation for unmapped recordType and statuses with actual catalog', () => {
+  it('uses a neutral contextual fallback rather than translating unsupported statuses from another domain', () => {
     const translateService = TestBed.inject(TranslateService);
     const languageService = TestBed.inject(LanguageService);
 
@@ -289,8 +452,9 @@ describe('CooperativeRecordDetailDrawer', () => {
     const compiled = fixture.nativeElement;
     // Mapped recordType translates to Vietnamese via actual catalog
     expect(compiled.textContent).toContain('Yêu cầu bổ sung');
-    // Unmapped status 'Pending' MUST display raw 'Pending' and NOT 'Chờ nghiệm thu'
-    expect(compiled.textContent).toContain('Pending');
+    // Unsupported cooperative statuses must not borrow another domain's translation.
+    expect(compiled.textContent).toContain('Chưa rõ trạng thái');
+    expect(compiled.textContent).not.toContain('Pending');
     expect(compiled.textContent).not.toContain('Chờ nghiệm thu');
 
     // Test OutputContract with status 'Rejected' (exists in vi.json as 'Loại dạt')
@@ -302,8 +466,7 @@ describe('CooperativeRecordDetailDrawer', () => {
       outputContract: {
         id: 'contract-rej-1',
         contractCode: 'CTR-001',
-        acceptedQuantity: 0,
-        totalQuantity: 1000,
+        progress: { totalItemsCount: 1, fulfilledItemsCount: 0, items: [] },
         deliveryDeadline: '2026-12-01',
         status: 'Rejected',
       },
@@ -313,12 +476,12 @@ describe('CooperativeRecordDetailDrawer', () => {
     fixture.detectChanges();
 
     expect(compiled.textContent).toContain('Hợp đồng đầu ra');
-    // Unmapped status 'Rejected' MUST display raw 'Rejected' and NOT 'Loại dạt'
-    expect(compiled.textContent).toContain('Rejected');
+    expect(compiled.textContent).toContain('Chưa rõ trạng thái');
+    expect(compiled.textContent).not.toContain('Rejected');
     expect(compiled.textContent).not.toContain('Loại dạt');
   });
 
-  it('enforces outer row flex-wrap, full UUID break-all/min-w-0, and status tag shrink-0/whitespace-nowrap on mapped Published and raw Pending branches', () => {
+  it('keeps full technical identifiers in collapsed support and preserves wrapping status tags for published and unsupported statuses', () => {
     const translateService = TestBed.inject(TranslateService);
     const languageService = TestBed.inject(LanguageService);
     const actualViCatalog = loadActualViCatalog();
@@ -354,7 +517,12 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(outerRow?.classList.contains('justify-between')).toBe(true);
     expect(outerRow?.classList.contains('gap-2')).toBe(true);
 
-    const uuidSpan = outerRow?.querySelector('span.font-mono');
+    const support: HTMLDetailsElement | null = compiled.querySelector(
+      'details[data-cooperative-support]',
+    );
+    expect(support?.open).toBe(false);
+    expect(outerRow?.textContent).not.toContain(fullUuid);
+    const uuidSpan = support?.querySelector('dd.font-mono');
     expect(uuidSpan).toBeTruthy();
     expect(uuidSpan?.classList.contains('break-all')).toBe(true);
     expect(uuidSpan?.classList.contains('min-w-0')).toBe(true);
@@ -370,7 +538,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(tagInnerPublished?.classList.contains('whitespace-nowrap')).toBe(true);
     expect(tagHostPublished?.textContent?.trim()).toBe('Đã công bố');
 
-    // 2. Raw fallback branch: SupplementaryRequest with unmapped status 'Pending'
+    // 2. Neutral fallback for a SupplementaryRequest status outside its contract.
     const pendingDetail: ValidatedCooperativeRecordDetail = {
       recordType: 'SupplementaryRequest',
       recordId: fullUuid,
@@ -397,6 +565,6 @@ describe('CooperativeRecordDetailDrawer', () => {
     const tagInnerPending = tagHostPending?.querySelector('.p-tag') ?? tagHostPending;
     expect(tagInnerPending?.classList.contains('shrink-0')).toBe(true);
     expect(tagInnerPending?.classList.contains('whitespace-nowrap')).toBe(true);
-    expect(tagHostPending?.textContent?.trim()).toBe('Pending');
+    expect(tagHostPending?.textContent?.trim()).toBe('Chưa rõ trạng thái');
   });
 });

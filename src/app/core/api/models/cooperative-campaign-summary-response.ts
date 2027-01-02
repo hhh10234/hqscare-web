@@ -5,7 +5,7 @@ export interface CooperativeCampaignSummaryResponse {
   campaignName: string;
   id: string;
   registrationEndDate: string;
-  registrationStartDate: string;
+  registrationStartDate: (string | null);
   status: string;
   totalDemandsCount: number;
 }

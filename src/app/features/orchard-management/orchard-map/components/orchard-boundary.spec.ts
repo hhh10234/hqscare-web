@@ -15,9 +15,9 @@ import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { MapEditorComponent } from './map-editor';
 import { PolygonCoordinates } from '../models/orchard-geo.model';
 import { OrchardBoundaryService } from '../services/orchard-boundary.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import {
   OrchardContextData,
-  OrchardContextService,
   OrchardContextState,
 } from '@core/orchard-context/services/orchard-context.service';
 import { OrchardBoundaryComponent } from './orchard-boundary';

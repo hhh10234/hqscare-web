@@ -16,6 +16,7 @@ export interface OrchardMapGetMap$Params {
   MinLatitude?: number;
   MaxLongitude?: number;
   MaxLatitude?: number;
+  OrchardId?: string;
 }
 
 export function orchardMapGetMap(http: HttpClient, rootUrl: string, params?: OrchardMapGetMap$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardMapResponse>> {
@@ -26,6 +27,7 @@ export function orchardMapGetMap(http: HttpClient, rootUrl: string, params?: Orc
     rb.query('MinLatitude', params.MinLatitude, {});
     rb.query('MaxLongitude', params.MaxLongitude, {});
     rb.query('MaxLatitude', params.MaxLatitude, {});
+    rb.query('OrchardId', params.OrchardId, {});
   }
 
   return http.request(

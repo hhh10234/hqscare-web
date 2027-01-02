@@ -61,7 +61,9 @@
           <span class="font-mono">{{ owner.username }}</span>
           <span class="flex items-center gap-1"
             ><i class="pi pi-map-marker text-xs" aria-hidden="true"></i
-            >{{ owner.orchardName ?? ('No linked orchard' | translate) }}</span
+            >{{ (owner.orchardCount ?? 0) > 1 ? ('{{count}} orchards' | translate: { count:
+            owner.orchardCount }) : (owner.orchardName ?? ('No linked orchard' | translate))
+            }}</span
           >
           <span
             >{{ 'Created {{date}}' | translate: { date: (owner.createdAt | date: 'dd/MM/yyyy') }
@@ -107,7 +109,11 @@
             <input
               pInputText
               id="detail-orchard"
-              [value]="owner.orchardName ?? ''"
+              [value]="
+                (owner.orchardCount ?? 0) > 1
+                  ? ('{{count}} orchards' | translate: { count: owner.orchardCount })
+                  : (owner.orchardName ?? '')
+              "
               [placeholder]="'No linked orchard' | translate"
               readonly
               disabled

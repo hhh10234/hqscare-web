@@ -11,8 +11,9 @@ import { OrchardOperationalDashboardResponse as OrchardOperationalDashboardDto }
 import { PaginatedListOfCropSeasonSummaryResponse as PaginatedListOfCropSeasonSummaryDto } from '@api/models/paginated-list-of-crop-season-summary-response';
 import { PaginatedListOfZoneResponse as PaginatedListOfZoneDto } from '@api/models/paginated-list-of-zone-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
-import { HandledHttpError } from '@core/http/utils/http-error.util';
+import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { SYSTEM_ROLES } from '@core/routing/constants/roles.constants';
 import { isRecord } from '@shared/utils/type-guards.util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -202,7 +203,11 @@ describe('SeasonCompareService', () => {
   let mockAuth: MockAuthService;
   let mockApi: MockApi;
 
+  const selectedId = signal('orchard-1');
+  const revision = signal(0);
   beforeEach(() => {
+    selectedId.set('orchard-1');
+    revision.set(0);
     mockAuth = new MockAuthService();
     mockApi = new MockApi();
 
@@ -219,6 +224,14 @@ describe('SeasonCompareService', () => {
       providers: [
         SeasonCompareService,
         { provide: AuthService, useValue: mockAuth },
+        {
+          provide: OrchardContextService,
+          useValue: {
+            orchardId: selectedId,
+            selectionRevision: revision,
+            data: () => ({ orchardId: selectedId() }),
+          },
+        },
         { provide: Api, useValue: mockApi },
         { provide: TranslateService, useValue: mockTranslateService },
       ],
@@ -258,6 +271,49 @@ describe('SeasonCompareService', () => {
     });
     await service.loadZones();
   }
+
+  it('rejects a dashboard for another orchard before discovering its zones', async () => {
+    mockApi.invoke.mockResolvedValueOnce({ ...makeMockOperationalDashboard(), orchardId: 'other' });
+    mockApi.invoke.mockResolvedValue({ items: [], metadata: { hasNextPage: false } });
+    await service.loadZones();
+    expect(mockApi.invoke).toHaveBeenCalledTimes(1);
+    expect(service.zones()).toEqual([]);
+    expect(service.loading()).toBe(false);
+    expect(service.error()).not.toBeNull();
+  });
+
+  it('scopes discovery to the selected orchard and discards old orchard failures', async () => {
+    let rejectOld: (reason: Error) => void = () => undefined;
+    mockApi.invoke.mockReturnValueOnce(
+      new Promise<never>((_resolve, reject) => {
+        rejectOld = reject;
+      }),
+    );
+    const previous = service.loadZones();
+    expect(mockApi.invoke).toHaveBeenLastCalledWith(dashboardsGetOrchardOperationalDashboard, {
+      boundedLimit: 5,
+      orchardId: 'orchard-1',
+    });
+    selectedId.set('orchard-2');
+    revision.update((value) => value + 1);
+    expect(service.zones()).toEqual([]);
+    expect(service.error()).toBeNull();
+    mockApi.invoke.mockResolvedValueOnce({
+      ...makeMockOperationalDashboard(),
+      orchardId: 'orchard-2',
+    });
+    mockApi.invoke.mockResolvedValueOnce({ items: [{ id: 'zone-b', zoneName: 'Zone B' }] });
+    mockApi.invoke.mockResolvedValueOnce({ items: [], metadata: { hasNextPage: false } });
+    await service.loadZones();
+    expect(mockApi.invoke).toHaveBeenCalledWith(dashboardsGetOrchardOperationalDashboard, {
+      boundedLimit: 5,
+      orchardId: 'orchard-2',
+    });
+    rejectOld(new Error('Old orchard failed.'));
+    await previous;
+    expect(service.error()).toBeNull();
+    expect(service.zones()).toEqual([expect.objectContaining({ id: 'zone-b' })]);
+  });
 
   it('checks OrchardOwner authorization and authorizes valid user', () => {
     expect(service.isAuthorized()).toBe(true);
@@ -522,6 +578,58 @@ describe('SeasonCompareService', () => {
     expect(service.comparison()).toBeNull();
     expect(service.error()?.status).toBe(404);
     expect(service.failedRead()).toBeUndefined();
+  });
+
+  it('maps only indexed required-season validation from the real interceptor error shape and clears it on selection changes', async () => {
+    await primeOrchardContext();
+    mockApi.invoke.mockImplementation((fn: unknown) =>
+      fn === cropSeasonsGetPaged
+        ? Promise.resolve(makeMockPagedSeasons(2))
+        : Promise.reject(
+            new ValidationErrors([
+              { field: 'seasonIds[1]', code: 'CropSeason.SeasonId.Required' },
+              { field: 'seasonIds[1]', code: 'CropSeason.SeasonId.Required' },
+              { field: 'seasonIds[2]', code: 'CropSeason.SeasonId.Required' },
+              { field: 'seasonIds[-1]', code: 'CropSeason.SeasonId.Required' },
+              { field: 'seasonIds[01]', code: 'CropSeason.SeasonId.Required' },
+              { field: 'seasonIds[0].id', code: 'CropSeason.SeasonId.Required' },
+              { field: 'seasonIds[0]', code: 'Future.Error' },
+            ]),
+          ),
+    );
+    await service.selectZone('z-1');
+    await service.compareSeasons();
+    expect(service.error()?.kind).toBe('validation');
+    expect(service.error()?.status).toBe(400);
+    expect(service.error()?.invalidSeasonIndexes).toEqual([1]);
+    expect(service.error()?.message).toBe('Reselect the indicated seasons and compare again.');
+    expect(service.comparison()).toBeNull();
+    service.toggleSeason('s-1');
+    expect(service.error()).toBeNull();
+  });
+
+  it('does not turn a nonempty unavailable season 404 into an indexed required-field error', async () => {
+    await primeOrchardContext();
+    mockApi.invoke.mockImplementation((fn: unknown) =>
+      fn === cropSeasonsGetPaged
+        ? Promise.resolve(makeMockPagedSeasons(2))
+        : Promise.reject(
+            new HandledHttpError({
+              status: 404,
+              problem: {
+                status: 404,
+                errorCode: 'CropSeason.NotFound',
+                validationErrors: [{ field: 'seasonIds[0]', code: 'CropSeason.SeasonId.Required' }],
+              },
+            }),
+          ),
+    );
+    await service.selectZone('z-1');
+    await service.compareSeasons();
+    expect(service.error()?.kind).toBe('http');
+    expect(service.error()?.status).toBe(404);
+    expect(service.error()?.invalidSeasonIndexes).toEqual([]);
+    expect(service.comparison()).toBeNull();
   });
 
   it('manages non-recycling badge registry seeded from discovered seasons and reset on zone change', async () => {

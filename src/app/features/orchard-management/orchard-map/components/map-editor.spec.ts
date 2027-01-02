@@ -425,6 +425,88 @@ describe('MapEditorComponent', () => {
     fixture.destroy();
   });
 
+  it('renders other orchard outlines as independent dashed unfilled read-only features and clears them', () => {
+    componentRef.setInput('referenceBoundaries', [
+      { orchardId: 'reference-B', orchardName: 'Other orchard', coordinates: validPolygonCoords },
+    ]);
+    componentRef.setInput('coordinates', validPolygonCoords);
+    componentRef.setInput('mode', 'modify');
+    fixture.detectChanges();
+    const source: unknown = Reflect.get(component, 'referenceBoundarySource');
+    const editable: unknown = Reflect.get(component, 'vectorSource');
+    const layer: unknown = Reflect.get(component, 'referenceBoundaryLayer');
+    expect(source).toBeInstanceOf(VectorSource);
+    expect(editable).toBeInstanceOf(VectorSource);
+    expect(layer).toBeInstanceOf(VectorLayer);
+    if (
+      !(source instanceof VectorSource) ||
+      !(editable instanceof VectorSource) ||
+      !(layer instanceof VectorLayer)
+    )
+      throw new Error('Missing reference layers.');
+    const map: Map = Reflect.get(component, 'mapInstance');
+    expect(map.getLayers().getArray()).toContain(layer);
+    expect(source).not.toBe(editable);
+    expect(source.getFeatures()).toHaveLength(1);
+    expect(source.getFeatures()[0].get('orchardId')).toBe('reference-B');
+    expect(editable.getFeatures()).not.toContain(source.getFeatures()[0]);
+    const styles = getStylesArray(layer.getStyleFunction()?.(source.getFeatures()[0], 1));
+    expect(styles.every((style) => !style.getFill())).toBe(true);
+    expect(styles[1].getStroke()?.getLineDash()).toEqual([8, 6]);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="reference-boundary-legend"]').textContent,
+    ).toContain('Other orchard');
+    componentRef.setInput('referenceBoundaries', []);
+    fixture.detectChanges();
+    expect(source.getFeatures()).toHaveLength(0);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="reference-boundary-legend"]'),
+    ).toBeNull();
+  });
+
+  it('fits reference outlines for an empty orchard only after loading, without overriding selected geometry or user pan', () => {
+    const map: Map = Reflect.get(component, 'mapInstance');
+    const view = map.getView();
+    const fit = vi.spyOn(view, 'fit');
+    const container = fixture.nativeElement.querySelector('.map-viewport');
+    Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 });
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 600 });
+    map.updateSize();
+    componentRef.setInput('contextEpoch', 910);
+    componentRef.setInput('referenceBoundariesLoading', true);
+    componentRef.setInput('isDataReady', true);
+    fixture.detectChanges();
+    expect(fit).not.toHaveBeenCalled();
+    componentRef.setInput('referenceBoundaries', [
+      { orchardId: 'B', orchardName: 'Reference', coordinates: validPolygonCoords },
+    ]);
+    componentRef.setInput('referenceBoundariesLoading', false);
+    fixture.detectChanges();
+    const source: VectorSource = Reflect.get(component, 'referenceBoundarySource');
+    expect(fit).toHaveBeenLastCalledWith(
+      source.getExtent(),
+      expect.objectContaining({ maxZoom: 18 }),
+    );
+    componentRef.setInput('referenceBoundaries', []);
+    fixture.detectChanges();
+    expect(fit).toHaveBeenCalledTimes(1);
+    componentRef.setInput('contextEpoch', 911);
+    componentRef.setInput('coordinates', validPolygonCoords);
+    fixture.detectChanges();
+    expect(fit).toHaveBeenCalledTimes(2);
+    componentRef.setInput('contextEpoch', 912);
+    componentRef.setInput('coordinates', []);
+    componentRef.setInput('referenceBoundariesLoading', true);
+    fixture.detectChanges();
+    map.dispatchEvent('pointerdrag');
+    componentRef.setInput('referenceBoundaries', [
+      { orchardId: 'B', orchardName: 'Reference', coordinates: validPolygonCoords },
+    ]);
+    componentRef.setInput('referenceBoundariesLoading', false);
+    fixture.detectChanges();
+    expect(fit).toHaveBeenCalledTimes(2);
+  });
+
   it('should initialize with satellite basemap auto-enabled when valid key is configured without privacy dialog', () => {
     expect(component).toBeTruthy();
     expect(configFetchHistoryCount).toBe(1);
@@ -1409,13 +1491,14 @@ describe('MapEditorComponent', () => {
       expect(component.showTilePrivacyNotice()).toBe(false);
 
       const updatedLayers = mapInstance.getLayers().getArray();
-      expect(updatedLayers.length).toBe(13);
+      expect(updatedLayers.length).toBe(14);
       expect(updatedLayers[0]).toBe(Reflect.get(component, 'tileLayer'));
-      expect(updatedLayers[1]).toBe(component.getBackgroundBoundaryLayer());
-      expect(updatedLayers[2]).toBe(component.getBackgroundZoneLayer());
-      expect(updatedLayers[3]).toBe(Reflect.get(component, 'completeZonesLayer'));
-      expect(updatedLayers[4]).toBe(Reflect.get(component, 'vectorLayer'));
-      expect(updatedLayers[5]).toBe(Reflect.get(component, 'highlightLayer'));
+      expect(updatedLayers[1]).toBe(Reflect.get(component, 'referenceBoundaryLayer'));
+      expect(updatedLayers[2]).toBe(component.getBackgroundBoundaryLayer());
+      expect(updatedLayers[3]).toBe(component.getBackgroundZoneLayer());
+      expect(updatedLayers[4]).toBe(Reflect.get(component, 'completeZonesLayer'));
+      expect(updatedLayers[5]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(updatedLayers[6]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(false);
@@ -1589,7 +1672,7 @@ describe('MapEditorComponent', () => {
       await waitForTileLayerAttached();
 
       const mapInstance = Reflect.get(component, 'mapInstance');
-      expect(mapInstance.getLayers().getArray().length).toBe(13);
+      expect(mapInstance.getLayers().getArray().length).toBe(14);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click(); // toggles OFF
@@ -1598,12 +1681,13 @@ describe('MapEditorComponent', () => {
       expect(component.isTilesEnabled()).toBe(false);
 
       const currentLayers = mapInstance.getLayers().getArray();
-      expect(currentLayers.length).toBe(12);
-      expect(currentLayers[0]).toBe(component.getBackgroundBoundaryLayer());
-      expect(currentLayers[1]).toBe(component.getBackgroundZoneLayer());
-      expect(currentLayers[2]).toBe(Reflect.get(component, 'completeZonesLayer'));
-      expect(currentLayers[3]).toBe(Reflect.get(component, 'vectorLayer'));
-      expect(currentLayers[4]).toBe(Reflect.get(component, 'highlightLayer'));
+      expect(currentLayers.length).toBe(13);
+      expect(currentLayers[0]).toBe(Reflect.get(component, 'referenceBoundaryLayer'));
+      expect(currentLayers[1]).toBe(component.getBackgroundBoundaryLayer());
+      expect(currentLayers[2]).toBe(component.getBackgroundZoneLayer());
+      expect(currentLayers[3]).toBe(Reflect.get(component, 'completeZonesLayer'));
+      expect(currentLayers[4]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(currentLayers[5]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(true);
@@ -5204,7 +5288,7 @@ describe('MapEditorComponent', () => {
       expect(component.rowLineController.getActive()).toBe(true);
 
       // Verify layer count did not leak
-      expect(map.getLayers().getArray().length).toBe(12);
+      expect(map.getLayers().getArray().length).toBe(13);
 
       // Verify View properties preserved
       expect(view.getCenter()).toEqual(initialCenter);

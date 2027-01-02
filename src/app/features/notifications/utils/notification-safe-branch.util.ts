@@ -12,6 +12,8 @@ import { resolveFindingBranch } from './resolvers/finding-branch.resolver';
 import { resolveInputCampaignBranch } from './resolvers/input-campaign-branch.resolver';
 import { resolveInventoryItemBranch } from './resolvers/inventory-item-branch.resolver';
 import { resolveOutputContractBranch } from './resolvers/output-contract-branch.resolver';
+import { resolveOutputCommitmentBranch } from './resolvers/output-commitment-branch.resolver';
+import { resolveProtocolGovernanceBranch } from './resolvers/protocol-governance-branch.resolver';
 import { resolveSeasonProductionSummaryBranch } from './resolvers/season-production-summary-branch.resolver';
 import { resolveSupplementaryRequestBranch } from './resolvers/supplementary-request-branch.resolver';
 
@@ -62,6 +64,24 @@ export function resolveSafeRecordBranch(
   }
 
   switch (detail.recordType) {
+    case 'OutputCommitment':
+      return resolveOutputCommitmentBranch(
+        targetAvailability,
+        detail,
+        role,
+        expectedReferenceType,
+        expectedReferenceId,
+      );
+    case 'VarietyLifecycle':
+    case 'ProtocolException':
+    case 'ProtocolCareObligation':
+      return resolveProtocolGovernanceBranch(
+        targetAvailability,
+        detail,
+        role,
+        expectedReferenceType,
+        expectedReferenceId,
+      );
     case 'CareTask':
       return resolveCareTaskBranch(
         targetAvailability,

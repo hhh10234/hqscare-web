@@ -79,6 +79,13 @@ export function createExpectedCareBranch(
 ): SafeExpectedCareDetailDto {
   return {
     careType: 'PestControl',
+    complianceStatus: 'Planned',
+    dueWindowStart: '2026-11-14',
+    dueWindowEnd: '2026-11-16',
+    enforcementLevel: 'Mandatory',
+    occurrenceNumber: 1,
+    linkedCareTaskId: null,
+    linkedCareTaskStatus: null,
     cropSeasonId: 'season-101',
     expectedDate: '2026-11-15T00:00:00Z',
     id,
@@ -192,12 +199,28 @@ export function createOutputContractBranch(
   overrides?: Partial<SafeOutputContractDetailDto>,
 ): SafeOutputContractDetailDto {
   return {
-    acceptedQuantity: 4500,
+    progress: {
+      totalItemsCount: 1,
+      fulfilledItemsCount: 0,
+      items: [
+        {
+          contractItemId: 'contract-item-1',
+          fruitTypeId: 'fruit-1',
+          varietyId: null,
+          qualityCriteria: 'VietGAP',
+          unitId: 'unit-kg',
+          unitName: 'kg',
+          requiredQuantity: 10000,
+          acceptedQuantity: 4500,
+          shortfallQuantity: 5500,
+          deliveryDeadline: '2026-06-30',
+        },
+      ],
+    },
     contractCode: 'HQS-2026-CONT-01',
     deliveryDeadline: '2026-06-30T00:00:00Z',
     id,
     status: 'Active',
-    totalQuantity: 10000,
     ...overrides,
   };
 }

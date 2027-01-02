@@ -10,7 +10,7 @@ import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { ZoneMapListResponse as ZoneMapListDto } from '@api/models/zone-map-list-response';
 import { AuthService } from '@core/auth/auth.service';
 import { GeometryValidationResult, PolygonCoordinates } from './models/orchard-geo.model';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { OrchardZoneService } from './services/orchard-zone.service';
 import { areCoordinatesEqual } from './utils/orchard-geo.util';
 import { OrchardZoneCoordinator } from './orchard-zone.coordinator';

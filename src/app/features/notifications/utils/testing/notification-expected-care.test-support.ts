@@ -13,6 +13,13 @@ export function createExpectedCareBranch(
 ): SafeExpectedCareDetailDto {
   return {
     careType: 'PestControl',
+    complianceStatus: 'Planned',
+    dueWindowStart: '2026-11-14',
+    dueWindowEnd: '2026-11-16',
+    enforcementLevel: 'Mandatory',
+    occurrenceNumber: 1,
+    linkedCareTaskId: null,
+    linkedCareTaskStatus: null,
     cropSeasonId: 'season-101',
     expectedDate: '2026-11-15T00:00:00Z',
     id,

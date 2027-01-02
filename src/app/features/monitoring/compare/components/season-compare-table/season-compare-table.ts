@@ -23,6 +23,7 @@ import {
   getSeasonBadge,
 } from '@app/features/monitoring/utils/season-badge.util';
 import { getSeasonColor } from '@app/features/monitoring/utils/season-palette.util';
+import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
 import {
   formatMonitoringKg,
   formatMonitoringVnd,
@@ -35,21 +36,21 @@ interface MetricRow {
 }
 
 const METRIC_ROWS: readonly MetricRow[] = [
-  { id: 'general', label: 'General Information', style: 'section' },
+  { id: 'general', label: 'Comparison season information', style: 'section' },
   { id: 'status', label: 'Status' },
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'harvest', label: 'Harvest & Yield Performance', style: 'section' },
-  { id: 'yield', label: 'Total Actual Yield' },
-  { id: 'financial', label: 'Financial Overview', style: 'section' },
-  { id: 'revenue', label: 'Total Recorded Revenue' },
-  { id: 'labor', label: 'Labor Costs' },
-  { id: 'consumable', label: 'Consumable Costs' },
-  { id: 'expenses', label: 'Direct Expenses' },
-  { id: 'cost', label: 'Estimated Operational Cost', style: 'cost' },
-  { id: 'margin', label: 'Estimated Margin', style: 'margin' },
-  { id: 'integrity', label: 'Data Quality & Integrity', style: 'section' },
-  { id: 'attribution', label: 'Cost Attribution Status' },
-  { id: 'unrecorded', label: 'Unrecorded Labor Tasks' },
+  { id: 'timeline', label: 'Comparison season dates' },
+  { id: 'harvest', label: 'Comparison harvest results', style: 'section' },
+  { id: 'yield', label: 'Comparison total harvested weight' },
+  { id: 'financial', label: 'Comparison income and costs', style: 'section' },
+  { id: 'revenue', label: 'Comparison recorded income' },
+  { id: 'labor', label: 'Comparison recorded labor costs' },
+  { id: 'consumable', label: 'Comparison verified consumable costs' },
+  { id: 'expenses', label: 'Comparison direct season expenses' },
+  { id: 'cost', label: 'Comparison estimated total cost', style: 'cost' },
+  { id: 'margin', label: 'Comparison estimated income less costs', style: 'margin' },
+  { id: 'integrity', label: 'Comparison data to check', style: 'section' },
+  { id: 'attribution', label: 'Comparison cost allocation check' },
+  { id: 'unrecorded', label: 'Comparison tasks without recorded labor costs' },
 ];
 
 /**
@@ -97,7 +98,7 @@ export class SeasonCompareTable {
     {
       kind: 'custom',
       key: 'metric',
-      name: 'Metric / Season',
+      name: 'Comparison item / season',
       headerClass: 'min-w-[190px] w-48',
       bodyClass: 'text-surface-500',
     },
@@ -185,5 +186,14 @@ export class SeasonCompareTable {
    */
   formatVnd(vnd: number | null | undefined): string {
     return formatMonitoringVnd(vnd, this.languageService.currentLang());
+  }
+
+  /**
+   * Format a wire calendar date without shifting it across timezones.
+   * @param value - Calendar date received from the API.
+   * @returns {string} Day/month/year text or a dash for missing dates.
+   */
+  formatDate(value: string | null | undefined): string {
+    return formatDrawerDateOnly(value);
   }
 }

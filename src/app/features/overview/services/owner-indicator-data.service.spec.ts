@@ -48,6 +48,39 @@ function makePaginatedDto(
 }
 
 describe('OwnerIndicatorDataService', () => {
+  it('invalidates indicator and detail state across orchard selection and ignores late A results', async () => {
+    const ctx = setupOwnerOperationalTestBed();
+    const http = TestBed.inject(HttpTestingController);
+    const service = TestBed.runInInjectionContext(() => new OwnerIndicatorDataService());
+    const old = service.loadIndicator('TodayWork', 1, 10);
+    const requestA = http.expectOne(
+      (request) =>
+        request.url.startsWith(INDICATOR_BASE_URL) &&
+        request.params.get('orchardId') === ctx.orchardIdSignal(),
+    );
+    const secondId = '22222222-2222-2222-2222-222222222222';
+    ctx.orchardIdSignal.set(secondId);
+    ctx.orchardRevisionSignal.update((value) => value + 1);
+    expect(service.indicatorPage()).toBeNull();
+    expect(service.selectedIndicator()).toBeNull();
+    expect(service.recordDetail()).toBeNull();
+    const current = service.loadIndicator('TodayWork', 1, 10);
+    const requestB = http.expectOne(
+      (request) =>
+        request.url.startsWith(INDICATOR_BASE_URL) && request.params.get('orchardId') === secondId,
+    );
+    requestA.flush(makePaginatedDto());
+    await old;
+    expect(service.loadingIndicator()).toBe(true);
+    expect(service.indicatorPage()).toBeNull();
+    const dtoB = makePaginatedDto();
+    dtoB.items[0].title = 'B task';
+    requestB.flush(dtoB);
+    await current;
+    expect(service.indicatorPage()?.items[0].title).toBe('B task');
+    tearDownOwnerOperationalTestBed(http);
+  });
+
   it('initializes with idle signal state', () => {
     setupOwnerOperationalTestBed();
     const service = TestBed.runInInjectionContext(() => new OwnerIndicatorDataService());
@@ -174,7 +207,7 @@ describe('OwnerIndicatorDataService', () => {
       expect(service.loadingIndicator()).toBe(true);
 
       const reqA = httpTesting.expectOne(
-        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10`,
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
       );
 
       // Request B (invalid bounds) arrives while A is still pending
@@ -212,7 +245,7 @@ describe('OwnerIndicatorDataService', () => {
       expect(service.selectedIndicator()).toBe('UpcomingWork');
 
       const req = httpTesting.expectOne(
-        `${INDICATOR_BASE_URL}/UpcomingWork?pageNumber=2&pageSize=10`,
+        `${INDICATOR_BASE_URL}/UpcomingWork?pageNumber=2&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
       );
       expect(req.request.method).toBe('GET');
 
@@ -234,7 +267,9 @@ describe('OwnerIndicatorDataService', () => {
 
       // items not array
       const promise1 = service.loadIndicator('TodayWork', 1, 5);
-      const req1 = httpTesting.expectOne(`${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=5`);
+      const req1 = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=5&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
       req1.flush({
         items: 'not-array',
         metadata: {
@@ -252,7 +287,9 @@ describe('OwnerIndicatorDataService', () => {
 
       // items length > pageSize
       const promise2 = service.loadIndicator('TodayWork', 1, 1);
-      const req2 = httpTesting.expectOne(`${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=1`);
+      const req2 = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=1&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
       req2.flush({
         items: [{ id: '1' }, { id: '2' }],
         metadata: {
@@ -279,7 +316,7 @@ describe('OwnerIndicatorDataService', () => {
       // pageNumber mismatch
       const promise1 = service.loadIndicator('TodayWork', 1, 10);
       const req1 = httpTesting.expectOne(
-        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10`,
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
       );
       req1.flush(makePaginatedDto(2, 10, 5)); // returns page 2 instead of 1
       await promise1;
@@ -289,7 +326,7 @@ describe('OwnerIndicatorDataService', () => {
       // pageSize mismatch
       const promise2 = service.loadIndicator('TodayWork', 1, 10);
       const req2 = httpTesting.expectOne(
-        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10`,
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
       );
       req2.flush(makePaginatedDto(1, 20, 5)); // returns pageSize 20 instead of 10
       await promise2;
@@ -305,7 +342,9 @@ describe('OwnerIndicatorDataService', () => {
       const service = TestBed.runInInjectionContext(() => new OwnerIndicatorDataService());
 
       const promise = service.loadIndicator('TodayWork', 1, 10);
-      const req = httpTesting.expectOne(`${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10`);
+      const req = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
       req.flush({
         items: [],
         metadata: {
@@ -333,7 +372,9 @@ describe('OwnerIndicatorDataService', () => {
       const service = TestBed.runInInjectionContext(() => new OwnerIndicatorDataService());
 
       const promise = service.loadIndicator('TodayWork', 1, 10);
-      const req = httpTesting.expectOne(`${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10`);
+      const req = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/TodayWork?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
 
       service.ngOnDestroy();
       req.flush(makePaginatedDto(1, 10, 1));
@@ -600,7 +641,9 @@ describe('OwnerIndicatorDataService', () => {
 
       // 1. Authenticated user loads data
       const promise = service.loadIndicator('DueCare', 1, 10);
-      const req = httpTesting.expectOne(`${INDICATOR_BASE_URL}/DueCare?pageNumber=1&pageSize=10`);
+      const req = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/DueCare?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
       const dto = makePaginatedDto(1, 10, 5);
       req.flush(dto);
       await promise;
@@ -628,7 +671,9 @@ describe('OwnerIndicatorDataService', () => {
       const promise = service.loadIndicator('DueCare', 1, 10);
       expect(service.loadingIndicator()).toBe(true);
 
-      const req = httpTesting.expectOne(`${INDICATOR_BASE_URL}/DueCare?pageNumber=1&pageSize=10`);
+      const req = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/DueCare?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
 
       // 2. Auth transitions to anonymous while request is still pending in-flight
       ctx.sessionStateSignal.set('anonymous');
@@ -667,7 +712,9 @@ describe('OwnerIndicatorDataService', () => {
       const promise = service.loadIndicator('DueCare', 1, 10);
       expect(service.loadingIndicator()).toBe(true);
 
-      const req = httpTesting.expectOne(`${INDICATOR_BASE_URL}/DueCare?pageNumber=1&pageSize=10`);
+      const req = httpTesting.expectOne(
+        `${INDICATOR_BASE_URL}/DueCare?pageNumber=1&pageSize=10&orchardId=11111111-1111-1111-1111-111111111111`,
+      );
 
       ctx.sessionStateSignal.set('anonymous');
       expect(service.indicatorPage()).toBeNull();

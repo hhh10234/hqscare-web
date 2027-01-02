@@ -31,4 +31,36 @@
       {{ formatDateOnly(branch().payload.deliveryDeadline) }}
     </span>
   </div>
+  <p data-contract-item-count>
+    {{ 'Items with sufficient quantity' | translate }}
+    {{ branch().payload.progress.fulfilledItemsCount }}/{{
+      branch().payload.progress.totalItemsCount
+    }}
+    {{ 'contract items' | translate }}
+  </p>
+  <p>{{ 'Sufficient quantity does not mean the contract can be completed.' | translate }}</p>
+  @if (branch().payload.progress.items.length < branch().payload.progress.totalItemsCount) {
+    <p data-contract-preview>
+      {{ 'This is an item preview, not the complete contract.' | translate }}
+    </p>
+  }
+  @for (item of branch().payload.progress.items; track item.contractItemId) {
+    <section class="grid gap-2 border border-surface rounded-lg p-3" data-contract-progress-item>
+      <p>{{ 'Contract item' | translate }} {{ $index + 1 }}</p>
+      <p>{{ 'Quality criteria' | translate }}: {{ item.qualityCriteria }}</p>
+      <p>
+        {{ 'Required quantity' | translate }}: {{ number(item.requiredQuantity) }}
+        {{ item.unitName }}
+      </p>
+      <p>
+        {{ 'Accepted quantity' | translate }}: {{ number(item.acceptedQuantity) }}
+        {{ item.unitName }}
+      </p>
+      <p>
+        {{ 'Shortfall quantity' | translate }}: {{ number(item.shortfallQuantity) }}
+        {{ item.unitName }}
+      </p>
+      <p>{{ 'Delivery Deadline' | translate }}: {{ formatDateOnly(item.deliveryDeadline) }}</p>
+    </section>
+  }
 </div>

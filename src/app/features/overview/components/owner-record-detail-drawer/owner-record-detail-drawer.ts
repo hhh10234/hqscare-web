@@ -24,13 +24,24 @@ import {
   ValidatedRecordDetail,
 } from '@core/monitoring/models/owner-indicator.model';
 import {
+  formatDrawerDateOnly,
   formatDrawerRecordType,
   formatDrawerStatus,
   isDrawerRecordTypeMapped,
   isDrawerStatusMapped,
 } from '@core/monitoring/utils/notification-drawer-formatting.util';
 import { LanguageService } from '@core/i18n/language.service';
+import {
+  careObligationStatusLabel,
+  careObligationLevelLabel,
+  careObligationTaskRoute,
+  careObligationTaskAction,
+} from '@core/monitoring/utils/care-obligation-presentation.util';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
+import {
+  ownerSystemLabel,
+  ownerTaskName,
+} from '@app/features/overview/utils/owner-presentation.util';
 
 let nextDrawerInstanceId = 0;
 
@@ -56,6 +67,13 @@ let nextDrawerInstanceId = 0;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OwnerRecordDetailDrawer implements OnDestroy {
+  protected readonly obligationStatus = careObligationStatusLabel;
+  protected readonly obligationLevel = careObligationLevelLabel;
+  protected readonly taskRoute = careObligationTaskRoute;
+  protected readonly taskAction = careObligationTaskAction;
+  protected readonly obligationDate = formatDrawerDateOnly;
+  protected readonly systemLabel = ownerSystemLabel;
+  protected readonly taskNameKey = ownerTaskName;
   protected readonly productionSummaryRoute = ROUTE_LINKS.monitoringProductionSummary.router;
 
   protected readonly materialColumns: readonly AppTableColumn<SafeTaskResourceDetailDto>[] = [

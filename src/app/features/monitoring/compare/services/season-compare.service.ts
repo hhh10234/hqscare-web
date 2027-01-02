@@ -14,12 +14,15 @@ import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged
 import { dashboardsGetOrchardOperationalDashboard } from '@api/fn/dashboards/dashboards-get-orchard-operational-dashboard';
 import { orchardsGetZones } from '@api/fn/orchards/orchards-get-zones';
 import { CropSeasonComparisonResponse as CropSeasonComparisonDto } from '@api/models/crop-season-comparison-response';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import {
   extractProblemDetails,
   HandledHttpError,
   resolveErrorMessage,
+  ValidationErrors,
 } from '@core/http/utils/http-error.util';
 import { SYSTEM_ROLES } from '@core/routing/constants/roles.constants';
 import {
@@ -31,7 +34,7 @@ import {
 } from '@core/monitoring/models/season-compare.model';
 import { createSeasonBadgeRegistry } from '@app/features/monitoring/utils/season-badge.util';
 
-type AuthTuple = readonly [SessionState, string | null, number];
+type AuthTuple = readonly [SessionState, string | null, number, string | null, number];
 
 type SeasonCompareReadSnapshot = SeasonCompareSnapshot & {
   readonly failedRead?: 'zones' | 'seasons';
@@ -65,6 +68,7 @@ function createIdleSnapshot(): SeasonCompareReadSnapshot {
 export class SeasonCompareService implements OnDestroy {
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
+  private readonly orchardContext = inject(OrchardContextService);
   private readonly translate = inject(TranslateService);
 
   private _isDestroyed = false;
@@ -83,6 +87,8 @@ export class SeasonCompareService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => {
       this._orchardId = null;
@@ -190,13 +196,17 @@ export class SeasonCompareService implements OnDestroy {
       const state = this.authService.sessionState();
       const role = this.authService.role();
       const epoch = this.authService.sessionEpoch();
-      const tuple: AuthTuple = [state, role, epoch];
+      const orchardId = this.orchardContext.orchardId();
+      const revision = this.orchardContext.selectionRevision();
+      const tuple: AuthTuple = [state, role, epoch, orchardId, revision];
 
       if (this._lastAuthTuple !== null) {
         if (
           state !== this._lastAuthTuple[0] ||
           role !== this._lastAuthTuple[1] ||
-          epoch !== this._lastAuthTuple[2]
+          epoch !== this._lastAuthTuple[2] ||
+          orchardId !== this._lastAuthTuple[3] ||
+          revision !== this._lastAuthTuple[4]
         ) {
           this._orchardId = null;
           this._zonesGeneration++;
@@ -242,6 +252,21 @@ export class SeasonCompareService implements OnDestroy {
       return;
     }
 
+    const epoch = this.authService.sessionEpoch();
+    const revision = this.orchardContext.selectionRevision();
+    const selected = this.orchardContext.orchardId()
+      ? this.orchardContext.data()
+      : await this.orchardContext.ensureInitialized();
+    if (
+      !selected ||
+      this._isDestroyed ||
+      !this.isAuthorized() ||
+      this.authService.sessionEpoch() !== epoch ||
+      this.orchardContext.selectionRevision() !== revision ||
+      this.orchardContext.orchardId() !== selected.orchardId
+    )
+      return;
+
     const currentToken = this._snapshot().contextToken;
     const requestGen = ++this._zonesGeneration;
 
@@ -255,6 +280,7 @@ export class SeasonCompareService implements OnDestroy {
     try {
       const dash = await this.api.invoke(dashboardsGetOrchardOperationalDashboard, {
         boundedLimit: 5,
+        orchardId: selected.orchardId,
       });
 
       if (
@@ -266,6 +292,9 @@ export class SeasonCompareService implements OnDestroy {
         return;
       }
 
+      if (dash.orchardId && dash.orchardId !== selected.orchardId) {
+        throw new Error('Dashboard orchard does not match the selected orchard.');
+      }
       this._orchardId = dash.orchardId ?? null;
       const capturedOrchardId = this._orchardId;
       if (!capturedOrchardId) {
@@ -544,6 +573,7 @@ export class SeasonCompareService implements OnDestroy {
     this._snapshot.set({
       ...this._snapshot(),
       selectedSeasonIds: updated,
+      error: null,
       comparison: null,
       loading: false,
       status: 'idle',
@@ -581,6 +611,7 @@ export class SeasonCompareService implements OnDestroy {
     this._snapshot.set({
       ...this._snapshot(),
       selectedSeasonIds: validIds,
+      error: null,
       comparison: null,
       loading: false,
       status: 'idle',
@@ -662,11 +693,30 @@ export class SeasonCompareService implements OnDestroy {
         return;
       }
 
-      const problem = extractProblemDetails(err);
       const httpErr = err instanceof HandledHttpError ? err : null;
-      const safeMessage = resolveErrorMessage(problem, httpErr?.status, this.translate);
+      const problem = extractProblemDetails(httpErr?.problem ?? err);
+      const status =
+        err instanceof ValidationErrors ? 400 : (httpErr?.status ?? problem?.status ?? undefined);
+      const safeMessage = resolveErrorMessage(problem, status, this.translate);
 
-      // FE07-042: WHEN request 404/validation fail, FE SHALL không hiển thị một phần kết quả
+      const invalidSeasonIndexes: number[] = [];
+      if (status === 400) {
+        for (const validation of problem?.validationErrors ?? []) {
+          if (validation.code !== API_ERROR_CODES.CropSeason_SeasonId_Required) continue;
+          const match = /^seasonIds\[(0|[1-9]\d*)\]$/.exec(validation.field ?? '');
+          if (!match) continue;
+          const index = Number(match[1]);
+          if (
+            Number.isSafeInteger(index) &&
+            index < seasonIds.length &&
+            !invalidSeasonIndexes.includes(index)
+          ) {
+            invalidSeasonIndexes.push(index);
+          }
+        }
+      }
+
+      // Validation refers to the captured request order, never to a later selection or a 404.
       this._snapshot.set({
         ...this._snapshot(),
         comparison: null,
@@ -674,10 +724,14 @@ export class SeasonCompareService implements OnDestroy {
         status: 'error',
         failedRead: undefined,
         error: {
-          kind: 'http',
-          status: httpErr?.status,
+          kind: invalidSeasonIndexes.length > 0 ? 'validation' : 'http',
+          invalidSeasonIndexes,
+          status,
           errorCode: problem?.errorCode,
-          message: safeMessage,
+          message:
+            invalidSeasonIndexes.length > 0
+              ? this.translate.instant('Reselect the indicated seasons and compare again.')
+              : safeMessage,
           traceId: problem?.traceId,
         },
       });

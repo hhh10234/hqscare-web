@@ -465,6 +465,17 @@ export const ROUTES_REGISTRY = defineRouteTree({
         displayInNav: true,
         icon: 'pi pi-verified',
         child: {
+          deviations: {
+            path: 'deviations',
+            child: {
+              detail: {
+                path: ':adjustmentId',
+                title: 'Adjustment details',
+                ...cooperativePage,
+                icon: 'pi pi-file',
+              },
+            },
+          },
           orchards: {
             path: 'orchards',
             child: {
@@ -587,6 +598,7 @@ export const ROUTE_LINKS = {
   cooperativeProtocolExceptions: governancePages.exceptions,
   cooperativeProtocolCompliance: governancePages.protocolCompliance,
   orchardProtocolCompliance: governancePages.protocolCompliance.child.orchards.child.detail,
+  protocolDeviationDetail: governancePages.protocolCompliance.child.deviations.child.detail,
   cooperativeVarietyLifecycleDetail: governancePages.varietyLifecycles.child.detail,
   orchardVarietyLifecycleDetail: catalogPages.varietyLifecycles.child.detail,
   orchardCropSeasons: ROUTES_REGISTRY.cropSeasons,

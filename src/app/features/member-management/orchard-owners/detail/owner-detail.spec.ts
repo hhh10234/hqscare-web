@@ -3,7 +3,8 @@ import { MessageService } from 'primeng/api';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { provideTranslateService } from '@ngx-translate/core';
+import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { of } from 'rxjs';
 import { OrchardOwnerResponse as OrchardOwnerDto } from '@api/models';
 import { OrchardOwnersService } from '../services/orchard-owners.service';
@@ -88,6 +89,7 @@ describe('OwnerDetail (UC-007/008/009)', () => {
           },
         },
         provideTranslateService({ lang: 'en' }),
+        { provide: MissingTranslationHandler, useClass: AppMissingTranslationHandler },
         { provide: OrchardOwnersService, useValue: service },
         {
           provide: ActivatedRoute,
@@ -133,6 +135,23 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     expect(
       Array.from(root.querySelectorAll('button'), (button) => button.textContent?.trim()),
     ).not.toContainEqual(expect.stringMatching(/^(?:Refresh|Reload record|Retry)$/i));
+  });
+
+  it('shows an orchard count instead of claiming that a multi-orchard owner has no orchard', async () => {
+    service.get.mockResolvedValue({
+      ...owner,
+      orchardCount: 2,
+      orchardId: null,
+      orchardName: null,
+      orchardAddress: null,
+    });
+    const fixture = TestBed.createComponent(OwnerDetail);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const linked = root.querySelector<HTMLInputElement>('#detail-orchard');
+    expect(linked?.value).toBe('2 orchards');
+    expect(root.querySelector('header')?.textContent).toContain('2 orchards');
+    expect(root.querySelector('header')?.textContent).not.toContain('No linked orchard');
   });
 
   it('saves trimmed contact fields with the read version and reloads', async () => {

@@ -54,12 +54,14 @@ import { ProtocolRule } from '../protocol-rule/protocol-rule';
 import { SeasonOperations } from '@core/crop-seasons/operations/season-operations';
 import { DeliveryHolds } from './delivery-holds';
 import { EmbeddedPhiEvidence } from '@core/crop-seasons/embedded/embedded-phi-evidence';
+import { isReadableDeviation } from './deviations/deviation-context.util';
 
 const MAX_LOOKAHEAD_DAYS = 2147483647;
 const STANDARD_CARE_ACTIONS = ['Watering', 'Fertilizing', 'Fertilization', 'Pruning', 'Pesticide'];
 
 interface ReportFilters extends Record<string, string | number | null> {
   readonly varietyId: string | null;
+  readonly varietyLifecycleId: string | null;
   readonly memberOrchardId: string | null;
   readonly seasonStatus: CropSeasonStatus | null;
   readonly lookaheadDays: number;
@@ -101,6 +103,8 @@ export class ProtocolCompliance implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private epoch = this.auth.sessionEpoch();
   private generation = 0;
+  private lookupGeneration = 0;
+  private readonly invalidFilterId = signal(false);
   private phiEvidenceTrigger: HTMLButtonElement | null = null;
   protected readonly phiEvidenceSeasonId = signal<string | null>(null);
 
@@ -113,6 +117,7 @@ export class ProtocolCompliance implements OnInit {
   protected readonly orchardId = signal<string | null>(null);
   protected readonly query = signal<ReportFilters>({
     varietyId: null,
+    varietyLifecycleId: null,
     memberOrchardId: null,
     seasonStatus: null,
     lookaheadDays: 7,
@@ -135,6 +140,7 @@ export class ProtocolCompliance implements OnInit {
   protected readonly orchard = computed(() => (this.owns() ? this.orchardData() : null));
   protected readonly varieties = signal<readonly { id: string; label: string }[]>([]);
   protected readonly orchards = signal<readonly { id: string; label: string }[]>([]);
+  protected readonly lifecycles = signal<readonly { id: string; label: string }[]>([]);
   private readonly seasonStatuses: readonly CropSeasonStatus[] = ['Active', 'Closed'];
   private readonly translate = inject(TranslateService);
   private readonly careActionLabels = this.translate.translate(STANDARD_CARE_ACTIONS);
@@ -404,6 +410,22 @@ export class ProtocolCompliance implements OnInit {
     const common: readonly FilterField[] = [
       {
         type: 'select',
+        key: 'varietyId',
+        inputId: 'compliance-variety',
+        labelKey: 'Variety',
+        allLabelKey: 'All varieties',
+        options: this.reportOptions(this.varieties(), this.query().varietyId),
+      },
+      {
+        type: 'select',
+        key: 'varietyLifecycleId',
+        inputId: 'compliance-lifecycle',
+        labelKey: 'Protocol version',
+        allLabelKey: 'All protocol versions',
+        options: this.reportOptions(this.lifecycles(), this.query().varietyLifecycleId),
+      },
+      {
+        type: 'select',
         key: 'seasonStatus',
         inputId: 'compliance-season-status',
         labelKey: 'Season status',
@@ -444,14 +466,6 @@ export class ProtocolCompliance implements OnInit {
     return [
       {
         type: 'select',
-        key: 'varietyId',
-        inputId: 'compliance-variety',
-        labelKey: 'Variety',
-        allLabelKey: 'All varieties',
-        options: this.reportOptions(this.varieties(), this.query().varietyId),
-      },
-      {
-        type: 'select',
         key: 'memberOrchardId',
         inputId: 'compliance-orchard',
         labelKey: 'Orchard',
@@ -487,6 +501,7 @@ export class ProtocolCompliance implements OnInit {
         this.orchardData.set(null);
         this.orchards.set([]);
         this.varieties.set([]);
+        this.lifecycles.set([]);
         if (role === 'CooperativeRepresentative') {
           void this.load();
           void this.loadFilterOptions();
@@ -553,7 +568,13 @@ export class ProtocolCompliance implements OnInit {
    */
   private readFilters(params: ParamMap): void {
     const varietyId = params.get('varietyId');
+    const varietyLifecycleId = params.get('varietyLifecycleId');
     const memberOrchardId = params.get('memberOrchardId');
+    this.invalidFilterId.set(
+      [varietyId, varietyLifecycleId, memberOrchardId].some(
+        (id) => id !== null && id !== '' && !isValidUuid(id),
+      ),
+    );
     const rawStatus = params.get('seasonStatus');
     const seasonStatus: CropSeasonStatus | null =
       rawStatus === 'Active' || rawStatus === 'Closed' ? rawStatus : null;
@@ -563,6 +584,7 @@ export class ProtocolCompliance implements OnInit {
     const periodEnd = params.get('periodEnd') || null;
     const values = {
       varietyId: isValidUuid(varietyId) ? varietyId : null,
+      varietyLifecycleId: isValidUuid(varietyLifecycleId) ? varietyLifecycleId : null,
       memberOrchardId: isValidUuid(memberOrchardId) ? memberOrchardId : null,
       seasonStatus,
       lookaheadDays: days <= MAX_LOOKAHEAD_DAYS ? days : 7,
@@ -585,12 +607,11 @@ export class ProtocolCompliance implements OnInit {
       queryParamsHandling: 'merge',
       preserveFragment: true,
       queryParams: {
-        varietyId: this.orchardId()
-          ? this.query().varietyId
-          : getStringFilterValue(values, 'varietyId'),
+        varietyId: getStringFilterValue(values, 'varietyId'),
         memberOrchardId: this.orchardId()
           ? this.query().memberOrchardId
           : getStringFilterValue(values, 'memberOrchardId'),
+        varietyLifecycleId: getStringFilterValue(values, 'varietyLifecycleId'),
         seasonStatus: getStringFilterValue(values, 'seasonStatus'),
         lookaheadDays: getNumberFilterValue(values, 'lookaheadDays', 7),
         periodStart: periodStart || null,
@@ -605,18 +626,31 @@ export class ProtocolCompliance implements OnInit {
    */
   protected async loadFilterOptions(): Promise<void> {
     const epoch = this.epoch;
-    /** @returns {boolean} Whether this lookup belongs to the current cooperative. */
-    const owns = (): boolean => this.owns() && this.epoch === epoch;
+    const generation = ++this.lookupGeneration;
+    /** @returns {boolean} Whether this lookup belongs to the current cooperative and request. */
+    const owns = (): boolean =>
+      this.owns() && this.epoch === epoch && generation === this.lookupGeneration;
     this.filterError.set(false);
-    try {
-      const options = await this.api.filters(owns);
-      if (owns()) {
-        this.varieties.set(options.varieties);
-        this.orchards.set(options.orchards);
-      }
-    } catch {
-      if (owns()) this.filterError.set(true);
-    }
+    await Promise.all([
+      this.api.filters(owns).then(
+        (options) => {
+          if (!owns()) return;
+          this.varieties.set(options.varieties);
+          this.orchards.set(options.orchards);
+        },
+        () => {
+          if (owns()) this.filterError.set(true);
+        },
+      ),
+      this.api.lifecycleOptions(owns).then(
+        (lifecycles) => {
+          if (owns()) this.lifecycles.set(lifecycles);
+        },
+        () => {
+          if (owns()) this.filterError.set(true);
+        },
+      ),
+    ]);
   }
 
   /**
@@ -636,13 +670,13 @@ export class ProtocolCompliance implements OnInit {
     this.error.set(null);
     this.loading.set(true);
     const orchardId = this.orchardId();
-    if (orchardId !== null && !isValidUuid(orchardId)) {
+    if (this.invalidFilterId() || (orchardId !== null && !isValidUuid(orchardId))) {
       this.error.set('Enter a valid record ID.');
       this.loading.set(false);
       return;
     }
     const values = this.query();
-    const { varietyId, memberOrchardId, lookaheadDays, seasonStatus } = values;
+    const { varietyId, varietyLifecycleId, memberOrchardId, lookaheadDays, seasonStatus } = values;
     const periodStart = values.periodStart ?? '';
     const periodEnd = values.periodEnd ?? '';
     const failure = validateReportPeriod(periodStart, periodEnd);
@@ -652,6 +686,8 @@ export class ProtocolCompliance implements OnInit {
       return;
     }
     const filter = {
+      varietyId: varietyId ?? undefined,
+      varietyLifecycleId: varietyLifecycleId ?? undefined,
       lookaheadDays,
       seasonStatus: seasonStatus ?? undefined,
       periodStart: periodStart || undefined,
@@ -744,18 +780,72 @@ export class ProtocolCompliance implements OnInit {
     return isValidUuid(value);
   }
 
-  protected localizePhiWarning(details: string | null | undefined): string {
-    const raw = details?.trim();
-    if (!raw) {
-      return '—';
-    }
-    const match = /\bearliest safe harvest date\b.*?(\d{4}-\d{2}-\d{2})/i.exec(raw);
-    if (match?.[1]) {
-      return this.translate.instant('PHI warning: earliest safe harvest date {{date}}', {
-        date: this.displayDate(match[1]),
-      });
-    }
-    return raw;
+  /**
+   * Chooses warning copy without interpreting an unknown assessment as safe.
+   * @param status - Assessment status returned by the server.
+   * @returns {string} A translation key for the warning's explicit meaning.
+   */
+  protected phiStatusLabel(status: string | null | undefined): string {
+    return status === 'Violation'
+      ? 'Pre-harvest interval violation'
+      : status === 'InsufficientEvidence'
+        ? 'Insufficient pre-harvest interval evidence'
+        : 'Pre-harvest interval assessment unavailable';
+  }
+
+  /**
+   * Maps server reason codes to understandable text without exposing enum identifiers.
+   * @param reason - Reason code returned by the server.
+   * @returns {string} A localized-label key, including a neutral fallback for future codes.
+   */
+  protected phiReasonLabel(reason: string): string {
+    const labels: Readonly<Record<string, string>> = {
+      HarvestBeforeSafeDate: 'Harvest occurred before the safe date',
+      MissingHarvestEvidence: 'Harvest evidence is missing',
+      MissingApplicationDate: 'Application date is missing',
+      MissingLabelBasis: 'Product label evidence is missing',
+      IncompleteApplicationHistory: 'Application history is incomplete',
+      ConflictingNonUseEvidence: 'Non-use evidence conflicts with application records',
+      UnverifiedApplicationEvidence: 'Application evidence has not been verified',
+      ConflictingHarvestEvidence: 'Harvest evidence is inconsistent',
+      ConflictingLabelBasis: 'Product label evidence is inconsistent',
+    };
+    return labels[reason] ?? 'Further evidence review is required';
+  }
+
+  /**
+   * Links only a fully identified supported adjustment to its read-only detail.
+   * @param item - Technical row supplied by the current report.
+   * @returns Registry-derived exact detail path or no link for malformed context.
+   */
+  protected deviationLink(item: ProtocolDeviationSummaryItemDto): string | null {
+    return isReadableDeviation(item)
+      ? ROUTE_LINKS.protocolDeviationDetail.router.replace(
+          ':adjustmentId',
+          encodeURIComponent(item.adjustmentId),
+        )
+      : null;
+  }
+
+  /**
+   * Carries stable report filters and exact row identity through detail reload and back navigation.
+   * @param item - Technical row selected from the current report.
+   * @returns Report filters with bounded expected and source orchard context.
+   */
+  protected deviationQuery(
+    item: ProtocolDeviationSummaryItemDto,
+  ): Record<string, string | number | null> {
+    const query = this.drillDownQuery();
+    const orchard = this.orchard();
+    return {
+      ...query,
+      ...(orchard && !query.periodStart && !query.periodEnd
+        ? { periodStart: orchard.periodStart, periodEnd: orchard.periodEnd }
+        : {}),
+      sourceOrchardId: this.orchardId(),
+      expectedSeasonId: item.cropSeasonId,
+      expectedOrchardId: item.memberOrchardId,
+    };
   }
 
   /**

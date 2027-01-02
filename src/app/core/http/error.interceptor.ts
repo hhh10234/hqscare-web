@@ -26,7 +26,6 @@ import { MessageService } from 'primeng/api';
 import { from, of, throwError } from 'rxjs';
 import { catchError, map, mergeMap, take, timeout } from 'rxjs/operators';
 import { normalizeBlobError } from './utils/blob-error.util';
-import { API_ERROR_CODES } from './api-error-codes';
 import { PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY } from './constants/http-error.constants';
 import {
   createSafeProblemFallback,
@@ -380,7 +379,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         if (
           req.method === 'GET' &&
           pathname === '/api/orchardmap' &&
-          problem.errorCode === API_ERROR_CODES.MemberOrchard_NotFoundForOwner
+          problem.errorCode === 'MemberOrchard.NotFoundForOwner'
         ) {
           return throwHandledError(404);
         }

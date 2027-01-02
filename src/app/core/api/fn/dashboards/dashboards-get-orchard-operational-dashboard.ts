@@ -11,12 +11,14 @@ import { OrchardOperationalDashboardResponse } from '../../models/orchard-operat
 
 export interface DashboardsGetOrchardOperationalDashboard$Params {
   boundedLimit?: number;
+  orchardId?: string;
 }
 
 export function dashboardsGetOrchardOperationalDashboard(http: HttpClient, rootUrl: string, params?: DashboardsGetOrchardOperationalDashboard$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardOperationalDashboardResponse>> {
   const rb = new RequestBuilder(rootUrl, dashboardsGetOrchardOperationalDashboard.PATH, 'get');
   if (params) {
     rb.query('boundedLimit', params.boundedLimit, {});
+    rb.query('orchardId', params.orchardId, {});
   }
 
   return http.request(

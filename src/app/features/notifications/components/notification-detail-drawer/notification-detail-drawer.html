@@ -49,15 +49,40 @@
     <div class="p-4 flex flex-col gap-4 min-w-0">
       <div class="border-b border-surface-200 dark:border-surface-700 pb-3 min-w-0">
         <h3 class="text-lg font-semibold text-surface-900 dark:text-surface-0 break-words">
-          {{ branch.title }}
+          {{
+            branch.recordType === 'OutputCommitment'
+              ? ('Supply commitment details' | translate)
+              : branch.title
+          }}
         </h3>
         <span
           class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-100 text-primary-800 dark:bg-primary-900 dark:text-primary-200"
         >
-          {{ branch.status | translate }}
+          {{ detailStatus(branch) | translate }}
         </span>
       </div>
 
+      @if (governanceFields().length) {
+        <section data-governance-detail class="flex flex-col gap-4 min-w-0">
+          <p class="text-sm text-surface-600 dark:text-surface-300">
+            {{ 'Technical details are read-only' | translate }}
+          </p>
+          <dl class="grid grid-cols-1 gap-4 min-w-0">
+            @for (field of governanceFields(); track field.label) {
+              <div class="min-w-0 flex flex-col gap-1">
+                <dt class="text-sm text-surface-600 dark:text-surface-300">
+                  {{ field.label | translate }}
+                </dt>
+                <dd
+                  class="m-0 break-words whitespace-pre-wrap text-base text-surface-900 dark:text-surface-0"
+                >
+                  {{ field.translateValue ? (field.value | translate) : field.value }}
+                </dd>
+              </div>
+            }
+          </dl>
+        </section>
+      }
       @switch (branch.recordType) {
         @case ('CareTask') {
           <app-care-task-branch-view [branch]="branch" />
@@ -76,6 +101,9 @@
         }
         @case ('InventoryItem') {
           <app-inventory-item-branch-view [branch]="branch" />
+        }
+        @case ('OutputCommitment') {
+          <app-output-commitment-branch-view [branch]="branch" />
         }
         @case ('OutputContract') {
           <app-output-contract-branch-view [branch]="branch" />

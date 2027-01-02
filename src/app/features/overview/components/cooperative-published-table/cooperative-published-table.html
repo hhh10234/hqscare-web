@@ -37,6 +37,13 @@
       [ariaLabel]="'Published Summaries' | translate"
       rowClass="hover:bg-surface-50 dark:hover:bg-surface-800/50 transition-colors data-summary-row"
     >
+      <ng-template
+        appTableCell="publicationDate"
+        [appTableCellType]="publishedSummaries()"
+        let-summary
+      >
+        {{ formatDate(summary.publicationDate) }}
+      </ng-template>
       <ng-template appTableCell="yield" [appTableCellType]="publishedSummaries()" let-summary>
         {{ formatKg(summary.totalYieldKg) }}
       </ng-template>
@@ -70,7 +77,7 @@
           {{ 'Unpublished Orchards' | translate }}
         </h3>
         <p class="text-xs text-surface-500 m-0 mt-0.5">
-          {{ 'Member orchards that have not yet published current seasonal reports.' | translate }}
+          {{ 'Active member orchards with no published season summary yet.' | translate }}
         </p>
       </div>
       <button
@@ -89,7 +96,7 @@
       </div>
     } @else if (!unpublishedOrchards().length) {
       <div class="py-6 text-center text-surface-500 data-unpublished-empty">
-        {{ 'All member orchards have published reports or none are pending.' | translate }}
+        {{ 'No active member orchards without a published summary were found.' | translate }}
       </div>
     } @else {
       <div class="p-4">
@@ -103,7 +110,7 @@
                   orchard.orchardName
                 }}</span>
               </div>
-              <p-tag [value]="'Pending' | translate" severity="warn" />
+              <p-tag [value]="'No published summaries' | translate" severity="warn" />
             </div>
           }
         </div>

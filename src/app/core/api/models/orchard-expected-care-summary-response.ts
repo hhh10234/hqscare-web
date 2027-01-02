@@ -3,9 +3,16 @@
 
 export interface OrchardExpectedCareSummaryResponse {
   careType: string;
+  complianceStatus: string;
   cropSeasonId: string;
+  dueWindowEnd: string;
+  dueWindowStart: string;
+  enforcementLevel: string;
   expectedDate: string;
   id: string;
+  linkedCareTaskId: (string | null);
+  linkedCareTaskStatus: (string | null);
+  occurrenceNumber: number;
   seasonName: string;
   stageName: (string | null);
 }

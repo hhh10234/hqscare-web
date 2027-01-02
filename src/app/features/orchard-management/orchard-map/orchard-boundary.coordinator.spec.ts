@@ -11,7 +11,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { GeometryValidationResult, PolygonCoordinates } from './models/orchard-geo.model';
 import { OrchardBoundaryService } from './services/orchard-boundary.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { areCoordinatesEqual } from './utils/orchard-geo.util';
 import { OrchardBoundaryCoordinator } from './orchard-boundary.coordinator';
 
@@ -560,6 +560,26 @@ describe('OrchardBoundaryCoordinator', () => {
 
       coordinator.startEditing();
       coordinator.updateCoordinates(modifiedDraftCoords);
+    });
+
+    it('keeps the editable draft and canonical boundary after an overlap rejection without retrying', async () => {
+      const savePromise = coordinator.save();
+      httpTesting
+        .expectOne(`/api/orchards/${validOrchardId}/boundary`)
+        .flush(
+          { status: 409, errorCode: 'MemberOrchard.BoundaryOverlapsAnotherOrchard' },
+          { status: 409, statusText: 'Conflict' },
+        );
+
+      expect(await savePromise).toBe(false);
+      expect(coordinator.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(coordinator.isEditing()).toBe(true);
+      expect(coordinator.isDirty()).toBe(true);
+      expect(coordinator.isSaveLocked()).toBe(false);
+      expect(coordinator.draftCoordinates()).toEqual(modifiedDraftCoords);
+      expect(coordinator.canonicalCoordinates()).toEqual(canonicalHoleCoords);
+      expect(coordinator.rowVersion()).toBe('AAAAAAAABBB=');
+      httpTesting.expectNone(`/api/orchards/${validOrchardId}/boundary`);
     });
 
     it('should save modified draft, update canonical coordinates with server response, and exit edit mode upon success', async () => {

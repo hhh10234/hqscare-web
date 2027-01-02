@@ -334,7 +334,7 @@ export class OrchardBoundaryService implements OnDestroy {
         } else {
           this._saveState.set('BUSINESS_ERROR_409');
           this._saveError.set(
-            parsed.errorCode ||
+            getBackendErrorMessageKey(parsed.errorCode) ??
               'Boundary adjustment rejected due to conflicting orchard constraints.',
           );
         }

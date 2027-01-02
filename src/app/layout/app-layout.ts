@@ -3,13 +3,22 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   InjectionToken,
   signal,
   ViewChild,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  ChildrenOutletContexts,
+  NavigationEnd,
+  PRIMARY_OUTLET,
+  Router,
+  RouterOutlet,
+} from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import {
   PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
@@ -25,6 +34,8 @@ import { filter, merge } from 'rxjs';
 
 import { Sidebar } from './sidebar/sidebar';
 import { TopBar } from './top-bar/top-bar';
+import { OrchardPicker } from './orchard-picker/orchard-picker';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 
 /**
  * Injection token providing the route registry for AppLayout navigation.
@@ -42,7 +53,7 @@ export const APP_ROUTES_REGISTRY = new InjectionToken<RouterChildModel>('APP_ROU
  */
 @Component({
   selector: 'app-layout',
-  imports: [RouterOutlet, TopBar, Sidebar],
+  imports: [RouterOutlet, TopBar, Sidebar, OrchardPicker],
   templateUrl: './app-layout.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -50,11 +61,18 @@ export class AppLayout {
   protected readonly themeService = inject(ThemeService);
   protected readonly languageService = inject(LanguageService);
   protected readonly authService = inject(AuthService);
+  protected readonly orchardContext = inject(OrchardContextService);
+  protected readonly orchardWorkspaceKey = computed(() => [
+    this.orchardContext.selectionRevision(),
+  ]);
   protected readonly routesRegistry = inject(APP_ROUTES_REGISTRY);
   private readonly router = inject(Router);
+  protected readonly usesSelectedOrchard = signal(this.isSelectedOrchardRoute());
   private readonly translateService = inject(TranslateService);
   private readonly messageService = inject(MessageService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+
+  private readonly outletContexts = inject(ChildrenOutletContexts);
 
   @ViewChild('topBar')
   protected topBar?: TopBar;
@@ -84,12 +102,26 @@ export class AppLayout {
   });
 
   constructor() {
+    effect(() => {
+      if (
+        this.authService.sessionState() === 'authenticated' &&
+        this.authService.currentRole() === 'OrchardOwner' &&
+        this.usesSelectedOrchard()
+      ) {
+        untracked(() => {
+          void this.orchardContext.ensureInitialized();
+        });
+      }
+    });
+    const unregister = this.orchardContext.registerSwitchGuard(() => this.confirmOrchardSwitch());
+    this.destroyRef.onDestroy(unregister);
     this.router.events
       .pipe(
         filter((e): e is NavigationEnd => e instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
+        this.usesSelectedOrchard.set(this.isSelectedOrchardRoute());
         this.currentTitleKey.set(this.getCurrentRouteTitleKey());
         if (this.isMobileDrawerOpen()) {
           this.closeMobileDrawer();
@@ -129,6 +161,57 @@ export class AppLayout {
         mediaQuery.removeEventListener('change', handleBreakpointChange);
       });
     }
+  }
+
+  /**
+   * Limits orchard selection to the map and reporting workspaces.
+   * @returns Whether the current URL belongs to FE03 or FE07.
+   */
+  private isSelectedOrchardRoute(): boolean {
+    const path = (this.router.url || '').split(/[?#;]/)[0];
+    return [
+      ROUTE_LINKS.orchardMap.router,
+      ROUTE_LINKS.overview.router,
+      ROUTES_REGISTRY.monitoring.router,
+    ].some((prefix) => path === prefix || path.startsWith(prefix + '/'));
+  }
+
+  /**
+   * Delegates draft and pending-operation checks to every active routed workspace.
+   * @returns {Promise<boolean>} Whether the current orchard can be discarded safely.
+   */
+  private async confirmOrchardSwitch(): Promise<boolean> {
+    let context = this.outletContexts.getContext(PRIMARY_OUTLET);
+    while (context) {
+      const component: unknown = context.outlet?.isActivated ? context.outlet.component : null;
+      if (typeof component === 'object' && component !== null) {
+        if ('canTransition' in component && typeof component.canTransition === 'function') {
+          if ((await component.canTransition()) !== true) {
+            return false;
+          }
+        } else if (
+          'hasUnsavedChanges' in component &&
+          typeof component.hasUnsavedChanges === 'function' &&
+          component.hasUnsavedChanges()
+        ) {
+          const confirmed =
+            'confirmDiscardChanges' in component &&
+            typeof component.confirmDiscardChanges === 'function'
+              ? await component.confirmDiscardChanges()
+              : typeof window !== 'undefined' &&
+                window.confirm(
+                  this.translateService.instant(
+                    'You have unsaved changes. Discard them and switch orchards?',
+                  ),
+                );
+          if (confirmed !== true) {
+            return false;
+          }
+        }
+      }
+      context = context.children.getContext(PRIMARY_OUTLET);
+    }
+    return true;
   }
 
   /**

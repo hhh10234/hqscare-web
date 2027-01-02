@@ -229,7 +229,7 @@ describe('MONITORING_ROUTES', () => {
                 loading: signal(false),
                 error: signal(null),
                 isOrchardNotFound: signal(false),
-                loadDashboard: vi.fn().mockResolvedValue(undefined),
+                getDashboard: vi.fn().mockResolvedValue(undefined),
                 clear: vi.fn(),
               },
             },

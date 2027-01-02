@@ -10,6 +10,61 @@ import { ProtocolComplianceService } from './protocol-compliance.service';
 const ORCHARD_ID = '11111111-1111-4111-8111-111111111111';
 
 describe('ProtocolComplianceService', () => {
+  it('collects historical version UUIDs from every lifecycle page and stops after ownership loss', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const service = TestBed.inject(ProtocolComplianceService);
+    const http = TestBed.inject(HttpTestingController);
+    const lifecycleId = '22222222-2222-4222-8222-222222222222';
+    const historicalId = '33333333-3333-4333-8333-333333333333';
+    let active = true;
+    const result = service.lifecycleOptions(() => active);
+    const first = http.expectOne((request) => request.url.endsWith('/api/variety-lifecycles'));
+    expect(first.request.params.get('pageNumber')).toBe('1');
+    first.flush({
+      items: [
+        {
+          id: lifecycleId,
+          varietyName: 'Durian',
+          protocolName: 'Standard care',
+          currentVersion: 9,
+        },
+      ],
+      metadata: { totalCount: 2 },
+    });
+    const versions = await vi.waitFor(() =>
+      http.expectOne((request) => request.url.endsWith('/' + lifecycleId + '/versions')),
+    );
+    versions.flush([
+      { id: historicalId, protocolCode: 'HISTORICAL-CARE', version: 2, isCurrent: false },
+      { id: lifecycleId, version: 9, isCurrent: true },
+      { id: '44444444-4444-4444-8444-444444444444', version: 1, isCurrent: false },
+    ]);
+    const second = await vi.waitFor(() =>
+      http.expectOne((request) => request.url.endsWith('/api/variety-lifecycles')),
+    );
+    expect(second.request.params.get('pageNumber')).toBe('2');
+    second.flush({
+      items: [{ id: ORCHARD_ID, varietyName: 'Mango', protocolName: 'Other care' }],
+      metadata: { totalCount: 2 },
+    });
+    const otherVersions = await vi.waitFor(() =>
+      http.expectOne((request) => request.url.endsWith('/' + ORCHARD_ID + '/versions')),
+    );
+    otherVersions.flush([]);
+    await expect(result).resolves.toEqual([
+      { id: historicalId, label: 'Durian · HISTORICAL-CARE · v2' },
+      { id: lifecycleId, label: 'Durian · Standard care · v9' },
+      { id: '44444444-4444-4444-8444-444444444444', label: 'Durian · — · v1' },
+    ]);
+    const stale = service.lifecycleOptions(() => active);
+    const pending = http.expectOne((request) => request.url.endsWith('/api/variety-lifecycles'));
+    active = false;
+    pending.flush({ items: [{ id: lifecycleId }], metadata: { totalCount: 1 } });
+    await expect(stale).resolves.toEqual([]);
+    http.verify();
+  });
   it('passes the technical filter parameters and request ownership to both generated operations', async () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],

@@ -66,6 +66,35 @@ describe('Orchard registration', () => {
       ],
     });
   });
+  it('allows an active owner who already has an orchard to register another orchard', async () => {
+    service.owners.mockResolvedValueOnce({
+      ...available,
+      items: [
+        {
+          ...owner,
+          orchardId: '33333333-3333-4333-8333-333333333333',
+          orchardName: 'Existing',
+          orchardCount: 1,
+        },
+      ],
+    });
+    const view = TestBed.createComponent(RegistrationHarness).componentInstance.testing;
+    await view.loadOwners(1, [ownerId]);
+    expect(view.form.controls.targetOwnerId.value).toBe(ownerId);
+    view.form.patchValue({ orchardName: 'Second orchard', address: 'Another province' });
+    service.register.mockResolvedValueOnce(undefined);
+    await view.submit();
+    expect(service.register).toHaveBeenCalledWith({
+      body: {
+        targetOwnerId: ownerId,
+        orchardName: 'Second orchard',
+        address: 'Another province',
+        approximateArea: null,
+        contactInformation: null,
+      },
+    });
+  });
+
   it('blocks invalid drafts and emits completion only after saving normalized fields', async () => {
     const registration = TestBed.createComponent(RegistrationHarness).componentInstance;
     const view = registration.testing;
@@ -157,40 +186,38 @@ describe('Owner selection lifecycle', () => {
     expect(view.owners()).toEqual([]);
     expect(view.ownerPage()?.pageNumber).toBe(2);
   });
-  it.each([
-    'User.NotFound',
-    'MemberOrchard.OwnerInactive',
-    'MemberOrchard.OwnerAlreadyAssigned',
-    'Common.UniqueConstraintViolation',
-  ])('refreshes on %s, keeps the draft and trace, and never replays POST', async (errorCode) => {
-    const view = TestBed.createComponent(RegistrationHarness).componentInstance.testing;
-    await view.loadOwners();
-    view.form.patchValue({
-      targetOwnerId: ownerId,
-      orchardName: 'Name',
-      address: 'Address',
-    });
-    service.register.mockRejectedValue(
-      new HttpErrorResponse({
-        status: errorCode === 'User.NotFound' ? 404 : 409,
-        error: { errorCode, traceId: 'safe-trace' },
-      }),
-    );
-    service.owners.mockResolvedValue({
-      ...available,
-      items: [],
-      metadata: { ...available.metadata, totalCount: 0 },
-    });
-    await view.submit();
-    expect(service.register).toHaveBeenCalledTimes(1);
-    expect(service.owners).toHaveBeenCalledTimes(2);
-    expect(view.form.controls.targetOwnerId.value).toBe('');
-    expect(view.form.controls.orchardName.value).toBe('Name');
-    expect(view.error()?.traceId).toBe('safe-trace');
-    expect(view.error()?.key).not.toBe('The request could not be completed. Please try again.');
-    await view.submit();
-    expect(service.register).toHaveBeenCalledTimes(1);
-  });
+  it.each(['User.NotFound', 'MemberOrchard.OwnerInactive', 'Common.UniqueConstraintViolation'])(
+    'refreshes on %s, keeps the draft and trace, and never replays POST',
+    async (errorCode) => {
+      const view = TestBed.createComponent(RegistrationHarness).componentInstance.testing;
+      await view.loadOwners();
+      view.form.patchValue({
+        targetOwnerId: ownerId,
+        orchardName: 'Name',
+        address: 'Address',
+      });
+      service.register.mockRejectedValue(
+        new HttpErrorResponse({
+          status: errorCode === 'User.NotFound' ? 404 : 409,
+          error: { errorCode, traceId: 'safe-trace' },
+        }),
+      );
+      service.owners.mockResolvedValue({
+        ...available,
+        items: [],
+        metadata: { ...available.metadata, totalCount: 0 },
+      });
+      await view.submit();
+      expect(service.register).toHaveBeenCalledTimes(1);
+      expect(service.owners).toHaveBeenCalledTimes(2);
+      expect(view.form.controls.targetOwnerId.value).toBe('');
+      expect(view.form.controls.orchardName.value).toBe('Name');
+      expect(view.error()?.traceId).toBe('safe-trace');
+      expect(view.error()?.key).not.toBe('The request could not be completed. Please try again.');
+      await view.submit();
+      expect(service.register).toHaveBeenCalledTimes(1);
+    },
+  );
   it('blocks a forged account ID and reports lookup failures separately from an empty directory', async () => {
     const view = TestBed.createComponent(RegistrationHarness).componentInstance.testing;
     await view.loadOwners();

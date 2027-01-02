@@ -3,6 +3,7 @@ import { Api } from '@api/api';
 import { dashboardsGetOrchardOperationalDashboard } from '@api/fn/dashboards/dashboards-get-orchard-operational-dashboard';
 import { OrchardOperationalDashboardResponse as OrchardOperationalDashboardDto } from '@api/models/orchard-operational-dashboard-response';
 import { AuthService } from '@core/auth/auth.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
@@ -18,7 +19,7 @@ import {
   OwnerOperationalStateStatus,
 } from '@core/monitoring/models/owner-operational-state.model';
 
-type AuthTuple = readonly [SessionState, string | null, number];
+type AuthTuple = readonly [SessionState, string | null, number, string | null, number];
 
 /**
  * Creates an idle operational snapshot with a fresh unique contextToken reference.
@@ -45,6 +46,7 @@ function createIdleSnapshot(): OperationalSnapshot {
 export class OwnerOperationalDataService implements OnDestroy {
   private readonly api = inject(Api);
   private readonly authService = inject(AuthService);
+  private readonly orchardContext = inject(OrchardContextService);
 
   private _isDestroyed = false;
   private _currentGeneration = 0;
@@ -60,6 +62,8 @@ export class OwnerOperationalDataService implements OnDestroy {
         this.authService.sessionState(),
         this.authService.role(),
         this.authService.sessionEpoch(),
+        this.orchardContext.orchardId(),
+        this.orchardContext.selectionRevision(),
       ] as const,
     computation: () => createIdleSnapshot(),
   });
@@ -149,11 +153,26 @@ export class OwnerOperationalDataService implements OnDestroy {
    *
    * @returns {Promise<void>} Resolves when asynchronous execution and state transition settle.
    */
-  async loadDashboard(): Promise<void> {
+  async getDashboard(): Promise<void> {
     if (this._isDestroyed || !this._isAuthorized()) {
       return;
     }
 
+    const originEpoch = this.authService.sessionEpoch();
+    const originRevision = this.orchardContext.selectionRevision();
+    const selected = this.orchardContext.orchardId()
+      ? this.orchardContext.data()
+      : await this.orchardContext.ensureInitialized();
+    if (
+      !selected ||
+      this._isDestroyed ||
+      !this._isAuthorized() ||
+      this.authService.sessionEpoch() !== originEpoch ||
+      this.orchardContext.selectionRevision() !== originRevision ||
+      this.orchardContext.orchardId() !== selected.orchardId
+    ) {
+      return;
+    }
     const snap = this._snapshot();
     const requestGeneration = ++this._currentGeneration;
     const requestContextToken = snap.contextToken;
@@ -170,6 +189,7 @@ export class OwnerOperationalDataService implements OnDestroy {
     try {
       const dto = await this.api.invoke(dashboardsGetOrchardOperationalDashboard, {
         boundedLimit: 5,
+        orchardId: selected.orchardId,
       });
 
       const currentSnap = this._snapshot();

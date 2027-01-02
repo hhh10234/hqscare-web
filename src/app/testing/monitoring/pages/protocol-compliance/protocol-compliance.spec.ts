@@ -42,6 +42,8 @@ async function chooseOption(
     const option = listbox?.querySelector<HTMLElement>(
       '[role="option"][aria-label="' + label + '"]',
     );
+    expect(listbox).toBeTruthy();
+    expect(option, 'Filter option is missing: ' + label).toBeTruthy();
     if (!listbox || !option) throw new Error('Filter option is missing: ' + label);
     return { listbox, option };
   });
@@ -89,6 +91,7 @@ describe('VietGAP compliance report', () => {
   const overview = vi.fn();
   const orchard = vi.fn();
   const filters = vi.fn();
+  const lifecycleOptions = vi.fn();
   const listEvidence = vi.fn();
   const params = new BehaviorSubject(convertToParamMap({}));
   const query = new BehaviorSubject(convertToParamMap({}));
@@ -102,6 +105,7 @@ describe('VietGAP compliance report', () => {
     orchard.mockReset();
     overview.mockResolvedValue(report);
     filters.mockReset().mockResolvedValue({ varieties: [], orchards: [] });
+    lifecycleOptions.mockReset().mockResolvedValue([]);
     listEvidence.mockReset().mockResolvedValue({
       items: [],
       metadata: { totalCount: 0, hasNextPage: false },
@@ -125,6 +129,7 @@ describe('VietGAP compliance report', () => {
             report: overview,
             orchard,
             filters,
+            lifecycleOptions,
           },
         },
       ],
@@ -146,6 +151,7 @@ describe('VietGAP compliance report', () => {
         periodEnd: undefined,
         seasonStatus: undefined,
         varietyId: undefined,
+        varietyLifecycleId: undefined,
         memberOrchardId: undefined,
       },
       expect.any(Function),
@@ -158,6 +164,307 @@ describe('VietGAP compliance report', () => {
     expect(fixture.nativeElement.querySelector('a[href*="' + ORCHARD_ID + '"]')).not.toBeNull();
     const overviewLink = fixture.nativeElement.querySelector('a[href="/overview"]');
     expect(overviewLink?.textContent.trim()).toBe('Back to Overview');
+  });
+
+  it('links Minor and Major adjustments by exact ID and carries row identity and stable report dates', async () => {
+    const adjustmentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const seasonId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    overview.mockResolvedValue({
+      ...report,
+      deviations: [
+        {
+          adjustmentId,
+          cropSeasonId: seasonId,
+          memberOrchardId: ORCHARD_ID,
+          careType: 'Pruning',
+          seasonName: 'Winter',
+          deviationClassification: 'MinorDeviation',
+        },
+        {
+          adjustmentId: seasonId,
+          cropSeasonId: seasonId,
+          memberOrchardId: ORCHARD_ID,
+          careType: 'Pruning',
+          seasonName: 'Winter',
+          deviationClassification: 'MajorExceptionRequired',
+        },
+        {
+          adjustmentId: 'invalid',
+          cropSeasonId: seasonId,
+          memberOrchardId: ORCHARD_ID,
+          deviationClassification: 'MinorDeviation',
+        },
+        {
+          adjustmentId,
+          cropSeasonId: seasonId,
+          memberOrchardId: ORCHARD_ID,
+          deviationClassification: 'WithinTolerance',
+        },
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    await firstValueFrom(translate.use('en'));
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const links = root.querySelectorAll<HTMLAnchorElement>('a[href*="/deviations/"]');
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link.tabIndex).toBe(0);
+      const stops = Array.from(
+        link.parentElement?.querySelectorAll<HTMLElement>('a, button, [tabindex]') ?? [],
+      ).filter((element) => element.tabIndex >= 0);
+      expect(stops).toEqual([link]);
+    }
+    const url = new URL(links[0].href, 'http://localhost');
+    expect(url.pathname).toBe('/vietgap-governance/protocol-compliance/deviations/' + adjustmentId);
+    expect(url.searchParams.get('expectedSeasonId')).toBe(seasonId);
+    expect(url.searchParams.get('expectedOrchardId')).toBe(ORCHARD_ID);
+    expect(url.searchParams.get('periodStart')).toBe(report.periodStart);
+    expect(url.searchParams.get('periodEnd')).toBe(report.periodEnd);
+    expect(url.searchParams.has('sourceOrchardId')).toBe(false);
+    expect(links[0].textContent).toContain('View adjustment details');
+    orchard.mockResolvedValue({
+      ...report,
+      summary: report.orchardSummaries[0],
+      mandatoryCareItems: [],
+      dueMandatoryOccurrences: [],
+      deviations: [
+        {
+          adjustmentId,
+          cropSeasonId: seasonId,
+          memberOrchardId: ORCHARD_ID,
+          deviationClassification: 'MinorDeviation',
+        },
+      ],
+    });
+    params.next(convertToParamMap({ orchardId: ORCHARD_ID }));
+    await fixture.whenStable();
+    const orchardLink = root.querySelector<HTMLAnchorElement>('a[href*="/deviations/"]');
+    expect(
+      new URL(orchardLink?.href ?? '', 'http://localhost').searchParams.get('sourceOrchardId'),
+    ).toBe(ORCHARD_ID);
+    const orchardUrl = new URL(orchardLink?.href ?? '', 'http://localhost');
+    expect(orchardUrl.searchParams.get('periodStart')).toBe(report.periodStart);
+    expect(orchardUrl.searchParams.get('periodEnd')).toBe(report.periodEnd);
+  });
+
+  it('preserves lifecycle UUID and variety through an empty detail and its back link', async () => {
+    const varietyId = '22222222-2222-4222-8222-222222222222';
+    const lifecycleId = '33333333-3333-4333-8333-333333333333';
+    query.next(
+      convertToParamMap({
+        varietyId,
+        varietyLifecycleId: lifecycleId,
+        memberOrchardId: ORCHARD_ID,
+        seasonStatus: 'Closed',
+        lookaheadDays: '14',
+        periodStart: '2026-11-01',
+        periodEnd: '2026-11-30',
+      }),
+    );
+    lifecycleOptions.mockResolvedValue([{ id: lifecycleId, label: 'Durian · Standard care · v2' }]);
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    expect(overview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ varietyId, varietyLifecycleId: lifecycleId }),
+      expect.any(Function),
+    );
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('#compliance-lifecycle')?.textContent).toContain(
+      'Standard care · v2',
+    );
+    const link = root.querySelector<HTMLAnchorElement>('a[href*="' + ORCHARD_ID + '"]');
+    expect(link?.getAttribute('href')).toContain('varietyLifecycleId=' + lifecycleId);
+    orchard.mockResolvedValue({
+      ...report,
+      orchardName: 'Member orchard',
+      summary: report.orchardSummaries[0],
+      mandatoryCareItems: [],
+      dueMandatoryOccurrences: [],
+      phiWarnings: [],
+    });
+    params.next(convertToParamMap({ orchardId: ORCHARD_ID }));
+    await fixture.whenStable();
+    expect(orchard).toHaveBeenLastCalledWith(
+      {
+        orchardId: ORCHARD_ID,
+        varietyId,
+        varietyLifecycleId: lifecycleId,
+        seasonStatus: 'Closed',
+        lookaheadDays: 14,
+        periodStart: '2026-11-01',
+        periodEnd: '2026-11-30',
+      },
+      expect.any(Function),
+    );
+    const back = root.querySelector<HTMLAnchorElement>('a');
+    expect(back?.getAttribute('href')).toContain('varietyLifecycleId=' + lifecycleId);
+    expect(back?.getAttribute('href')).toContain('varietyId=' + varietyId);
+    expect(root.textContent).not.toContain('Irrigation');
+    expect(overview).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers a failed version lookup from orchard detail', async () => {
+    const lifecycleId = '33333333-3333-4333-8333-333333333333';
+    params.next(convertToParamMap({ orchardId: ORCHARD_ID }));
+    orchard.mockResolvedValue({
+      ...report,
+      orchardName: 'Member orchard',
+      summary: report.orchardSummaries[0],
+      mandatoryCareItems: [],
+      dueMandatoryOccurrences: [],
+      phiWarnings: [],
+    });
+    lifecycleOptions.mockRejectedValueOnce(new Error('Lookup unavailable'));
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain("Couldn't load filters.");
+    expect(root.textContent).toContain('Member orchard');
+    const retry = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent?.trim() === 'Try again',
+    );
+    expect(retry).toBeDefined();
+    lifecycleOptions.mockResolvedValue([{ id: lifecycleId, label: 'Durian · Standard care · v2' }]);
+    retry?.click();
+    await fixture.whenStable();
+    expect(lifecycleOptions).toHaveBeenCalledTimes(2);
+    expect(root.textContent).not.toContain("Couldn't load filters.");
+    await chooseOption(fixture, 'compliance-lifecycle', 'Durian · Standard care · v2');
+    expect(orchard).toHaveBeenCalledTimes(1);
+    expect(overview).not.toHaveBeenCalled();
+  });
+
+  it('keeps variety and orchard choices when version lookup fails', async () => {
+    filters.mockResolvedValue({
+      varieties: [{ id: '22222222-2222-4222-8222-222222222222', label: 'Local variety' }],
+      orchards: [{ id: ORCHARD_ID, label: 'Member orchard' }],
+    });
+    lifecycleOptions.mockRejectedValue(new Error('Version lookup unavailable'));
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain("Couldn't load filters.");
+    await chooseOption(fixture, 'compliance-variety', 'Local variety');
+    await chooseOption(fixture, 'compliance-orchard', 'Member orchard');
+  });
+
+  it('keeps version choices when variety and orchard lookup fails', async () => {
+    filters.mockRejectedValue(new Error('Filter lookup unavailable'));
+    lifecycleOptions.mockResolvedValue([
+      { id: '33333333-3333-4333-8333-333333333333', label: 'Durian · Standard care · v2' },
+    ]);
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain("Couldn't load filters.");
+    await chooseOption(fixture, 'compliance-lifecycle', 'Durian · Standard care · v2');
+  });
+
+  it('renders successful filter choices before version lookup settles', async () => {
+    /** Resolves the deferred version request after the independent filter assertion. */
+    let resolveVersions: (value: { id: string; label: string }[]) => void = () => undefined;
+    lifecycleOptions.mockReturnValue(
+      new Promise<{ id: string; label: string }[]>((resolve) => {
+        resolveVersions = resolve;
+      }),
+    );
+    filters.mockResolvedValue({
+      varieties: [{ id: '22222222-2222-4222-8222-222222222222', label: 'Local variety' }],
+      orchards: [],
+    });
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    try {
+      await chooseOption(fixture, 'compliance-variety', 'Local variety');
+    } finally {
+      resolveVersions([]);
+      await fixture.whenStable();
+    }
+  });
+
+  it('shows and clears the committed variety scope on orchard detail', async () => {
+    const varietyId = '22222222-2222-4222-8222-222222222222';
+    params.next(convertToParamMap({ orchardId: ORCHARD_ID }));
+    query.next(convertToParamMap({ varietyId, seasonStatus: 'Closed', lookaheadDays: '14' }));
+    filters.mockResolvedValue({
+      varieties: [{ id: varietyId, label: 'Local variety' }],
+      orchards: [],
+    });
+    orchard.mockResolvedValue({
+      ...report,
+      orchardName: 'Member orchard',
+      summary: report.orchardSummaries[0],
+      mandatoryCareItems: [],
+      dueMandatoryOccurrences: [],
+      phiWarnings: [],
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('#compliance-variety')?.textContent?.trim()).toBe('Local variety');
+    expect(orchard).toHaveBeenLastCalledWith(
+      expect.objectContaining({ varietyId }),
+      expect.any(Function),
+    );
+    expect(root.querySelector('a')?.getAttribute('href')).toContain('varietyId=' + varietyId);
+    await chooseOption(fixture, 'compliance-variety', 'All varieties');
+    root.querySelector<HTMLButtonElement>('form button[type="submit"]')?.click();
+    expect(navigate).toHaveBeenLastCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({
+          varietyId: null,
+          seasonStatus: 'Closed',
+          lookaheadDays: 14,
+        }),
+      }),
+    );
+    expect(orchard).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a numeric version query without requesting all report data', async () => {
+    query.next(convertToParamMap({ varietyLifecycleId: '2' }));
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    expect(overview).not.toHaveBeenCalled();
+    expect(orchard).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Enter a valid record ID.');
+  });
+
+  it('renders typed warning facts without parsing dates from explanatory text', async () => {
+    overview.mockResolvedValue({
+      ...report,
+      phiWarnings: [
+        {
+          harvestRecordId: 'warning-a',
+          phiStatus: 'Violation',
+          reasonCodes: ['HarvestBeforeSafeDate'],
+          earliestSafeHarvestDate: '2026-12-25',
+          phiWarningDetails: 'earliest safe harvest date 2099-01-01',
+        },
+        {
+          harvestRecordId: 'warning-b',
+          phiStatus: 'InsufficientEvidence',
+          reasonCodes: ['FutureReason'],
+          earliestSafeHarvestDate: null,
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProtocolCompliance);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('Pre-harvest interval violation');
+    expect(root.textContent).toContain('Insufficient pre-harvest interval evidence');
+    expect(root.textContent).toContain('Harvest occurred before the safe date');
+    expect(root.textContent).toContain('Further evidence review is required');
+    expect(root.textContent).toContain('25/12/2026');
+    expect(root.textContent).toContain('Not yet determined');
+    expect(root.textContent).not.toContain('01/01/2099');
+    expect(root.textContent).not.toContain('FutureReason');
+    expect(root.textContent).toContain(
+      'This assessment does not authorize harvesting or dispatch.',
+    );
   });
 
   describe('report filter selections', () => {
@@ -197,6 +504,7 @@ describe('VietGAP compliance report', () => {
         expect.objectContaining({
           queryParams: {
             varietyId: null,
+            varietyLifecycleId: null,
             memberOrchardId: ORCHARD_ID,
             seasonStatus: 'Closed',
             lookaheadDays: 7,
@@ -231,6 +539,7 @@ describe('VietGAP compliance report', () => {
         expect.objectContaining({
           queryParams: {
             varietyId,
+            varietyLifecycleId: null,
             memberOrchardId: null,
             seasonStatus: null,
             lookaheadDays: 7,
@@ -299,7 +608,9 @@ describe('VietGAP compliance report', () => {
     const fixture = TestBed.createComponent(ProtocolCompliance);
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.querySelector('#compliance-variety')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#compliance-variety')?.textContent.trim()).toBe(
+      'All varieties',
+    );
     expect(fixture.nativeElement.querySelector('#compliance-orchard')).toBeNull();
     expect(
       fixture.nativeElement.querySelector('#compliance-season-status')?.textContent.trim(),
@@ -309,6 +620,8 @@ describe('VietGAP compliance report', () => {
     expect(orchard).toHaveBeenCalledWith(
       {
         orchardId: ORCHARD_ID,
+        varietyId: undefined,
+        varietyLifecycleId: undefined,
         seasonStatus: 'Closed',
         lookaheadDays: 14,
         periodStart: '2026-11-23',

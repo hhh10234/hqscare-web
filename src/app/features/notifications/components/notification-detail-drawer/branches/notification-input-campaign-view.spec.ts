@@ -81,7 +81,7 @@ describe('InputCampaignBranchView', () => {
 
     expect(getFieldRowValue(root, 'Campaign Name')).toBe('Spring 2026 Fertilizer Campaign');
     expect(getFieldRowValue(root, 'Items Count')).toBe('2');
-    expect(getFieldRowValue(root, 'Start Date')).toBe('01/02/2026');
+    expect(getFieldRowValue(root, 'Registration start date')).toBe('01/02/2026');
     expect(getFieldRowValue(root, 'End Date')).toBe('30/04/2026');
 
     const breakdownHeading = querySectionHeading(root, 'Items Breakdown');
@@ -107,6 +107,26 @@ describe('InputCampaignBranchView', () => {
     expect(getItemCardQuantityValue(secondCard, 'Supplier Received')).toBe('24');
     expect(getItemCardQuantityValue(secondCard, 'Handed Over')).toBe('15');
     expect(getItemCardQuantityValue(secondCard, 'Confirmed Received')).toBe('6');
+  });
+
+  it('shows missing registration information instead of inventing an opening date', () => {
+    const root = createView({
+      recordType: 'InputCampaign',
+      recordId: 'camp-null',
+      status: 'Draft',
+      title: 'Campaign without dates',
+      payload: {
+        id: 'camp-null',
+        campaignName: 'Campaign without dates',
+        itemsCount: 0,
+        startDate: null,
+        endDate: null,
+        status: 'Draft',
+        items: [],
+      },
+    });
+    expect(getFieldRowValue(root, 'Registration start date')).toBe('Registration date unavailable');
+    expect(root.textContent).not.toContain('Created');
   });
 
   it('hides items breakdown section when items array is empty but retains summary rows', () => {

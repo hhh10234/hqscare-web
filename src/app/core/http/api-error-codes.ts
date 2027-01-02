@@ -226,6 +226,18 @@ export const API_ERROR_CODES = {
    */
   CareAction_NotFound: 'CareAction.NotFound',
   /**
+   * Adjustment identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route adjustment identifier is an empty GUID.
+   */
+  CarePlanAdjustment_AdjustmentId_Required: 'CarePlanAdjustment.AdjustmentId.Required',
+  /**
+   * The requested protocol deviation was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The adjustment is missing, is not a reportable deviation, or lacks a valid season and orchard context.
+   */
+  CarePlanAdjustment_NotFound: 'CarePlanAdjustment.NotFound',
+  /**
    * Verified planned harvest or applicable label evidence is incomplete.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: A schedule change cannot be proved safe, or an update to a published protocol replaces a pinned product or adds or increases its default quantity.
@@ -1571,6 +1583,12 @@ export const API_ERROR_CODES = {
    */
   CropSeason_RowVersion_Required: 'CropSeason.RowVersion.Required',
   /**
+   * Each crop season identifier must be non-empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: An element of seasonIds is an empty Guid.
+   */
+  CropSeason_SeasonId_Required: 'CropSeason.SeasonId.Required',
+  /**
    * Duplicate crop season identifiers are not allowed in comparison request.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Query parameter seasonIds contains duplicate values.
@@ -1703,6 +1721,12 @@ export const API_ERROR_CODES = {
    * Conditions: The record ID does not exist in the database or does not belong to the authorized scope.
    */
   Dashboard_NotFound: 'Dashboard.NotFound',
+  /**
+   * Orchard ID must not be empty when provided.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: orchardId is provided as an empty GUID.
+   */
+  Dashboard_OrchardId_Invalid: 'Dashboard.OrchardId.Invalid',
   /**
    * No member orchard was found for the current user.
    * HTTP 404 | Default location hint: errorCode
@@ -4051,6 +4075,12 @@ export const API_ERROR_CODES = {
    */
   MemberOrchard_Boundary_Required: 'MemberOrchard.Boundary.Required',
   /**
+   * The orchard boundary shares interior area with another orchard.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Saving or relocating a boundary that intersects another orchard boundary beyond touching, including inactive orchards.
+   */
+  MemberOrchard_BoundaryOverlapsAnotherOrchard: 'MemberOrchard.BoundaryOverlapsAnotherOrchard',
+  /**
    * An orchard boundary must be configured before relocating the orchard.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to relocate a member orchard that does not yet have a configured boundary polygon.
@@ -4212,6 +4242,12 @@ export const API_ERROR_CODES = {
    * Conditions: The original row version is missing, null, or empty.
    */
   MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
+  /**
+   * Select an orchard before continuing.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: An implicit orchard request is made by an owner with multiple orchards.
+   */
+  MemberOrchard_SelectionRequired: 'MemberOrchard.SelectionRequired',
   /**
    * Orchard status is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4692,6 +4728,12 @@ export const API_ERROR_CODES = {
    * Conditions: An objectTypes item is not one of Zone, Row, Position, Plant.
    */
   OrchardMap_ObjectTypes_InvalidValue: 'OrchardMap.ObjectTypes.InvalidValue',
+  /**
+   * Orchard ID must not be empty when provided.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: orchardId is provided as an empty GUID.
+   */
+  OrchardMap_OrchardId_InvalidValue: 'OrchardMap.OrchardId.InvalidValue',
   /**
    * A search term or at least one search criterion is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6079,6 +6121,19 @@ export const API_ERROR_CODES = {
    * Conditions: Supplied season status filter is outside Active and Closed.
    */
   ProtocolCompliance_SeasonStatus_InvalidValue: 'ProtocolCompliance.SeasonStatus.InvalidValue',
+  /**
+   * Variety identifier must not be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The optional variety identifier is an empty GUID.
+   */
+  ProtocolCompliance_VarietyId_InvalidValue: 'ProtocolCompliance.VarietyId.InvalidValue',
+  /**
+   * Protocol version identifier must not be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The optional protocol version identifier is an empty GUID.
+   */
+  ProtocolCompliance_VarietyLifecycleId_InvalidValue:
+    'ProtocolCompliance.VarietyLifecycleId.InvalidValue',
   /**
    * Revenue amount exceeds allowed upper range.
    * HTTP 400 | Default location hint: errorCode
@@ -8404,6 +8459,7 @@ export const ROOT_ERROR_CODES = {
   CampaignItem_NotFound: 'CampaignItem.NotFound',
   CampaignItem_PurchasedQuantityAndPriceRequired: 'CampaignItem.PurchasedQuantityAndPriceRequired',
   CareAction_NotFound: 'CareAction.NotFound',
+  CarePlanAdjustment_NotFound: 'CarePlanAdjustment.NotFound',
   CarePlanAdjustment_PhiEvidenceInsufficient: 'CarePlanAdjustment.PhiEvidenceInsufficient',
   CarePlanAdjustment_PhiShorteningForbidden: 'CarePlanAdjustment.PhiShorteningForbidden',
   CareSchedule_ConsistentReadUnavailable: 'CareSchedule.ConsistentReadUnavailable',
@@ -8680,6 +8736,7 @@ export const ROOT_ERROR_CODES = {
   MemberOrchard_AlreadyActive: 'MemberOrchard.AlreadyActive',
   MemberOrchard_AlreadyHasOwner: 'MemberOrchard.AlreadyHasOwner',
   MemberOrchard_AlreadyInactive: 'MemberOrchard.AlreadyInactive',
+  MemberOrchard_BoundaryOverlapsAnotherOrchard: 'MemberOrchard.BoundaryOverlapsAnotherOrchard',
   MemberOrchard_BoundaryRequiredForRelocation: 'MemberOrchard.BoundaryRequiredForRelocation',
   MemberOrchard_BoundaryRequiresActiveOrchard: 'MemberOrchard.BoundaryRequiresActiveOrchard',
   MemberOrchard_CodeAlreadyExists: 'MemberOrchard.CodeAlreadyExists',
@@ -8694,6 +8751,7 @@ export const ROOT_ERROR_CODES = {
   MemberOrchard_OwnerAlreadyAssigned: 'MemberOrchard.OwnerAlreadyAssigned',
   MemberOrchard_OwnerInactive: 'MemberOrchard.OwnerInactive',
   MemberOrchard_ReasonRequired: 'MemberOrchard.ReasonRequired',
+  MemberOrchard_SelectionRequired: 'MemberOrchard.SelectionRequired',
   MemberOrchard_ZonesOutsideCorrectedBoundary: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
   Notification_NotFound: 'Notification.NotFound',
   OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
@@ -9017,6 +9075,7 @@ export const VALIDATION_ERROR_CODES = {
   Auth_RefreshToken_Required: 'Auth.RefreshToken.Required',
   BuyerShipment_Return_InvalidValue: 'BuyerShipment.Return.InvalidValue',
   BuyerShipment_Shipment_InvalidValue: 'BuyerShipment.Shipment.InvalidValue',
+  CarePlanAdjustment_AdjustmentId_Required: 'CarePlanAdjustment.AdjustmentId.Required',
   CareSchedule_CareType_Invalid: 'CareSchedule.CareType.Invalid',
   CareSchedule_DateRange_Invalid: 'CareSchedule.DateRange.Invalid',
   CareSchedule_OperationalState_Invalid: 'CareSchedule.OperationalState.Invalid',
@@ -9131,6 +9190,7 @@ export const VALIDATION_ERROR_CODES = {
   CropSeason_ReviewReason_TooLong: 'CropSeason.ReviewReason.TooLong',
   CropSeason_RowVersion_InvalidFormat: 'CropSeason.RowVersion.InvalidFormat',
   CropSeason_RowVersion_Required: 'CropSeason.RowVersion.Required',
+  CropSeason_SeasonId_Required: 'CropSeason.SeasonId.Required',
   CropSeason_SeasonIds_DuplicateSeasonsNotAllowed:
     'CropSeason.SeasonIds.DuplicateSeasonsNotAllowed',
   CropSeason_SeasonIds_MaximumSeasonsExceeded: 'CropSeason.SeasonIds.MaximumSeasonsExceeded',
@@ -9144,6 +9204,7 @@ export const VALIDATION_ERROR_CODES = {
   CropSeason_VarietyId_Required: 'CropSeason.VarietyId.Required',
   CropSeason_ZoneId_Required: 'CropSeason.ZoneId.Required',
   Dashboard_Indicator_Invalid: 'Dashboard.Indicator.Invalid',
+  Dashboard_OrchardId_Invalid: 'Dashboard.OrchardId.Invalid',
   Dashboard_RecordId_Required: 'Dashboard.RecordId.Required',
   Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
   DeliveryHold_Decision_Invalid: 'DeliveryHold.Decision.Invalid',
@@ -9466,6 +9527,7 @@ export const VALIDATION_ERROR_CODES = {
   OrchardMap_MinLongitude_OutOfRange: 'OrchardMap.MinLongitude.OutOfRange',
   OrchardMap_MinLongitude_Required: 'OrchardMap.MinLongitude.Required',
   OrchardMap_ObjectTypes_InvalidValue: 'OrchardMap.ObjectTypes.InvalidValue',
+  OrchardMap_OrchardId_InvalidValue: 'OrchardMap.OrchardId.InvalidValue',
   OrchardMap_SearchTerm_Required: 'OrchardMap.SearchTerm.Required',
   OrchardSupplyRequest_Id_Required: 'OrchardSupplyRequest.Id.Required',
   OrchardSupplyRequest_Items_InvalidValue: 'OrchardSupplyRequest.Items.InvalidValue',
@@ -9617,6 +9679,9 @@ export const VALIDATION_ERROR_CODES = {
   ProtocolCompliance_OrchardId_Required: 'ProtocolCompliance.OrchardId.Required',
   ProtocolCompliance_PeriodEnd_BeforeStart: 'ProtocolCompliance.PeriodEnd.BeforeStart',
   ProtocolCompliance_SeasonStatus_InvalidValue: 'ProtocolCompliance.SeasonStatus.InvalidValue',
+  ProtocolCompliance_VarietyId_InvalidValue: 'ProtocolCompliance.VarietyId.InvalidValue',
+  ProtocolCompliance_VarietyLifecycleId_InvalidValue:
+    'ProtocolCompliance.VarietyLifecycleId.InvalidValue',
   SeasonOperation_Input_Invalid: 'SeasonOperation.Input.Invalid',
   SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
   SettlementStatement_Input_InvalidValue: 'SettlementStatement.Input.InvalidValue',

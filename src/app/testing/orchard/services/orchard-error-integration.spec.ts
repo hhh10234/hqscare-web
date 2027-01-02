@@ -1,5 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { ApplicationRef, Component, signal, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -25,7 +29,7 @@ import { PolygonCoordinates } from '@features/orchard-management/orchard-map/mod
 import { parseOrchardError } from '@core/orchard-context/utils/orchard-error.util';
 import { OrchardZonesComponent } from '@features/orchard-management/orchard-map/components/orchard-zones';
 import { OrchardBoundaryService } from '@features/orchard-management/orchard-map/services/orchard-boundary.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { OrchardZoneService } from '@features/orchard-management/orchard-map/services/orchard-zone.service';
 
 @Component({
@@ -96,6 +100,22 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
   const orchardId = '11111111-1111-1111-1111-111111111111';
   const zoneId = '22222222-2222-2222-2222-222222222222';
+
+  /**
+   * Completes owned-list discovery before checking the selected boundary request.
+   * @returns {Promise<TestRequest>} Orchard map request for the selected orchard.
+   */
+  async function selectedMap(): Promise<TestRequest> {
+    const lists = httpTesting.match((request) => request.url.endsWith('/api/member-orchards/mine'));
+    expect(lists.length).toBeLessThanOrEqual(1);
+    for (const list of lists)
+      list.flush({ items: [{ id: orchardId }], metadata: { totalCount: 1 } });
+    await Promise.resolve();
+    await Promise.resolve();
+    const map = httpTesting.expectOne((request) => request.url.includes('/api/orchardmap'));
+    expect(map.request.params.get('OrchardId')).toBe(orchardId);
+    return map;
+  }
 
   const mockCoords: PolygonCoordinates = [
     [
@@ -275,7 +295,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       await expect(savePromise).rejects.toBeInstanceOf(HandledHttpError);
       expect(boundaryService.saveState()).toBe('BUSINESS_ERROR_409');
-      expect(boundaryService.saveError()).toBe('MemberOrchard.ZonesOutsideCorrectedBoundary');
+      expect(boundaryService.saveError()).toBe(
+        'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+      );
     });
 
     it('should intercept 409 Common.ConcurrencyConflict and transition to CONFLICT_409', async () => {
@@ -1498,8 +1520,10 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await fixture.whenStable();
 
       // Exactly ONE request for orchardmap Layers=Boundary is sent
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       expect(mapReq.request.params.get('Layers')).toBe('Boundary');
+
+      const contextReady = realContextService.ensureInitialized();
 
       // Server returns HTTP 500 with inherited errorCode 'constructor' and secret backend detail
       mapReq.flush(
@@ -1514,6 +1538,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         { status: 500, statusText: 'Internal Server Error' },
       );
 
+      await contextReady;
       await fixture.whenStable();
       fixture.detectChanges();
 
@@ -1598,7 +1623,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       mapReq.flush({
         orchardId,
         orchardName: 'Green Valley Orchard',
@@ -1774,7 +1799,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
+      const contextReady = realContextService.ensureInitialized();
       mapReq.flush(
         {
           type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
@@ -1786,6 +1812,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         { status: 500, statusText: 'Internal Server Error' },
       );
 
+      await contextReady;
       await fixture.whenStable();
       fixture.detectChanges();
 
@@ -1876,7 +1903,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       mapReq.flush({
         orchardId,
         orchardName: 'Green Valley Orchard',
@@ -2069,7 +2096,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       mapReq.flush({
         orchardId,
         orchardName: 'Green Valley Orchard',
@@ -2322,7 +2349,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       mapReq.flush({
         orchardId,
         orchardName: 'Green Valley Orchard',
@@ -2562,7 +2589,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       mapReq.flush({
         orchardId,
         orchardName: 'Green Valley Orchard',
@@ -2645,16 +2672,13 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
-      // Flush orchard map reload triggered by epoch change
-      httpTesting
-        .match((r) => r.url.includes('/api/orchardmap'))
-        .forEach((r) =>
-          r.flush({
-            orchardId,
-            orchardName: 'Green Valley Orchard',
-            hasBoundary: true,
-          }),
-        );
+      // Flush owned discovery and selected map reload triggered by epoch change.
+      const restoredMap = await selectedMap();
+      restoredMap.flush({
+        orchardId,
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
@@ -2773,7 +2797,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      const mapReq = await selectedMap();
       mapReq.flush({
         orchardId,
         orchardName: 'Green Valley Orchard',

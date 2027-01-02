@@ -7,7 +7,6 @@ import {
   inject,
 } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { connectNativeScrollbarFade } from '@core/theme/native-scrollbar-fade';
 import { Toast, type ToastPassThroughOptions } from 'primeng/toast';
 
 /**
@@ -44,6 +43,15 @@ export class App {
   constructor() {
     const documentRef = inject(DOCUMENT);
     const destroyRef = inject(DestroyRef);
-    afterNextRender(() => destroyRef.onDestroy(connectNativeScrollbarFade(documentRef)));
+    afterNextRender(() => {
+      void import('@core/theme/native-scrollbar-fade').then(
+        ({ connectNativeScrollbarFade }) => {
+          if (!destroyRef.destroyed) {
+            destroyRef.onDestroy(connectNativeScrollbarFade(documentRef));
+          }
+        },
+        () => undefined,
+      );
+    });
   }
 }

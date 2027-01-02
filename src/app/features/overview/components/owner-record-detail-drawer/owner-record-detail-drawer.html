@@ -45,17 +45,21 @@
     <div class="flex flex-col gap-6 py-2">
       <div class="border-b border-surface-200 dark:border-surface-700 pb-4">
         <h4 class="text-xl font-bold text-surface-900 dark:text-surface-0 mb-1">
-          {{ d.title || ('No title' | translate) }}
+          @if (d.recordType === 'CareTask' && taskNameKey(d.title); as key) {
+            {{ key | translate }}
+          } @else {
+            {{ d.title || ('No title' | translate) }}
+          }
         </h4>
         <div class="flex items-center gap-2 text-sm text-surface-600 dark:text-surface-400">
           <span>{{ 'Status' | translate }}:</span>
-          @if (isStatusMapped(d.status, d.recordType)) {
+          @if (d.recordType === 'ExpectedCare') {
             <p-tag
-              [value]="formatStatus(d.status, d.recordType) | translate"
+              [value]="obligationStatus(d.expectedCare.complianceStatus) | translate"
               severity="secondary"
             />
           } @else {
-            <p-tag [value]="formatStatus(d.status, d.recordType)" severity="secondary" />
+            <p-tag [value]="systemLabel(d.status, d.recordType) | translate" severity="secondary" />
           }
         </div>
       </div>
@@ -65,26 +69,35 @@
           <div class="flex flex-col gap-3 data-detail-care-task">
             <div class="grid grid-cols-2 gap-2 text-sm">
               <span class="text-surface-500">{{ 'Task Name' | translate }}:</span>
-              <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.careTask.taskName
-              }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">
+                @if (taskNameKey(d.careTask.taskName); as key) {
+                  {{ key | translate }}
+                } @else {
+                  {{ d.careTask.taskName }}
+                }
+              </span>
 
               <span class="text-surface-500">{{ 'Execution Date' | translate }}:</span>
               <span class="text-surface-700 dark:text-surface-300">{{
-                d.careTask.executionDate
+                obligationDate(d.careTask.executionDate)
               }}</span>
 
               <span class="text-surface-500">{{ 'Priority' | translate }}:</span>
               <span>
                 @if (d.careTask.priority) {
-                  <p-tag [value]="d.careTask.priority" severity="warn" />
+                  <p-tag
+                    [value]="systemLabel(d.careTask.priority, 'priority') | translate"
+                    severity="warn"
+                  />
                 } @else {
                   <span class="text-surface-400">—</span>
                 }
               </span>
 
               <span class="text-surface-500">{{ 'Target Scope' | translate }}:</span>
-              <span class="text-surface-900 dark:text-surface-0">{{ d.careTask.targetScope }}</span>
+              <span class="text-surface-900 dark:text-surface-0">{{
+                systemLabel(d.careTask.targetScope, 'scope') | translate
+              }}</span>
 
               @if (d.careTask.targetZoneId) {
                 <span class="text-surface-500">{{ 'Zone ID' | translate }}:</span>
@@ -252,27 +265,46 @@
 
         @case ('ExpectedCare') {
           <div class="flex flex-col gap-3 data-detail-expected-care">
-            <div class="grid grid-cols-2 gap-2 text-sm">
-              <span class="text-surface-500">{{ 'Care Type' | translate }}:</span>
-              <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.expectedCare.careType
-              }}</span>
-
-              <span class="text-surface-500">{{ 'Growth Stage' | translate }}:</span>
-              <span class="text-surface-700 dark:text-surface-300">{{
-                d.expectedCare.stageName
-              }}</span>
-
-              <span class="text-surface-500">{{ 'Expected Date' | translate }}:</span>
-              <span class="text-surface-700 dark:text-surface-300">{{
-                d.expectedCare.expectedDate
-              }}</span>
-
-              <span class="text-surface-500">{{ 'Crop Season ID' | translate }}:</span>
-              <span class="text-xs text-surface-500 font-mono">{{
-                d.expectedCare.cropSeasonId
-              }}</span>
-            </div>
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm m-0">
+              <dt class="text-muted-color">{{ 'Care Type' | translate }}</dt>
+              <dd class="m-0 font-medium">{{ d.expectedCare.careType | translate }}</dd>
+              <dt class="text-muted-color">{{ 'Growth Stage' | translate }}</dt>
+              <dd class="m-0 break-words">{{ d.expectedCare.stageName || '—' }}</dd>
+              <dt class="text-muted-color">{{ 'Due window' | translate }}</dt>
+              <dd class="m-0 font-semibold">
+                {{ obligationDate(d.expectedCare.dueWindowStart) }} –
+                {{ obligationDate(d.expectedCare.dueWindowEnd) }}
+              </dd>
+              <dt class="text-muted-color">{{ 'Occurrence number' | translate }}</dt>
+              <dd class="m-0">{{ d.expectedCare.occurrenceNumber }}</dd>
+              <dt class="text-muted-color">{{ 'Care requirement' | translate }}</dt>
+              <dd class="m-0">
+                {{ obligationLevel(d.expectedCare.enforcementLevel) | translate }}
+              </dd>
+              <dt class="text-muted-color">{{ 'Expected Date' | translate }}</dt>
+              <dd class="m-0">{{ obligationDate(d.expectedCare.expectedDate) }}</dd>
+            </dl>
+            <p class="m-0 text-sm text-muted-color">
+              {{ 'Both due-window dates are included.' | translate }}
+            </p>
+            @if (
+              taskRoute(d.expectedCare.linkedCareTaskId, d.expectedCare.linkedCareTaskStatus);
+              as route
+            ) {
+              @if (d.expectedCare.linkedCareTaskStatus === 'PendingScheduling') {
+                <p class="m-0">
+                  {{ 'This task has no execution date. Arrange the existing task.' | translate }}
+                </p>
+              }
+              <a
+                pButton
+                [routerLink]="route"
+                severity="secondary"
+                class="min-h-[44px] self-start data-obligation-task-link"
+              >
+                {{ taskAction(d.expectedCare.linkedCareTaskStatus) | translate }}
+              </a>
+            }
           </div>
         }
 
@@ -281,12 +313,12 @@
             <div class="grid grid-cols-2 gap-2 text-sm">
               <span class="text-surface-500">{{ 'Affected Scope' | translate }}:</span>
               <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.finding.affectedScope || '—'
+                systemLabel(d.finding.affectedScope, 'scope') | translate
               }}</span>
 
               <span class="text-surface-500">{{ 'Observation Date' | translate }}:</span>
               <span class="text-surface-700 dark:text-surface-300">{{
-                d.finding.observationDate
+                obligationDate(d.finding.observationDate)
               }}</span>
             </div>
 
@@ -322,7 +354,7 @@
 
               <span class="text-surface-500">{{ 'Item Type' | translate }}:</span>
               <span class="text-surface-700 dark:text-surface-300">{{
-                d.inventoryItem.itemType
+                systemLabel(d.inventoryItem.itemType, 'InventoryItem') | translate
               }}</span>
 
               <span class="text-surface-500">{{ 'On Hand Quantity' | translate }}:</span>
@@ -353,7 +385,7 @@
 
               <span class="text-surface-500">{{ 'Start Date' | translate }}:</span>
               <span class="text-surface-700 dark:text-surface-300">{{
-                d.cropSeason.startDate
+                obligationDate(d.cropSeason.startDate)
               }}</span>
 
               <span class="text-surface-500">{{ 'Zone ID' | translate }}:</span>
@@ -362,7 +394,9 @@
               <span class="text-surface-500">{{ 'Cost Attribution Status' | translate }}:</span>
               <span>
                 <p-tag
-                  [value]="d.cropSeason.costAttributionStatus ?? undefined"
+                  [value]="
+                    systemLabel(d.cropSeason.costAttributionStatus, 'attribution') | translate
+                  "
                   severity="secondary"
                 />
               </span>

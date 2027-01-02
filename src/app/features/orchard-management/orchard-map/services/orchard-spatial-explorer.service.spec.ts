@@ -12,7 +12,7 @@ import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
 } from '@core/constants/http-context.constants';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import { OrchardSpatialExplorerService } from './orchard-spatial-explorer.service';
 
 const ORCHARD_A = '11111111-1111-4111-8111-111111111111';
@@ -160,6 +160,11 @@ describe('OrchardSpatialExplorerService', () => {
       owns,
     );
     expect(searchRes.ok).toBe(true);
+    expect(invokeSpy).toHaveBeenCalledWith(
+      orchardMapSearch,
+      { SearchTerm: 'Ri6', ObjectTypes: ['Plant'], OrchardId: ORCHARD_A },
+      expect.any(HttpContext),
+    );
 
     const rowsRes = await service.loadRowsForZone(ORCHARD_A, ZONE_ID, owns);
     expect(rowsRes.ok).toBe(true);

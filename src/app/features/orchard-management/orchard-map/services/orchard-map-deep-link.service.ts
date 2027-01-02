@@ -1,6 +1,9 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { AuthService } from '@core/auth/auth.service';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import {
+  ORCHARD_MAP_CONTEXT,
+  ORCHARD_MAP_SOURCE_CONTEXT,
+} from '@core/orchard-context/orchard-map-context';
 
 /**
  * Supported initial sub-views inside the unified `/orchard-management/orchard-map?mode=positions` side panel.
@@ -53,10 +56,15 @@ function normalizeOptionalId(value: string | null | undefined): string | null {
 @Injectable({ providedIn: 'root' })
 export class OrchardMapDeepLinkService {
   private readonly authService = inject(AuthService);
-  private readonly orchardContext = inject(OrchardContextService);
+  private readonly orchardContext = inject(ORCHARD_MAP_CONTEXT);
+  private readonly sourceContext = inject(ORCHARD_MAP_SOURCE_CONTEXT);
+  private aligningIntent: OrchardMapDeepLinkIntent | null = null;
+  private requiresAlignment = false;
+  private alignmentPromise: Promise<boolean> | null = null;
 
   private readonly _intent = signal<OrchardMapDeepLinkIntent | null>(null);
   private lastOrchardId: string | null = this.orchardContext.orchardId();
+  private intentSelectionRevision = this.orchardContext.selectionRevision?.() ?? 0;
 
   /**
    * Indicates whether an unconsumed intent is currently staged in memory.
@@ -66,6 +74,7 @@ export class OrchardMapDeepLinkService {
   constructor() {
     effect(() => {
       const epoch = this.authService.sessionEpoch();
+      const revision = this.orchardContext.selectionRevision?.() ?? 0;
       const currentOrchardId = this.orchardContext.orchardId();
       const previousOrchardId = this.lastOrchardId;
       this.lastOrchardId = currentOrchardId;
@@ -77,6 +86,16 @@ export class OrchardMapDeepLinkService {
         }
         if (pending.sessionEpoch !== epoch) {
           this._intent.set(null);
+          return;
+        }
+        if (pending === this.aligningIntent) {
+          return;
+        }
+        if (revision !== this.intentSelectionRevision) {
+          this._intent.set(null);
+          return;
+        }
+        if (this.requiresAlignment) {
           return;
         }
         if (pending.orchardId === null && currentOrchardId !== null) {
@@ -106,7 +125,7 @@ export class OrchardMapDeepLinkService {
    */
   public setIntent(input: OrchardMapDeepLinkIntentInput): void {
     const orchardId =
-      input.orchardId !== undefined ? input.orchardId : this.orchardContext.orchardId();
+      input.orchardId !== undefined ? input.orchardId : this.sourceContext.orchardId();
     const intent: OrchardMapDeepLinkIntent = {
       subView: input.subView,
       zoneId: normalizeOptionalId(input.zoneId),
@@ -116,7 +135,60 @@ export class OrchardMapDeepLinkService {
       orchardId,
       ...(input.invalidPositionId ? { invalidPositionId: true } : {}),
     };
+    this.intentSelectionRevision = this.orchardContext.selectionRevision?.() ?? 0;
+    this.requiresAlignment =
+      this.sourceContext !== this.orchardContext &&
+      orchardId !== null &&
+      orchardId !== this.orchardContext.orchardId();
     this._intent.set(intent);
+  }
+
+  /**
+   * Aligns the map with a legacy source before any target entities are loaded.
+   * Uses the normal guarded switch, including ownership validation and pending-write protection.
+   * @returns {Promise<boolean>} False when the source target cannot be selected safely.
+   */
+  public alignPendingOrchard(): Promise<boolean> {
+    if (this.alignmentPromise) {
+      return this.alignmentPromise;
+    }
+    const pending = this._intent();
+    if (!pending || !this.requiresAlignment) {
+      return Promise.resolve(true);
+    }
+    if (
+      pending.sessionEpoch !== this.authService.sessionEpoch() ||
+      this.intentSelectionRevision !== (this.orchardContext.selectionRevision?.() ?? 0) ||
+      pending.orchardId === null
+    ) {
+      this.clearIntent();
+      return Promise.resolve(false);
+    }
+    const targetOrchardId = pending.orchardId;
+    this.aligningIntent = pending;
+    const promise = (async () => {
+      try {
+        const selected = await this.orchardContext.selectOrchard(targetOrchardId);
+        if (
+          this._intent() !== pending ||
+          pending.sessionEpoch !== this.authService.sessionEpoch()
+        ) {
+          return false;
+        }
+        if (!selected || this.orchardContext.orchardId() !== pending.orchardId) {
+          this.clearIntent();
+          return false;
+        }
+        this.intentSelectionRevision = this.orchardContext.selectionRevision?.() ?? 0;
+        this.requiresAlignment = false;
+        return true;
+      } finally {
+        this.aligningIntent = null;
+        this.alignmentPromise = null;
+      }
+    })();
+    this.alignmentPromise = promise;
+    return promise;
   }
 
   /**
@@ -136,7 +208,10 @@ export class OrchardMapDeepLinkService {
 
     this._intent.set(null);
 
-    if (pending.sessionEpoch !== currentEpoch) {
+    if (
+      pending.sessionEpoch !== currentEpoch ||
+      this.intentSelectionRevision !== (this.orchardContext.selectionRevision?.() ?? 0)
+    ) {
       return null;
     }
     if (pending.orchardId !== null && pending.orchardId !== currentOrchardId) {

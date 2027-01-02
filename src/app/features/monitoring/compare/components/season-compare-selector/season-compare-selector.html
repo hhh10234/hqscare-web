@@ -6,12 +6,12 @@
         for="zone-select"
         class="text-sm font-semibold text-surface-900 dark:text-surface-0 whitespace-nowrap"
       >
-        {{ 'Select Zone' | translate }}:
+        {{ 'Comparison orchard zone' | translate }}
       </label>
       <div class="flex items-stretch gap-1.5 min-w-0 w-full sm:w-80">
         <div class="flex-1 min-w-0">
           <p-select
-            id="zone-select"
+            inputId="zone-select"
             [options]="selectOptions()"
             optionLabel="name"
             optionValue="id"
@@ -35,6 +35,11 @@
       </div>
     </div>
   </app-filter>
+  @if (!selectedZoneId()) {
+    <p class="text-sm text-surface-500 dark:text-surface-300">
+      {{ 'Choose a zone to see its seasons.' | translate }}
+    </p>
+  }
   <div
     id="season-compare-fields"
     class="grid grid-rows-[1fr] rounded-xl border border-surface-200 bg-surface-0 p-4 shadow-sm dark:border-surface-700 dark:bg-surface-900 transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
@@ -42,9 +47,13 @@
   >
     <div class="-mx-1 min-h-0 overflow-hidden px-1 flex flex-col gap-4">
       <!-- Selection Status / Action Button -->
-      <div class="flex items-center gap-3">
-        <span class="text-xs text-surface-500 font-mono data-selection-count">
-          {{ selectedSeasonIds().length }} / 20 {{ 'Seasons Selected' | translate }}
+      <div class="flex flex-wrap items-center gap-3">
+        <span
+          class="text-sm text-surface-500 dark:text-surface-300 data-selection-count"
+          aria-live="polite"
+        >
+          {{ 'Selected {{count}} of 20 comparison seasons' | translate: { count:
+          selectedSeasonIds().length } }}
         </span>
         <button
           pButton
@@ -59,18 +68,21 @@
           (click)="onCompare()"
         >
           <i class="pi pi-sliders-v mr-1"></i>
-          {{ 'Compare Seasons' | translate }}
+          {{ 'View season comparison' | translate }}
         </button>
       </div>
 
-      <!-- B1 Warning or Info Message -->
+      <p class="text-sm text-surface-500 dark:text-surface-300">
+        {{ 'Select 2 to 20 seasons in the same zone, then view their comparison.' | translate }}
+      </p>
+      <!-- Minimum Available Seasons -->
       @if (seasons().length > 0 && seasons().length < 2 && !loading()) {
         <div class="data-b1-warning">
           <p-message
             severity="warn"
             styleClass="w-full"
             [text]="
-              'Fewer than 2 seasons available in this zone for comparison (Dependency B1).'
+              'This zone needs at least 2 seasons for comparison. Choose another zone if available.'
                 | translate
             "
           />
@@ -79,18 +91,18 @@
 
       <!-- Seasons Selection Grid -->
       @if (loading()) {
-        <div role="status" class="py-6 text-center text-muted-color">
+        <div role="status" class="py-6 text-center text-muted-color data-loading-seasons">
           <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
-          <span class="sr-only">{{ 'Loading...' | translate }}</span>
+          <span class="sr-only">{{ 'Loading seasons for comparison...' | translate }}</span>
         </div>
       } @else if (seasons().length === 0) {
         <div class="py-6 text-center text-sm text-surface-500 data-empty-seasons">
-          {{ 'No seasons found for this zone.' | translate }}
+          {{ 'No seasons in this zone yet. Choose another zone if available.' | translate }}
         </div>
       } @else {
         <div>
           <span class="text-xs font-semibold uppercase text-surface-500 tracking-wider block mb-2">
-            {{ 'Available Seasons in Zone (Select 2 to 20)' | translate }}
+            {{ 'Choose seasons to compare' | translate }}
           </span>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -113,28 +125,36 @@
                   [binary]="true"
                   [ngModel]="isSeasonSelected(season.id)"
                   [inputId]="'season-' + season.id"
+                  [ariaLabel]="season.name"
                   (click)="$event.stopPropagation()"
                   (ngModelChange)="onSeasonToggle(season.id)"
                 />
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-center justify-between gap-1">
+                  <div class="flex min-w-0 flex-col items-start gap-2">
                     <span
-                      class="text-sm font-semibold text-surface-900 dark:text-surface-0 truncate"
+                      class="whitespace-normal break-words text-sm font-semibold text-surface-900 dark:text-surface-0"
                     >
                       {{ season.name }}
                     </span>
                     <p-tag
-                      [value]="season.status"
+                      [value]="
+                        (season.status === 'Active'
+                          ? 'Comparison season active'
+                          : season.status === 'Closed' || season.status === 'Completed'
+                            ? 'Comparison season closed'
+                            : 'Comparison season status unknown'
+                        ) | translate
+                      "
                       [severity]="season.status === 'Active' ? 'success' : 'secondary'"
                     />
                   </div>
-                  <div class="text-xs text-surface-500 mt-0.5 truncate">
+                  <div class="text-xs text-surface-500 dark:text-surface-300 mt-0.5 truncate">
                     {{ season.variety }}
                   </div>
-                  <div class="text-[11px] text-surface-400 mt-1 font-mono">
-                    {{ season.startDate }}
+                  <div class="text-xs text-surface-500 dark:text-surface-300 mt-1 font-mono">
+                    {{ formatDate(season.startDate) }}
                     @if (season.endDate) {
-                      - {{ season.endDate }}
+                      - {{ formatDate(season.endDate) }}
                     }
                   </div>
                 </div>

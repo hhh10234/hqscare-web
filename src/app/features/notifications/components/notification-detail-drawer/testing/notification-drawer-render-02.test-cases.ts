@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { createCareTaskBranch } from '@app/testing/notification-safe-fixtures.test-support';
+import {
+  createCareTaskBranch,
+  createExpectedCareBranch,
+} from '@app/testing/notification-safe-fixtures.test-support';
 import { LanguageService } from '@core/i18n/language.service';
 import type { DrawerTestContext } from './notification-drawer.test-support';
 
@@ -129,6 +132,13 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
         title: 'Watering Plan',
         payload: {
           id: 'care-1',
+          complianceStatus: 'Planned',
+          dueWindowStart: '2026-11-14',
+          dueWindowEnd: '2026-11-16',
+          enforcementLevel: 'Mandatory',
+          occurrenceNumber: 1,
+          linkedCareTaskId: null,
+          linkedCareTaskStatus: null,
           careType: 'Watering',
           cropSeasonId: 'season-1',
           expectedDate: '2026-11-15',
@@ -141,6 +151,29 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
       expect(text).toContain('Watering');
       expect(text).toContain('Flowering');
       expect(text).toContain('15/11/2026');
+    });
+
+    it('uses authoritative ExpectedCare compliance in the parent header without leaking outer enums', () => {
+      const { fixture, host } = getContext();
+      host.selectedId.set('notif-obligation-header');
+      host.safeDetail.set({
+        recordType: 'ExpectedCare',
+        recordId: 'care-header',
+        status: 'UnknownOuterStatus',
+        title: 'Existing care obligation',
+        payload: createExpectedCareBranch('care-header', {
+          complianceStatus: 'ExceptionApproved',
+        }),
+      });
+      fixture.detectChanges();
+
+      const title = Array.from(document.querySelectorAll('h3')).find(
+        (heading) => heading.textContent?.trim() === 'Existing care obligation',
+      );
+      const header = title?.parentElement;
+      expect(header?.textContent).toContain('Care exception approved, not verified');
+      expect(header?.textContent).not.toContain('UnknownOuterStatus');
+      expect(header?.textContent).not.toContain('Care obligation verified');
     });
 
     it('renders Finding branch with DateOnly observationDate', () => {
@@ -281,7 +314,7 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
       expect(text).toContain('0 —');
     });
 
-    it('renders OutputContract branch with exactly 4 projected fields and B2 Privacy enforcement', () => {
+    it('renders contract metadata and authoritative item counts without private or aggregate fields', () => {
       const { fixture, host } = getContext();
       host.selectedId.set('notif-7');
       host.safeDetail.set({
@@ -294,6 +327,7 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
           contractCode: 'CTR-2026-001',
           deliveryDeadline: '2026-12-31',
           status: 'Signed',
+          progress: { totalItemsCount: 2, fulfilledItemsCount: 1, items: [] },
         },
       });
       fixture.detectChanges();
@@ -309,7 +343,11 @@ export function registerDrawerProjectionTests(getContext: () => DrawerTestContex
       expect(text).not.toContain('acceptedQuantity');
       expect(text).not.toContain('buyerName');
       expect(text).not.toContain('validUntil');
-      expect(text).not.toContain('quantity');
+      expect(document.body.querySelector('[data-contract-item-count]')?.textContent).toMatch(
+        /1\/2/,
+      );
+      expect(document.body.querySelector('[data-contract-preview]')).not.toBeNull();
+      expect(document.body.querySelector('a[href*="contract-1"]')).toBeNull();
     });
 
     it('renders SeasonProductionSummary branch', () => {

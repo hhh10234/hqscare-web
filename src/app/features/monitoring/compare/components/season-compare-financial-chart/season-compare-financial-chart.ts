@@ -226,9 +226,9 @@ export class SeasonCompareFinancialChart {
     const zeroY = this.zeroBaselineY();
 
     const groupDefs: { key: 'revenue' | 'cost' | 'margin'; label: string }[] = [
-      { key: 'revenue', label: 'Revenue' },
-      { key: 'cost', label: 'Operational Cost' },
-      { key: 'margin', label: 'Margin' },
+      { key: 'revenue', label: 'Comparison chart income' },
+      { key: 'cost', label: 'Comparison chart estimated costs' },
+      { key: 'margin', label: 'Comparison chart estimated income less costs' },
     ];
 
     const groupCount = groupDefs.length;
@@ -291,7 +291,7 @@ export class SeasonCompareFinancialChart {
   });
 
   /**
-   * Horizontal gridlines across the signed range.
+   * Keep zero and suppress nearby tick labels without changing the signed data scale.
    */
   readonly yGridlines = computed<readonly { y: number; label: string; isZero: boolean }[]>(() => {
     const max = this.maxAmount();
@@ -308,14 +308,17 @@ export class SeasonCompareFinancialChart {
     values.push(Math.round(max * 0.5));
     values.push(max);
 
-    return values.map((val) => {
+    const candidates = [...new Set(values)].map((val) => {
       const y = this.padding.top + Math.round(((max - val) / totalRange) * plotHeight);
-      return {
-        y,
-        label: this.formatCompactVnd(val),
-        isZero: val === 0,
-      };
+      return { y, label: this.formatCompactVnd(val), isZero: val === 0 };
     });
+    const visible: { y: number; label: string; isZero: boolean }[] = [];
+    for (const tick of candidates.sort((a, b) => Number(b.isZero) - Number(a.isZero))) {
+      if (visible.every((shown) => Math.abs(shown.y - tick.y) >= 24)) {
+        visible.push(tick);
+      }
+    }
+    return visible.sort((a, b) => a.y - b.y);
   });
 
   /**

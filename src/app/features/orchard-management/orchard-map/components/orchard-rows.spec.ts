@@ -16,9 +16,9 @@ import { AuthService } from '@core/auth/auth.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
 import { LineStringCoordinates } from '../models/orchard-geo.model';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
 import {
   OrchardContextData,
-  OrchardContextService,
   OrchardContextState,
 } from '@core/orchard-context/services/orchard-context.service';
 import { OrchardRowService } from '../services/orchard-row.service';

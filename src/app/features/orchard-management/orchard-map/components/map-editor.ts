@@ -86,6 +86,7 @@ import {
   ValidatedTileJsonMetadata,
 } from './models/maptiler-satellite.model';
 import { PlantingRowLineController } from './planting-row-line.controller';
+import { OrchardReferenceBoundary } from '../models/orchard-reference-boundary.model';
 import {
   PlantPositionPointController,
   PositionCoordinateDraft,
@@ -537,6 +538,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly isConfigured = input<boolean>(false);
   readonly entityType = input<'boundary' | 'zone' | 'row' | 'position'>('boundary');
   readonly backgroundZoneCoordinates = input<PolygonCoordinates | null>(null);
+  readonly referenceBoundaries = input<readonly OrchardReferenceBoundary[]>([]);
+  readonly referenceBoundariesLoading = input(false);
+  readonly referenceBoundariesFailed = input(false);
   readonly pageRows = input<readonly RowItemModel[]>([]);
   readonly selectedRowId = input<string | null>(null);
   readonly rowLineCoordinates = input<LineStringCoordinates | null>(null);
@@ -931,6 +935,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     id?: string;
     feature: Feature;
   } | null = null;
+  private referenceBoundarySource: VectorSource | null = null;
+  private referenceBoundaryLayer: VectorLayer<VectorSource> | null = null;
   private backgroundBoundarySource: VectorSource | null = null;
   private backgroundBoundaryLayer: VectorLayer<VectorSource> | null = null;
   private backgroundZoneSource: VectorSource | null = null;
@@ -1107,6 +1113,15 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.backgroundCoordinates();
       this.backgroundZoneCoordinates();
       this.renderBackgroundFeatures();
+    });
+
+    effect(() => {
+      this.referenceBoundaries();
+      this.referenceBoundariesLoading();
+      untracked(() => {
+        this.renderReferenceBoundaries();
+        this.tryAuthoritativeFit();
+      });
     });
 
     // React to completeZones input changes and render vector features
@@ -1433,6 +1448,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       untracked(() => {
         this.rowLineController.setSurface(surface);
         this.positionController.setSurface(surface);
+        this.referenceBoundaryLayer?.changed();
         this.backgroundBoundaryLayer?.changed();
         this.backgroundZoneLayer?.changed();
         this.completeZonesLayer?.changed();
@@ -1859,8 +1875,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         view.fit(olExtent, { padding: this.getFitPadding(), maxZoom: 18, duration: 0 });
       }
     } else {
-      view.setCenter(fromLonLat([106.68, 10.77]));
-      view.setZoom(12);
+      if (this.referenceBoundariesLoading()) return;
+      const extent = this.referenceBoundarySource?.getExtent();
+      if (extent && extent.every(Number.isFinite)) {
+        view.fit(extent, { padding: this.getFitPadding(), maxZoom: 18, duration: 0 });
+      } else {
+        view.setCenter(fromLonLat([106.68, 10.77]));
+        view.setZoom(12);
+      }
     }
 
     this.lastFittedEpoch = currentEpoch;
@@ -2434,6 +2456,23 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
+    this.referenceBoundarySource = new VectorSource();
+    this.referenceBoundaryLayer = new VectorLayer({
+      source: this.referenceBoundarySource,
+      style: () => [
+        new Style({
+          stroke: new Stroke({ color: this.getSurfaceCasingColor(this.mapSurface()), width: 5 }),
+        }),
+        new Style({
+          stroke: new Stroke({
+            color: this.mapSurface() === 'light' ? '#475569' : '#e2e8f0',
+            width: 2,
+            lineDash: [8, 6],
+          }),
+        }),
+      ],
+    });
+
     this.backgroundBoundarySource = new VectorSource();
     this.backgroundBoundaryLayer = new VectorLayer({
       source: this.backgroundBoundarySource,
@@ -2893,6 +2932,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
 
     const layers = [];
+    layers.push(this.referenceBoundaryLayer);
     layers.push(this.backgroundBoundaryLayer);
     layers.push(this.backgroundZoneLayer);
     layers.push(this.completeZonesLayer);
@@ -3160,6 +3200,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.updatePositionEditCursor();
 
     this.renderBackgroundFeatures();
+    this.renderReferenceBoundaries();
     this.renderCompleteZones();
 
     if (this.entityType() === 'row') {
@@ -3180,6 +3221,24 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       if (!this.readOnly()) {
         this.updateInteractions(this.mode());
       }
+    }
+  }
+
+  /** Renders outlines in a separate source excluded from all editing and entity hit-testing. */
+  private renderReferenceBoundaries(): void {
+    this.referenceBoundarySource?.clear();
+    for (const outline of this.referenceBoundaries()) {
+      if (
+        !isStructurallyValidPolygon(outline.coordinates) ||
+        outline.coordinates[0].length < 4 ||
+        hasExtremeWebMercatorCoordinates(outline.coordinates)
+      )
+        continue;
+      const geometry = new Polygon(deepCloneCoordinates(outline.coordinates));
+      geometry.transform('EPSG:4326', 'EPSG:3857');
+      this.referenceBoundarySource?.addFeature(
+        new Feature({ geometry, orchardId: outline.orchardId }),
+      );
     }
   }
 
@@ -4338,6 +4397,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.mapInstance.dispose();
       this.mapInstance = null;
     }
+    this.referenceBoundarySource?.clear();
+    this.referenceBoundarySource = null;
+    this.referenceBoundaryLayer = null;
     if (this.backgroundBoundarySource) {
       this.backgroundBoundarySource.clear();
       this.backgroundBoundarySource = null;

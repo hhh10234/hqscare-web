@@ -5,11 +5,11 @@ import { resolveOutputContractBranch } from './output-contract-branch.resolver';
 
 describe('output-contract-branch.resolver', () => {
   describe('positive resolution with privacy projection B2', () => {
-    it('resolves OutputContract for CooperativeRepresentative with fresh 4-key projection and stripped quantities', () => {
-      const branch = createOutputContractBranch('contract-100', {
-        acceptedQuantity: 4500,
-        totalQuantity: 10000,
-      });
+    it('resolves an allowlisted contract projection with item-specific quantities and units', () => {
+      const branch = {
+        ...createOutputContractBranch('contract-100'),
+        privateBuyerNote: 'private-note-sentinel',
+      };
       const branchSnapshot = { ...branch };
       const detail = createDetailEnvelope(
         'OutputContract',
@@ -40,7 +40,7 @@ describe('output-contract-branch.resolver', () => {
         expect('totalQuantity' in result.payload).toBe(false);
         expect('acceptedQuantity' in result.payload).toBe(false);
         expect(Object.keys(result.payload).sort()).toEqual(
-          ['contractCode', 'deliveryDeadline', 'id', 'status'].sort(),
+          ['contractCode', 'deliveryDeadline', 'id', 'progress', 'status'].sort(),
         );
         expect(result.payload).not.toBe(branch);
       } else {
@@ -49,17 +49,22 @@ describe('output-contract-branch.resolver', () => {
 
       expect(branch).toEqual(branchSnapshot);
       expect(Object.keys(branch).sort()).toEqual(
-        [
-          'acceptedQuantity',
-          'contractCode',
-          'deliveryDeadline',
-          'id',
-          'status',
-          'totalQuantity',
-        ].sort(),
+        ['contractCode', 'deliveryDeadline', 'id', 'privateBuyerNote', 'progress', 'status'].sort(),
       );
-      expect(branch.totalQuantity).toBe(10000);
-      expect(branch.acceptedQuantity).toBe(4500);
+      expect(result?.payload.progress).toBe(branch.progress);
+      expect(result?.payload.progress.fulfilledItemsCount).toBe(1);
+      expect(result?.payload.progress.totalItemsCount).toBe(2);
+      expect(
+        result?.payload.progress.items.map((item) => [
+          item.unitName,
+          item.acceptedQuantity,
+          item.shortfallQuantity,
+        ]),
+      ).toEqual([
+        ['kg', 4500, 5500],
+        ['thùng', 30, 0],
+      ]);
+      expect(result?.payload).not.toHaveProperty('privateBuyerNote');
     });
   });
 
@@ -194,13 +199,11 @@ describe('output-contract-branch.resolver', () => {
   });
 
   describe('distinct source strings and contract status preservation', () => {
-    it('preserves distinct source safe strings and branch status differing from envelope while stripping nonzero quantities', () => {
+    it('preserves distinct source strings, item progress and contract status independently of the envelope', () => {
       const branch = createOutputContractBranch('contract-spec-99', {
-        acceptedQuantity: 12500,
         contractCode: 'HQS-2026-OUTPUT-SPEC-99',
         deliveryDeadline: '2026-12-31T23:59:59Z',
         status: 'Completed',
-        totalQuantity: 25000,
       });
       const detail = createDetailEnvelope(
         'OutputContract',

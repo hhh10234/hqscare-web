@@ -10,6 +10,7 @@ export interface OrchardOwnerResponse {
   id: string;
   isActive: boolean;
   orchardAddress: (string | null);
+  orchardCount?: number;
   orchardId: (string | null);
   orchardName: (string | null);
   phoneNumber: string;

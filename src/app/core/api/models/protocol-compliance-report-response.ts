@@ -22,4 +22,5 @@ export interface ProtocolComplianceReportResponse {
   seasonStatus: (null | CropSeasonStatus);
   upcomingMandatoryCareItems: Array<UpcomingMandatoryCareItemResponse>;
   varietyId: (string | null);
+  varietyLifecycleId?: (string | null);
 }

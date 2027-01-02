@@ -23,4 +23,40 @@
       {{ formatDateOnly(branch().payload.expectedDate) }}
     </span>
   </div>
+  <div>
+    <span class="font-medium text-muted-color">{{ 'Due window' | translate }}: </span>
+    <span
+      >{{ formatDateOnly(branch().payload.dueWindowStart) }} –
+      {{ formatDateOnly(branch().payload.dueWindowEnd) }}</span
+    >
+    <p class="mt-1 mb-0 text-muted-color">
+      {{ 'Both due-window dates are included.' | translate }}
+    </p>
+  </div>
+  <div>
+    <span class="font-medium text-muted-color">{{ 'Occurrence number' | translate }}: </span>
+    <span>{{ branch().payload.occurrenceNumber }}</span>
+  </div>
+  <div>{{ obligationLevel(branch().payload.enforcementLevel) | translate }}</div>
+  <div class="font-semibold">
+    {{ obligationStatus(branch().payload.complianceStatus) | translate }}
+  </div>
+  @if (
+    taskRoute(branch().payload.linkedCareTaskId, branch().payload.linkedCareTaskStatus);
+    as route
+  ) {
+    @if (branch().payload.linkedCareTaskStatus === 'PendingScheduling') {
+      <p class="m-0">
+        {{ 'This task has no execution date. Arrange the existing task.' | translate }}
+      </p>
+    }
+    <a
+      pButton
+      [routerLink]="route"
+      severity="secondary"
+      class="min-h-[44px] self-start data-obligation-task-link"
+    >
+      {{ taskAction(branch().payload.linkedCareTaskStatus) | translate }}
+    </a>
+  }
 </div>

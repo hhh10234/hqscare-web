@@ -34,7 +34,9 @@ import { MapEditorComponent } from './components/map-editor';
 import { OrchardBoundaryCoordinator } from './orchard-boundary.coordinator';
 import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
 import { OrchardRowCoordinator } from './orchard-row.coordinator';
-import { OrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
+import { OrchardContextService as LegacyOrchardContextService } from '@core/orchard-context/services/orchard-context.service';
+import { ORCHARD_MAP_CONTEXT } from '@core/orchard-context/orchard-map-context';
 import { OrchardMapDeepLinkService } from './services/orchard-map-deep-link.service';
 import { MapConfigService } from '@core/config/map-config.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -142,6 +144,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
   const mockContextService = {
     orchardId: mockOrchardId,
+    selectionRevision: signal(0),
     isLoading: mockIsLoading,
     isError: mockIsError,
     isReady: mockIsReady,
@@ -359,6 +362,7 @@ describe('OrchardMapWorkspaceComponent', () => {
         ),
         WorkspaceTransitionGate,
         { provide: OrchardContextService, useValue: mockContextService },
+        { provide: LegacyOrchardContextService, useExisting: OrchardContextService },
         { provide: AuthService, useValue: mockAuthService },
       ],
     }).compileComponents();
@@ -3696,6 +3700,7 @@ describe('OrchardMapWorkspaceComponent', () => {
             ),
             WorkspaceTransitionGate,
             { provide: OrchardContextService, useValue: mockContextService },
+            { provide: LegacyOrchardContextService, useExisting: OrchardContextService },
             { provide: AuthService, useValue: mockAuthService },
           ],
         }).compileComponents();
@@ -7428,18 +7433,30 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     summaryPositions?: MapPositionDto[];
     selectedZoneRows?: PlantingRowDto[];
     deferPositions?: boolean;
+    referenceOrchardId?: string;
   }): Promise<void> {
     realComponent = await realHarness.navigateByUrl(options.url, OrchardMapWorkspaceComponent);
     await drainMicrotasks(6);
 
-    // Context ensureInitialized fires GET /api/orchardmap?Layers=Boundary
+    // Resolve the server-paged orchard selection before the boundary bootstrap.
+    const ownedList = realHttpTesting.expectOne((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    );
+    expect(ownedList.request.params.get('PageNumber')).toBe('1');
+    expect(ownedList.request.params.get('PageSize')).toBe('20');
+    ownedList.flush({ items: [{ id: summaryOrchardId }], metadata: { totalCount: 1 } });
+    await drainMicrotasks(6);
+
+    // Context ensureInitialized requests the selected orchard boundary.
     const ctxReq = realHttpTesting.match(
       (r) =>
         r.url.includes('/api/orchardmap') &&
         r.params.getAll('Layers')?.length === 1 &&
         r.params.getAll('Layers')?.[0] === 'Boundary',
     );
+    expect(ctxReq).toHaveLength(1);
     if (ctxReq.length > 0) {
+      expect(ctxReq[0].request.params.get('OrchardId')).toBe(summaryOrchardId);
       ctxReq[0].flush({
         orchardId: summaryOrchardId,
         hasBoundary: Boolean(options.boundary.boundary),
@@ -7452,6 +7469,35 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     realHarness.detectChanges();
     await drainMicrotasks(6);
 
+    const referenceList = realHttpTesting.expectOne((request) =>
+      request.url.endsWith('/api/member-orchards/mine'),
+    );
+    expect(referenceList.request.params.get('PageSize')).toBe('100');
+    referenceList.flush({
+      items: [
+        { id: summaryOrchardId, hasBoundary: true },
+        ...(options.referenceOrchardId
+          ? [{ id: options.referenceOrchardId, hasBoundary: true }]
+          : []),
+      ],
+      metadata: { pageNumber: 1, hasNextPage: false },
+    });
+    await drainMicrotasks(6);
+    if (options.referenceOrchardId) {
+      const outline = realHttpTesting.expectOne(
+        (request) => request.params.get('OrchardId') === options.referenceOrchardId,
+      );
+      expect(outline.request.params.getAll('Layers')).toEqual(['Boundary']);
+      outline.flush({
+        orchardId: options.referenceOrchardId,
+        orchardName: 'Reference orchard',
+        hasBoundary: true,
+        boundary: summaryBoundaryDto.boundary,
+      });
+      await drainMicrotasks(6);
+    }
+    realHarness.detectChanges();
+
     // Phase 1 Summary request in bootstrap asks for Boundary, Zones, Rows
     const summaryReqs = realHttpTesting.match(
       (r) => r.url.includes('/api/orchardmap') && (r.params.getAll('Layers')?.length ?? 0) > 1,
@@ -7459,6 +7505,7 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     for (const sReq of summaryReqs) {
       const layers = sReq.request.params.getAll('Layers') ?? [];
       expect(layers).toEqual(['Boundary', 'Zones', 'Rows']);
+      expect(sReq.request.params.get('OrchardId')).toBe(summaryOrchardId);
       sReq.flush({
         orchardId: summaryOrchardId,
         orchardName: 'Summary Orchard',
@@ -7538,6 +7585,7 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
         r.params.getAll('Layers')?.[0] === 'Positions',
     );
     for (const pReq of posReqs) {
+      expect(pReq.request.params.get('OrchardId')).toBe(summaryOrchardId);
       pReq.flush({
         orchardId: summaryOrchardId,
         orchardName: 'Summary Orchard',
@@ -7581,6 +7629,7 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
         ),
         WorkspaceTransitionGate,
         OrchardContextService,
+        { provide: ORCHARD_MAP_CONTEXT, useExisting: OrchardContextService },
         { provide: AuthService, useValue: summaryAuthMock },
       ],
     }).compileComponents();
@@ -7623,6 +7672,96 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
         )
         .forEach((el) => el.remove());
       document.body.classList.remove('p-overflow-hidden');
+    }
+  });
+
+  it('wires boundary-only reference B through the real workspace without loading its hierarchy', async () => {
+    const referenceId = '22222222-2222-2222-2222-222222222222';
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard-management/orchard-map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [],
+      summaryRows: [],
+      referenceOrchardId: referenceId,
+    });
+    const editor = realHarness.routeDebugElement?.query(
+      By.directive(MapEditorComponent),
+    ).componentInstance;
+    expect(editor).toBeInstanceOf(MapEditorComponent);
+    if (!(editor instanceof MapEditorComponent)) throw new Error('Missing map editor.');
+    expect(editor.referenceBoundaries().map((outline) => outline.orchardId)).toEqual([referenceId]);
+    expect(editor.referenceBoundariesLoading()).toBe(false);
+    expect(editor.referenceBoundariesFailed()).toBe(false);
+    realHttpTesting.expectNone(
+      (request) =>
+        request.url.includes(`/api/orchards/${referenceId}/`) ||
+        (request.params.get('OrchardId') === referenceId &&
+          request.params.getAll('Layers')?.includes('Zones') === true),
+    );
+  });
+
+  it('keeps the real boundary draft on rejected selection and loads B only after discard acceptance', async () => {
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard-management/orchard-map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [],
+      summaryRows: [],
+    });
+    const context = TestBed.inject(OrchardContextService);
+    const nextId = '22222222-2222-2222-2222-222222222222';
+    const gate = vi.fn(() => realComponent.canTransition());
+    const unregister = context.registerSwitchGuard(gate);
+    try {
+      const release = context.beginWrite();
+      expect(await context.selectOrchard(nextId)).toBe(false);
+      expect(gate).not.toHaveBeenCalled();
+      release();
+      realComponent.boundaryCoordinator.startEditing();
+      const draft: PolygonCoordinates = [
+        [
+          [106.0, 10.0],
+          [106.08, 10.0],
+          [106.08, 10.08],
+          [106.0, 10.08],
+          [106.0, 10.0],
+        ],
+      ];
+      realComponent.onMapCoordinatesChange(draft);
+      expect(realComponent.hasUnsavedChanges()).toBe(true);
+      const rejected = context.selectOrchard(nextId);
+      expect(realComponent.isDiscardDialogOpen()).toBe(true);
+      expect(context.orchardId()).toBe(summaryOrchardId);
+      realHttpTesting.expectNone((request) => request.params.get('OrchardId') === nextId);
+      realComponent.onCancelDiscard();
+      expect(await rejected).toBe(false);
+      expect(realComponent.hasUnsavedChanges()).toBe(true);
+      expect(context.orchardId()).toBe(summaryOrchardId);
+
+      const accepted = context.selectOrchard(nextId);
+      expect(realComponent.isDiscardDialogOpen()).toBe(true);
+      await realComponent.onConfirmDiscard();
+      await drainMicrotasks(6);
+      const mapB = realHttpTesting.expectOne(
+        (request) =>
+          request.url.endsWith('/api/orchardmap') && request.params.get('OrchardId') === nextId,
+      );
+      expect(mapB.request.params.getAll('Layers')).toEqual(['Boundary']);
+      mapB.flush({
+        orchardId: nextId,
+        orchardName: 'Bac Ninh',
+        status: 'Active',
+        hasBoundary: false,
+        boundary: null,
+        zones: [],
+        rows: [],
+        positions: [],
+        truncatedLayers: [],
+      });
+      expect(await accepted).toBe(true);
+      expect(context.orchardId()).toBe(nextId);
+      expect(realComponent.hasUnsavedChanges()).toBe(false);
+    } finally {
+      unregister();
     }
   });
 

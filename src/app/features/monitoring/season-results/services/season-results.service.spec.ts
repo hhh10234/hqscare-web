@@ -7,10 +7,8 @@ import { ApiConfiguration } from '@api/api-configuration';
 import { CropSeasonProductionResultsResponse as CropSeasonProductionResultsDto } from '@api/models/crop-season-production-results-response';
 import { CropSeasonSummaryResponse as CropSeasonSummaryDto } from '@api/models/crop-season-summary-response';
 import { AuthService } from '@core/auth/auth.service';
-import {
-  OrchardContextData,
-  OrchardContextService,
-} from '@core/orchard-context/services/orchard-context.service';
+import { SelectedOrchardContextService as OrchardContextService } from '@core/orchard-context/services/selected-orchard-context.service';
+import { OrchardContextData } from '@core/orchard-context/services/orchard-context.service';
 import { SeasonResultsService } from './season-results.service';
 
 const orchard: OrchardContextData = {
@@ -133,6 +131,7 @@ describe('SeasonResultsService', () => {
   const context = {
     data: signal<OrchardContextData | null>(orchard),
     orchardId: signal<string | null>('orchard-1'),
+    selectionRevision: signal(0),
     isNoOrchard: signal(false),
     state: signal('READY'),
     ensureInitialized: vi.fn<() => Promise<OrchardContextData | null>>(),
@@ -182,8 +181,67 @@ describe('SeasonResultsService', () => {
   });
 
   afterEach(() => {
-    http.verify();
-    TestBed.resetTestingModule();
+    try {
+      http.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it.each(['success', 'error'])(
+    'discards late A results %s and keeps B loading',
+    async (outcome) => {
+      const oldLoad = service.selectSeason('s1');
+      const old = http.expectOne(resultsUrl('s1'));
+      context.orchardId.set('orchard-2');
+      const currentLoad = service.selectSeason('s-b');
+      const current = http.expectOne(resultsUrl('s-b'));
+      if (outcome === 'success') old.flush(makeResults());
+      else
+        old.flush({ errorCode: 'CropSeason.NotFound' }, { status: 404, statusText: 'Not Found' });
+      await oldLoad;
+      expect(service.results()).toBeNull();
+      expect(service.resultsError()).toBeNull();
+      expect(service.selectedSeasonId()).toBe('s-b');
+      expect(service.resultsLoading()).toBe(true);
+      http.expectNone((request) => request.url === seasonsUrl);
+      current.flush(makeResults({ cropSeasonId: 's-b' }));
+      await currentLoad;
+      expect(service.results()?.cropSeasonId).toBe('s-b');
+    },
+  );
+
+  it('discards old season pagination without clearing the new lookup spinner', async () => {
+    const oldLoad = service.loadSeasons();
+    const old = http.expectOne((request) => request.url === seasonsUrl);
+    context.orchardId.set('orchard-2');
+    const currentLoad = service.loadSeasons();
+    const current = http.expectOne((request) => request.url === seasonsUrl);
+    expect(current.request.params.get('memberOrchardId')).toBe('orchard-2');
+    old.flush(page([makeSeasonSummary()], { hasNextPage: true }));
+    await oldLoad;
+    expect(service.seasons()).toEqual([]);
+    expect(service.seasonsLoading()).toBe(true);
+    http.expectNone((request) => request.params.get('pageNumber') === '2');
+    current.flush(page([makeSeasonSummary({ id: 's-b' })]));
+    await currentLoad;
+    expect(service.seasons().map((value) => value.id)).toEqual(['s-b']);
+  });
+
+  it('preserves route season through cold orchard selection', async () => {
+    context.orchardId.set(null);
+    context.ensureInitialized.mockImplementation(async () => {
+      context.orchardId.set('orchard-1');
+      return orchard;
+    });
+    const pending = service.init('s1');
+    const seasons = await vi.waitFor(() => http.expectOne((request) => request.url === seasonsUrl));
+    seasons.flush(page([makeSeasonSummary()]));
+    const results = await vi.waitFor(() => http.expectOne(resultsUrl('s1')));
+    results.flush(makeResults());
+    await pending;
+    expect(service.selectedSeasonId()).toBe('s1');
+    expect(service.orchardState()).toBe('ready');
   });
 
   it('loads all crop season pages without a status filter and stops at the page limit', async () => {

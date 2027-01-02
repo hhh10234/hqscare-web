@@ -44,23 +44,13 @@
       <!-- Outer Header -->
       <div class="pb-3 border-b border-surface-200 dark:border-surface-700">
         <div class="flex items-center justify-between flex-wrap gap-2">
-          <span class="text-xs font-mono text-surface-500 break-all min-w-0">{{ d.recordId }}</span>
           @if (d.status) {
-            @if (isStatusMapped(d.status, d.recordType)) {
-              <p-tag
-                [value]="formatStatus(d.status, d.recordType) | translate"
-                severity="secondary"
-                class="shrink-0 whitespace-nowrap"
-                styleClass="shrink-0 whitespace-nowrap"
-              />
-            } @else {
-              <p-tag
-                [value]="formatStatus(d.status, d.recordType)"
-                severity="secondary"
-                class="shrink-0 whitespace-nowrap"
-                styleClass="shrink-0 whitespace-nowrap"
-              />
-            }
+            <p-tag
+              [value]="formatStatus(d.status, d.recordType) | translate"
+              severity="secondary"
+              class="shrink-0 whitespace-nowrap"
+              styleClass="shrink-0 whitespace-nowrap"
+            />
           }
         </div>
         @if (d.title) {
@@ -69,6 +59,29 @@
           </h3>
         }
       </div>
+
+      <details
+        data-cooperative-support
+        class="rounded-lg border border-surface-200 dark:border-surface-700 p-3"
+      >
+        <summary class="cursor-pointer text-sm font-medium">
+          {{ 'Support details' | translate }}
+        </summary>
+        <dl class="text-xs flex flex-col gap-2 mt-3 mb-0 min-w-0">
+          <div>
+            <dt>{{ 'Technical record code' | translate }}</dt>
+            <dd class="font-mono break-all min-w-0 ml-0">{{ d.recordId }}</dd>
+          </div>
+          @if (d.recordType === 'SupplementaryRequest') {
+            <div>
+              <dt>{{ 'Member Orchard ID' | translate }}</dt>
+              <dd class="font-mono break-all min-w-0 ml-0">
+                {{ d.supplementaryRequest.memberOrchardId }}
+              </dd>
+            </div>
+          }
+        </dl>
+      </details>
 
       <!-- Branch 1: InputCampaign -->
       @if (d.recordType === 'InputCampaign') {
@@ -87,15 +100,19 @@
               }}</span>
             </div>
             <div>
-              <span class="text-xs text-surface-500 block">{{ 'Start Date' | translate }}</span>
+              <span class="text-xs text-surface-500 block">{{
+                'Registration start date' | translate
+              }}</span>
               <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.inputCampaign.startDate ?? ('N/A' | translate)
+                d.inputCampaign.startDate
+                  ? formatDate(d.inputCampaign.startDate)
+                  : ('Registration date unavailable' | translate)
               }}</span>
             </div>
             <div>
               <span class="text-xs text-surface-500 block">{{ 'End Date' | translate }}</span>
               <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.inputCampaign.endDate ?? ('N/A' | translate)
+                formatDate(d.inputCampaign.endDate)
               }}</span>
             </div>
           </div>
@@ -113,7 +130,7 @@
                     <div class="font-semibold text-surface-900 dark:text-surface-0">
                       {{ item.productName }} ({{ item.unitName }})
                     </div>
-                    <div class="grid grid-cols-3 gap-1 text-surface-600 dark:text-surface-400">
+                    <div class="grid grid-cols-1 gap-2 text-surface-600 dark:text-surface-400">
                       <div>
                         {{ 'Requested' | translate }}:
                         <span class="font-mono">{{ formatNumber(item.requestedQuantity) }}</span>
@@ -125,6 +142,26 @@
                       <div>
                         {{ 'Purchased' | translate }}:
                         <span class="font-mono">{{ formatNumber(item.purchasedQuantity) }}</span>
+                      </div>
+                      <div data-campaign-supplier-received>
+                        {{ 'Received from supplier' | translate }}:
+                        <span class="font-mono"
+                          >{{ formatNumber(item.supplierReceivedQuantity) }}
+                          {{ item.unitName }}</span
+                        >
+                      </div>
+                      <div data-campaign-handed-over>
+                        {{ 'Handed over to orchards' | translate }}:
+                        <span class="font-mono"
+                          >{{ formatNumber(item.handedOverQuantity) }} {{ item.unitName }}</span
+                        >
+                      </div>
+                      <div data-campaign-confirmed-received>
+                        {{ 'Receipt confirmed by orchards' | translate }}:
+                        <span class="font-mono"
+                          >{{ formatNumber(item.confirmedReceivedQuantity) }}
+                          {{ item.unitName }}</span
+                        >
                       </div>
                     </div>
                   </div>
@@ -150,6 +187,16 @@
             </p>
           </div>
 
+          <p data-contract-item-count>
+            {{ 'Items with sufficient quantity' | translate }}
+            {{ d.outputContract.progress.fulfilledItemsCount }}/{{
+              d.outputContract.progress.totalItemsCount
+            }}
+            {{ 'contract items' | translate }}
+          </p>
+          <p>
+            {{ 'Sufficient quantity does not mean the contract can be completed.' | translate }}
+          </p>
           <div class="grid grid-cols-2 gap-3 text-sm">
             <div>
               <span class="text-xs text-surface-500 block">{{ 'Contract Code' | translate }}</span>
@@ -162,16 +209,120 @@
                 'Delivery Deadline' | translate
               }}</span>
               <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.outputContract.deliveryDeadline
+                formatDate(d.outputContract.deliveryDeadline)
               }}</span>
             </div>
             <div>
               <span class="text-xs text-surface-500 block">{{ 'Status' | translate }}</span>
               <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.outputContract.status
+                formatStatus(d.outputContract.status, d.recordType) | translate
               }}</span>
             </div>
           </div>
+
+          <section data-contract-progress aria-live="polite" class="space-y-3 min-w-0">
+            <h4 class="text-base font-semibold m-0">
+              {{ 'Fulfillment by contract item' | translate }}
+            </h4>
+            <p class="text-sm text-surface-600 dark:text-surface-300 m-0">
+              {{ 'Only produce accepted after inspection counts toward fulfillment.' | translate }}
+            </p>
+            @if (loadingContractProgress()) {
+              <p>{{ 'Loading contract fulfillment...' | translate }}</p>
+            } @else if (contractProgressError()) {
+              <p role="alert">
+                {{ 'Unable to load item fulfillment. Please try again.' | translate }}
+              </p>
+              <button
+                type="button"
+                class="rounded-lg border border-surface-400 px-3 py-2 text-sm focus-visible:outline-2"
+                (click)="retryContractProgress.emit()"
+              >
+                {{ 'Retry contract fulfillment' | translate }}
+              </button>
+            } @else if (contractProgress(); as progress) {
+              @if (progress.contractId === d.recordId) {
+                @for (item of progress.items; track item.contractItemId) {
+                  <article
+                    data-contract-progress-item
+                    class="rounded-lg border border-surface-200 dark:border-surface-700 p-3 space-y-3 min-w-0"
+                  >
+                    <h5 class="text-base font-semibold m-0 break-words">
+                      {{ item.fruitName }}
+                      @if (item.varietyName) {
+                        · {{ item.varietyName }}
+                      }
+                    </h5>
+                    <p class="text-sm m-0">
+                      {{ 'Delivery Deadline' | translate }}: {{ formatDate(item.deliveryDeadline) }}
+                      @if (item.isOverdue) {
+                        <span class="font-semibold"
+                          >— {{ 'Contract item overdue' | translate }}</span
+                        >
+                      }
+                    </p>
+                    <p data-progress-quality class="text-sm m-0">
+                      {{ 'Quality criteria' | translate }}: {{ item.qualityCriteria }}
+                    </p>
+                    <dl class="grid grid-cols-1 gap-3 text-sm m-0">
+                      <div>
+                        <dt>{{ 'Contract item target quantity' | translate }}</dt>
+                        <dd data-progress-required class="m-0 font-semibold">
+                          {{ formatNumber(item.requiredQuantity) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item committed quantity' | translate }}</dt>
+                        <dd class="m-0">
+                          {{ formatNumber(item.totalCommitted) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item allocated quantity' | translate }}</dt>
+                        <dd class="m-0">
+                          {{ formatNumber(item.totalAllocated) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item delivered quantity' | translate }}</dt>
+                        <dd data-progress-delivered class="m-0">
+                          {{ formatNumber(item.totalDelivered) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item awaiting inspection' | translate }}</dt>
+                        <dd class="m-0">
+                          {{ formatNumber(item.pendingInspectionQuantity) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item accepted quantity' | translate }}</dt>
+                        <dd data-progress-accepted class="m-0 font-semibold">
+                          {{ formatNumber(item.totalAccepted) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item rejected quantity' | translate }}</dt>
+                        <dd class="m-0">
+                          {{ formatNumber(item.totalRejected) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{{ 'Contract item remaining quantity' | translate }}</dt>
+                        <dd data-progress-remaining class="m-0 font-semibold">
+                          {{ formatNumber(item.remainingQuantity) }} {{ item.unitName }}
+                        </dd>
+                      </div>
+                    </dl>
+                  </article>
+                } @empty {
+                  <p>{{ 'No contract items to show.' | translate }}</p>
+                }
+              }
+            } @else {
+              <p>{{ 'Contract item fulfillment is not available.' | translate }}</p>
+            }
+          </section>
         </div>
       }
 
@@ -189,22 +340,19 @@
               <span class="text-xs text-surface-500 block">{{
                 'Additional Quantity' | translate
               }}</span>
-              <span class="font-mono font-medium text-surface-900 dark:text-surface-0"
-                >{{ formatNumber(d.supplementaryRequest.additionalQuantity) }} kg</span
+              <span
+                class="font-mono font-medium text-surface-900 dark:text-surface-0"
+                data-supplementary-quantity
+                >{{ formatNumber(d.supplementaryRequest.additionalQuantity) }}</span
               >
-            </div>
-            <div>
               <span class="text-xs text-surface-500 block">{{
-                'Member Orchard ID' | translate
-              }}</span>
-              <span class="font-mono text-xs text-surface-900 dark:text-surface-0">{{
-                d.supplementaryRequest.memberOrchardId
+                'Quantity unit is not provided in this detail.' | translate
               }}</span>
             </div>
             <div>
               <span class="text-xs text-surface-500 block">{{ 'Status' | translate }}</span>
               <span class="font-medium text-surface-900 dark:text-surface-0">{{
-                d.supplementaryRequest.status
+                formatStatus(d.supplementaryRequest.status, d.recordType) | translate
               }}</span>
             </div>
           </div>

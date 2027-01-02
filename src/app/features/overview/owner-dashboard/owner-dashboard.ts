@@ -41,6 +41,14 @@ import { OwnerIndicatorDataService } from '../services/owner-indicator-data.serv
 import { OwnerOperationalDataService } from '../services/owner-operational-data.service';
 import { LanguageService } from '@core/i18n/language.service';
 import { getMonitoringLocale } from '@core/monitoring/utils/monitoring-locale.util';
+import { careObligationStatusLabel } from '@core/monitoring/utils/care-obligation-presentation.util';
+import { formatDrawerDateOnly } from '@core/monitoring/utils/notification-drawer-formatting.util';
+import {
+  ownerIndicatorContext,
+  ownerShortageQuantities,
+  ownerSystemLabel,
+  ownerTaskName,
+} from '../utils/owner-presentation.util';
 
 const PRIORITY_COLORS: Partial<Record<CanonicalIndicator, string>> = {
   OverdueWork: 'var(--p-red-500)',
@@ -76,6 +84,25 @@ const PRIORITY_COLORS: Partial<Record<CanonicalIndicator, string>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OwnerDashboard implements OnInit, OnDestroy {
+  protected readonly obligationStatus = careObligationStatusLabel;
+  protected readonly obligationDate = formatDrawerDateOnly;
+  protected readonly systemLabel = ownerSystemLabel;
+  protected readonly taskNameKey = ownerTaskName;
+  protected readonly indicatorContext = ownerIndicatorContext;
+  protected readonly shortageQuantities = ownerShortageQuantities;
+  protected readonly shortageSummaryKey =
+    'Stock on hand: {{onHand}}; reserved: {{reserved}}; available: {{available}}';
+
+  protected readonly pagedSeasons = computed(() =>
+    (this.indicatorPage()?.items ?? []).flatMap((item) =>
+      item.seasonMetrics?.cropSeasonId === item.id ? [item.seasonMetrics] : [],
+    ),
+  );
+  protected readonly seasonsWithoutMetrics = computed(() =>
+    (this.indicatorPage()?.items ?? []).filter(
+      (item) => item.seasonMetrics?.cropSeasonId !== item.id,
+    ),
+  );
   readonly operationalData = inject(OwnerOperationalDataService);
   readonly indicatorData = inject(OwnerIndicatorDataService);
   private readonly authService = inject(AuthService);
@@ -158,7 +185,10 @@ export class OwnerDashboard implements OnInit, OnDestroy {
     ),
   );
 
-  protected readonly financialChart = computed<OverviewChartModel | null>(() => {
+  protected readonly financialChart = computed<Exclude<
+    OverviewChartModel,
+    { kind: 'priorityBar' }
+  > | null>(() => {
     const kpis = this.dashboard()?.financialKpis;
     if (!kpis) return null;
 
@@ -166,7 +196,7 @@ export class OwnerDashboard implements OnInit, OnDestroy {
     return {
       kind: 'bar',
       title: this.chartText('Seasonal financial results'),
-      unit: 'VND',
+      unit: this.chartText('VND'),
       points: [
         { label: this.chartText('Recorded Revenue'), value: kpis.totalRecordedRevenue ?? null },
         {
@@ -174,21 +204,24 @@ export class OwnerDashboard implements OnInit, OnDestroy {
           value: inconsistent ? null : (kpis.estimatedOperationalCost ?? null),
         },
         {
-          label: this.chartText('Estimated Margin'),
+          label: this.chartText('Comparison estimated income less costs'),
           value: inconsistent ? null : (kpis.estimatedMargin ?? null),
         },
       ],
     };
   });
 
-  protected readonly costChart = computed<OverviewChartModel | null>(() => {
+  protected readonly costChart = computed<Exclude<
+    OverviewChartModel,
+    { kind: 'priorityBar' }
+  > | null>(() => {
     const kpis = this.dashboard()?.financialKpis;
     if (!kpis || this.inconsistentAttribution()) return null;
 
     return {
       kind: 'donut',
       title: this.chartText('Operational Cost Breakdown'),
-      unit: 'VND',
+      unit: this.chartText('VND'),
       points: [
         {
           label: this.chartText('Verified Consumable Cost'),
@@ -317,7 +350,7 @@ export class OwnerDashboard implements OnInit, OnDestroy {
    * Lifecycle initialization triggering operational dashboard fetch.
    */
   ngOnInit(): void {
-    void this.operationalData.loadDashboard();
+    void this.operationalData.getDashboard();
   }
 
   /**
@@ -516,7 +549,7 @@ export class OwnerDashboard implements OnInit, OnDestroy {
   /** Retries loading the dashboard overview. */
   protected retryOverview(): void {
     if (this.overviewError() && !this.loadingDashboard()) {
-      void this.operationalData.loadDashboard();
+      void this.operationalData.getDashboard();
     }
   }
 
