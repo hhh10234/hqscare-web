@@ -447,41 +447,6 @@
                     }
                   </div>
                   <div class="flex flex-col gap-2">
-                    <label [for]="'grade-' + itemKey">{{ 'Grade' | translate }}</label>
-                    <input
-                      pInputText
-                      [id]="'grade-' + itemKey"
-                      formControlName="grade"
-                      [placeholder]="'Optional' | translate"
-                      maxlength="100"
-                      [invalid]="!!serverError(item.controls.grade)"
-                      [attr.aria-describedby]="
-                        serverError(item.controls.grade)
-                          ? 'grade-' + itemKey + '-server-error'
-                          : null
-                      "
-                      [attr.aria-invalid]="
-                        (item.controls.grade.touched && item.controls.grade.invalid) ||
-                        !!serverError(item.controls.grade)
-                      "
-                      [attr.list]="'grade-options-' + itemKey"
-                    />
-                    <datalist [id]="'grade-options-' + itemKey">
-                      @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
-                        <option [value]="name"></option>
-                      }
-                    </datalist>
-                    @if (serverError(item.controls.grade); as key) {
-                      <p-message
-                        [id]="'grade-' + itemKey + '-server-error'"
-                        severity="error"
-                        variant="simple"
-                        size="small"
-                        >{{ key | translate }}</p-message
-                      >
-                    }
-                  </div>
-                  <div class="flex flex-col gap-2">
                     <label [for]="'qty-' + itemKey">{{ 'Required quantity' | translate }} *</label>
                     <input
                       pInputText

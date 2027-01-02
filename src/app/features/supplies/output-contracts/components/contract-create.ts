@@ -46,7 +46,6 @@ import { Textarea } from 'primeng/textarea';
 import { ContractLookups, EMPTY_LOOKUPS, LookupOption } from '../models/contract-lookups.model';
 import { isAfterExpiry, massUnits, TOLERANCE_VALIDATORS } from '../utils/contract-format.util';
 import { OutputContractsService } from '../services/output-contracts.service';
-import { gradeSuggestions } from '@app/features/supplies/output-contracts/utils/grade-suggestions.util';
 
 /** File extensions accepted by the commercial document staging endpoint. */
 export const CONTRACT_DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx';
@@ -59,7 +58,6 @@ type ItemForm = FormGroup<{
   varietyId: FormControl<string | null>;
   unitId: FormControl<string | null>;
   qualityCriteria: FormControl<string>;
-  grade: FormControl<string>;
   requiredQuantity: FormControl<string>;
   agreedUnitPrice: FormControl<string>;
   deliveryDeadline: FormControl<Date | null>;
@@ -141,10 +139,6 @@ export class ContractCreate implements HasUnsavedChanges {
   protected readonly accept = CONTRACT_DOCUMENT_ACCEPT;
   protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
   protected readonly lookups = signal<ContractLookups>(EMPTY_LOOKUPS);
-  /** Grade names already used for each variety, offered while typing the grade. */
-  protected readonly grades = gradeSuggestions((varietyId) =>
-    this.service.gradeSuggestions({ varietyId }),
-  );
   protected readonly lookupsFailed = signal(false);
   /** Whether a catalog has more rows than the form reads; reading it again would not help. */
   protected readonly lookupsIncomplete = signal(false);
@@ -328,7 +322,6 @@ export class ContractCreate implements HasUnsavedChanges {
         nonNullable: true,
         validators: [Validators.required, Validators.maxLength(1000)],
       }),
-      grade: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(100)] }),
       requiredQuantity: new FormControl('', {
         nonNullable: true,
         validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
@@ -356,9 +349,6 @@ export class ContractCreate implements HasUnsavedChanges {
         this.error.set(null);
         item.controls.varietyId.reset(null);
       });
-    item.controls.varietyId.valueChanges
-      .pipe(takeUntilDestroyed(this.destroy))
-      .subscribe((id) => void this.grades.load(id));
     this.form.controls.items.push(item);
   }
 
@@ -454,7 +444,6 @@ export class ContractCreate implements HasUnsavedChanges {
       varietyId: item.fruitTypeId ? item.varietyId : null,
       unitId: item.unitId,
       qualityCriteria: item.qualityCriteria.trim(),
-      grade: item.grade.trim() || null,
       requiredQuantity: parseDecimal(item.requiredQuantity),
       agreedUnitPrice: parseDecimal(item.agreedUnitPrice),
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),

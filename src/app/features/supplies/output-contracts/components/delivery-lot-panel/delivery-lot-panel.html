@@ -373,10 +373,6 @@
                 </div>
               }
               <div>
-                <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
-                <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
-              </div>
-              <div>
                 <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
                 <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
               </div>
@@ -534,10 +530,6 @@
             }}</p-message>
           }
         </div>
-        <p class="m-0 text-sm">
-          <span class="text-muted-color">{{ 'Grade of the accepted quantity' | translate }}:</span>
-          {{ inspectionGrade() ?? '—' }}
-        </p>
         <div class="flex flex-col gap-2">
           <label for="qc-reason"
             >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label

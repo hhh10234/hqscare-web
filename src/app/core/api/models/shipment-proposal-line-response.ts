@@ -5,7 +5,6 @@ export interface ShipmentProposalLineResponse {
   arrivedOn?: string;
   deliveryDate: string;
   deliveryLotId: string;
-  grade: (string | null);
   lotCode: string;
   orchardName: string;
   proposedQuantity: number;

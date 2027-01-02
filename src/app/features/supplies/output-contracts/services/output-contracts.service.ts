@@ -172,10 +172,6 @@ import {
   DeliveryLotsCorrectReceipt$Params,
 } from '@api/fn/delivery-lots/delivery-lots-correct-receipt';
 import {
-  gradeSuggestionsGet,
-  GradeSuggestionsGet$Params,
-} from '@api/fn/grade-suggestions/grade-suggestions-get';
-import {
   buyerShipmentsGetProposal,
   BuyerShipmentsGetProposal$Params,
 } from '@api/fn/buyer-shipments/buyer-shipments-get-proposal';
@@ -753,15 +749,6 @@ export class OutputContractsService {
    */
   correctReceipt(params: DeliveryLotsCorrectReceipt$Params): Promise<DeliveryLotMutationDto> {
     return this.api.invoke(deliveryLotsCorrectReceipt, params, this.context());
-  }
-
-  /**
-   * Lists grade names already used for a variety, as suggestions for contract items (F1 a).
-   * @param params - Variety ID.
-   * @returns {Promise<string[]>} Grade names, lowest grade order first.
-   */
-  gradeSuggestions(params: GradeSuggestionsGet$Params): Promise<string[]> {
-    return this.api.invoke(gradeSuggestionsGet, params, this.context());
   }
 
   /**

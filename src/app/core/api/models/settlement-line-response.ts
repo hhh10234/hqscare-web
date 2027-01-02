@@ -5,7 +5,6 @@ import { SettlementLineKind } from '../models/settlement-line-kind';
 export interface SettlementLineResponse {
   amount: number;
   deliveryLotId: string;
-  grade: (string | null);
   id: string;
   itemName: string;
   kind: SettlementLineKind;

@@ -229,6 +229,7 @@ export class SupplyRequestPanel {
     return contractItemLabel(
       ctx.items.find((i) => i.id === contractItemId),
       ctx.lookups,
+      ctx.items,
     );
   }
 

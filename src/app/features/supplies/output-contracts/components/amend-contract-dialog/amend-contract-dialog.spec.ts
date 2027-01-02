@@ -48,7 +48,6 @@ function item(id: string, required: number): OutputContractItemDto {
     varietyId: null,
     unitId: 'u0000000-0000-4000-8000-00000000000a',
     qualityCriteria: 'Grade A',
-    grade: null,
     requiredQuantity: required,
     agreedUnitPrice: 50000,
     deliveryDeadline: '2099-12-31',
@@ -306,7 +305,7 @@ describe('AmendContractDialog', () => {
 
   it.each([
     ['', 'Invalid input data.'],
-    ['items[9].grade', 'Submitted data is invalid.'],
+    ['items[9].qualityCriteria', 'Submitted data is invalid.'],
     ['items[1].id', 'Submitted data is invalid.'],
     ['items[0].unitId', 'Submitted data is invalid.'],
     ['items[1]', 'Submitted data is invalid.'],
@@ -379,7 +378,7 @@ describe('AmendContractDialog', () => {
 
     editField(host, '#amend-qty-1', '21');
     editField(host, '#amend-qty-1', '20');
-    rejectSave(validationFailure('items[1].requiredQuantity', 'items[8].grade'));
+    rejectSave(validationFailure('items[1].requiredQuantity', 'items[8].qualityCriteria'));
     await fixture.whenStable();
     expect(host.querySelector('#amend-qty-1-server-error')).toBeNull();
     expect(messages).not.toHaveBeenCalled();

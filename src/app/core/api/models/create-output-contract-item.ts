@@ -5,7 +5,6 @@ export interface CreateOutputContractItem {
   agreedUnitPrice: (number | null);
   deliveryDeadline: (string | null);
   fruitTypeId: (string | null);
-  grade: (string | null);
   qualityCriteria: string;
   requiredQuantity: (number | null);
   tolerancePercent?: number;

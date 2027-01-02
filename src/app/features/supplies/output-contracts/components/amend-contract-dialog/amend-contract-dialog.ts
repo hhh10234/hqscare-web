@@ -64,7 +64,6 @@ import {
   TOLERANCE_VALIDATORS,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 import { formatFileSize } from '@app/features/supplies/output-contracts/utils/file-download.util';
-import { gradeSuggestions } from '@app/features/supplies/output-contracts/utils/grade-suggestions.util';
 
 type AmendItemForm = FormGroup<{
   id: FormControl<string | null>;
@@ -72,7 +71,6 @@ type AmendItemForm = FormGroup<{
   varietyId: FormControl<string | null>;
   unitId: FormControl<string | null>;
   qualityCriteria: FormControl<string>;
-  grade: FormControl<string>;
   requiredQuantity: FormControl<string>;
   agreedUnitPrice: FormControl<string>;
   deliveryDeadline: FormControl<Date | null>;
@@ -161,10 +159,6 @@ export class AmendContractDialog {
   protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
   /** Contract items already used by a supply or supplementary request: product and unit locked. */
   protected readonly inUse = signal<ReadonlySet<string>>(new Set());
-  /** Grade names already used for each variety, offered while typing the grade. */
-  protected readonly grades = gradeSuggestions((varietyId) =>
-    this.service.gradeSuggestions({ varietyId }),
-  );
   protected readonly appendix = signal<StagedContractUploadReceipt | null>(null);
   protected readonly uploading = signal(false);
   protected readonly uploadError = signal<string | null>(null);
@@ -314,10 +308,6 @@ export class AmendContractDialog {
         nonNullable: true,
         validators: [Validators.required, Validators.maxLength(1000)],
       }),
-      grade: new FormControl(seed?.grade ?? '', {
-        nonNullable: true,
-        validators: [Validators.maxLength(100)],
-      }),
       requiredQuantity: new FormControl(numberText(seed?.requiredQuantity), {
         nonNullable: true,
         validators: [
@@ -340,8 +330,6 @@ export class AmendContractDialog {
       ),
     });
     item.controls.fruitTypeId.valueChanges.subscribe(() => item.controls.varietyId.setValue(null));
-    item.controls.varietyId.valueChanges.subscribe((id) => void this.grades.load(id));
-    void this.grades.load(item.controls.varietyId.value);
     return item;
   }
 
@@ -491,7 +479,6 @@ export class AmendContractDialog {
       varietyId: item.varietyId,
       unitId: item.unitId,
       qualityCriteria: item.qualityCriteria.trim(),
-      grade: item.grade.trim() || null,
       requiredQuantity: parseDecimal(item.requiredQuantity),
       agreedUnitPrice: parseDecimal(item.agreedUnitPrice),
       tolerancePercent: parseDecimal(item.tolerancePercent) ?? 0,

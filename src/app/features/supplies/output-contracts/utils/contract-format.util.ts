@@ -118,20 +118,31 @@ export function shortLabelOf(
   return option ? (option.shortLabel ?? option.label) : '';
 }
 
+function shortCriteria(criteria: string): string {
+  const text = criteria.trim();
+  return text.length > 40 ? `${text.slice(0, 39)}…` : text;
+}
+
 /**
- * Builds the short product label of a contract item from its catalogs and grade.
+ * Builds the short product label of a contract item from its catalogs.
  * @param item - Contract item, possibly absent.
  * @param lookups - Loaded catalogs.
- * @returns {string} "Fruit · Variety · Grade" with unknown parts left out.
+ * @param siblings - Items of the same contract; an item that shares fruit and variety with one of them also shows its criteria.
+ * @returns {string} "Fruit · Variety", with unknown parts left out.
  */
 export function contractItemLabel(
   item: OutputContractItemDto | undefined,
   lookups: ContractLookups,
+  siblings: readonly OutputContractItemDto[] = [],
 ): string {
   if (!item) return '—';
   const parts = [labelOf(lookups.fruitTypes, item.fruitTypeId)];
   if (item.varietyId) parts.push(labelOf(lookups.varieties, item.varietyId));
-  if (item.grade) parts.push(item.grade);
+  const alike = (other: OutputContractItemDto): boolean =>
+    other.id !== item.id &&
+    other.fruitTypeId === item.fruitTypeId &&
+    other.varietyId === item.varietyId;
+  if (siblings.some(alike)) parts.push(shortCriteria(item.qualityCriteria));
   return parts.join(' · ');
 }
 
@@ -261,7 +272,7 @@ export function allocationWarningLabel(code: string): string {
  * Contract items whose terms an amendment changed in a way supply requests may need to follow.
  * @param before - Items before the amendment.
  * @param after - Items returned by the amendment.
- * @returns {Set<string>} Ids of items with new quality criteria, grade or required quantity.
+ * @returns {Set<string>} Ids of items with new quality criteria or required quantity.
  */
 export function termsChangedItemIds(
   before: readonly OutputContractItemDto[],
@@ -273,7 +284,6 @@ export function termsChangedItemIds(
     if (!prev) continue;
     if (
       prev.qualityCriteria.trim() !== next.qualityCriteria.trim() ||
-      (prev.grade ?? '').trim() !== (next.grade ?? '').trim() ||
       prev.requiredQuantity !== next.requiredQuantity
     )
       changed.add(next.id);

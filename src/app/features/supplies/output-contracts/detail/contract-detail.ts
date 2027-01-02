@@ -232,7 +232,7 @@ export class ContractDetail {
       const item = contract?.items?.find((i) => i.id === row.contractItemId);
       return {
         ...row,
-        label: contractItemLabel(item, lookups),
+        label: contractItemLabel(item, lookups, contract?.items),
         unit: shortLabelOf(lookups.units, row.unitId),
         price: item?.agreedUnitPrice ?? null,
       };
@@ -341,7 +341,7 @@ export class ContractDetail {
 
   /**
    * Shows the amended contract and reminds the cooperative to review supply requests that carry
-   * items whose criteria, grade or required quantity changed (they do not follow automatically).
+   * items whose criteria or required quantity changed (they do not follow automatically).
    * @param detail - Amended contract.
    * @returns {Promise<void>} Completion of the reminder check.
    */

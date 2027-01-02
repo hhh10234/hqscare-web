@@ -56,7 +56,6 @@ describe('supply-format.util', () => {
             unitId: 'u0000000-0000-4000-8000-00000000000a',
             unitName: 'kg',
             unitCode: 'KG',
-            grade: null,
             memberPurchasePrice: null,
           },
         ],
@@ -68,7 +67,7 @@ describe('supply-format.util', () => {
     expect(options[0]?.contractItemId).toBe('ci');
   });
 
-  it('puts the grade in the option label so items of one fruit stay apart', () => {
+  it('puts the criteria in the option label only when items share a variety', () => {
     const base = {
       contractItemId: 'ci',
       quantityNeeded: 5,
@@ -95,16 +94,16 @@ describe('supply-format.util', () => {
         notes: null,
         rowVersion: 'AAAAAAAAAAE=',
         items: [
-          { ...base, id: 'i1', grade: 'Loại 1' },
-          { ...base, id: 'i2', grade: 'Loại 2' },
-          { ...base, id: 'i3', grade: '  ' },
+          { ...base, id: 'i1', qualityCriteria: 'Từ 1,2 kg' },
+          { ...base, id: 'i2', qualityCriteria: 'Dưới 1,2 kg' },
+          { ...base, id: 'i3', varietyId: null, varietyName: null },
         ],
       },
     ]);
     expect(options.map((o) => o.label)).toEqual([
-      'TB-01 · Bưởi · Da xanh · Loại 1 · Kilôgam',
-      'TB-01 · Bưởi · Da xanh · Loại 2 · Kilôgam',
-      'TB-01 · Bưởi · Da xanh · Kilôgam',
+      'TB-01 · Bưởi · Da xanh · Từ 1,2 kg · Kilôgam',
+      'TB-01 · Bưởi · Da xanh · Dưới 1,2 kg · Kilôgam',
+      'TB-01 · Bưởi · Kilôgam',
     ]);
     expect(options[0]?.product).toBe('Bưởi · Da xanh · Kilôgam');
   });

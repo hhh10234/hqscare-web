@@ -79,7 +79,7 @@ export class ContributionPanel {
       options: this.context().items.map((item) => ({
         value: item.id,
         labelKey: '',
-        label: contractItemLabel(item, this.context().lookups),
+        label: contractItemLabel(item, this.context().lookups, this.context().items),
       })),
     },
   ]);
@@ -111,6 +111,7 @@ export class ContributionPanel {
     return contractItemLabel(
       ctx.items.find((i) => i.id === contractItemId),
       ctx.lookups,
+      ctx.items,
     );
   }
 

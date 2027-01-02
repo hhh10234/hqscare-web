@@ -176,7 +176,6 @@ export class SupplyBoard {
       responseDeadline: item.responseDeadline,
       deliveryDeadline: item.deliveryDeadline,
       product: productLabel(item),
-      grade: item.grade,
       label: request.requestCode,
       unitCode: item.unitCode,
       memberPurchasePrice: item.memberPurchasePrice,

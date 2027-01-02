@@ -16,7 +16,6 @@ export interface DeliveryLotDetailResponse {
   destroyedQuantity?: (number | null);
   destructionReason?: (string | null);
   downgradedQuantity?: (number | null);
-  grade: (string | null);
   harvestRecordId: (string | null);
   hasPhiWarning?: boolean;
   id: string;

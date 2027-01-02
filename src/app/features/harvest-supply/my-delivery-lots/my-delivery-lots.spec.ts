@@ -96,7 +96,6 @@ const received: DeliveryLotDetailDto = {
   acceptedQuantity: null,
   rejectedQuantity: null,
   qualityResult: null,
-  grade: null,
   rejectionReason: null,
   inspectedAt: null,
   inspectedBy: null,
@@ -209,7 +208,6 @@ describe('MyDeliveryLots PHI delivery', () => {
       responseDeadline: '2026-12-20',
       deliveryDeadline: '2026-12-31',
       product: id,
-      grade: null,
       label: id,
       unitCode: 'KG',
     });
@@ -247,7 +245,6 @@ describe('MyDeliveryLots PHI delivery', () => {
         responseDeadline: '2026-12-20',
         deliveryDeadline: '2026-12-31',
         product: 'Pomelo',
-        grade: null,
         label: 'TB-01 · Pomelo',
         unitCode: 'KG',
       },
@@ -517,7 +514,6 @@ describe('MyDeliveryLots PHI delivery', () => {
       responseDeadline: '2026-12-20',
       deliveryDeadline: '2026-12-25',
       product: 'Mango',
-      grade: null,
       label: 'SR-A Mango',
     };
     page.items.set([item, { ...item, id: 'item-b', contractItemId: 'contract-b' }]);

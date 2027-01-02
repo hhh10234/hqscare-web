@@ -150,6 +150,7 @@ export class RecordReturnDialog {
     return contractItemLabel(
       ctx.items.find((i) => i.id === contractItemId),
       ctx.lookups,
+      ctx.items,
     );
   }
 

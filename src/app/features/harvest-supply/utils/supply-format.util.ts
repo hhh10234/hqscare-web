@@ -42,13 +42,12 @@ export interface SupplyItemOption {
   readonly deliveryDeadline: string;
   /** Fruit type, optional variety and unit, e.g. "Mango · Cat Hoa Loc · kg". */
   readonly product: string;
-  readonly grade: string | null;
   readonly label: string;
   /** Short unit code, e.g. "KG". */
   readonly unitCode?: string;
   /** Price the cooperative pays members per unit, when set. */
   readonly memberPurchasePrice?: number | null;
-  /** Price the cooperative pays for fruit below the contract grade, when it buys such fruit. */
+  /** Price the cooperative pays for fruit below the contract criteria, when it buys such fruit. */
   readonly downgradedMemberPrice?: number | null;
   /** Service fee the cooperative deducts per sold unit. */
   readonly serviceFeePerUnit?: number;
@@ -77,18 +76,37 @@ export function productLabel(
 }
 
 /**
- * Names one supply request item inside pickers and lot lists, keeping the grade so two
- * items of the same fruit (e.g. "Loại 1" and "Loại 2") stay apart.
+ * Names one supply request item inside pickers and lot lists. An item that shares fruit and variety
+ * with another one of the request also shows its criteria, so the two stay apart.
  * @param requestCode - Code of the parent supply request.
- * @param item - Supply request item with catalog names and grade.
- * @returns {string} Request code, fruit type, variety, grade and unit joined with a middle dot.
+ * @param item - Supply request item with catalog names.
+ * @param siblings - Items of the same supply request.
+ * @returns {string} Request code, fruit type, variety, criteria when needed and unit joined with a middle dot.
  */
 export function supplyItemLabel(
   requestCode: string,
-  item: Pick<SupplyRequestItemDto, 'fruitTypeName' | 'varietyName' | 'grade' | 'unitName'>,
+  item: SupplyItemName,
+  siblings: readonly SupplyItemName[] = [],
 ): string {
-  return joinParts([requestCode, item.fruitTypeName, item.varietyName, item.grade, item.unitName]);
+  const alike = siblings.some(
+    (other) =>
+      other.id !== item.id &&
+      other.fruitTypeName === item.fruitTypeName &&
+      other.varietyName === item.varietyName,
+  );
+  return joinParts([
+    requestCode,
+    item.fruitTypeName,
+    item.varietyName,
+    alike ? shorten(item.qualityCriteria, 40) : null,
+    item.unitName,
+  ]);
 }
+
+type SupplyItemName = Pick<
+  SupplyRequestItemDto,
+  'id' | 'fruitTypeName' | 'varietyName' | 'qualityCriteria' | 'unitName'
+>;
 
 function joinParts(parts: readonly (string | null | undefined)[]): string {
   return parts.filter((part): part is string => !!part && part.trim().length > 0).join(' · ');
@@ -141,8 +159,7 @@ export function supplyItemOptions(requests: readonly SupplyRequestDetailDto[]): 
       responseDeadline: item.responseDeadline,
       deliveryDeadline: item.deliveryDeadline,
       product: productLabel(item),
-      grade: item.grade,
-      label: supplyItemLabel(request.requestCode, item),
+      label: supplyItemLabel(request.requestCode, item, request.items),
       unitCode: item.unitCode,
     })),
   );
